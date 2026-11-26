@@ -24,7 +24,7 @@ import {
 } from "./timelineModel";
 import { extractAudio, probeMedia } from "./timelineMedia";
 import { applySilenceEdit, type SilenceEditMode } from "./timelineSilence";
-import type { AssetItem, ClipFilter, ClipCrop, ProjectStyle, TimelineClip, TimelineProject, TrackType } from "./timelineTypes";
+import type { AssetItem, ClipFilter, ClipCrop, FilmImportDraft, ProjectStyle, TimelineClip, TimelineProject, TrackType } from "./timelineTypes";
 
 type Selection = { trackId: string; clipId: string };
 
@@ -181,22 +181,27 @@ export function useTimeline(directory: string) {
       if (unavailable) throw new Error(translate("请先显示视频和字幕轨，并取消音频轨静音"));
       const draft = await buildAutomaticFilm(input, directory, ai, await getFfmpeg(), combined, progress);
       combined.throwIfAborted();
-      const next = snapshot(project.value);
-      const start = computeDuration(next);
-      for (const [type, clips] of [["video", draft.video], ["audio", draft.audio], ["subtitle", draft.subtitles]] as const) {
-        let track = next.tracks.find(item => item.type === type);
-        if (track && (track.hidden || (type === "audio" && track.muted))) {
-          throw new Error(translate("请先显示视频和字幕轨，并取消音频轨静音"));
+      let start = 0;
+      await saveTimelineChange(() => {
+        const next = snapshot(project.value);
+        start = computeDuration(next);
+        for (const [type, clips] of [["video", draft.video], ["audio", draft.audio], ["subtitle", draft.subtitles]] as const) {
+          let track = next.tracks.find(item => item.type === type);
+          if (track && (track.hidden || (type === "audio" && track.muted))) {
+            throw new Error(translate("请先显示视频和字幕轨，并取消音频轨静音"));
+          }
+          if (!track) {
+            track = createTrack(type);
+            next.tracks.push(track);
+          }
+          track.clips.push(...clips.map(clip => ({ ...clip, timelineStart: clip.timelineStart + start })));
         }
-        if (!track) {
-          track = createTrack(type);
-          next.tracks.push(track);
-        }
-        track.clips.push(...clips.map(clip => ({ ...clip, timelineStart: clip.timelineStart + start })));
-      }
-      next.assets.push(...draft.assets);
-      if (draft.style) next.style = draft.style;
-      await saveTimelineChange(next, () => {
+        next.assets.push(...draft.assets);
+        if (draft.style) next.style = draft.style;
+        const { video, audio, subtitles } = draft;
+        (next.pendingFilmImports ??= []).push({ id: crypto.randomUUID(), video, audio, subtitles });
+        return next;
+      }, () => {
         combined.throwIfAborted();
         onSaving?.();
       });
@@ -239,6 +244,23 @@ export function useTimeline(directory: string) {
     });
     const draft = await createAutomaticFilm({ topic, assets: sources, writer, narrator, style: project.value.style }, signal, () => {});
     return draft;
+  }
+
+  async function acknowledgeFilmImport(id: string) {
+    await queueSave(async () => {
+      const pending = project.value.pendingFilmImports;
+      if (!pending?.some(draft => draft.id === id)) return;
+      const removeImport = (snapshot: TimelineProject) => {
+        if (snapshot.pendingFilmImports) snapshot.pendingFilmImports = snapshot.pendingFilmImports.filter(draft => draft.id !== id);
+      };
+      const next = { ...project.value };
+      removeImport(next);
+      await files.writeJson(timelineProjectFile, next);
+      // 导入是独立编辑器中的已完成操作，不应被旧时间线的撤销/重做重新排队。
+      removeImport(project.value);
+      past.value.forEach(removeImport);
+      future.value.forEach(removeImport);
+    });
   }
 
   // ---------- 素材库 ----------
@@ -655,6 +677,7 @@ export function useTimeline(directory: string) {
     appendCanvasVideo,
     createAutomaticFilm,
     createFilmFromConversation,
+    acknowledgeFilmImport,
     addClip,
     addLowerThird,
     addTextClip,
@@ -705,5 +728,9 @@ function normalizeProject(data: TimelineProject): TimelineProject {
   project.assets = Array.isArray(data.assets) ? data.assets : [];
   project.tracks = Array.isArray(data.tracks) && data.tracks.length ? data.tracks : project.tracks;
   project.style = data.style;
+  if (Array.isArray(data.pendingFilmImports)) {
+    project.pendingFilmImports = data.pendingFilmImports.filter(draft => draft && typeof draft.id === "string"
+      && /^[a-f0-9-]{36}$/.test(draft.id) && Array.isArray(draft.video) && Array.isArray(draft.audio) && Array.isArray(draft.subtitles));
+  }
   return project;
 }

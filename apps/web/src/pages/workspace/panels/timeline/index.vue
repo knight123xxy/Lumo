@@ -215,8 +215,7 @@ import propertyPanel from "./components/propertyPanel.vue";
 import exportDialog from "./components/exportDialog.vue";
 import stylePanel from "./components/stylePanel.vue";
 import { type SilenceEditMode } from "./timelineSilence";
-import type { AssetItem, ProjectStyle, TrackType } from "./timelineTypes";
-import type { AutomaticFilmDraft } from "./automaticFilm";
+import type { AssetItem, FilmImportDraft, ProjectStyle, TrackType } from "./timelineTypes";
 
 type StudioClipTransfer = { inPoint: number; outPoint: number; speed: number; volume: number; fadeIn?: number; fadeOut?: number };
 type StudioVideo = { path: string; name: string; mimeType: string };
@@ -226,7 +225,6 @@ type StudioClipValue = boolean | number | [number, number] | null;
 type StudioClipEdit = { clipId: string; field: StudioClipField; value: StudioClipValue; previousValue: StudioClipValue };
 type OpenFilmMessage = { requestId: string; regionPng?: string; clipEdit?: StudioClipEdit; url?: string; error?: string; clips?: StudioClip[]; video?: StudioVideo };
 type StudioAction = "open" | "listVideos" | "copyVideo" | "renderVideo" | "renderRange" | "importDraft" | "importLegacy" | "setClipProperty" | "captureRegion";
-type StudioDraft = Pick<AutomaticFilmDraft, "video" | "audio" | "subtitles"> & { id: string };
 
 const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string }>();
 const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
@@ -234,7 +232,7 @@ const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: strin
 const workspaceStore = useWorkspaceStore();
 const router = useRouter();
 const studioHost = window as Window & {
-  lumoRequestOpenFilm?: (message: { directory: string; requestId: string; action: StudioAction; videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: StudioDraft; overlayAt?: number; projectId?: string; field?: StudioClipField; value?: StudioClipValue; expectedValue?: StudioClipValue; region?: StudioRegion; range?: StudioTimeRange }) => void;
+  lumoRequestOpenFilm?: (message: { directory: string; requestId: string; action: StudioAction; videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: FilmImportDraft; overlayAt?: number; projectId?: string; field?: StudioClipField; value?: StudioClipValue; expectedValue?: StudioClipValue; region?: StudioRegion; range?: StudioTimeRange }) => void;
 };
 const openFilmAvailable = computed(() => props.openFilmAvailable === true && Boolean(studioHost.lumoRequestOpenFilm));
 const openFilmLoading = ref(false);
@@ -437,7 +435,6 @@ async function referStudioSelection(withImage = true) {
     ? { directory: props.directory, mode: "edit", text: `${pending.text}\n\n${text}`, images: [...(pending.images ?? []), ...images] }
     : { directory: props.directory, mode: "edit", text, images };
 }
-const studioDraft = ref<StudioDraft>();
 let openFilmTimer: ReturnType<typeof setTimeout> | undefined;
 let openFilmRequest: { id: string; action: StudioAction; directory: string; draftId?: string; canvasKey?: string; initialOpen?: boolean } | undefined;
 function resetStudioWorkspace() {
@@ -455,7 +452,6 @@ function resetStudioWorkspace() {
   studioRegion.value = undefined;
   studioEditSelection.value = undefined;
   studioClipUndo.value = undefined;
-  studioDraft.value = undefined;
   for (const cancel of pendingStudioResponses) cancel();
 }
 watch(() => workspaceStore.project?.directory, resetStudioWorkspace, { flush: "sync" });
@@ -471,11 +467,12 @@ function receiveOpenFilm(event: Event) {
   clearTimeout(openFilmTimer);
   openFilmLoading.value = false;
   if (result.url) {
-    if (request.draftId && studioDraft.value?.id === request.draftId) studioDraft.value = undefined;
+    if (request.draftId) void timeline.acknowledgeFilmImport(request.draftId).catch(error => {
+      ElMessage.error(error instanceof Error ? error.message : translate("保存成片导入状态失败"));
+    });
     // 同一工程写入后仍返回原地址，重载内嵌视图以读取已保存的时间线。
     if (openFilmUrl.value === result.url) studioFrameRevision.value++;
     openFilmUrl.value = result.url;
-    if (request.initialOpen && studioDraft.value) requestStudio("importDraft", { draft: studioDraft.value });
   } else if (result.clips) {
     studioClips.value = result.clips;
     const preferredId = studioClipId.value || studioSelectedId.value;
@@ -523,7 +520,7 @@ function renderStudioRange() {
   if (!route?.startsWith("/projects/")) return;
   requestStudio("renderRange", { projectId: decodeURIComponent(route.slice("/projects/".length)), range: { ...range } });
 }
-function requestStudio(action: StudioAction, options: { videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: StudioDraft; overlayAt?: number; projectId?: string; range?: StudioTimeRange } = {}) {
+function requestStudio(action: StudioAction, options: { videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: FilmImportDraft; overlayAt?: number; projectId?: string; range?: StudioTimeRange } = {}) {
   const directory = props.directory;
   if (!openFilmAvailable.value || openFilmLoading.value || !directory || workspaceStore.project?.directory !== directory) return;
   if (action === "listVideos" || action === "copyVideo" || action === "renderVideo") {
@@ -566,6 +563,7 @@ onScopeDispose(() => {
   window.removeEventListener("message", receiveStudioSelection);
 });
 const timeline = useTimeline(props.directory);
+const studioDraft = computed(() => timeline.project.value.pendingFilmImports?.[0]);
 const {
   project,
   tracks,
@@ -807,7 +805,7 @@ onDeactivated(() => { timelineActive.value = false; });
 watch([timelineActive, openFilmAvailable, timeline.ready], ([active, available, ready]) => {
   if (!active || !available || !ready || openFilmUrl.value || legacyTimelineSelected.value || openFilmLoading.value) return;
   // 旧工程先显示已有素材和轨道，用户可使用原有入口打开内嵌编辑器或迁移。
-  if (timeline.error.value || assets.value.length || tracks.value.some(track => track.clips.length)) return;
+  if (timeline.error.value || studioDraft.value || assets.value.length || tracks.value.some(track => track.clips.length)) return;
   openStudio();
 }, { flush: "post" });
 onMounted(() => { void timeline.load(); void loadEffects(); });
@@ -824,12 +822,7 @@ function getSelectedVideo() {
 function sendSelectedToCanvas() {
   emit("sendToCanvas");
 }
-function offerFilmDraft(draft: AutomaticFilmDraft) {
-  const { video, audio, subtitles } = draft;
-  studioDraft.value = { id: crypto.randomUUID(), video, audio, subtitles };
-  requestStudio("importDraft", { draft: studioDraft.value });
-}
-defineExpose({ offerFilmDraft, flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, setStudioClipProperty, studioEditAvailable });
+defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, setStudioClipProperty, studioEditAvailable });
 </script>
 
 <style scoped lang="scss">

@@ -74,7 +74,6 @@ import anonymousData from "@/lib/anonymousData";
 import { useProviderBalances } from "@/lib/providerBilling";
 import canvasPanel from "./panels/canvas/canvasHost.vue";
 import { isScriptDraftPath } from "./components/scriptBreakdown";
-import type { AutomaticFilmDraft } from "./panels/timeline/automaticFilm";
 import { timelineProjectFile } from "./panels/timeline/timelineModel";
 import { useTimeline } from "./panels/timeline/useTimeline";
 import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
@@ -286,14 +285,6 @@ function getCanvasContext() {
     },
   };
 }
-const pendingFilmDraft = shallowRef<{ directory: string; draft: AutomaticFilmDraft }>();
-watch([activePanel, timelinePanelRef, pendingFilmDraft], ([active, panel, pending]) => {
-  // 等用户打开时间线再交付草稿，避免在缓存的后台面板触发导入。
-  if (active !== "timeline" || !panel || !pending || pending.directory !== workspaceStore.project?.directory) return;
-  panel.offerFilmDraft(pending.draft);
-  pendingFilmDraft.value = undefined;
-}, { flush: "post" });
-watch(() => workspaceStore.project?.directory, () => { pendingFilmDraft.value = undefined; }, { flush: "sync" });
 let generatingFilm = false;
 async function createFilmFromConversation(directory: string, topic: string, videoPaths: string[], signal?: AbortSignal) {
   if (generatingFilm) throw new Error(translate("已有成片任务正在运行"));
@@ -308,7 +299,6 @@ async function createFilmFromConversation(directory: string, topic: string, vide
       else await target.load(true);
     }
     const draft = await target.createFilmFromConversation(topic, videoPaths, lifetimeSignal);
-    pendingFilmDraft.value = { directory, draft };
     return { timeline: timelineProjectFile, duration: draft.duration, hasVideoGaps: draft.hasVideoGaps };
   } finally {
     if (scope) {
@@ -552,6 +542,10 @@ async function sendVideoToTimeline() {
 
 async function switchPanel(value: string | number | boolean) {
   if (value !== "canvas" && value !== "document" && value !== "timeline") return false;
+  if (value === "timeline" && generatingFilm && !timelinePanelRef.value) {
+    ElMessage.info(translate("成片时间线正在生成，请完成后打开"));
+    return false;
+  }
   try {
     if (activePanel.value === "document") await documentPanelRef.value?.flushSave();
     const changed = activePanel.value !== value;
