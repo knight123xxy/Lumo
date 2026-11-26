@@ -46,6 +46,7 @@
       </div>
     </header>
 
+    <p v-if="timeline.error.value && !openFilmUrl" class="timelineError" role="alert">{{ timeline.error.value }}</p>
     <div v-show="!openFilmUrl" class="timelineBody">
       <div class="leftPane">
         <div class="leftTabs" role="tablist" :aria-label="translate('剪辑面板')">
@@ -798,8 +799,11 @@ function showLegacyTimeline() {
 }
 onActivated(() => { timelineActive.value = true; });
 onDeactivated(() => { timelineActive.value = false; });
-watch([timelineActive, openFilmAvailable], ([active, available]) => {
-  if (active && available && !openFilmUrl.value && !legacyTimelineSelected.value) openStudio();
+watch([timelineActive, openFilmAvailable, timeline.ready], ([active, available, ready]) => {
+  if (!active || !available || !ready || openFilmUrl.value || legacyTimelineSelected.value || openFilmLoading.value) return;
+  // 旧工程先显示已有素材和轨道，用户可使用原有入口打开内嵌编辑器或迁移。
+  if (timeline.error.value || assets.value.length || tracks.value.some(track => track.clips.length)) return;
+  openStudio();
 }, { flush: "post" });
 onMounted(() => { void timeline.load(); void loadEffects(); });
 onScopeDispose(() => timeline.dispose());
@@ -835,6 +839,13 @@ defineExpose({ offerFilmDraft, flushSave: timeline.flushSave, ready: timeline.re
   box-sizing: border-box;
   overflow: hidden;
   background: var(--el-bg-color);
+
+  .timelineError {
+    margin: 0;
+    padding: 8px 14px;
+    color: var(--el-color-danger);
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
 
   .embeddedEditor {
     display: flex;

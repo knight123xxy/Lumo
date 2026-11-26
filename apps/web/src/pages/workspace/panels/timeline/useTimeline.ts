@@ -89,11 +89,12 @@ export function useTimeline(directory: string) {
       const data = await files.readJson<TimelineProject>(timelineProjectFile, lifetime.signal);
       if (data && Array.isArray(data.tracks)) project.value = normalizeProject(data);
       else throw new Error(translate("剪辑工程格式不正确"));
-    } catch (error) {
-      // 首页成片会直接保存草稿，只有文件不存在时才允许从空工程开始。
-      if (!axios.isAxiosError(error) || error.response?.status !== 404) {
-        if (strict) throw error;
-        timelineReadError = error instanceof Error ? error.message : translate("读取剪辑工程失败");
+    } catch (failure) {
+      // 只有工程文件不存在时才允许从空时间线开始。
+      if (!axios.isAxiosError(failure) || failure.response?.status !== 404) {
+        if (strict) throw failure;
+        timelineReadError = failure instanceof Error ? failure.message : translate("读取剪辑工程失败");
+        error.value = timelineReadError;
       }
     }
     loaded.value = true;
