@@ -287,8 +287,9 @@ function getCanvasContext() {
   };
 }
 const pendingFilmDraft = shallowRef<{ directory: string; draft: AutomaticFilmDraft }>();
-watch([timelinePanelRef, pendingFilmDraft], ([panel, pending]) => {
-  if (!panel || !pending || pending.directory !== workspaceStore.project?.directory) return;
+watch([activePanel, timelinePanelRef, pendingFilmDraft], ([active, panel, pending]) => {
+  // 等用户打开时间线再交付草稿，避免在缓存的后台面板触发导入。
+  if (active !== "timeline" || !panel || !pending || pending.directory !== workspaceStore.project?.directory) return;
   panel.offerFilmDraft(pending.draft);
   pendingFilmDraft.value = undefined;
 }, { flush: "post" });
