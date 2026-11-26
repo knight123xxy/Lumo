@@ -437,7 +437,7 @@ async function referStudioSelection(withImage = true) {
     : { directory: props.directory, mode: "edit", text, images };
 }
 let openFilmTimer: ReturnType<typeof setTimeout> | undefined;
-let openFilmRequest: { id: string; action: StudioAction; directory: string; draftId?: string; canvasKey?: string; initialOpen?: boolean } | undefined;
+let openFilmRequest: { id: string; action: StudioAction; directory: string; draftId?: string; canvasKey?: string; initialOpen?: boolean; stayOnLegacyTimeline?: boolean } | undefined;
 function resetStudioWorkspace() {
   legacyImportAttempt = undefined;
   preparingLegacyImport.value = false;
@@ -471,6 +471,8 @@ function receiveOpenFilm(event: Event) {
     if (request.draftId) void timeline.acknowledgeFilmImport(request.draftId).catch(error => {
       ElMessage.error(error instanceof Error ? error.message : translate("保存成片导入状态失败"));
     });
+    // 返回旧版时间线后仍确认已完成的导入，但保留用户选中的视图。
+    if (request.stayOnLegacyTimeline) return;
     // 同一工程写入后仍返回原地址，重载内嵌视图以读取已保存的时间线。
     if (openFilmUrl.value === result.url) studioFrameRevision.value++;
     openFilmUrl.value = result.url;
@@ -797,6 +799,7 @@ function handleKeydown(event: KeyboardEvent) {
 const timelineActive = ref(false);
 const legacyTimelineSelected = ref(false);
 function showLegacyTimeline() {
+  if (openFilmRequest) openFilmRequest.stayOnLegacyTimeline = true;
   legacyTimelineSelected.value = true;
   openFilmUrl.value = "";
   studioEditSelection.value = undefined;
