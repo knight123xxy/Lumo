@@ -60,7 +60,12 @@ type OpenConversation = { mode?: "canvas" | "edit"; key: number; name: string; f
 // ACT: 同一项目的会话跨页面保留，切项目时停止旧项目的运行并清空会话。
 const conversations = ref<OpenConversation[]>([]);
 const conversationKey = ref(0);
+const conversationByMode = new Map<"canvas" | "edit", number>();
 const selectedConversation = computed(() => conversations.value.find(item => item.key === conversationKey.value));
+watch(conversationKey, key => {
+  const selectedMode = selectedConversation.value?.mode;
+  if (selectedMode) conversationByMode.set(selectedMode, key);
+}, { flush: "sync" });
 // ACT: 新对话是现有自动命名逻辑使用的保留值；仅翻译显示，不改变存储或比较值。
 const name = computed(() => {
   const value = selectedConversation.value?.name;
@@ -366,6 +371,7 @@ watch(() => workspaceStore.project?.directory, directory => {
   projectDirectory = directory;
   requestId++;
   history.value = [];
+  conversationByMode.clear();
   conversations.value = [];
   conversationRefs.clear();
   pendingEvents.clear();
@@ -381,7 +387,8 @@ watch(() => mode, nextMode => {
   loading.value = false;
   historyLoading.value = false;
   branchingId.value = undefined;
-  const existing = conversations.value.findLast(item => item.mode === nextMode);
+  const previousKey = conversationByMode.get(nextMode);
+  const existing = conversations.value.find(item => item.key === previousKey);
   if (existing) conversationKey.value = existing.key;
   else showConversation(null);
   initialized.value = Boolean(existing);
