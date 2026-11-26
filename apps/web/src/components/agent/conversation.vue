@@ -2,6 +2,7 @@
   <div class="agentConversation">
     <messageList
       :messages="messages"
+      :conversationMode="conversationMode"
       :directory="directory"
       :active="active"
       :disabled="disabled"
