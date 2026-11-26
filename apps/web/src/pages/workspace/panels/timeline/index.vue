@@ -172,7 +172,7 @@
         <el-button v-if="studioRange" :disabled="openFilmLoading" @click="renderStudioRange">{{ translate('渲染选区并发送到画布') }}</el-button>
         <span v-if="studioRange">{{ translate('选中时间范围') }} {{ studioRange.start.toFixed(2) }}–{{ studioRange.end.toFixed(2) }} s</span>
       </div>
-      <iframe :key="openFilmUrl" ref="studioFrame" :src="openFilmUrl" :title="translate('时间线编辑器')" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer" class="editorFrame" />
+      <iframe :key="`${openFilmUrl}:${studioFrameRevision}`" ref="studioFrame" :src="openFilmUrl" :title="translate('时间线编辑器')" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer" class="editorFrame" />
     </section>
     <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" />
   </section>
@@ -241,6 +241,7 @@ const openFilmLoading = ref(false);
 const preparingLegacyImport = ref(false);
 let legacyImportAttempt: symbol | undefined;
 const openFilmUrl = ref("");
+const studioFrameRevision = ref(0);
 const studioEditorReady = ref(false);
 const studioEditorSlow = ref(false);
 let studioEditorTimer: ReturnType<typeof setTimeout> | undefined;
@@ -372,7 +373,7 @@ async function undoStudioClipEdit() {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : translate("撤销剪辑片段修改失败")); }
 }
 let regionCaptureAttempt = 0;
-watch(openFilmUrl, url => {
+watch([openFilmUrl, studioFrameRevision], ([url]) => {
   clearTimeout(studioEditorTimer);
   studioEditorReady.value = false;
   studioEditorSlow.value = false;
@@ -469,6 +470,8 @@ function receiveOpenFilm(event: Event) {
   openFilmLoading.value = false;
   if (result.url) {
     if (request.draftId && studioDraft.value?.id === request.draftId) studioDraft.value = undefined;
+    // 同一工程写入后仍返回原地址，重载内嵌视图以读取已保存的时间线。
+    if (openFilmUrl.value === result.url) studioFrameRevision.value++;
     openFilmUrl.value = result.url;
     if (request.initialOpen && studioDraft.value) requestStudio("importDraft", { draft: studioDraft.value });
   } else if (result.clips) {
