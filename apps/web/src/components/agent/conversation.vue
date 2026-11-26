@@ -699,7 +699,8 @@ async function sendMessage(source?: AgentMessage) {
   }
 }
 
-watch(() => !props.initialSession?.parentFile && props.active && !locked.value && !!input.value && !!createCanvasContext?.()
+const canDispatchPendingMessage = inject<() => boolean>("canDispatchPendingAgentMessage", () => !!createCanvasContext?.());
+watch(() => !props.initialSession?.parentFile && props.active && !locked.value && !!input.value && canDispatchPendingMessage()
   && (!(busy.value || remoteRunning.value) || !workspaceStore.pendingAgentMessage?.attachments?.length) ? workspaceStore.pendingAgentMessage : null, async message => {
   const instance = input.value;
   if (!message || !instance || message.directory !== directory) return;

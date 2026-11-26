@@ -1,25 +1,4 @@
 <template>
-  <div class="workspaceLayout" :class="{ agentOpen: agentVisible }">
-    <aside v-show="agentVisible" :inert="workspaceStore.projectLoadingVisible" id="agentDock" class="agentDock" :aria-label="translate('Lumo Agent')">
-      <agent ref="agentRef" v-model="agentVisible" @command="runCanvasCommand">
-        <template #menuItems>
-          <template v-if="activePanel === 'canvas'">
-            <el-dropdown-item divided command="add" :disabled="!canvasPanelRef?.canvasReady || settingsVisible">{{ translate('添加节点') }}</el-dropdown-item>
-            <el-dropdown-item command="search" :disabled="!canvasPanelRef?.canvasReady || settingsVisible">{{ translate('搜索节点') }}</el-dropdown-item>
-            <el-dropdown-item command="hand">{{ selectedTool === 'hand' ? translate('切换为移动工具') : translate('切换为抓手') }}</el-dropdown-item>
-            <el-dropdown-item command="sendTimeline" :disabled="!canvasPanelRef?.selectedVideoOutput || sendingVideo">{{ translate('发送到剪辑') }}</el-dropdown-item>
-            <el-dropdown-item command="previs" :disabled="!!previs || !canvasPanelRef?.canvasListReady">{{ translate('白模预演') }}</el-dropdown-item>
-            <el-dropdown-item divided command="wf-drama">{{ translate('短剧工作流表单') }}</el-dropdown-item>
-            <el-dropdown-item command="wf-template">{{ translate('整集模板表单') }}</el-dropdown-item>
-            <el-dropdown-item command="wf-marketing">{{ translate('营销脚本表单') }}</el-dropdown-item>
-            <el-dropdown-item command="wf-film">{{ translate('一键成片表单') }}</el-dropdown-item>
-            <el-dropdown-item command="previsScene" v-if="selectedDramaScene" :disabled="openingPrevis || !!previs || settingsVisible">{{ translate('预演当前场景') }}</el-dropdown-item>
-            <el-dropdown-item command="shot" v-if="selectedDramaShot" :disabled="preparingShot || settingsVisible || !canvasPanelRef?.canvasReady">{{ translate('转为视频生成节点') }}</el-dropdown-item>
-            <el-dropdown-item command="help">{{ translate('帮助与反馈') }}</el-dropdown-item>
-          </template>
-        </template>
-      </agent>
-    </aside>
   <main class="workspacePage" :inert="workspaceStore.projectLoadingVisible">
     <canvasPanel
       :key="workspaceStore.project?.directory"
@@ -56,13 +35,6 @@
         @automaticFilmOpened="consumeAutomaticFilm"
         @send-to-canvas="sendClipToCanvas" />
     </keep-alive>
-    <div v-if="!agentVisible" class="panelReopen">
-      <el-tooltip v-if="!agentVisible" :content="translate('展开 Lumo Agent')" placement="bottom" :showArrow="false">
-      <el-button class="agentReopen" :aria-expanded="false" :aria-label="translate('展开 Lumo Agent')" aria-controls="agentDock" @click="agentVisible = true">
-          <icon-layout-sidebar-left-expand :size="17" aria-hidden="true" />
-        </el-button>
-      </el-tooltip>
-    </div>
     <sceneProject v-if="previs" :directory="previs.directory" :projectPath="previs.path" :script="previs.script" @close="previs = undefined" />
     <el-dialog v-model="dramaVisible" :title="translate('短剧工作流')" width="min(620px, calc(100vw - 32px))"
       :closeOnClickModal="!dramaBusy" :closeOnPressEscape="!dramaBusy" :showClose="!dramaBusy">
@@ -103,7 +75,6 @@
       </div>
     </el-dialog>
   </main>
-  </div>
 </template>
 
 <script setup lang="ts">
@@ -111,23 +82,19 @@ import { translate } from "@lumo/i18n/vue";
 import { computed, defineAsyncComponent, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import axios from "axios";
-import { IconVector, IconFileText, IconMovie, IconLayoutSidebarLeftExpand } from "@tabler/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { QRCode } from "tdesign-vue-next";
 import settings from "@/components/settings/index.vue";
-import modelLoginGuide from "@/components/modelLoginGuide.vue";
-import { multiTenantEnabled, lumoAccountToken } from "@/stores/settings";
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
 import { registerWorkspaceControl, waitForControlValue } from "@/lib/mcpControl";
 import anonymousData from "@/lib/anonymousData";
 import { useProviderBalances } from "@/lib/providerBilling";
 import canvasPanel from "./panels/canvas/canvasHost.vue";
-import { isScriptDraftPath } from "@/pages/home/pages/agentWorkspace/scriptBreakdown";
-import filmDraft from "@/pages/home/pages/agentWorkspace/filmDraft.vue";
-import dramaDraft from "@/pages/home/pages/agentWorkspace/dramaDraft.vue";
-import marketingDraft from "@/pages/home/pages/agentWorkspace/marketingDraft.vue";
+import { isScriptDraftPath } from "./components/scriptBreakdown";
+import filmDraft from "./components/filmDraft.vue";
+import dramaDraft from "./components/dramaDraft.vue";
+import marketingDraft from "./components/marketingDraft.vue";
 import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
-import agent from "@/components/agent/index.vue";
 import templateDialog from "./panels/timeline/components/templateDialog.vue";
 import { useTimeline } from "./panels/timeline/useTimeline";
 
@@ -163,26 +130,6 @@ onScopeDispose(() => {
 });
 const workspaceStore = useWorkspaceStore();
 useProviderBalances();
-const panelOptions = [
-  { label: "画布", value: "canvas", icon: IconVector },
-  { label: "剪辑", value: "timeline", icon: IconMovie },
-  { label: "文档", value: "document", icon: IconFileText },
-];
-// ACT: Agent 面板默认收起，避免遮住预览与属性面板；一键成片流程仍自动展开。
-// ACT: 直接带 ?agent=1 打开工作区时不会触发下面的 watch，需要在初始化时就读一次查询参数。
-const agentVisible = ref(route.query.agent !== "0");
-watch(() => route.query.agent, value => {
-  if (value === "1") agentVisible.value = true;
-});
-const agentRef = ref<InstanceType<typeof agent>>();
-// 快捷创作：把画布上原来的表单入口收进对话，点击后把任务写进输入框，由 Agent 继续追问与执行。
-const agentChips = [
-  { id: "drama", label: "短剧工作流", prompt: "用短剧工作流做一条短剧：先按「剧本 → 分镜 → 关键画面 → 分镜视频」拆解，先给方案再逐镜生成。\n主题与要求：" },
-  { id: "template", label: "整集模板", prompt: "用整集模板做一条成片。先和我确认模板结构、主题、文案与素材，再开始渲染。\n内容主题：" },
-  { id: "marketing", label: "营销脚本", prompt: "写一条营销脚本。先问清产品、目标人群、卖点和投放平台，再输出脚本与分镜。\n产品与卖点：" },
-  { id: "film", label: "一键成片", prompt: "用一键成片做一条 15–30 秒的短视频。先确认主题、素材与成片风格，再开始生成草稿。\n主题：" },
-  { id: "previs", label: "白模预演", prompt: "把下面这段剧本做成白模预演：先拆分场景、机位和镜头时长，再生成预演。\n剧本：" },
-] as const;
 function runCanvasCommand(command: string) {
   if (command.startsWith("wf-")) return openWorkflowSettings(command.slice(3));
   switch (command) {
@@ -197,29 +144,22 @@ function runCanvasCommand(command: string) {
   }
 }
 
-function openWorkflowSettings(id: string) {
+async function openWorkflowSettings(id: string) {
+  const directory = workspaceStore.project?.directory;
+  if (!directory || switchingProject.value) return;
+  if (id === "template") return openWorkspaceTemplate();
+  if (id === "drama" || id === "marketing") {
+    if (!await switchPanel("canvas") || directory !== workspaceStore.project?.directory || controlLifetime.signal.aborted) return;
+  }
   switch (id) {
     case "drama": dramaVisible.value = true; break;
-    case "template": void openCanvasTemplate(); break;
     case "marketing": marketingVisible.value = true; break;
     case "film": canvasFilmVisible.value = true; break;
-    case "previs": previsInputVisible.value = true; break;
   }
-}
-// 创作流程收进输入框的加号菜单，面板本身只保留对话与输入。
-provide("agentWorkflows", agentChips.map(chip => ({
-  id: chip.id,
-  label: chip.label,
-  run: () => useAgentChip(chip),
-})));
-function useAgentChip(chip: (typeof agentChips)[number]) {
-  agentVisible.value = true;
-  void agentRef.value?.appendPrompt(chip.prompt);
 }
 const settingsVisible = ref(false);
 const settingsDialog = ref<InstanceType<typeof settings>>();
 provide("openSettingsPanel", (id: string) => settingsDialog.value?.openPanel(id));
-provide("modelLoginGuide", computed(() => !multiTenantEnabled.value && !lumoAccountToken.value ? modelLoginGuide : undefined));
 const helpVisible = ref(false);
 const contactVisible = ref(false);
 const contactType = ref<"community" | "business">("community");
@@ -345,15 +285,20 @@ async function openCanvasTemplate() {
   }
 }
 
-provide("openWorkspaceTemplate", async () => {
+async function openWorkspaceTemplate() {
+  const directory = workspaceStore.project?.directory;
+  if (!directory || switchingProject.value) return;
   try {
     if (!await switchPanel("canvas")) return;
-    await waitForControlValue(() => canvasPanelRef.value?.canvasReady || undefined, AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(10000)]));
-    await openCanvasTemplate();
+    const ready = await waitForControlValue(() => {
+      if (workspaceStore.project?.directory !== directory) return false;
+      return canvasPanelRef.value?.canvasReady || undefined;
+    }, AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(10000)]));
+    if (ready && workspaceStore.project?.directory === directory) await openCanvasTemplate();
   } catch (error) {
     if (!controlLifetime.signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("画布尚未就绪"));
   }
-});
+}
 
 async function saveCanvasTemplateVideo(video: { path: string; name: string; mimeType: string }) {
   const target = canvasTemplate.value;
@@ -362,7 +307,7 @@ async function saveCanvasTemplateVideo(video: { path: string; name: string; mime
   await panel.addTemplateVideo(target.directory, target.canvasPath, video);
 }
 
-const sceneProject = defineAsyncComponent(() => import("@/pages/home/pages/trumanMap/sceneProject.vue"));
+const sceneProject = defineAsyncComponent(() => import("./components/sceneProject.vue"));
 const previs = shallowRef<{ directory: string; path: string; script: string }>();
 const openingPrevis = ref(false);
 const selectedDramaScene = computed(() => {
@@ -467,9 +412,8 @@ function setTimelinePanel(value: Element | ComponentPublicInstance | null) {
   const directory = workspaceStore.project?.directory;
   if (value && directory) timelinePanelCache.value = { directory, instance: value as InstanceType<typeof timelinePanel> };
 }
-provide("canvas", () => canvasPanelRef.value?.getCanvasContext());
-provide("mentionCanvas", () => canvasPanelRef.value?.mentionSource);
-provide("activateCanvasPanel", () => switchPanel("canvas"));
+const getCanvasContext = () => canvasPanelRef.value?.getCanvasContext();
+const getMentionSource = () => canvasPanelRef.value?.mentionSource;
 provide("performWorkspaceFileAction", (directory: string, action: "copy" | "rename" | "move" | "delete", path: string, target?: string, entryType: "canvas" | "directory" = "canvas") =>
   documentPanelRef.value ? documentPanelRef.value.performFileAction(directory, action, path, target, entryType) : performFileAction(directory, action, path, target));
 
@@ -560,7 +504,9 @@ function openSidebarProject(project: Project, file?: string, sessionMode?: Proje
     if (workspaceStore.project?.directory !== project.directory) {
       await prepareProjectSwitch();
       const opened = await workspaceStore.openProject(project.directory, project.directory, controlLifetime.signal, project.mode);
+      if (file) workspaceStore.pendingAgentSession = { directory: opened.directory, file };
       await showOpenedProject(sessionMode ?? opened.mode);
+      return;
     } else if (file && sessionMode) {
       const panel = sessionMode === "edit" ? "timeline" : "canvas";
       if (!await switchPanel(panel)) return;
@@ -569,7 +515,6 @@ function openSidebarProject(project: Project, file?: string, sessionMode?: Proje
     const directory = workspaceStore.project?.directory;
     if (directory && file) {
       workspaceStore.pendingAgentSession = { directory, file };
-      agentVisible.value = true;
     }
   });
 }
@@ -583,7 +528,25 @@ function createSidebarProject(mode: ProjectMode) {
   });
 }
 
+const canvasMenu = computed(() => activePanel.value === "canvas" && workspaceStore.project ? {
+  canvasBlocked: !canvasPanelRef.value?.canvasReady || settingsVisible.value,
+  hand: selectedTool.value === "hand",
+  sendBlocked: !canvasPanelRef.value?.selectedVideoOutput || sendingVideo.value,
+  previsBlocked: !!previs.value || !canvasPanelRef.value?.canvasListReady,
+  hasScene: !!selectedDramaScene.value,
+  sceneBlocked: openingPrevis.value || !!previs.value || settingsVisible.value,
+  hasShot: !!selectedDramaShot.value,
+  shotBlocked: preparingShot.value || settingsVisible.value || !canvasPanelRef.value?.canvasReady,
+} : undefined);
+
 defineExpose({
+  agentReady: computed(() => activePanel.value === "timeline" ? !!timelinePanelRef.value?.ready : !!getCanvasContext()),
+  canvasMenu,
+  runCanvasCommand,
+  getCanvasContext,
+  getMentionSource,
+  activateCanvas: () => switchPanel("canvas"),
+  openWorkspaceTemplate,
   navigationBusy: switchingProject,
   openSidebarProject,
   createSidebarProject,
@@ -726,27 +689,6 @@ function saveDocumentNode(directory: string, canvasPath: string, nodeId: string,
 </script>
 
 <style scoped lang="scss">
-.workspaceLayout {
-  position: relative;
-  display: flex;
-  height: 100dvh;
-
-  .agentDock {
-    display: flex;
-    flex: 0 0 clamp(320px, 26vw, 400px);
-    flex-direction: column;
-    min-width: 0;
-    height: 100dvh;
-    padding-block-start: var(--titlebarInset, 0px);
-    overflow: hidden;
-    background: var(--el-bg-color);
-    border-inline-end: 1px solid var(--el-border-color-light);
-
-    :deep(.agent) { flex: 1; min-height: 0; }
-  }
-
-  .workspacePage { flex: 1; min-width: 0; }
-}
 .workspacePage {
   position: relative;
   width: 100%;
@@ -775,22 +717,7 @@ function saveDocumentNode(directory: string, canvasPath: string, nodeId: string,
     }
   }
 
-  // 侧栏/Agent 收起后，统一在画布左上角提供展开入口，避开画布菜单。
-  .panelReopen {
-    position: absolute;
-    top: calc(59px + var(--titlebarInset, 0px));
-    left: 15px;
-    z-index: 6;
-    display: flex;
-    gap: 6px;
 
-    .el-button {
-      width: 32px;
-      height: 32px;
-      margin: 0;
-      padding: 0;
-    }
-  }
 }
 
 .helpMenu {

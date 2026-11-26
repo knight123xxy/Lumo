@@ -34,9 +34,7 @@ import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox, type ScrollbarInstance } from "element-plus";
 import type { HomeAdvertisement, HomeAdvertisements } from "@lumo/server/channel";
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
-import { createEmptyProject, timelineProjectFile } from "@/pages/workspace/panels/timeline/timelineModel";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
-import useWorkspaceFiles from "@/lib/workspaceFiles";
 import http from "@/lib/http";
 import settings from "@/components/settings/index.vue";
 import bg from "./bg.vue";
@@ -259,7 +257,7 @@ async function openProject(project: Project, destination?: WorkspaceDestination,
       await workspaceStore.openProject(directory, project.directory, pageLifetime.signal, project.mode);
     }
     const opened = workspaceStore.project;
-    workspaceStore.pendingAgentSession = opened && sessionFile ? { directory: opened.directory, file: sessionFile } : null;
+    if (opened && sessionFile) workspaceStore.pendingAgentSession = { directory: opened.directory, file: sessionFile };
     await enterWorkspace(destination ?? (opened?.mode === "edit" ? "timeline" : "canvas"), sessionMode);
   } catch (err) {
     ElMessage.error(axios.isAxiosError<{ message?: string }>(err)
@@ -279,55 +277,24 @@ defineExpose({
   },
 });
 
-// 整集模板：把流水线定位和用户主题拼成创作要求，走与首页输入框相同的新建项目入口。
 async function startPipeline(request: { name: string; summary: string; category: string; topic: string }) {
   if (creating.value || opening.value) return;
-  const directory = await relocationPicker.value?.chooseDirectory();
-  if (!directory || pageLifetime.signal.aborted) return;
-  await createProject({
-    directory,
-    prompt: `按「${request.name}」流水线制作。\n类别：${request.category}\n定位：${request.summary}\n主题与要求：${request.topic}\n请先给出阶段计划与分镜方案，确认后再开始生成。`,
-    attachments: [],
-    model: modelChoices.value[0]?.value ?? "",
-    reasoningEffort: "",
-  });
-}
-
-function inferProjectMode(entries: { name: string; type: string }[]): ProjectMode {
-  return entries.some(entry => entry.type === "file" && entry.name === timelineProjectFile) ? "edit" : "canvas";
-}
-
-async function initializeProject(path: string, requireEmpty = false, mode?: ProjectMode) {
-  const { directory, empty, entries } = await useWorkspaceFiles(path).list("", pageLifetime.signal);
-  if (requireEmpty && !empty) {
-    ElMessage.warning("该文件夹不为空，请重新选择空文件夹；已有项目请从项目列表打开。");
-    return false;
-  }
-  const projectMode = empty ? mode ?? "canvas" : inferProjectMode(entries);
-  if (empty) {
-    const files = useWorkspaceFiles(directory);
-    if (projectMode === "edit") await files.writeJson(timelineProjectFile, createEmptyProject(), true);
-    else await files.writeJson("画布1.json", { lumoCanvas: true, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } }, true);
-  }
-  await workspaceStore.openProject(directory, directory, pageLifetime.signal, projectMode);
-  return true;
-}
-
-async function createProject(request?: NonNullable<typeof workspaceStore.pendingAgentMessage>, destination?: WorkspaceDestination, mode?: ProjectMode) {
-  if (creating.value || opening.value) return;
-  const path = request ? request.directory : await relocationPicker.value?.chooseDirectory();
-  if (!path || creating.value || opening.value || pageLifetime.signal.aborted) return;
   creating.value = true;
   try {
-    if (!await initializeProject(path, !!request || !!mode, mode ?? (destination === "timeline" ? "edit" : undefined))) return;
-    if (request && (request.prompt.trim() || request.attachments?.length)) {
-      workspaceStore.pendingAgentMessage = { ...request, directory: workspaceStore.project!.directory };
-    }
-    await enterWorkspace(destination ?? (workspaceStore.project?.mode === "edit" ? "timeline" : undefined));
-  } catch (err) {
-    ElMessage.error(axios.isAxiosError<{ message?: string }>(err)
-      ? err.response?.data.message || "无法打开或创建项目，请重试"
-      : err instanceof Error ? err.message : "无法打开或创建项目，请重试");
+    const directory = await relocationPicker.value?.chooseDirectory();
+    if (!directory || pageLifetime.signal.aborted) return;
+    const project = await workspaceStore.createProject("canvas", pageLifetime.signal, directory);
+    workspaceStore.pendingAgentMessage = {
+      directory: project.directory,
+      prompt: `按「${request.name}」流水线制作。\n类别：${request.category}\n定位：${request.summary}\n主题与要求：${request.topic}\n请先给出阶段计划与分镜方案，确认后再开始生成。`,
+      model: modelChoices.value[0]?.value ?? "",
+      reasoningEffort: "",
+    };
+    await enterWorkspace("agent");
+  } catch (error) {
+    if (!pageLifetime.signal.aborted) ElMessage.error(axios.isAxiosError<{ message?: string }>(error)
+      ? error.response?.data.message || "无法打开或创建项目，请重试"
+      : error instanceof Error ? error.message : "无法打开或创建项目，请重试");
   } finally {
     creating.value = false;
   }

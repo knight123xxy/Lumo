@@ -55,7 +55,7 @@ import conversation from "./conversation.vue";
 const visible = defineModel<boolean>({ default: false });
 const emit = defineEmits<{ command: [value: string] }>();
 type OpenConversation = { key: number; name: string; file?: string; parentFile?: string; runId?: string; retiredRunIds: Set<string>; subAgents: AgentSubAgent[]; session: AgentConversation | null; initialModel?: string };
-// ACT: 会话实例保留到工作区关闭，让切换后的回复继续接收流式内容。
+// ACT: 同一项目的会话跨页面保留，切项目时停止旧项目的运行并清空会话。
 const conversations = ref<OpenConversation[]>([]);
 const conversationKey = ref(0);
 const selectedConversation = computed(() => conversations.value.find(item => item.key === conversationKey.value));
@@ -252,8 +252,9 @@ async function loadHistory(openLatest = false) {
     // 首条回复结束前会话可能尚未落盘，仍允许从历史菜单切回。
     for (const item of conversations.value) if (item.file) setSessionFile(item, item.file);
     if (openLatest) {
+      if (workspaceStore.pendingAgentSession?.directory === directory) return;
       const session = !workspaceStore.pendingAgentMessage && data.data[0] ? await readConversation(directory, data.data[0].file) : null;
-      if (currentRequest !== requestId) return;
+      if (currentRequest !== requestId || workspaceStore.pendingAgentSession?.directory === directory) return;
       showConversation(session);
       initialized.value = true;
     }
@@ -370,12 +371,11 @@ watch(() => workspaceStore.project?.directory, directory => {
   branchingId.value = undefined;
   historyLoading.value = false;
   showConversation(null);
-  if (visible.value && directory) void loadHistory(!workspaceStore.pendingAgentSession);
 }, { immediate: true, flush: "sync" });
-watch(visible, active => {
-  // 从首页对话列表跳转时保留目标会话，不先打开最新一条。
-  if (active && !initialized.value) void loadHistory(!workspaceStore.pendingAgentSession);
-});
+watch([visible, () => workspaceStore.project?.directory], ([active, directory]) => {
+  // ACT: 等同一轮项目与目标会话都更新后再读历史，避免先打开另一条对话。
+  if (active && directory && !initialized.value) void loadHistory(!workspaceStore.pendingAgentSession);
+}, { immediate: true, flush: "post" });
 // 首页侧栏选中某条对话后，面板就绪时切到该会话一次。
 watch([visible, loading, historyLoading, () => workspaceStore.project?.directory, () => workspaceStore.pendingAgentSession], ([active, busy, reading, directory, pending]) => {
   if (!active || busy || reading || !pending || pending.directory !== directory) return;
