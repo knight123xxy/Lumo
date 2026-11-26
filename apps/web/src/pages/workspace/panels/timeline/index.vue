@@ -160,6 +160,7 @@
         <el-button text size="small" @click="showLegacyTimeline">{{ translate('旧版时间线') }}</el-button>
         <el-button v-if="studioClipUndo" size="small" @click="undoStudioClipEdit">{{ translate('撤销片段修改') }}</el-button>
         <span v-if="!studioEditorReady" role="status">{{ translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
+        <el-button v-if="studioEditorSlow" text size="small" :disabled="openFilmLoading" @click="openStudio()">{{ translate('重新加载剪辑编辑器') }}</el-button>
         <el-button :loading="openFilmLoading && !studioClipId" :disabled="openFilmLoading" @click="requestStudio('listVideos')">{{ translate('读取剪辑视频片段') }}</el-button>
         <el-select v-if="studioClips.length" v-model="studioClipId" :disabled="openFilmLoading" :placeholder="translate('选择视频片段')" style="width: 260px">
           <el-option v-for="clip in studioClips" :key="clip.id" :value="clip.id" :label="`${clip.name} · ${clip.at} s`" />
