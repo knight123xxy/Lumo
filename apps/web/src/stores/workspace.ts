@@ -26,6 +26,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const projectLoadingDrawn = ref(false);
   const projectLoadingVisible = ref(false);
   const pendingAgentMessage = ref<{ directory: string; prompt: string; attachments?: AgentAttachment[]; model: string; reasoningEffort: string } | null>(null);
+  const pendingAgentDraft = ref<{ directory: string; text: string; images?: File[] } | null>(null);
   // ACT: 从首页对话列表跳转时，只记录目标会话文件；工作区打开后由 Agent 面板消费一次并清空。
   const pendingAgentSession = ref<{ directory: string; file: string } | null>(null);
   const activeAgentSession = ref<{ directory: string; file: string } | null>(null);
@@ -82,6 +83,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const opened = await addProject(path, undefined, signal, previousDirectory, { mode: projectMode });
     if (project.value?.directory !== opened.directory) {
       pendingAgentMessage.value = null;
+      pendingAgentDraft.value = null;
       pendingAgentSession.value = null;
     }
     project.value = opened;
@@ -121,7 +123,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (project.value?.directory === path) project.value = null;
   }
 
-  return { project, projectList, sceneList, projectLoading, projectLoadingDrawn, projectLoadingVisible, pendingAgentMessage, pendingAgentSession, activeAgentSession, sidebarSessionChange, agentHistoryChange, addProject, addScene, renameScene, removeScene, openProject, createProject, renameProject, updateProjectMetadata, removeProject };
+  return { project, projectList, sceneList, projectLoading, projectLoadingDrawn, projectLoadingVisible, pendingAgentMessage, pendingAgentDraft, pendingAgentSession, activeAgentSession, sidebarSessionChange, agentHistoryChange, addProject, addScene, renameScene, removeScene, openProject, createProject, renameProject, updateProjectMetadata, removeProject };
 }, {
   persist: {
     key: "lumo.projectList",

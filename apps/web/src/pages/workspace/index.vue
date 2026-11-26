@@ -32,6 +32,8 @@
         :ref="setTimelinePanel"
         :directory="workspaceStore.project?.directory ?? ''"
         :openAutomaticFilm="openAutomaticFilm"
+        :openFilmAvailable="openFilmAvailable"
+        :canvasKey="canvasPanelRef?.canvasReady ? canvasPanelRef.activeKey : undefined"
         @automaticFilmOpened="consumeAutomaticFilm"
         @send-to-canvas="sendClipToCanvas" />
     </keep-alive>
@@ -137,6 +139,7 @@ function runCanvasCommand(command: string) {
     case "search": canvasPanelRef.value?.openNodeSearch(); break;
     case "hand": selectedTool.value = selectedTool.value === "move" ? "hand" : "move"; break;
     case "sendTimeline": void sendVideoToTimeline(); break;
+    case "sendStudio": if (openFilmAvailable.value) void sendVideoToTimeline(true); break;
     case "previs": previsInputVisible.value = true; break;
     case "previsScene": void openScenePrevis(); break;
     case "shot": void prepareShotVideo(); break;
@@ -412,7 +415,29 @@ function setTimelinePanel(value: Element | ComponentPublicInstance | null) {
   const directory = workspaceStore.project?.directory;
   if (value && directory) timelinePanelCache.value = { directory, instance: value as InstanceType<typeof timelinePanel> };
 }
-const getCanvasContext = () => canvasPanelRef.value?.getCanvasContext();
+function getCanvasContext() {
+  const canvas = canvasPanelRef.value?.getCanvasContext();
+  const timeline = timelinePanelRef.value;
+  const directory = workspaceStore.project?.directory;
+  const studioSelection = activePanel.value === "timeline" && timeline?.studioEditAvailable() === true;
+  if (!studioSelection || !timeline) return canvas;
+  return {
+    ...canvas,
+    id: canvas?.id ?? "",
+    tools: canvas?.tools ?? [],
+    studioSelection,
+    call(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
+      controlLifetime.signal.throwIfAborted();
+      if (directory !== workspaceStore.project?.directory) throw new Error(translate("工作目录已切换"));
+      if (request.name === "setStudioClipVolume") return timeline.setStudioClipProperty("volume", request.args, signal);
+      if (request.name === "setStudioClipSpeed") return timeline.setStudioClipProperty("speed", request.args, signal);
+      if (request.name === "trimStudioClip") return timeline.setStudioClipProperty("time", request.args, signal);
+      if (request.name === "setStudioClipDisabled") return timeline.setStudioClipProperty("disabled", request.args, signal);
+      if (!canvas) throw new Error("画布尚未就绪");
+      return canvas.call(request, signal);
+    },
+  };
+}
 const getMentionSource = () => canvasPanelRef.value?.mentionSource;
 provide("performWorkspaceFileAction", (directory: string, action: "copy" | "rename" | "move" | "delete", path: string, target?: string, entryType: "canvas" | "directory" = "canvas") =>
   documentPanelRef.value ? documentPanelRef.value.performFileAction(directory, action, path, target, entryType) : performFileAction(directory, action, path, target));
@@ -531,6 +556,7 @@ function createSidebarProject(mode: ProjectMode) {
 const canvasMenu = computed(() => activePanel.value === "canvas" && workspaceStore.project ? {
   canvasBlocked: !canvasPanelRef.value?.canvasReady || settingsVisible.value,
   hand: selectedTool.value === "hand",
+  openFilmAvailable: openFilmAvailable.value,
   sendBlocked: !canvasPanelRef.value?.selectedVideoOutput || sendingVideo.value,
   previsBlocked: !!previs.value || !canvasPanelRef.value?.canvasListReady,
   hasScene: !!selectedDramaScene.value,
@@ -590,23 +616,37 @@ onBeforeRouteLeave(async () => {
 const sendingVideo = ref(false);
 
 // 剪辑→画布：选中片段直接在画布上生成视频节点，不切换面板。
-async function sendClipToCanvas() {
+async function sendClipToCanvas(studioVideo?: { path: string; name: string; mimeType: string }, studioDirectory?: string, studioCanvasKey?: string) {
   const directory = workspaceStore.project?.directory;
+  if (studioVideo && (!studioDirectory || studioDirectory !== directory)) return;
   const canvas = canvasPanelRef.value;
   const timeline = timelinePanelRef.value;
   if (!directory || !canvas || !timeline) return;
-  const video = timeline.getSelectedVideo();
+  const video = studioVideo ?? timeline.getSelectedVideo();
   if (!video) return;
   try {
-    if (!canvas.canvasId || !canvas.canvasReady) throw new Error(translate("画布尚未就绪"));
-    await canvas.addTemplateVideo(directory, canvas.canvasId, video);
+    if (studioVideo) {
+      if (!studioCanvasKey) throw new Error(translate("画布尚未就绪"));
+      await canvas.addStudioVideo(directory, studioCanvasKey, video);
+    } else {
+      if (!canvas.canvasId) throw new Error(translate("画布尚未就绪"));
+      await canvas.addTemplateVideo(directory, canvas.canvasId, video);
+    }
     ElMessage.success(translate("片段已作为视频节点添加到画布"));
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : translate("发送到画布失败"));
   }
 }
 
-async function sendVideoToTimeline() {
+const openFilmAvailable = ref(false);
+function updateStudioAvailability() {
+  openFilmAvailable.value = (window as Window & { lumoOpenFilmAvailable?: boolean }).lumoOpenFilmAvailable === true;
+}
+window.addEventListener("lumo:open-film-available", updateStudioAvailability);
+updateStudioAvailability();
+onScopeDispose(() => window.removeEventListener("lumo:open-film-available", updateStudioAvailability));
+
+async function sendVideoToTimeline(openFilm = false) {
   const video = canvasPanelRef.value?.selectedVideoOutput;
   const directory = workspaceStore.project?.directory;
   if (!video || !directory || sendingVideo.value) return;
@@ -616,6 +656,10 @@ async function sendVideoToTimeline() {
     const signal = AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(20000)]);
     const timeline = await waitForControlValue(() => timelinePanelRef.value?.ready ? timelinePanelRef.value : undefined, signal);
     if (workspaceStore.project?.directory !== directory) throw new Error(translate("工作目录已切换"));
+    if (openFilm) {
+      timeline.openStudio(video.path);
+      return;
+    }
     await timeline.appendCanvasVideo(video);
     ElMessage.success(translate("视频已追加到时间线"));
   } catch (error) {

@@ -32,6 +32,7 @@
           <el-dropdown-item command="search" :disabled="workspacePage.canvasMenu.canvasBlocked">{{ translate('搜索节点') }}</el-dropdown-item>
           <el-dropdown-item command="hand">{{ workspacePage.canvasMenu.hand ? translate('切换为移动工具') : translate('切换为抓手') }}</el-dropdown-item>
           <el-dropdown-item command="sendTimeline" :disabled="workspacePage.canvasMenu.sendBlocked">{{ translate('发送到剪辑') }}</el-dropdown-item>
+          <el-dropdown-item v-if="workspacePage.canvasMenu.openFilmAvailable" command="sendStudio" :disabled="workspacePage.canvasMenu.sendBlocked">{{ translate('发送到 OpenFilm Studio') }}</el-dropdown-item>
           <el-dropdown-item command="previs" :disabled="workspacePage.canvasMenu.previsBlocked">{{ translate('白模预演') }}</el-dropdown-item>
           <el-dropdown-item v-if="workspacePage.canvasMenu.hasScene" command="previsScene" :disabled="workspacePage.canvasMenu.sceneBlocked">{{ translate('预演当前场景') }}</el-dropdown-item>
           <el-dropdown-item v-if="workspacePage.canvasMenu.hasShot" command="shot" :disabled="workspacePage.canvasMenu.shotBlocked">{{ translate('转为视频生成节点') }}</el-dropdown-item>
@@ -72,6 +73,7 @@ type WorkspaceAgentPage = {
   canvasMenu?: {
     canvasBlocked: boolean;
     hand: boolean;
+    openFilmAvailable: boolean;
     sendBlocked: boolean;
     previsBlocked: boolean;
     hasScene: boolean;
@@ -117,6 +119,10 @@ watch(() => workspaceStore.pendingAgentSession, pending => {
 });
 watch(() => workspaceStore.pendingAgentMessage, message => {
   if (message?.directory === workspaceStore.project?.directory && message) agentVisible.value = true;
+});
+
+watch(() => workspaceStore.pendingAgentDraft, draft => {
+  if (draft && draft.directory === workspaceStore.project?.directory) agentVisible.value = true;
 });
 
 provide("canvas", () => workspacePage.value?.getCanvasContext());
