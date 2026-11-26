@@ -31,36 +31,17 @@
         :key="workspaceStore.project?.directory"
         :ref="setTimelinePanel"
         :directory="workspaceStore.project?.directory ?? ''"
-        :openAutomaticFilm="openAutomaticFilm"
         :openFilmAvailable="openFilmAvailable"
         :canvasKey="canvasPanelRef?.canvasReady ? canvasPanelRef.activeKey : undefined"
-        @automaticFilmOpened="consumeAutomaticFilm"
         @send-to-canvas="sendClipToCanvas" />
     </keep-alive>
     <sceneProject v-if="previs" :directory="previs.directory" :projectPath="previs.path" :script="previs.script" @close="previs = undefined" />
-    <el-dialog v-model="dramaVisible" :title="translate('短剧工作流')" width="min(620px, calc(100vw - 32px))"
-      :closeOnClickModal="!dramaBusy" :closeOnPressEscape="!dramaBusy" :showClose="!dramaBusy">
-      <dramaDraft v-if="dramaVisible && workspaceStore.project" :key="workspaceStore.project.directory" v-model:script="dramaScript"
-        :directory="workspaceStore.project.directory" @busy="dramaBusy = $event" @saved="openWorkspaceDramaDraft" />
-    </el-dialog>
-    <el-dialog v-model="marketingVisible" :title="translate('营销脚本')" width="min(620px, calc(100vw - 32px))"
-      :closeOnClickModal="!marketingBusy" :closeOnPressEscape="!marketingBusy" :showClose="!marketingBusy">
-      <marketingDraft v-if="marketingVisible && workspaceStore.project" :key="workspaceStore.project.directory"
-        :directory="workspaceStore.project.directory" @busy="marketingBusy = $event" @saved="openWorkspaceMarketingDraft" />
-    </el-dialog>
     <el-dialog v-model="previsInputVisible" :title="translate('白模预演')" width="min(620px, calc(100vw - 32px))">
       <el-input v-model="previsScript" type="textarea" :rows="6" :maxlength="6000" :aria-label="translate('单场剧本')" />
       <template #footer>
         <el-button type="primary" :disabled="!previsScript.trim()" @click="openStandaloneWorkspacePrevis">{{ translate('生成白模预演') }}</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="canvasFilmVisible" :title="translate('一键成片')" width="min(620px, calc(100vw - 32px))"
-      :closeOnClickModal="!canvasFilmBusy" :closeOnPressEscape="!canvasFilmBusy" :showClose="!canvasFilmBusy">
-      <filmDraft v-if="canvasFilmVisible && workspaceStore.project" :key="workspaceStore.project.directory" v-model:topic="canvasFilmTopic"
-        :directory="workspaceStore.project.directory" :existingTimeline="timelinePanelRef?.getTemplateTimeline()" @busy="canvasFilmBusy = $event" @generated="openCanvasFilmDraft" />
-    </el-dialog>
-    <templateDialog v-if="canvasTemplate" :modelValue="true" canvas :directory="canvasTemplate.directory" :assets="canvasTemplate.timeline.assets.value"
-      :busy="canvasTemplate.timeline.busy.value" :importFiles="canvasTemplate.timeline.importFiles" :saveVideo="saveCanvasTemplateVideo" @update:modelValue="closeCanvasTemplate" />
     <settings ref="settingsDialog" v-model="settingsVisible" />
     <el-dialog v-model="contactVisible" :title="contactInfo.title" width="min(360px, calc(100vw - 32px))" alignCenter appendToBody>
       <div class="contactContent">
@@ -81,7 +62,7 @@
 
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
-import { computed, defineAsyncComponent, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
+import { computed, defineAsyncComponent, effectScope, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import axios from "axios";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -93,30 +74,19 @@ import anonymousData from "@/lib/anonymousData";
 import { useProviderBalances } from "@/lib/providerBilling";
 import canvasPanel from "./panels/canvas/canvasHost.vue";
 import { isScriptDraftPath } from "./components/scriptBreakdown";
-import filmDraft from "./components/filmDraft.vue";
-import dramaDraft from "./components/dramaDraft.vue";
-import marketingDraft from "./components/marketingDraft.vue";
-import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
-import templateDialog from "./panels/timeline/components/templateDialog.vue";
+import type { AutomaticFilmDraft } from "./panels/timeline/automaticFilm";
 import { useTimeline } from "./panels/timeline/useTimeline";
+import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
 
 const documentPanel = defineAsyncComponent(() => import("./panels/document/index.vue"));
 const timelinePanel = defineAsyncComponent(() => import("./panels/timeline/index.vue"));
 
 const route = useRoute();
 const router = useRouter();
-const openAutomaticFilm = ref(route.query.automaticFilm === "1");
-// 直接用 useWorkspaceStore()，避免在 workspaceStore 常量初始化前触发 TDZ。
 const projectMode = () => useWorkspaceStore().project?.mode;
 const activePanel = ref<"canvas" | "document" | "timeline">(
-  openAutomaticFilm.value || route.query.panel === "timeline" || route.query.panel !== "canvas" && projectMode() === "edit" ? "timeline" : "canvas",
+  route.query.panel === "timeline" || route.query.panel !== "canvas" && projectMode() === "edit" ? "timeline" : "canvas",
 );
-function consumeAutomaticFilm() {
-  openAutomaticFilm.value = false;
-  const query = { ...route.query };
-  delete query.automaticFilm;
-  void router.replace({ query });
-}
 const selectedTool = ref<"move" | "hand">("move");
 const sideButtonEvents = ["mousedown", "mouseup", "auxclick"] as const;
 // 鼠标侧键会直接触发原生历史导航，需在 DOM 事件阶段拦截，避免生成中的工作区被误关闭。
@@ -133,13 +103,11 @@ onScopeDispose(() => {
 const workspaceStore = useWorkspaceStore();
 useProviderBalances();
 function runCanvasCommand(command: string) {
-  if (command.startsWith("wf-")) return openWorkflowSettings(command.slice(3));
   switch (command) {
     case "add": canvasPanelRef.value?.addNodeAtPointer(); break;
     case "search": canvasPanelRef.value?.openNodeSearch(); break;
     case "hand": selectedTool.value = selectedTool.value === "move" ? "hand" : "move"; break;
     case "sendTimeline": void sendVideoToTimeline(); break;
-    case "sendStudio": if (openFilmAvailable.value) void sendVideoToTimeline(true); break;
     case "previs": previsInputVisible.value = true; break;
     case "previsScene": void openScenePrevis(); break;
     case "shot": void prepareShotVideo(); break;
@@ -147,19 +115,6 @@ function runCanvasCommand(command: string) {
   }
 }
 
-async function openWorkflowSettings(id: string) {
-  const directory = workspaceStore.project?.directory;
-  if (!directory || switchingProject.value) return;
-  if (id === "template") return openWorkspaceTemplate();
-  if (id === "drama" || id === "marketing") {
-    if (!await switchPanel("canvas") || directory !== workspaceStore.project?.directory || controlLifetime.signal.aborted) return;
-  }
-  switch (id) {
-    case "drama": dramaVisible.value = true; break;
-    case "marketing": marketingVisible.value = true; break;
-    case "film": canvasFilmVisible.value = true; break;
-  }
-}
 const settingsVisible = ref(false);
 const settingsDialog = ref<InstanceType<typeof settings>>();
 provide("openSettingsPanel", (id: string) => settingsDialog.value?.openPanel(id));
@@ -186,23 +141,6 @@ function showContact(type: "community" | "business") {
   contactVisible.value = true;
 }
 const canvasPanelRef = ref<InstanceType<typeof canvasPanel>>();
-const marketingVisible = ref(false);
-const marketingBusy = ref(false);
-
-async function openWorkspaceMarketingDraft(directory: string, path: string) {
-  const panel = canvasPanelRef.value;
-  if (!panel || workspaceStore.project?.directory !== directory) return;
-  try {
-    await panel.activateCanvas(path);
-    marketingVisible.value = false;
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : translate("打开营销脚本失败"));
-  }
-}
-
-const canvasFilmVisible = ref(route.query.film === "1");
-const canvasFilmTopic = ref("");
-const canvasFilmBusy = ref(false);
 const previsInputVisible = ref(route.query.previs === "1");
 watch(previsInputVisible, visible => {
   if (visible || route.query.previs !== "1") return;
@@ -218,96 +156,6 @@ function openStandaloneWorkspacePrevis() {
   if (!directory || !script || previs.value) return;
   previs.value = { directory, path: `白模预演-${crypto.randomUUID()}.json`, script };
   previsInputVisible.value = false;
-}
-
-async function openCanvasFilmDraft(directory: string) {
-  if (workspaceStore.project?.directory !== directory) return;
-  canvasFilmVisible.value = false;
-  await switchPanel("timeline");
-}
-watch(canvasFilmVisible, visible => {
-  if (visible || route.query.film !== "1") return;
-  const query = { ...route.query };
-  delete query.film;
-  void router.replace({ query });
-});
-
-const dramaVisible = ref(route.query.drama === "1");
-const dramaScript = ref("");
-const dramaBusy = ref(false);
-
-async function openWorkspaceDramaDraft(directory: string, path: string) {
-  if (workspaceStore.project?.directory !== directory) return;
-  workspaceStore.updateProjectMetadata(directory, { category: "drama" });
-  try {
-    await canvasPanelRef.value?.activateCanvas(path);
-    dramaVisible.value = false;
-    dramaScript.value = "";
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : translate("打开分镜草稿失败"));
-  }
-}
-
-watch(dramaVisible, visible => {
-  if (visible || route.query.drama !== "1") return;
-  const query = { ...route.query };
-  delete query.drama;
-  void router.replace({ query });
-});
-const openingTemplate = ref(false);
-const canvasTemplate = shallowRef<{ directory: string; canvasPath: string; timeline: ReturnType<typeof useTimeline>; ownsTimeline: boolean }>();
-
-function closeCanvasTemplate() {
-  if (canvasTemplate.value?.ownsTimeline) canvasTemplate.value.timeline.dispose();
-  canvasTemplate.value = undefined;
-}
-onScopeDispose(closeCanvasTemplate);
-
-async function openCanvasTemplate() {
-  const directory = workspaceStore.project?.directory;
-  const panel = canvasPanelRef.value;
-  if (!directory || !panel?.canvasReady || canvasTemplate.value || openingTemplate.value) return;
-  const canvasPath = panel.canvasId;
-  openingTemplate.value = true;
-  const existingTimeline = timelinePanelRef.value?.getTemplateTimeline();
-  const timeline = existingTimeline ?? useTimeline(directory);
-  try {
-    if (existingTimeline) {
-      await waitForControlValue(() => timeline.ready.value || undefined, controlLifetime.signal);
-    } else {
-      await timeline.load(true);
-    }
-    if (!controlLifetime.signal.aborted && workspaceStore.project?.directory === directory && canvasPanelRef.value?.canvasId === canvasPath) {
-      canvasTemplate.value = { directory, canvasPath, timeline, ownsTimeline: !existingTimeline };
-    }
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : translate("读取剪辑工程失败"));
-  } finally {
-    if (!existingTimeline && canvasTemplate.value?.timeline !== timeline) timeline.dispose();
-    openingTemplate.value = false;
-  }
-}
-
-async function openWorkspaceTemplate() {
-  const directory = workspaceStore.project?.directory;
-  if (!directory || switchingProject.value) return;
-  try {
-    if (!await switchPanel("canvas")) return;
-    const ready = await waitForControlValue(() => {
-      if (workspaceStore.project?.directory !== directory) return false;
-      return canvasPanelRef.value?.canvasReady || undefined;
-    }, AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(10000)]));
-    if (ready && workspaceStore.project?.directory === directory) await openCanvasTemplate();
-  } catch (error) {
-    if (!controlLifetime.signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("画布尚未就绪"));
-  }
-}
-
-async function saveCanvasTemplateVideo(video: { path: string; name: string; mimeType: string }) {
-  const target = canvasTemplate.value;
-  const panel = canvasPanelRef.value;
-  if (!target || !panel) throw new Error(translate("画布尚未就绪"));
-  await panel.addTemplateVideo(target.directory, target.canvasPath, video);
 }
 
 const sceneProject = defineAsyncComponent(() => import("./components/sceneProject.vue"));
@@ -384,15 +232,6 @@ watch([() => route.query.generation, () => canvasPanelRef.value?.canvasReady], a
     openingGeneration = false;
   }
 }, { flush: "post" });
-watch([() => route.query.template, () => canvasPanelRef.value?.canvasReady], async ([template, ready]) => {
-  if (template !== "1" || !ready || activePanel.value !== "canvas") return;
-  await openCanvasTemplate();
-  if (canvasTemplate.value && route.query.template === "1") {
-    const query = { ...route.query };
-    delete query.template;
-    await router.replace({ query });
-  }
-}, { flush: "post" });
 // ACT: 画布自身的加载态就地显示，不再触发全屏加载页遮挡侧栏与对话框。
 onScopeDispose(() => { workspaceStore.projectLoading = false; });
 const documentPanelCache = shallowRef<{ directory: string; instance: InstanceType<typeof documentPanel> }>();
@@ -420,23 +259,62 @@ function getCanvasContext() {
   const timeline = timelinePanelRef.value;
   const directory = workspaceStore.project?.directory;
   const studioSelection = activePanel.value === "timeline" && timeline?.studioEditAvailable() === true;
-  if (!studioSelection || !timeline) return canvas;
+  if (!directory || (!canvas && activePanel.value !== "timeline")) return canvas;
   return {
     ...canvas,
     id: canvas?.id ?? "",
     tools: canvas?.tools ?? [],
     studioSelection,
+    automaticFilm: true,
     call(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
       controlLifetime.signal.throwIfAborted();
       if (directory !== workspaceStore.project?.directory) throw new Error(translate("工作目录已切换"));
-      if (request.name === "setStudioClipVolume") return timeline.setStudioClipProperty("volume", request.args, signal);
-      if (request.name === "setStudioClipSpeed") return timeline.setStudioClipProperty("speed", request.args, signal);
-      if (request.name === "trimStudioClip") return timeline.setStudioClipProperty("time", request.args, signal);
-      if (request.name === "setStudioClipDisabled") return timeline.setStudioClipProperty("disabled", request.args, signal);
+      if (request.name === "createAutomaticFilm") {
+        const { topic, videoPaths } = request.args;
+        if (typeof topic !== "string" || !Array.isArray(videoPaths) || !videoPaths.length || !videoPaths.every((path): path is string => typeof path === "string")) {
+          throw new Error(translate("成片主题或视频素材无效"));
+        }
+        return createFilmFromConversation(directory, topic, videoPaths, signal);
+      }
+      if (timeline && request.name === "setStudioClipVolume") return timeline.setStudioClipProperty("volume", request.args, signal);
+      if (timeline && request.name === "setStudioClipSpeed") return timeline.setStudioClipProperty("speed", request.args, signal);
+      if (timeline && request.name === "trimStudioClip") return timeline.setStudioClipProperty("time", request.args, signal);
+      if (timeline && request.name === "setStudioClipDisabled") return timeline.setStudioClipProperty("disabled", request.args, signal);
       if (!canvas) throw new Error("画布尚未就绪");
       return canvas.call(request, signal);
     },
   };
+}
+const pendingFilmDraft = shallowRef<{ directory: string; draft: AutomaticFilmDraft }>();
+watch([timelinePanelRef, pendingFilmDraft], ([panel, pending]) => {
+  if (!panel || !pending || pending.directory !== workspaceStore.project?.directory) return;
+  panel.offerFilmDraft(pending.draft);
+  pendingFilmDraft.value = undefined;
+}, { flush: "post" });
+watch(() => workspaceStore.project?.directory, () => { pendingFilmDraft.value = undefined; }, { flush: "sync" });
+let generatingFilm = false;
+async function createFilmFromConversation(directory: string, topic: string, videoPaths: string[], signal?: AbortSignal) {
+  if (generatingFilm) throw new Error(translate("已有成片任务正在运行"));
+  const timeline = timelinePanelRef.value?.getTemplateTimeline();
+  const scope = timeline ? undefined : effectScope();
+  const target = timeline ?? scope!.run(() => useTimeline(directory))!;
+  const lifetimeSignal = signal ? AbortSignal.any([controlLifetime.signal, signal]) : controlLifetime.signal;
+  generatingFilm = true;
+  try {
+    if (!target.ready.value) {
+      if (timeline) await waitForControlValue(() => timeline.ready.value || undefined, lifetimeSignal);
+      else await target.load(true);
+    }
+    const draft = await target.createFilmFromConversation(topic, videoPaths, lifetimeSignal);
+    pendingFilmDraft.value = { directory, draft };
+    return { timeline: "剪辑工程已保存", duration: draft.duration, hasVideoGaps: draft.hasVideoGaps };
+  } finally {
+    if (scope) {
+      target.dispose();
+      scope.stop();
+    }
+    generatingFilm = false;
+  }
 }
 const getMentionSource = () => canvasPanelRef.value?.mentionSource;
 provide("performWorkspaceFileAction", (directory: string, action: "copy" | "rename" | "move" | "delete", path: string, target?: string, entryType: "canvas" | "directory" = "canvas") =>
@@ -512,7 +390,7 @@ async function changeSidebarProject<T>(action: () => Promise<T>) {
 }
 
 async function prepareProjectSwitch() {
-  if (canvasPanelRef.value?.saveBusy || sendingVideo.value || openingTemplate.value || canvasTemplate.value || canvasFilmBusy.value || dramaBusy.value || marketingBusy.value || previs.value) {
+  if (canvasPanelRef.value?.saveBusy || sendingVideo.value || generatingFilm || previs.value) {
     throw new Error(translate("项目正在处理，请稍后再切换"));
   }
   await flushSave();
@@ -554,7 +432,6 @@ function createSidebarProject(mode: ProjectMode) {
 const canvasMenu = computed(() => activePanel.value === "canvas" && workspaceStore.project ? {
   canvasBlocked: !canvasPanelRef.value?.canvasReady || settingsVisible.value,
   hand: selectedTool.value === "hand",
-  openFilmAvailable: openFilmAvailable.value,
   sendBlocked: !canvasPanelRef.value?.selectedVideoOutput || sendingVideo.value,
   previsBlocked: !!previs.value || !canvasPanelRef.value?.canvasListReady,
   hasScene: !!selectedDramaScene.value,
@@ -564,13 +441,13 @@ const canvasMenu = computed(() => activePanel.value === "canvas" && workspaceSto
 } : undefined);
 
 defineExpose({
+  agentMode: computed(() => activePanel.value === "timeline" ? "edit" as const : "canvas" as const),
   agentReady: computed(() => activePanel.value === "timeline" ? !!timelinePanelRef.value?.ready : !!getCanvasContext()),
   canvasMenu,
   runCanvasCommand,
   getCanvasContext,
   getMentionSource,
   activateCanvas: () => switchPanel("canvas"),
-  openWorkspaceTemplate,
   navigationBusy: switchingProject,
   openSidebarProject,
   createSidebarProject,
@@ -581,7 +458,7 @@ defineExpose({
 });
 
 onBeforeRouteLeave(async () => {
-  if (switchingProject.value || canvasPanelRef.value?.saveBusy) {
+  if (switchingProject.value || generatingFilm || canvasPanelRef.value?.saveBusy) {
     ElMessage.warning("画布操作尚未完成，请稍后退出");
     return false;
   }
@@ -644,7 +521,7 @@ window.addEventListener("lumo:open-film-available", updateStudioAvailability);
 updateStudioAvailability();
 onScopeDispose(() => window.removeEventListener("lumo:open-film-available", updateStudioAvailability));
 
-async function sendVideoToTimeline(openFilm = false) {
+async function sendVideoToTimeline() {
   const video = canvasPanelRef.value?.selectedVideoOutput;
   const directory = workspaceStore.project?.directory;
   if (!video || !directory || sendingVideo.value) return;
@@ -654,7 +531,7 @@ async function sendVideoToTimeline(openFilm = false) {
     const signal = AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(20000)]);
     const timeline = await waitForControlValue(() => timelinePanelRef.value?.ready ? timelinePanelRef.value : undefined, signal);
     if (workspaceStore.project?.directory !== directory) throw new Error(translate("工作目录已切换"));
-    if (openFilm) {
+    if (openFilmAvailable.value) {
       timeline.openStudio(video.path);
       return;
     }

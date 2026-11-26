@@ -1,7 +1,7 @@
 <template>
   <section class="timelinePanel" aria-label="时间线剪辑" tabindex="0" @keydown="handleKeydown">
-    <header class="topBar">
-      <button class="backButton" type="button" :aria-label="translate('返回首页')" :title="translate('返回首页')" @click="router.push('/home')">
+    <header v-show="!openFilmUrl" class="topBar">
+      <button class="backButton" type="button" :aria-label="translate('返回应用市场')" :title="translate('返回应用市场')" @click="router.push('/home')">
         <icon-home :size="16" aria-hidden="true" />
       </button>
       <div class="projectName">
@@ -32,15 +32,12 @@
         </div>
         <span class="actionDivider" aria-hidden="true" />
         <div class="actionGroup">
-        <el-button v-if="openFilmAvailable && studioDraft" size="small" :disabled="openFilmLoading || busy" @click="requestStudio('importDraft', { draft: studioDraft })">{{ translate('发送成片草稿到 Studio') }}</el-button>
-        <el-button v-if="openFilmAvailable && studioSilenceOutput" size="small" :disabled="openFilmLoading || busy" @click="sendStudioSilence">{{ translate('发送口播剪辑到 Studio') }}</el-button>
-        <el-button v-if="openFilmAvailable && studioTemplate" size="small" :disabled="openFilmLoading || busy" @click="requestStudio('open', { videoPath: studioTemplate, template: true })">{{ translate('发送模板到 Studio') }}</el-button>
-        <el-button v-if="openFilmAvailable && selectedClip?.kind === 'effect'" size="small" :disabled="openFilmLoading || busy" @click="sendStudioEffect">{{ translate('发送动效到 Studio') }}</el-button>
-        <el-button v-if="studioClipUndo" size="small" @click="undoStudioClipEdit">{{ translate('撤销 Studio 片段修改') }}</el-button>
-        <el-button v-if="openFilmAvailable && duration" size="small" :loading="preparingLegacyImport" :disabled="!timeline.ready.value || busy || openFilmLoading" @click="importStudioLegacy">{{ translate('复制旧时间线到 Studio') }}</el-button>
-        <el-button v-if="openFilmAvailable" size="small" :loading="openFilmLoading" :disabled="busy" @click="openStudio()">OpenFilm Studio</el-button>
-        <el-button size="small" :disabled="!timeline.ready.value || busy" @click="templateVisible = true">{{ translate('整集模板') }}</el-button>
-        <el-button size="small" :disabled="!timeline.ready.value || busy" @click="automaticFilmVisible = true">{{ translate('一键成片') }}</el-button>
+        <el-button v-if="openFilmAvailable && studioDraft" size="small" :disabled="openFilmLoading || busy" @click="requestStudio('importDraft', { draft: studioDraft })">{{ translate('发送成片草稿到剪辑编辑器') }}</el-button>
+        <el-button v-if="openFilmAvailable && studioSilenceOutput" size="small" :disabled="openFilmLoading || busy" @click="sendStudioSilence">{{ translate('发送口播剪辑到剪辑编辑器') }}</el-button>
+        <el-button v-if="openFilmAvailable && selectedClip?.kind === 'effect'" size="small" :disabled="openFilmLoading || busy" @click="sendStudioEffect">{{ translate('发送动效到剪辑编辑器') }}</el-button>
+        <el-button v-if="studioClipUndo" size="small" @click="undoStudioClipEdit">{{ translate('撤销剪辑片段修改') }}</el-button>
+        <el-button v-if="openFilmAvailable && duration" size="small" :loading="preparingLegacyImport" :disabled="!timeline.ready.value || busy || openFilmLoading" @click="importStudioLegacy">{{ translate('复制旧时间线到剪辑编辑器') }}</el-button>
+        <el-button v-if="openFilmAvailable" size="small" :loading="openFilmLoading" :disabled="busy" @click="openStudio()">{{ translate('打开剪辑编辑器') }}</el-button>
         <el-button class="exportButton" type="primary" size="small" :disabled="!duration || busy" @click="exportVisible = true">
           <icon-download :size="15" />
           {{ translate("导出") }}
@@ -49,14 +46,14 @@
       </div>
     </header>
 
-    <div class="timelineBody">
+    <div v-show="!openFilmUrl" class="timelineBody">
       <div class="leftPane">
         <div class="leftTabs" role="tablist" :aria-label="translate('剪辑面板')">
           <button class="leftTab" :class="{ active: leftTab === 'assets' }" type="button" role="tab" @click="leftTab = 'assets'">{{ translate("素材") }}</button>
           <button class="leftTab" :class="{ active: leftTab === 'effects' }" type="button" role="tab" @click="leftTab = 'effects'">{{ translate('效果') }}</button>
           <button class="leftTab" :class="{ active: leftTab === 'styles' }" type="button" role="tab" @click="leftTab = 'styles'">{{ translate("风格") }}</button>
         </div>
-        <assetLibrary v-show="leftTab === 'assets'" ref="assetLibraryRef" class="assetPane" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
+        <assetLibrary v-show="leftTab === 'assets'" class="assetPane" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
         <form v-show="leftTab === 'effects'" class="effectForm assetPane" @submit.prevent="addLowerThird">
           <el-select v-model="effectId" :aria-label="translate('效果样式')" :disabled="busy">
             <el-option v-for="effect in effects" :key="effect.id" :label="effect.name" :value="effect.id" />
@@ -156,25 +153,13 @@
       <el-button v-else class="propertyToggle" text size="small" :aria-label="translate('显示属性面板')" @click="propertyVisible = true"><icon-chevron-left :size="16" /></el-button>
     </div>
 
-    <div v-if="!hasContent && leftTab !== 'effects'" class="emptyOverlay">
-      <div class="emptyCard">
-        <p class="emptyTitle">{{ translate("导入素材开始剪辑") }}</p>
-        <p class="emptyTip">{{ translate("上传视频、音频、图片或字幕，拖到时间线即可编排。") }}</p>
-        <div class="emptyActions">
-          <el-button type="primary" @click="openAssetPicker">{{ translate("导入素材") }}</el-button>
-          <el-button :disabled="!timeline.ready.value || busy" @click="automaticFilmVisible = true">{{ translate("一键成片") }}</el-button>
-          <el-button :disabled="!timeline.ready.value || busy" @click="templateVisible = true">{{ translate("整集模板") }}</el-button>
-        </div>
-        <p class="emptyHint">{{ translate("也可以在画布生成素材后「发送到剪辑」，或让 Agent 直接安排。") }}</p>
-      </div>
-    </div>
-
-    <templateDialog v-model="templateVisible" :directory="directory" :assets="assets" :busy="busy" :importFiles="timeline.importFiles" @generated="onTemplateGenerated" />
-    <automaticFilmDialog v-model="automaticFilmVisible" :directory="directory" :assets="assets" :busy="busy" :importFiles="timeline.importFiles" :createFilm="timeline.createAutomaticFilm" :currentStyle="project.style" @generated="onFilmGenerated" />
-    <el-dialog v-if="openFilmUrl" :modelValue="true" title="OpenFilm Studio" fullscreen @update:modelValue="openFilmUrl = ''">
+    <section v-if="openFilmUrl" class="embeddedEditor" :aria-label="translate('剪辑工作区')">
       <div class="studioTransfer">
-        <span v-if="!studioEditorReady" role="status">{{ translate(studioEditorSlow ? '尚未收到 Studio 时间线就绪信号，可关闭后重试' : '正在加载 Studio 时间线…') }}</span>
-        <el-button :loading="openFilmLoading && !studioClipId" :disabled="openFilmLoading" @click="requestStudio('listVideos')">{{ translate('读取 Studio 视频片段') }}</el-button>
+        <el-button v-if="studioDraft" size="small" :disabled="openFilmLoading" @click="requestStudio('importDraft', { draft: studioDraft })">{{ translate('加入成片草稿') }}</el-button>
+        <el-button text size="small" @click="showLegacyTimeline">{{ translate('旧版时间线') }}</el-button>
+        <el-button v-if="studioClipUndo" size="small" @click="undoStudioClipEdit">{{ translate('撤销片段修改') }}</el-button>
+        <span v-if="!studioEditorReady" role="status">{{ translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
+        <el-button :loading="openFilmLoading && !studioClipId" :disabled="openFilmLoading" @click="requestStudio('listVideos')">{{ translate('读取剪辑视频片段') }}</el-button>
         <el-select v-if="studioClips.length" v-model="studioClipId" :disabled="openFilmLoading" :placeholder="translate('选择视频片段')" style="width: 260px">
           <el-option v-for="clip in studioClips" :key="clip.id" :value="clip.id" :label="`${clip.name} · ${clip.at} s`" />
         </el-select>
@@ -186,14 +171,14 @@
         <el-button v-if="studioRange" :disabled="openFilmLoading" @click="renderStudioRange">{{ translate('渲染选区并发送到画布') }}</el-button>
         <span v-if="studioRange">{{ translate('选中时间范围') }} {{ studioRange.start.toFixed(2) }}–{{ studioRange.end.toFixed(2) }} s</span>
       </div>
-      <iframe :key="openFilmUrl" ref="studioFrame" :src="openFilmUrl" title="OpenFilm Studio" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer" style="display: block; width: 100%; height: calc(100dvh - 7rem); border: 0" />
-    </el-dialog>
-    <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" :automaticFilm="isAutomaticFilm" />
+      <iframe :key="openFilmUrl" ref="studioFrame" :src="openFilmUrl" :title="translate('时间线编辑器')" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer" class="editorFrame" />
+    </section>
+    <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref, watch } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, ref, watch } from "vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import http from "@/lib/http";
@@ -227,8 +212,6 @@ import trackRow from "./components/trackRow.vue";
 import timelineRuler from "./components/timelineRuler.vue";
 import propertyPanel from "./components/propertyPanel.vue";
 import exportDialog from "./components/exportDialog.vue";
-import automaticFilmDialog from "./components/automaticFilmDialog.vue";
-import templateDialog from "./components/templateDialog.vue";
 import stylePanel from "./components/stylePanel.vue";
 import { type SilenceEditMode } from "./timelineSilence";
 import type { AssetItem, ProjectStyle, TrackType } from "./timelineTypes";
@@ -244,8 +227,8 @@ type OpenFilmMessage = { requestId: string; regionPng?: string; clipEdit?: Studi
 type StudioAction = "open" | "listVideos" | "copyVideo" | "renderVideo" | "renderRange" | "importDraft" | "importLegacy" | "setClipProperty" | "captureRegion";
 type StudioDraft = Pick<AutomaticFilmDraft, "video" | "audio" | "subtitles"> & { id: string };
 
-const props = defineProps<{ directory: string; openAutomaticFilm?: boolean; openFilmAvailable?: boolean; canvasKey?: string }>();
-const emit = defineEmits<{ automaticFilmOpened: []; sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
+const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string }>();
+const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
 
 const workspaceStore = useWorkspaceStore();
 const router = useRouter();
@@ -317,7 +300,7 @@ type StudioHostRequest = Parameters<NonNullable<typeof studioHost.lumoRequestOpe
 const pendingStudioResponses = new Set<() => void>();
 function awaitStudioResponse(request: Omit<StudioHostRequest, "directory" | "requestId">, timeout: number) {
   const send = studioHost.lumoRequestOpenFilm;
-  if (!openFilmAvailable.value || !send || workspaceStore.project?.directory !== props.directory) throw new Error("Studio 项目已切换");
+  if (!openFilmAvailable.value || !send || workspaceStore.project?.directory !== props.directory) throw new Error("剪辑项目已切换");
   const directory = props.directory;
   const requestId = crypto.randomUUID();
   return new Promise<OpenFilmMessage>((resolve, reject) => {
@@ -326,7 +309,7 @@ function awaitStudioResponse(request: Omit<StudioHostRequest, "directory" | "req
       window.removeEventListener("lumo:open-film-studio", receive);
       pendingStudioResponses.delete(cancel);
     };
-    const cancel = () => { cleanup(); reject(new Error("Studio 项目已切换")); };
+    const cancel = () => { cleanup(); reject(new Error("剪辑项目已切换")); };
     function receive(event: Event) {
       const result = (event as CustomEvent<OpenFilmMessage>).detail;
       if (result?.requestId !== requestId) return;
@@ -334,7 +317,7 @@ function awaitStudioResponse(request: Omit<StudioHostRequest, "directory" | "req
       cleanup();
       resolve(result);
     }
-    const timer = setTimeout(() => { cleanup(); reject(new Error("Studio 请求超时")); }, timeout);
+    const timer = setTimeout(() => { cleanup(); reject(new Error("剪辑编辑器请求超时")); }, timeout);
     pendingStudioResponses.add(cancel);
     window.addEventListener("lumo:open-film-studio", receive);
     try { send({ ...request, directory, requestId }); }
@@ -343,38 +326,38 @@ function awaitStudioResponse(request: Omit<StudioHostRequest, "directory" | "req
 }
 async function sendStudioClipEdit(projectId: string, clipId: string, field: StudioClipField, value: StudioClipValue, expectedValue?: StudioClipValue): Promise<StudioClipEdit> {
   const response = await awaitStudioResponse({ action: "setClipProperty", projectId, clipId, field, value, expectedValue }, 50_000);
-  if (!response.clipEdit) throw new Error(response.error ?? "Studio 片段修改失败");
+  if (!response.clipEdit) throw new Error(response.error ?? "剪辑片段修改失败");
   return response.clipEdit;
 }
 async function setStudioClipProperty(field: StudioClipField, args: Record<string, unknown>, signal?: AbortSignal) {
   const selection = studioEditSelection.value;
   const { projectId, clipId } = args;
-  if (!selection || projectId !== selection.projectId || typeof clipId !== "string" || !selection.clipIds.includes(clipId)) throw new Error("请先引用要修改的 Studio 片段");
+  if (!selection || projectId !== selection.projectId || typeof clipId !== "string" || !selection.clipIds.includes(clipId)) throw new Error("请先引用要修改的剪辑片段");
   let value: StudioClipValue;
   let label: string;
   let title: string;
   if (field === "disabled") {
-    if (typeof args.disabled !== "boolean") throw new Error("Studio 片段停用状态无效");
+    if (typeof args.disabled !== "boolean") throw new Error("剪辑片段停用状态无效");
     value = args.disabled;
     label = value ? translate("停用片段") : translate("恢复片段");
-    title = translate("确认修改 Studio 片段状态");
+    title = translate("确认修改剪辑片段状态");
   } else if (field === "time") {
     const { start, end } = args;
-    if (typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Error("Studio 裁切范围无效");
+    if (typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Error("剪辑裁切范围无效");
     value = [start, end];
     label = `${start}–${end} s`;
-    title = translate("确认裁切 Studio 视频片段（源素材时间）");
+    title = translate("确认裁切剪辑视频片段（源素材时间）");
   } else {
     const scalar = args[field];
-    if (typeof scalar !== "number" || !Number.isFinite(scalar) || (field === "volume" ? scalar < 0 || scalar > 2 : scalar < 0.1 || scalar > 16)) throw new Error("Studio 片段参数无效");
+    if (typeof scalar !== "number" || !Number.isFinite(scalar) || (field === "volume" ? scalar < 0 || scalar > 2 : scalar < 0.1 || scalar > 16)) throw new Error("剪辑片段参数无效");
     value = scalar;
     label = field === "volume" ? `${Math.round(value * 100)}%` : `${value}×`;
-    title = field === "volume" ? translate("确认修改 Studio 片段音量") : translate("确认修改 Studio 片段倍速");
+    title = field === "volume" ? translate("确认修改剪辑片段音量") : translate("确认修改剪辑片段倍速");
   }
   signal?.throwIfAborted();
   await ElMessageBox.confirm(`${clipId} · ${label}`, title);
   signal?.throwIfAborted();
-  if (selection !== studioEditSelection.value) throw new Error("Studio 选区已切换");
+  if (selection !== studioEditSelection.value) throw new Error("剪辑选区已切换");
   const result = await sendStudioClipEdit(selection.projectId, clipId, field, value);
   if (workspaceStore.project?.directory === props.directory) studioClipUndo.value = { ...result, projectId: selection.projectId };
   return result;
@@ -385,7 +368,7 @@ async function undoStudioClipEdit() {
   try {
     await sendStudioClipEdit(edit.projectId, edit.clipId, edit.field, edit.previousValue, edit.value);
     if (studioClipUndo.value === edit) studioClipUndo.value = undefined;
-  } catch (error) { ElMessage.error(error instanceof Error ? error.message : translate("撤销 Studio 片段修改失败")); }
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : translate("撤销剪辑片段修改失败")); }
 }
 let regionCaptureAttempt = 0;
 watch(openFilmUrl, url => {
@@ -425,18 +408,18 @@ async function referStudioSelection(withImage = true) {
     ...(region ? { region } : {}),
   };
   const attempt = ++regionCaptureAttempt;
-  const text = `${translate("OpenFilm Studio 选区")}\n${JSON.stringify(context)}`;
+  const text = `${translate("剪辑选区")}\n${JSON.stringify(context)}`;
   const images: File[] = [];
   if (region && withImage) {
     capturingRegion.value = true;
     try {
       const response = await awaitStudioResponse({ action: "captureRegion", projectId: context.projectId, region }, 75_000);
-      if (!response.regionPng) throw new Error(response.error ?? translate("Studio 截图失败"));
+      if (!response.regionPng) throw new Error(response.error ?? translate("剪辑截图失败"));
       const bytes = Uint8Array.from(atob(response.regionPng), character => character.charCodeAt(0));
       images.push(new File([bytes], "Studio-region.png", { type: "image/png" }));
     } catch {
       if (attempt === regionCaptureAttempt && openFilmUrl.value === studioUrl && workspaceStore.project?.directory === props.directory) {
-        ElMessage.warning(translate("Studio 截图失败，已保留选区信息"));
+        ElMessage.warning(translate("剪辑截图失败，已保留选区信息"));
       }
     } finally {
       if (attempt === regionCaptureAttempt) capturingRegion.value = false;
@@ -446,16 +429,13 @@ async function referStudioSelection(withImage = true) {
   capturingRegion.value = false;
   studioEditSelection.value = { projectId: context.projectId, clipIds: [...clips] };
   const pending = workspaceStore.pendingAgentDraft;
-  workspaceStore.pendingAgentDraft = pending?.directory === props.directory
-    ? { directory: props.directory, text: `${pending.text}\n\n${text}`, images: [...(pending.images ?? []), ...images] }
-    : { directory: props.directory, text, images };
-  openFilmUrl.value = "";
+  workspaceStore.pendingAgentDraft = pending?.directory === props.directory && pending.mode === "edit"
+    ? { directory: props.directory, mode: "edit", text: `${pending.text}\n\n${text}`, images: [...(pending.images ?? []), ...images] }
+    : { directory: props.directory, mode: "edit", text, images };
 }
 const studioDraft = ref<StudioDraft>();
-const studioTemplate = ref("");
-let sendingStudioTemplate = false;
 let openFilmTimer: ReturnType<typeof setTimeout> | undefined;
-let openFilmRequest: { id: string; action: StudioAction; directory: string; draftId?: string; canvasKey?: string } | undefined;
+let openFilmRequest: { id: string; action: StudioAction; directory: string; draftId?: string; canvasKey?: string; initialOpen?: boolean } | undefined;
 function resetStudioWorkspace() {
   legacyImportAttempt = undefined;
   preparingLegacyImport.value = false;
@@ -472,7 +452,6 @@ function resetStudioWorkspace() {
   studioEditSelection.value = undefined;
   studioClipUndo.value = undefined;
   studioDraft.value = undefined;
-  studioTemplate.value = "";
   for (const cancel of pendingStudioResponses) cancel();
 }
 watch(() => workspaceStore.project?.directory, resetStudioWorkspace, { flush: "sync" });
@@ -489,18 +468,25 @@ function receiveOpenFilm(event: Event) {
   openFilmLoading.value = false;
   if (result.url) {
     if (request.draftId && studioDraft.value?.id === request.draftId) studioDraft.value = undefined;
-    if (sendingStudioTemplate) studioTemplate.value = "";
     openFilmUrl.value = result.url;
+    if (request.initialOpen && studioDraft.value) requestStudio("importDraft", { draft: studioDraft.value });
   } else if (result.clips) {
     studioClips.value = result.clips;
     const preferredId = studioClipId.value || studioSelectedId.value;
     studioClipId.value = result.clips.some(clip => clip.id === preferredId) ? preferredId : "";
-    if (!result.clips.length) ElMessage.info(translate("Studio 时间线没有可发送的视频"));
+    if (!result.clips.length) ElMessage.info(translate("剪辑时间线没有可发送的视频"));
   } else if (result.video) {
     emit("sendToCanvas", result.video, request.directory, request.canvasKey);
-  } else ElMessage.error(result.error ?? translate("OpenFilm Studio 请求失败"));
+  } else ElMessage.error(result.error ?? translate("剪辑编辑器请求失败"));
 }
 function openStudio(videoPath?: string) {
+  // 自动打开空剪辑器时，优先处理用户主动发送的素材。
+  if (videoPath && openFilmRequest?.initialOpen) {
+    openFilmRequest = undefined;
+    clearTimeout(openFilmTimer);
+    openFilmLoading.value = false;
+  }
+  legacyTimelineSelected.value = false;
   requestStudio("open", { videoPath });
 }
 async function importStudioLegacy() {
@@ -511,7 +497,7 @@ async function importStudioLegacy() {
   preparingLegacyImport.value = true;
   const isCurrent = () => legacyImportAttempt === attempt && props.directory === directory && workspaceStore.project?.directory === directory;
   try {
-    const confirmed = await ElMessageBox.confirm(translate("先保存当前旧时间线，再复制到空白 Studio 工程。原工程仍可在旧剪辑器中打开。"), translate("复制旧时间线到 Studio")).then(() => true, () => false);
+    const confirmed = await ElMessageBox.confirm(translate("先保存当前旧时间线，再复制到空白剪辑工程。原工程仍可在旧剪辑器中打开。"), translate("复制旧时间线到剪辑编辑器")).then(() => true, () => false);
     if (!confirmed || !isCurrent() || busy.value || openFilmLoading.value) return;
     await timeline.flushSave();
     if (isCurrent() && !busy.value) requestStudio("importLegacy");
@@ -531,7 +517,7 @@ function renderStudioRange() {
   if (!route?.startsWith("/projects/")) return;
   requestStudio("renderRange", { projectId: decodeURIComponent(route.slice("/projects/".length)), range: { ...range } });
 }
-function requestStudio(action: StudioAction, { template = false, ...options }: { videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: StudioDraft; overlayAt?: number; template?: boolean; projectId?: string; range?: StudioTimeRange } = {}) {
+function requestStudio(action: StudioAction, options: { videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: StudioDraft; overlayAt?: number; projectId?: string; range?: StudioTimeRange } = {}) {
   const directory = props.directory;
   if (!openFilmAvailable.value || openFilmLoading.value || !directory || workspaceStore.project?.directory !== directory) return;
   if (action === "listVideos" || action === "copyVideo" || action === "renderVideo") {
@@ -546,13 +532,12 @@ function requestStudio(action: StudioAction, { template = false, ...options }: {
     return;
   }
   const requestId = crypto.randomUUID();
-  openFilmRequest = { id: requestId, action, directory, draftId: options.draft?.id, canvasKey };
-  sendingStudioTemplate = template;
+  openFilmRequest = { id: requestId, action, directory, draftId: options.draft?.id, canvasKey, initialOpen: action === "open" && !options.videoPath && !openFilmUrl.value };
   openFilmLoading.value = true;
   openFilmTimer = setTimeout(() => {
     openFilmRequest = undefined;
     openFilmLoading.value = false;
-    ElMessage.error(translate("OpenFilm Studio 请求超时"));
+    ElMessage.error(translate("剪辑编辑器请求超时"));
   }, options.draft || action === "importLegacy" ? 450_000 : (action === "renderVideo" || action === "renderRange") ? 210_000 : options.videoPath ? 150_000 : 50_000);
   try {
     studioHost.lumoRequestOpenFilm?.({ directory, requestId, action, ...options });
@@ -561,7 +546,7 @@ function requestStudio(action: StudioAction, { template = false, ...options }: {
     openFilmRequest = undefined;
     clearTimeout(openFilmTimer);
     openFilmLoading.value = false;
-    ElMessage.error(error instanceof Error ? error.message : translate("OpenFilm Studio 请求失败"));
+    ElMessage.error(error instanceof Error ? error.message : translate("剪辑编辑器请求失败"));
   }
 }
 onMounted(() => {
@@ -620,41 +605,12 @@ function sendStudioSilence() {
 
 const propertyVisible = ref(true);
 const exportVisible = ref(false);
-const automaticFilmVisible = ref(false);
-const templateVisible = ref(false);
-const isAutomaticFilm = ref(false);
-watch([() => props.openAutomaticFilm, timeline.ready], ([open, ready]) => {
-  if (!open || !ready) return;
-  automaticFilmVisible.value = true;
-  emit("automaticFilmOpened");
-}, { immediate: true });
-
-function onTemplateGenerated(video: { path: string; name: string; mimeType: string }) {
-  void timeline.appendCanvasVideo(video)
-    .then(() => {
-      if (openFilmAvailable.value) studioTemplate.value = video.path;
-      ElMessage.success(translate("模板成片已加入时间线"));
-    })
-    .catch(error => ElMessage.error(error instanceof Error ? error.message : translate("加入时间线失败")));
-}
-
-function onFilmGenerated(draft: AutomaticFilmDraft) {
-  if (workspaceStore.project?.directory !== props.directory) return;
-  isAutomaticFilm.value = true;
-  if (openFilmAvailable.value) {
-    const { video, audio, subtitles } = draft;
-    studioDraft.value = { id: crypto.randomUUID(), video, audio, subtitles };
-  }
-  exportVisible.value = true;
-}
 const leftTab = ref<"assets" | "styles" | "effects">("assets");
-const assetLibraryRef = ref<InstanceType<typeof assetLibrary>>();
 const timelineScrollRef = ref<HTMLElement>();
 const timelineInnerRef = ref<HTMLElement>();
 
 const contentWidth = computed(() => Math.max(600, duration.value * pixelsPerSecond + 200));
 const playheadLeft = computed(() => trackGutter + playhead.value * pixelsPerSecond);
-const hasContent = computed(() => assets.value.length > 0 || tracks.value.some(track => track.clips.length > 0));
 const canSilenceEdit = computed(() => !!selectedClip.value && (selectedClip.value.kind === "video" || selectedClip.value.kind === "audio"));
 
 const previewClip = computed<PreviewClip | null>(() => {
@@ -715,10 +671,6 @@ function regenerateWithStyle() {
   };
 }
 
-function openAssetPicker() {
-  leftTab.value = "assets";
-  assetLibraryRef.value?.openPicker();
-}
 
 function setPlayhead(value: number) {
   playhead.value = value;
@@ -837,6 +789,18 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
+const timelineActive = ref(false);
+const legacyTimelineSelected = ref(false);
+function showLegacyTimeline() {
+  legacyTimelineSelected.value = true;
+  openFilmUrl.value = "";
+  studioEditSelection.value = undefined;
+}
+onActivated(() => { timelineActive.value = true; });
+onDeactivated(() => { timelineActive.value = false; });
+watch([timelineActive, openFilmAvailable], ([active, available]) => {
+  if (active && available && !openFilmUrl.value && !legacyTimelineSelected.value) openStudio();
+}, { flush: "post" });
 onMounted(() => { void timeline.load(); void loadEffects(); });
 onScopeDispose(() => timeline.dispose());
 
@@ -851,7 +815,12 @@ function getSelectedVideo() {
 function sendSelectedToCanvas() {
   emit("sendToCanvas");
 }
-defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, setStudioClipProperty, studioEditAvailable });
+function offerFilmDraft(draft: AutomaticFilmDraft) {
+  const { video, audio, subtitles } = draft;
+  studioDraft.value = { id: crypto.randomUUID(), video, audio, subtitles };
+  requestStudio("importDraft", { draft: studioDraft.value });
+}
+defineExpose({ offerFilmDraft, flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, setStudioClipProperty, studioEditAvailable });
 </script>
 
 <style scoped lang="scss">
@@ -864,9 +833,33 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding-top: 52px;
   overflow: hidden;
   background: var(--el-bg-color);
+
+  .embeddedEditor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--el-bg-color);
+
+    .studioTransfer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--el-border-color-lighter);
+    }
+
+    .editorFrame {
+      display: block;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      border: 0;
+    }
+  }
 
   .topBar {
     position: relative;
@@ -874,9 +867,8 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     display: flex;
     align-items: center;
     gap: 12px;
-    flex: 0 0 calc(48px + var(--titlebarInset, 0px));
-    // 桌面端 macOS 隐藏标题栏时，顶栏为红绿灯按钮让出空间。
-    padding: var(--titlebarInset, 0px) 14px 0;
+    flex: 0 0 44px;
+    padding: 0 14px;
     border-bottom: 1px solid var(--el-border-color-lighter);
 
     .backButton {
@@ -1062,48 +1054,6 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     }
   }
 
-  .emptyOverlay {
-    position: absolute;
-    inset: 0;
-    z-index: 6;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: color-mix(in srgb, var(--el-bg-color) 72%, transparent);
-    backdrop-filter: blur(2px);
-    pointer-events: none;
 
-    .emptyCard {
-      pointer-events: auto;
-      padding: 28px 34px;
-      border: 1px dashed var(--el-border-color);
-      border-radius: 12px;
-      text-align: center;
-
-      .emptyTitle {
-        margin: 0 0 6px;
-        font-size: 16px;
-        font-weight: 600;
-      }
-    .emptyActions {
-      display: flex;
-      justify-content: center;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .emptyHint {
-      margin: 10px 0 0;
-      color: var(--el-text-color-secondary);
-      font-size: 12px;
-    }
-
-      .emptyTip {
-        margin: 0 0 16px;
-        color: var(--el-text-color-secondary);
-        font-size: 13px;
-      }
-    }
-  }
 }
 </style>

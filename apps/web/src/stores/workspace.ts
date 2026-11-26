@@ -26,7 +26,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const projectLoadingDrawn = ref(false);
   const projectLoadingVisible = ref(false);
   const pendingAgentMessage = ref<{ directory: string; prompt: string; attachments?: AgentAttachment[]; model: string; reasoningEffort: string } | null>(null);
-  const pendingAgentDraft = ref<{ directory: string; text: string; images?: File[] } | null>(null);
+  const pendingAgentDraft = ref<{ directory: string; text: string; mode?: ProjectMode; images?: File[] } | null>(null);
   // ACT: 从首页对话列表跳转时，只记录目标会话文件；工作区打开后由 Agent 面板消费一次并清空。
   const pendingAgentSession = ref<{ directory: string; file: string } | null>(null);
   const activeAgentSession = ref<{ directory: string; file: string } | null>(null);

@@ -4,9 +4,9 @@
       v-model:collapsed="sidebarCollapsed"
       :disabled="!currentPage || currentPage.navigationBusy || creatingConversation"
       :activeSection="activeSection"
-      @create="selectConversationProject()"
+      @create="projectModeVisible = true"
       @createProject="projectModeVisible = true"
-      @createChat="selectConversationProject"
+      @createChat="createConversation"
       @section="goSection"
       @openProject="project => currentPage?.openSidebarProject(project)"
       @openChat="openChat"
@@ -14,41 +14,32 @@
       @account="currentPage?.openSidebarSettings('account')"
       @update="currentPage?.openSidebarSettings('about')"
       @deviceLink="currentPage?.openSidebarSettings('deviceLink')" />
-    <div class="shellContent">
-      <el-tooltip v-if="workspaceStore.project && !agentVisible" :content="translate('展开 Lumo Agent')" placement="bottom" :showArrow="false">
-        <el-button class="agentReopen" :aria-expanded="false" :aria-label="translate('展开 Lumo Agent')" aria-controls="agentPanel" @click="agentVisible = true">
-          <icon-layout-sidebar-left-expand :size="17" aria-hidden="true" />
-        </el-button>
-      </el-tooltip>
-      <router-view v-slot="{ Component }">
-        <component :is="Component" ref="currentPage" />
-      </router-view>
-    </div>
-    <div v-show="agentWidth > 0" class="agentSpace" :style="{ width: `${agentWidth}px` }" aria-hidden="true" />
-    <floatingAgent ref="agentRef" v-model="agentVisible" :inert="workspaceStore.projectLoadingVisible" @resize="agentWidth = $event" @command="runAgentCommand">
+    <agentColumn v-show="route.path === '/workspace' && workspaceStore.project" ref="agentRef" v-model="agentVisible" :mode="workspacePage?.agentMode ?? workspaceStore.project?.mode ?? 'canvas'" :active="route.path === '/workspace'" @command="runAgentCommand">
       <template #menuItems>
         <template v-if="workspacePage?.canvasMenu">
           <el-dropdown-item divided command="add" :disabled="workspacePage.canvasMenu.canvasBlocked">{{ translate('添加节点') }}</el-dropdown-item>
           <el-dropdown-item command="search" :disabled="workspacePage.canvasMenu.canvasBlocked">{{ translate('搜索节点') }}</el-dropdown-item>
           <el-dropdown-item command="hand">{{ workspacePage.canvasMenu.hand ? translate('切换为移动工具') : translate('切换为抓手') }}</el-dropdown-item>
           <el-dropdown-item command="sendTimeline" :disabled="workspacePage.canvasMenu.sendBlocked">{{ translate('发送到剪辑') }}</el-dropdown-item>
-          <el-dropdown-item v-if="workspacePage.canvasMenu.openFilmAvailable" command="sendStudio" :disabled="workspacePage.canvasMenu.sendBlocked">{{ translate('发送到 OpenFilm Studio') }}</el-dropdown-item>
           <el-dropdown-item command="previs" :disabled="workspacePage.canvasMenu.previsBlocked">{{ translate('白模预演') }}</el-dropdown-item>
           <el-dropdown-item v-if="workspacePage.canvasMenu.hasScene" command="previsScene" :disabled="workspacePage.canvasMenu.sceneBlocked">{{ translate('预演当前场景') }}</el-dropdown-item>
           <el-dropdown-item v-if="workspacePage.canvasMenu.hasShot" command="shot" :disabled="workspacePage.canvasMenu.shotBlocked">{{ translate('转为视频生成节点') }}</el-dropdown-item>
           <el-dropdown-item command="help">{{ translate('帮助与反馈') }}</el-dropdown-item>
         </template>
         <template v-if="workspaceStore.project">
-          <el-dropdown-item divided command="wf-drama">{{ translate('短剧工作流表单') }}</el-dropdown-item>
-          <el-dropdown-item command="wf-template">{{ translate('整集模板表单') }}</el-dropdown-item>
-          <el-dropdown-item command="wf-marketing">{{ translate('营销脚本表单') }}</el-dropdown-item>
-          <el-dropdown-item command="wf-film">{{ translate('一键成片表单') }}</el-dropdown-item>
+          <el-dropdown-item divided command="wf-drama">{{ translate('开始短剧工作流') }}</el-dropdown-item>
+          <el-dropdown-item command="wf-template">{{ translate('开始整集模板') }}</el-dropdown-item>
+          <el-dropdown-item command="wf-marketing">{{ translate('开始营销脚本') }}</el-dropdown-item>
+          <el-dropdown-item command="wf-film">{{ translate('开始一键成片') }}</el-dropdown-item>
         </template>
       </template>
-    </floatingAgent>
+    </agentColumn>
+    <div class="shellContent">
+      <router-view v-slot="{ Component }">
+        <component :is="Component" ref="currentPage" />
+      </router-view>
+    </div>
     <creationDialog v-model="projectModeVisible" :busy="currentPage?.navigationBusy" @select="createProjectInMode" />
-    <creationDialog v-model="conversationCreationVisible" v-model:directory="conversationDirectory" conversation
-      :projects="workspaceStore.projectList" :busy="creatingConversation" @select="createConversation" />
   </div>
 </template>
 
@@ -56,7 +47,6 @@
 import { translate } from "@lumo/i18n/vue";
 import { computed, onScopeDispose, provide, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { IconLayoutSidebarLeftExpand } from "@tabler/icons-vue";
 import { ElMessage } from "element-plus";
 import type { CanvasContext } from "@lumo/tool-canvas/runtime";
 import type { MentionCanvasSource } from "@lumo/server/agent/mentionSources";
@@ -66,14 +56,14 @@ import { currentUser } from "@/stores/multiTenant";
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
 import appSidebar from "./home/components/appSidebar.vue";
 import creationDialog from "./home/components/creationDialog.vue";
-import floatingAgent from "./workspace/components/floatingAgent.vue";
+import agentColumn from "./workspace/components/agentColumn.vue";
 
 type WorkspaceAgentPage = {
   agentReady: boolean;
+  agentMode: ProjectMode;
   canvasMenu?: {
     canvasBlocked: boolean;
     hand: boolean;
-    openFilmAvailable: boolean;
     sendBlocked: boolean;
     previsBlocked: boolean;
     hasScene: boolean;
@@ -85,7 +75,6 @@ type WorkspaceAgentPage = {
   getCanvasContext(): CanvasContext | undefined;
   getMentionSource(): MentionCanvasSource | undefined;
   activateCanvas(): Promise<boolean>;
-  openWorkspaceTemplate(): Promise<void>;
 };
 
 const router = useRouter();
@@ -104,8 +93,7 @@ const currentPage = shallowRef<Partial<WorkspaceAgentPage> & {
 // ACT: 路由内容切换期间不向上一页派发工作区命令。
 const workspacePage = computed(() => route.path === "/workspace" && currentPage.value?.getCanvasContext ? currentPage.value as WorkspaceAgentPage : undefined);
 const agentVisible = ref(false);
-const agentWidth = ref(0);
-const agentRef = ref<InstanceType<typeof floatingAgent>>();
+const agentRef = ref<InstanceType<typeof agentColumn>>();
 let enteredWorkspace = false;
 watch(() => [route.path, route.query.agent, workspaceStore.project?.directory] as const, ([path, agent, directory]) => {
   if (!directory) agentVisible.value = false;
@@ -150,10 +138,10 @@ provide("activateCanvasPanel", async () => await withWorkspace(async (page, dire
     return page.getCanvasContext() ? true : undefined;
   }, signal);
 }) ?? false);
-provide("openWorkspaceTemplate", () => withWorkspace(page => page.openWorkspaceTemplate()));
 
 function runAgentCommand(command: string) {
-  if (command.startsWith("wf-")) return withWorkspace(page => page.runCanvasCommand(command));
+  const workflow = agentChips.find(item => command === `wf-${item.id}`);
+  if (workflow) return agentRef.value?.appendPrompt(workflow.prompt);
   if (workspacePage.value?.canvasMenu) return workspacePage.value.runCanvasCommand(command);
 }
 
@@ -179,46 +167,36 @@ function goSection(section: string) {
 }
 
 const projectModeVisible = ref(false);
-const conversationCreationVisible = ref(false);
-const conversationDirectory = ref("");
 const creatingConversation = ref(false);
-
-function selectConversationProject(project?: Project) {
-  const selected = project ?? workspaceStore.projectList.find(item => item.directory === workspaceStore.project?.directory) ?? workspaceStore.projectList[0];
-  if (!selected) {
-    projectModeVisible.value = true;
-    return;
-  }
-  conversationDirectory.value = selected.directory;
-  conversationCreationVisible.value = true;
-}
 
 async function createProjectInMode(mode: ProjectMode) {
   const page = currentPage.value;
   if (!page || page.navigationBusy) return;
-  if (await page.createSidebarProject(mode)) projectModeVisible.value = false;
+  if (await page.createSidebarProject(mode)) {
+    projectModeVisible.value = false;
+    agentVisible.value = true;
+  }
 }
 
 async function openChat(project: Project, file: string, mode?: ProjectMode) {
   const page = currentPage.value;
   if (!page || page.navigationBusy) return;
-  const opened = await page.openSidebarProject(project, mode);
+  const opened = await page.openSidebarProject(project, mode ?? project.mode ?? "canvas");
   if (!opened || lifetime.signal.aborted || route.path !== "/workspace" || workspaceStore.project?.directory !== opened.directory) return;
-  // 会话目标和浮窗展开在应用壳内一起更新，跨页面也走同一个入口。
+  // 会话目标和栏位展开在应用壳内一起更新，跨页面也走同一个入口。
   workspaceStore.pendingAgentSession = { directory: opened.directory, file };
   agentVisible.value = true;
 }
 
-async function createConversation(mode: ProjectMode) {
-  const project = workspaceStore.projectList.find(item => item.directory === conversationDirectory.value);
+async function createConversation(project: Project) {
+  const mode = project.mode ?? "canvas";
   const page = currentPage.value;
-  if (!project || !page || page.navigationBusy || creatingConversation.value) return;
+  if (!page || page.navigationBusy || creatingConversation.value) return;
   creatingConversation.value = true;
   try {
     const result = await http<{ file: string }>({ method: "POST", url: "/api/agent/create", data: { directory: project.directory, mode }, signal: lifetime.signal });
     lifetime.signal.throwIfAborted();
     workspaceStore.agentHistoryChange = { directory: project.directory };
-    conversationCreationVisible.value = false;
     if (page === currentPage.value) await openChat(project, result.file, mode);
   } catch (error) {
     if (!lifetime.signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("新建对话失败"));
@@ -248,17 +226,6 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     min-width: 0;
     overflow: hidden;
 
-    .agentReopen {
-      position: absolute;
-      top: calc(59px + var(--titlebarInset, 0px));
-      left: 15px;
-      z-index: 6;
-      width: 32px;
-      height: 32px;
-      padding: 0;
-    }
   }
-
-  .agentSpace { flex: 0 0 auto; }
 }
 </style>

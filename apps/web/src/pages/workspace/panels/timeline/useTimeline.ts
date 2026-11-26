@@ -3,7 +3,8 @@ import axios from "axios";
 import { createBrowserFfmpeg, type BrowserFfmpegFactory } from "@lumo/ffmpeg/browser";
 import { isBrowserAudioAsrSupported, transcribeBrowserAudio } from "@lumo/asr";
 import { translate } from "@lumo/i18n/vue";
-import { useNodeAi } from "@lumo/nodes-scaffold/nodeAi";
+import { getNodeModelIdentity, useNodeAi } from "@lumo/nodes-scaffold/nodeAi";
+import { ElMessageBox } from "element-plus";
 import http from "@/lib/http";
 import { buildAutomaticFilm, type AutomaticFilmInput } from "./automaticFilm";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
@@ -205,6 +206,38 @@ export function useTimeline(directory: string) {
     } finally {
       busy.value = false;
     }
+  }
+
+  async function createFilmFromConversation(topic: string, videoPaths: string[], signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (videoPaths.some(path => /^(?:[\\/]|[a-z]:)/i.test(path) || path.split(/[\\/]/).some(part => part === ".."))) {
+      throw new Error(translate("请使用当前项目内的视频路径"));
+    }
+    const [writers, models] = await Promise.all([ai.getModels(signal, true), ai.getMediaModels(signal, true)]);
+    const writer = writers[0];
+    const narrator = models.find(model => model.type === "audio");
+    if (!writer || !narrator) throw new Error(translate("请先在模型设置中配置文案和配音模型"));
+    const writerModel = getNodeModelIdentity(writer);
+    const narratorModel = getNodeModelIdentity(narrator);
+    const details = [topic, ...videoPaths, `${writerModel.modelId} / ${narratorModel.modelId}`, translate("旁白和分镜共用 1 次文案请求，分镜通过检查后按句配音 3–6 次")];
+    if (writerModel.providerId === "multiTenant" && narratorModel.providerId === "multiTenant") {
+      const totals = await http<{ currency: string; amount: string }[]>({ method: "POST", url: "/api/ai/filmPrice", signal,
+        data: { writerId: writerModel.modelId, narratorId: narratorModel.modelId } });
+      details.push(`${translate("整单保守预估")} · ${totals.map(({ currency, amount }) => `${amount} ${currency}`).join(" + ")}`);
+    } else {
+      const quote = await ai.getMediaPrice({ ...narratorModel, mediaType: "audio", directory, outputDirectory: "assets/timeline", prompt: "" },
+        AbortSignal.any([signal, AbortSignal.timeout(8000)])).catch(() => null);
+      details.push(`${translate("配音报价")} · ${quote?.price ?? translate("供应商未提供报价")}`, translate("整单金额未知，以供应商账单为准"));
+    }
+    signal.throwIfAborted();
+    const confirmed = await ElMessageBox.confirm(details.join("\n"), translate("确认生成用量与报价")).then(() => true, () => false);
+    if (!confirmed) throw new Error(translate("已取消生成"));
+    signal.throwIfAborted();
+    const sources = videoPaths.map(path => assets.value.find(asset => asset.kind === "video" && asset.path === path) ?? {
+      id: path, name: path.split("/").pop() || path, path, kind: "video" as const, mimeType: "video/mp4", size: 0,
+    });
+    const draft = await createAutomaticFilm({ topic, assets: sources, writer, narrator, style: project.value.style }, signal, () => {});
+    return draft;
   }
 
   // ---------- 素材库 ----------
@@ -620,6 +653,7 @@ export function useTimeline(directory: string) {
     importFiles,
     appendCanvasVideo,
     createAutomaticFilm,
+    createFilmFromConversation,
     addClip,
     addLowerThird,
     addTextClip,

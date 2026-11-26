@@ -232,12 +232,20 @@ function showSection(section: string) {
 async function enterWorkspace(destination?: WorkspaceDestination, sessionMode?: ProjectMode) {
   // ACT: 直接切换路由，由工作区自行渲染骨架，不再用全屏加载页挡住房型结构。
   if (pageLifetime.signal.aborted) return;
+  const directory = workspaceStore.project?.directory;
   await router.push({
     path: "/workspace",
-    query: destination === "template" ? { panel: "canvas", template: "1" }
+    query: destination === "template" ? { panel: "canvas", agent: "1" }
       : destination === "agent" ? { panel: (sessionMode ?? workspaceStore.project?.mode) === "edit" ? "timeline" : "canvas", agent: "1" }
       : destination ? { panel: destination } : {},
   });
+  if (destination === "template" && directory && router.currentRoute.value.path === "/workspace" && workspaceStore.project?.directory === directory) {
+    const pending = workspaceStore.pendingAgentDraft;
+    const text = translate("我想用整集模板做一条视频。请先帮我确认主题、文案和已有素材，再推荐合适的结构。");
+    workspaceStore.pendingAgentDraft = pending?.directory === directory && pending.mode === "canvas"
+      ? { ...pending, text: `${pending.text}\n\n${text}` }
+      : { directory, mode: "canvas", text };
+  }
 }
 
 async function openProject(project: Project, destination?: WorkspaceDestination, sessionMode?: ProjectMode) {

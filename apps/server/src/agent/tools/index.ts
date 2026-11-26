@@ -25,7 +25,8 @@ import { createMcpAgentTools } from "@/utils/mcp/servers";
 import { currentIdentity } from "@/utils/multiTenant/context";
 import { modelGateway, requireDirectModelAccess } from "@/utils/multiTenant/gateway";
 import { z } from "zod";
-import { studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema } from "@/agent/bridge/canvas";
+import { studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema } from "@/agent/bridge/canvas";
+import { renderTemplate, templateSlotsSchema } from "@/utils/showcase";
 import * as mediaTasks from "@/utils/media/tasks";
 
 export function createAgentToolContext(cwd: string, config: Record<string, unknown> = {}, canvas?: CanvasContext, question?: QuestionContext, workspaceAvailable = true): ToolContext {
@@ -204,6 +205,26 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     parameters: z.toJSONSchema(studioDisabledSchema), executionMode: "sequential",
     async execute(_id, input, signal) {
       const result = await canvas.call({ name: "setStudioClipDisabled", args: studioDisabledSchema.parse(input) }, signal);
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
+  if (canvas?.automaticFilm) tools.push({
+    name: "createAutomaticFilm", label: "一键成片",
+    description: "按已确认主题和当前项目内 1–8 段视频制作 15–30 秒草稿，写入时间线。视频总时长至少 15 秒。先在对话中核对素材和主题。点击页面中的用量确认后才开始生成。",
+    parameters: z.toJSONSchema(automaticFilmSchema), executionMode: "sequential",
+    async execute(_id, input, signal) {
+      const result = await canvas.call({ name: "createAutomaticFilm", args: automaticFilmSchema.parse(input) }, signal);
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
+  const templateInput = templateSlotsSchema.extend({ title: z.string().trim().min(1).max(200) });
+  tools.push({
+    name: "renderProjectTemplate", label: "渲染项目整集模板",
+    description: "在当前项目渲染已确认的竖屏模板，返回 MP4 相对路径和时长。模板有竖屏卡点、产品三段、知识问答和数据简报。素材参数仅使用项目内已核对的路径。",
+    parameters: z.toJSONSchema(templateInput), executionMode: "sequential",
+    async execute(_id, input, signal) {
+      const slots = templateInput.parse(input);
+      const result = await renderTemplate(cwd, `exports/模板成片-${crypto.randomUUID()}.mp4`, slots, signal);
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });

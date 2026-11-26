@@ -70,6 +70,7 @@ export interface CanvasToolCall {
 export interface CanvasInfo {
   id: string;
   studioSelection?: boolean;
+  automaticFilm?: boolean;
   tools: NodeToolInfo[];
 }
 

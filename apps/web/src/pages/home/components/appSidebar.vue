@@ -10,9 +10,9 @@
         <icon-layout-sidebar-left-collapse v-else :size="18" aria-hidden="true" />
       </button>
     </div>
-    <el-button class="sidebarCreate" type="primary" :aria-label="translate(workspaceStore.projectList.length ? '新建对话' : '新建项目')" :title="translate(workspaceStore.projectList.length ? '新建对话' : '新建项目')" :disabled="disabled" @click="emit('create')">
+    <el-button class="sidebarCreate" type="primary" :aria-label="translate('新建项目')" :title="translate('新建项目')" :disabled="disabled" @click="emit('create')">
       <icon-plus :size="18" aria-hidden="true" />
-      <span class="sidebarCreateLabel">{{ translate(workspaceStore.projectList.length ? '新建对话' : '新建项目') }}</span>
+      <span class="sidebarCreateLabel">{{ translate('新建项目') }}</span>
     </el-button>
     <nav class="sidebarNav" aria-label="主导航" :inert="disabled">
       <button class="sidebarItem" :class="{ active: activeSection === 'skills' }" type="button" :aria-current="activeSection === 'skills' ? 'page' : undefined" :aria-label="translate('应用市场')" :title="translate('应用市场')" @click="emit('section', 'skills')">
@@ -36,11 +36,10 @@ import { translate } from "@lumo/i18n/vue";
 import { IconApps, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLibraryPhoto, IconPlus } from "@tabler/icons-vue";
 import logoUrl from "@lumo/assets/logo.svg";
 import { currentUser } from "@/stores/multiTenant";
-import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
+import type { Project, ProjectMode } from "@/stores/workspace";
 import workspaceTree from "./workspaceTree.vue";
 import homeAccount from "../homeAccount.vue";
 
-const workspaceStore = useWorkspaceStore();
 const { collapsed, disabled = false, activeSection } = defineProps<{ collapsed: boolean; disabled?: boolean; activeSection?: string }>();
 const emit = defineEmits<{
   "update:collapsed": [value: boolean];

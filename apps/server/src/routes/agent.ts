@@ -11,6 +11,7 @@ import { getAgentModelConfiguration } from "@/agent/runtime/model";
 const inputSchema = z.object({
   prompt: z.string().trim(), directory: z.string().min(1),
   runId: z.uuid().optional(),
+  conversationMode: z.enum(["canvas", "edit"]).optional(),
   expectedRunId: z.uuid().optional(),
   attachments: u.agent.agentAttachmentsSchema.optional(),
   mentions: u.agent.agentMentionsSchema.optional(),
@@ -23,6 +24,7 @@ const inputSchema = z.object({
     // 允许空 id：尚未打开画布时前端仍会带上画布上下文，Agent 可据此调用 addCanvas/getCanvas。
     id: z.string().max(256),
     studioSelection: z.boolean().optional(),
+    automaticFilm: z.boolean().optional(),
     tools: z.array(z.strictObject({
       nodeId: z.string().min(1).max(256),
       name: z.string().max(101).regex(/^node:[a-z][a-zA-Z0-9]*$/),

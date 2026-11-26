@@ -31,7 +31,8 @@ async function prepareStudioEditor(entry: string, runtime: string, parentOrigin:
     };
   `;
   // 在 Studio 初始化前注册宿主回调，保留上游构建的资源路径。
-  await writeAtomic(resolve(editor, "index.html"), html.replace(/<script\b|<\/head>/i, match => `<script>${bridge}</script>${match}`));
+  const embeddedHtml = html.replace(/<title>[^<]*<\/title>/i, "<title>Lumo</title>");
+  await writeAtomic(resolve(editor, "index.html"), embeddedHtml.replace(/<script\b|<\/head>/i, match => `<style>[role="img"][aria-label="OpenFilm"] { display: none !important; }</style><script>${bridge}</script>${match}`));
   const launcher = resolve(runtime, "studio.mjs");
   await writeAtomic(launcher, `
     import { startStudio } from ${JSON.stringify(pathToFileURL(resolve(dirname(entry), "server.mjs")).href)};

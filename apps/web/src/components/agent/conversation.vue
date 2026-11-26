@@ -83,7 +83,7 @@ import type { CanvasContext } from "@lumo/tool-canvas/runtime";
 import messageList from "./conversation/messageList.vue";
 import messageInput from "./conversation/messageInput.vue";
 
-const props = defineProps<{ active: boolean; initialSession: AgentConversation | null; initialModel?: string; sessionFile?: string; disabled: boolean; branchingId?: string }>();
+const props = defineProps<{ active: boolean; conversationMode?: "canvas" | "edit"; initialSession: AgentConversation | null; initialModel?: string; sessionFile?: string; disabled: boolean; branchingId?: string }>();
 const emit = defineEmits<{ session: [file: string]; sent: [prompt: string]; event: [event: AgentEvent]; branch: [message: AgentMessage] }>();
 const workspaceStore = useWorkspaceStore();
 const directory = workspaceStore.project?.directory;
@@ -534,7 +534,7 @@ async function sendMessage(source?: AgentMessage) {
     const response = await fetch("/api/agent", {
       method: "POST",
       headers: { "Accept-Language": locale.value, "Content-Type": "application/json", "x-lumo-workspace": "1" },
-      body: JSON.stringify({ prompt, mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection } : undefined }),
+      body: JSON.stringify({ prompt, mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, conversationMode: props.conversationMode, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection, automaticFilm: canvasContext.automaticFilm } : undefined }),
       signal: requestController.signal,
     });
     connected = response.ok;
@@ -712,7 +712,7 @@ watch(() => !props.initialSession?.parentFile && props.active && !locked.value &
 
 watch(() => props.active && !locked.value && !remoteRunning.value && !editingId.value && input.value ? workspaceStore.pendingAgentDraft : null, async draft => {
   const instance = input.value;
-  if (!draft || !instance || draft.directory !== directory) return;
+  if (!draft || !instance || draft.directory !== directory || (draft.mode && draft.mode !== props.conversationMode)) return;
   const added = await instance.appendPrompt(draft.text, draft.images);
   if (added && workspaceStore.pendingAgentDraft === draft) workspaceStore.pendingAgentDraft = null;
 }, { flush: "post" });
