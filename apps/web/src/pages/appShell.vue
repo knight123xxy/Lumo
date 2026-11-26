@@ -146,7 +146,7 @@ provide("activateCanvasPanel", async () => await withWorkspace(async (page, dire
 
 function runAgentCommand(command: string) {
   const workflow = agentChips.find(item => command === `wf-${item.id}`);
-  if (workflow) return agentRef.value?.appendPrompt(workflow.prompt);
+  if (workflow) return insertWorkflowPrompt(workflow.prompt);
   if (workspacePage.value?.canvasMenu) return workspacePage.value.runCanvasCommand(command);
 }
 
@@ -158,8 +158,17 @@ const agentChips = [
   { id: "film", label: "一键成片", prompt: "用一键成片做一条 15–30 秒的短视频。先确认主题、素材与成片风格，再开始生成草稿。\n主题：" },
   { id: "previs", label: "白模预演", prompt: "把下面这段剧本做成白模预演：先拆分场景、机位和镜头时长，再生成预演。\n剧本：" },
 ] as const;
+async function insertWorkflowPrompt(prompt: string) {
+  try {
+    if (await agentRef.value?.appendPrompt(prompt)) return;
+    ElMessage.info(translate("对话输入区暂不可用，请稍后再试"));
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : translate("无法写入对话草稿"));
+  }
+}
+
 provide("agentWorkflows", agentChips.map(({ id, label, prompt }) => ({
-  id, label, run: () => agentRef.value?.appendPrompt(prompt),
+  id, label, run: () => void insertWorkflowPrompt(prompt),
 })));
 
 const activeSection = computed(() => route.path === "/home"
