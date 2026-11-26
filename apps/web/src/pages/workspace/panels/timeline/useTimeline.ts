@@ -248,15 +248,13 @@ export function useTimeline(directory: string) {
 
   async function acknowledgeFilmImport(id: string) {
     await queueSave(async () => {
-      const pending = project.value.pendingFilmImports;
-      if (!pending?.some(draft => draft.id === id)) return;
       const removeImport = (snapshot: TimelineProject) => {
         if (snapshot.pendingFilmImports) snapshot.pendingFilmImports = snapshot.pendingFilmImports.filter(draft => draft.id !== id);
       };
       const next = { ...project.value };
       removeImport(next);
       await files.writeJson(timelineProjectFile, next);
-      // 导入是独立编辑器中的已完成操作，不应被旧时间线的撤销/重做重新排队。
+      // 撤销可能已把草稿移入重做记录。导入成功后，当前状态和历史快照都要清理。
       removeImport(project.value);
       past.value.forEach(removeImport);
       future.value.forEach(removeImport);
