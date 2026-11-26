@@ -492,8 +492,9 @@ function openStudio(videoPath?: string) {
     clearTimeout(openFilmTimer);
     openFilmLoading.value = false;
   }
+  if (!requestStudio("open", { videoPath })) return false;
   legacyTimelineSelected.value = false;
-  requestStudio("open", { videoPath });
+  return true;
 }
 async function importStudioLegacy() {
   const directory = props.directory;
@@ -525,7 +526,7 @@ function renderStudioRange() {
 }
 function requestStudio(action: StudioAction, options: { videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: FilmImportDraft; overlayAt?: number; projectId?: string; range?: StudioTimeRange } = {}) {
   const directory = props.directory;
-  if (!openFilmAvailable.value || openFilmLoading.value || !directory || workspaceStore.project?.directory !== directory) return;
+  if (!openFilmAvailable.value || openFilmLoading.value || !directory || workspaceStore.project?.directory !== directory) return false;
   if (action === "listVideos" || action === "copyVideo" || action === "renderVideo") {
     const route = openFilmUrl.value && new URL(openFilmUrl.value).searchParams.get("to");
     if (!route?.startsWith("/projects/")) return;
@@ -547,12 +548,14 @@ function requestStudio(action: StudioAction, options: { videoPath?: string; clip
   }, options.draft || action === "importLegacy" ? 450_000 : (action === "renderVideo" || action === "renderRange") ? 210_000 : options.videoPath ? 150_000 : 50_000);
   try {
     studioHost.lumoRequestOpenFilm?.({ directory, requestId, action, ...options });
+    return true;
   } catch (error) {
-    if (openFilmRequest?.id !== requestId) return;
+    if (openFilmRequest?.id !== requestId) return false;
     openFilmRequest = undefined;
     clearTimeout(openFilmTimer);
     openFilmLoading.value = false;
     ElMessage.error(error instanceof Error ? error.message : translate("剪辑编辑器请求失败"));
+    return false;
   }
 }
 onMounted(() => {

@@ -527,7 +527,7 @@ async function sendVideoToTimeline() {
     const timeline = await waitForControlValue(() => timelinePanelRef.value?.ready ? timelinePanelRef.value : undefined, signal);
     if (workspaceStore.project?.directory !== directory) throw new Error(translate("工作目录已切换"));
     if (openFilmAvailable.value) {
-      timeline.openStudio(video.path);
+      if (!timeline.openStudio(video.path)) ElMessage.warning(translate("未能发送到剪辑，请稍后重试"));
       return;
     }
     await timeline.appendCanvasVideo(video);
