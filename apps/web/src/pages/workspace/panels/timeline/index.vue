@@ -836,6 +836,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   height: 100%;
   box-sizing: border-box;
   overflow: hidden;
+  container: timelineWorkspace / inline-size;
   background: var(--el-bg-color);
 
   .timelineError {
@@ -1063,6 +1064,25 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     }
   }
 
+  @container timelineWorkspace (max-width: 760px) {
+    .topBar .projectName { min-width: 96px; }
+    .topBar .topActions, .timelineBody .centerPane .toolbar {
+      min-width: 0;
+      overflow-x: auto;
+    }
+    .topBar .topActions .actionGroup,
+    .timelineBody .centerPane .toolbar .toolButton { flex-shrink: 0; }
 
+    .timelineBody {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+
+      .centerPane { grid-column: 1 / -1; grid-row: 1; }
+      .leftPane, .propertyPane { height: min(26dvh, 220px); }
+      .centerPane .previewPane { min-height: 0; }
+      .centerPane .timelineScroll { flex-basis: min(30dvh, 240px); }
+    }
+  }
 }
 </style>
