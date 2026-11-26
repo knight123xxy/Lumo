@@ -98,7 +98,7 @@ const sidebarCollapsed = ref(false);
 const currentPage = shallowRef<Partial<WorkspaceAgentPage> & {
   navigationBusy: boolean;
   createSidebarProject(mode: ProjectMode): Promise<void | boolean>;
-  openSidebarProject(project: Project, file?: string, mode?: ProjectMode): Promise<void>;
+  openSidebarProject(project: Project, mode?: ProjectMode): Promise<Project | undefined>;
   openSidebarSettings(panel?: string): void;
 } | null>(null);
 // ACT: 路由内容切换期间不向上一页派发工作区命令。
@@ -114,9 +114,6 @@ watch(() => [route.path, route.query.agent, workspaceStore.project?.directory] a
   if (agent === "0") agentVisible.value = false;
   enteredWorkspace = true;
 }, { immediate: true });
-watch(() => workspaceStore.pendingAgentSession, pending => {
-  if (pending?.directory === workspaceStore.project?.directory && pending) agentVisible.value = true;
-});
 watch(() => workspaceStore.pendingAgentMessage, message => {
   if (message?.directory === workspaceStore.project?.directory && message) agentVisible.value = true;
 });
@@ -202,8 +199,14 @@ async function createProjectInMode(mode: ProjectMode) {
   if (await page.createSidebarProject(mode)) projectModeVisible.value = false;
 }
 
-function openChat(project: Project, file: string, mode?: ProjectMode) {
-  return currentPage.value?.openSidebarProject(project, file, mode);
+async function openChat(project: Project, file: string, mode?: ProjectMode) {
+  const page = currentPage.value;
+  if (!page || page.navigationBusy) return;
+  const opened = await page.openSidebarProject(project, mode);
+  if (!opened || lifetime.signal.aborted || route.path !== "/workspace" || workspaceStore.project?.directory !== opened.directory) return;
+  // 会话目标和浮窗展开在应用壳内一起更新，跨页面也走同一个入口。
+  workspaceStore.pendingAgentSession = { directory: opened.directory, file };
+  agentVisible.value = true;
 }
 
 async function createConversation(mode: ProjectMode) {

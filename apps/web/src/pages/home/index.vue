@@ -240,7 +240,7 @@ async function enterWorkspace(destination?: WorkspaceDestination, sessionMode?: 
   });
 }
 
-async function openProject(project: Project, destination?: WorkspaceDestination, sessionFile?: string, sessionMode?: ProjectMode) {
+async function openProject(project: Project, destination?: WorkspaceDestination, sessionMode?: ProjectMode) {
   if (creating.value || opening.value) return;
   opening.value = true;
   try {
@@ -257,8 +257,8 @@ async function openProject(project: Project, destination?: WorkspaceDestination,
       await workspaceStore.openProject(directory, project.directory, pageLifetime.signal, project.mode);
     }
     const opened = workspaceStore.project;
-    if (opened && sessionFile) workspaceStore.pendingAgentSession = { directory: opened.directory, file: sessionFile };
-    await enterWorkspace(destination ?? (opened?.mode === "edit" ? "timeline" : "canvas"), sessionMode);
+    await enterWorkspace(destination ?? ((sessionMode ?? opened?.mode) === "edit" ? "timeline" : "canvas"));
+    if (router.currentRoute.value.path === "/workspace") return opened ?? undefined;
   } catch (err) {
     ElMessage.error(axios.isAxiosError<{ message?: string }>(err)
       ? err.response?.data.message || "无法打开项目，请重试"
@@ -269,7 +269,7 @@ async function openProject(project: Project, destination?: WorkspaceDestination,
 defineExpose({
   navigationBusy: computed(() => creating.value || opening.value),
   createSidebarProject: createWorkspaceProject,
-  openSidebarProject: (project: Project, file?: string, mode?: ProjectMode) => openProject(project, file ? "agent" : undefined, file, mode),
+  openSidebarProject: (project: Project, mode?: ProjectMode) => openProject(project, undefined, mode),
   openSidebarSettings(panel?: string) {
     if (panel === "deviceLink") mobileConnectVisible.value = true;
     else if (panel) settingsDialog.value?.openPanel(panel);

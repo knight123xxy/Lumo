@@ -524,23 +524,21 @@ async function showOpenedProject(mode: ProjectMode | undefined) {
   await router.replace({ query: { panel } });
 }
 
-function openSidebarProject(project: Project, file?: string, sessionMode?: ProjectMode) {
+function openSidebarProject(project: Project, mode?: ProjectMode) {
   return changeSidebarProject(async () => {
-    if (workspaceStore.project?.directory !== project.directory) {
+    const current = workspaceStore.project;
+    if (current?.directory !== project.directory) {
       await prepareProjectSwitch();
       const opened = await workspaceStore.openProject(project.directory, project.directory, controlLifetime.signal, project.mode);
-      if (file) workspaceStore.pendingAgentSession = { directory: opened.directory, file };
-      await showOpenedProject(sessionMode ?? opened.mode);
-      return;
-    } else if (file && sessionMode) {
-      const panel = sessionMode === "edit" ? "timeline" : "canvas";
+      await showOpenedProject(mode ?? opened.mode);
+      return opened;
+    }
+    if (mode) {
+      const panel = mode === "edit" ? "timeline" : "canvas";
       if (!await switchPanel(panel)) return;
       await router.replace({ query: { panel } });
     }
-    const directory = workspaceStore.project?.directory;
-    if (directory && file) {
-      workspaceStore.pendingAgentSession = { directory, file };
-    }
+    return current;
   });
 }
 
