@@ -186,10 +186,11 @@ async function createProjectInMode(mode: ProjectMode) {
 async function openChat(project: Project, file: string, mode?: ProjectMode) {
   const page = currentPage.value;
   if (!page || page.navigationBusy) return;
-  const opened = await page.openSidebarProject(project, mode ?? project.mode ?? "canvas");
+  const targetMode = mode ?? project.mode ?? "canvas";
+  const opened = await page.openSidebarProject(project, targetMode);
   if (!opened || lifetime.signal.aborted || route.path !== "/workspace" || workspaceStore.project?.directory !== opened.directory) return;
   // 会话目标和栏位展开在应用壳内一起更新，跨页面也走同一个入口。
-  workspaceStore.pendingAgentSession = { directory: opened.directory, file };
+  workspaceStore.pendingAgentSession = { directory: opened.directory, file, mode: targetMode };
   agentVisible.value = true;
 }
 

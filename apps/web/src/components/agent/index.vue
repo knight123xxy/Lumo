@@ -244,6 +244,11 @@ async function readConversation(directory: string, file: string) {
   return data.data;
 }
 
+function hasPendingSession(directory: string) {
+  const pending = workspaceStore.pendingAgentSession;
+  return pending?.directory === directory && pending.mode === mode;
+}
+
 async function loadHistory(openLatest = false) {
   const directory = workspaceStore.project?.directory;
   if (!directory || loading.value || historyLoading.value) return;
@@ -260,9 +265,9 @@ async function loadHistory(openLatest = false) {
     // 首条回复结束前会话可能尚未落盘，仍允许从历史菜单切回。
     for (const item of conversations.value) if (item.file) setSessionFile(item, item.file);
     if (openLatest) {
-      if (workspaceStore.pendingAgentSession?.directory === directory) return;
+      if (hasPendingSession(directory)) return;
       const session = !workspaceStore.pendingAgentMessage && modeHistory.value[0] ? await readConversation(directory, modeHistory.value[0].file) : null;
-      if (currentRequest !== requestId || workspaceStore.pendingAgentSession?.directory === directory) return;
+      if (currentRequest !== requestId || hasPendingSession(directory)) return;
       showConversation(session);
       initialized.value = true;
     }
@@ -395,14 +400,14 @@ watch(() => mode, nextMode => {
 });
 watch([visible, () => workspaceActive, () => mode, () => workspaceStore.project?.directory], ([expanded, active, , directory]) => {
   // ACT: 等同一轮项目与目标会话都更新后再读历史，避免先打开另一条对话。
-  if (expanded && active && directory && !initialized.value) void loadHistory(!workspaceStore.pendingAgentSession);
+  if (expanded && active && directory && !initialized.value) void loadHistory(!hasPendingSession(directory));
 }, { immediate: true, flush: "post" });
 // 首页侧栏选中某条对话后，面板就绪时切到该会话一次。
-watch([visible, () => workspaceActive, loading, historyLoading, () => workspaceStore.project?.directory, () => workspaceStore.pendingAgentSession], ([expanded, active, busy, reading, directory, pending]) => {
-  if (!expanded || !active || busy || reading || !pending || pending.directory !== directory) return;
+watch([visible, () => workspaceActive, loading, historyLoading, () => workspaceStore.project?.directory, () => mode, () => workspaceStore.pendingAgentSession], ([expanded, active, busy, reading, directory, currentMode, pending]) => {
+  if (!expanded || !active || busy || reading || !pending || pending.directory !== directory || pending.mode !== currentMode) return;
   workspaceStore.pendingAgentSession = null;
   void selectConversation(pending.file);
-});
+}, { flush: "post" });
 watch(() => workspaceStore.sidebarSessionChange, change => {
   if (!change || change.directory !== projectDirectory) return;
   const opened = conversations.value.find(item => item.file === change.file);
