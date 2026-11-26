@@ -1,6 +1,7 @@
 <template>
   <aside
     id="agentPanel"
+    ref="column"
     class="agentColumn"
     :class="{ resizing, collapsed: !visible }"
     :style="{ width: visible ? `${currentWidth}px` : undefined }"
@@ -30,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { IconLayoutSidebarLeftExpand } from "@tabler/icons-vue";
 import { translate } from "@lumo/i18n/vue";
 import agent from "@/components/agent/index.vue";
@@ -42,10 +43,23 @@ const emit = defineEmits<{ command: [value: string] }>();
 const agentRef = ref<InstanceType<typeof agent>>();
 defineExpose({ appendPrompt: (text: string) => agentRef.value?.appendPrompt(text) });
 
-const minWidth = 300;
-const maxWidth = 600;
+const column = ref<HTMLElement>();
+const availableWidth = ref(window.innerWidth);
+const maxWidth = computed(() => Math.min(600, Math.max(36, availableWidth.value - 320)));
+const minWidth = computed(() => Math.min(300, maxWidth.value));
 const preferredWidth = ref(380);
-const currentWidth = computed(() => Math.min(maxWidth, Math.max(minWidth, preferredWidth.value)));
+const currentWidth = computed(() => Math.min(maxWidth.value, preferredWidth.value));
+let widthObserver: ResizeObserver | undefined;
+onMounted(() => {
+  const shell = column.value?.parentElement;
+  const sidebar = column.value?.previousElementSibling;
+  if (!shell || !sidebar) return;
+  const measure = () => { availableWidth.value = shell.clientWidth - sidebar.getBoundingClientRect().width; };
+  widthObserver = new ResizeObserver(measure);
+  widthObserver.observe(shell);
+  widthObserver.observe(sidebar);
+  measure();
+});
 const resizing = ref(false);
 
 let resizeState: { pointerId: number; element: HTMLElement; startX: number; startWidth: number } | undefined;
@@ -64,7 +78,7 @@ function startResize(event: PointerEvent) {
 function onPointerMove(event: PointerEvent) {
   if (!resizeState || resizeState.pointerId !== event.pointerId) return;
   const delta = event.clientX - resizeState.startX;
-  preferredWidth.value = Math.min(maxWidth, Math.max(minWidth, resizeState.startWidth + delta));
+  preferredWidth.value = Math.min(maxWidth.value, Math.max(minWidth.value, resizeState.startWidth + delta));
 }
 
 function stopResize(event: PointerEvent) {
@@ -81,10 +95,11 @@ function stopResize(event: PointerEvent) {
 function resizeWithKeyboard(event: KeyboardEvent) {
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   event.preventDefault();
-  preferredWidth.value = Math.min(maxWidth, Math.max(minWidth, currentWidth.value + (event.key === "ArrowRight" ? 16 : -16)));
+  preferredWidth.value = Math.min(maxWidth.value, Math.max(minWidth.value, currentWidth.value + (event.key === "ArrowRight" ? 16 : -16)));
 }
 
 onBeforeUnmount(() => {
+  widthObserver?.disconnect();
   window.removeEventListener("pointermove", onPointerMove);
   window.removeEventListener("pointerup", stopResize);
   window.removeEventListener("pointercancel", stopResize);
@@ -101,7 +116,6 @@ onBeforeUnmount(() => {
   height: 100dvh;
   background: var(--el-bg-color);
   border-inline-end: 1px solid var(--el-border-color-lighter);
-  max-width: 48vw;
   box-sizing: border-box;
 
   &.resizing { cursor: ew-resize; user-select: none; }
