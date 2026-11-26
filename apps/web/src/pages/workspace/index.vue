@@ -75,6 +75,7 @@ import { useProviderBalances } from "@/lib/providerBilling";
 import canvasPanel from "./panels/canvas/canvasHost.vue";
 import { isScriptDraftPath } from "./components/scriptBreakdown";
 import type { AutomaticFilmDraft } from "./panels/timeline/automaticFilm";
+import { timelineProjectFile } from "./panels/timeline/timelineModel";
 import { useTimeline } from "./panels/timeline/useTimeline";
 import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
 
@@ -307,7 +308,7 @@ async function createFilmFromConversation(directory: string, topic: string, vide
     }
     const draft = await target.createFilmFromConversation(topic, videoPaths, lifetimeSignal);
     pendingFilmDraft.value = { directory, draft };
-    return { timeline: "剪辑工程已保存", duration: draft.duration, hasVideoGaps: draft.hasVideoGaps };
+    return { timeline: timelineProjectFile, duration: draft.duration, hasVideoGaps: draft.hasVideoGaps };
   } finally {
     if (scope) {
       target.dispose();
@@ -448,6 +449,10 @@ defineExpose({
   getCanvasContext,
   getMentionSource,
   activateCanvas: () => switchPanel("canvas"),
+  async openFilmTimeline() {
+    if (!await switchPanel("timeline")) return;
+    await router.replace({ query: { ...route.query, panel: "timeline" } });
+  },
   navigationBusy: switchingProject,
   openSidebarProject,
   createSidebarProject,

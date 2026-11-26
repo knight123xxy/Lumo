@@ -1,6 +1,8 @@
 <template>
   <component v-if="renderer" :is="renderer" :tool="tool" :directory="directory" :toolSessionId="toolSessionId" @copy="emit('copy', $event)" />
   <el-text v-if="rendererError" type="danger">工具界面加载失败，请停止后重试：{{ rendererError }}</el-text>
+  <el-button v-if="tool.name === 'createAutomaticFilm' && tool.status === 'success' && openFilmTimeline && directory"
+    text size="small" @click="openFilmTimeline(directory)">{{ translate('查看成片时间线') }}</el-button>
   <chat-reasoning v-model:collapsed="collapsed" class="messageReasoning toolCall" expandIconPlacement="left">
     <template #expandIcon><component :is="collapsed ? IconChevronRight : IconChevronDown" :size="14" aria-hidden="true" /></template>
     <template #header>
@@ -26,7 +28,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onErrorCaptured, ref, shallowRef, watch, type Component } from "vue";
+import { computed, inject, onErrorCaptured, ref, shallowRef, watch, type Component } from "vue";
+import { translate } from "@lumo/i18n/vue";
 import { getCachedToolComponent, loadToolComponent } from "@lumo/tools-scaffold/client";
 import { IconChevronDown, IconChevronRight, IconCopy, IconTool } from "@tabler/icons-vue";
 import chatReasoning from "@tdesign-vue-next/chat/es/chat-reasoning";
@@ -36,6 +39,7 @@ import marketInstallApproval from "./marketInstallApproval.vue";
 
 const { tool, directory, toolSessionId } = defineProps<{ tool: AgentToolCall; directory?: string; toolSessionId?: string }>();
 const emit = defineEmits<{ copy: [content: string] }>();
+const openFilmTimeline = inject<(directory: string) => Promise<void>>("openFilmTimeline");
 const renderer = shallowRef<Component>();
 const rendererError = ref("");
 watch(() => [tool.name, tool.question?.callId] as const, async ([name], previous, onCleanup) => {

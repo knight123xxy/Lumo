@@ -75,6 +75,7 @@ type WorkspaceAgentPage = {
   getCanvasContext(): CanvasContext | undefined;
   getMentionSource(): MentionCanvasSource | undefined;
   activateCanvas(): Promise<boolean>;
+  openFilmTimeline(): Promise<void>;
 };
 
 const router = useRouter();
@@ -114,6 +115,10 @@ provide("canvas", () => workspacePage.value?.getCanvasContext());
 provide("mentionCanvas", () => workspacePage.value?.getMentionSource());
 provide("canDispatchPendingAgentMessage", () => workspacePage.value?.agentReady === true);
 provide("openSettingsPanel", (id: string) => currentPage.value?.openSidebarSettings(id));
+provide("openFilmTimeline", async (directory: string) => {
+  if (directory !== workspaceStore.project?.directory) return;
+  await withWorkspace(page => page.openFilmTimeline());
+});
 
 async function withWorkspace<T>(action: (page: WorkspaceAgentPage, directory: string) => T | Promise<T>) {
   const directory = workspaceStore.project?.directory;
