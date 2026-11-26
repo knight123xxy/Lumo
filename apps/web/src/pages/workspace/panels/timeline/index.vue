@@ -329,6 +329,8 @@ function awaitStudioResponse(request: Omit<StudioHostRequest, "directory" | "req
 async function sendStudioClipEdit(projectId: string, clipId: string, field: StudioClipField, value: StudioClipValue, expectedValue?: StudioClipValue): Promise<StudioClipEdit> {
   const response = await awaitStudioResponse({ action: "setClipProperty", projectId, clipId, field, value, expectedValue }, 50_000);
   if (!response.clipEdit) throw new Error(response.error ?? "剪辑片段修改失败");
+  const editorRoute = openFilmUrl.value && new URL(openFilmUrl.value).searchParams.get("to");
+  if (editorRoute === `/projects/${encodeURIComponent(projectId)}`) studioFrameRevision.value++;
   return response.clipEdit;
 }
 async function setStudioClipProperty(field: StudioClipField, args: Record<string, unknown>, signal?: AbortSignal) {
