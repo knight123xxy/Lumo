@@ -403,11 +403,10 @@ function openSidebarProject(project: Project, mode?: ProjectMode) {
       await showOpenedProject(mode ?? opened.mode);
       return opened;
     }
-    if (mode) {
-      const panel = mode === "edit" ? "timeline" : "canvas";
-      if (!await switchPanel(panel)) return;
-      await router.replace({ query: { panel } });
-    }
+    // 点击当前项目名也应回到项目默认工具。打开指定会话时，以会话模式为准。
+    const panel = (mode ?? current.mode) === "edit" ? "timeline" : "canvas";
+    if (!await switchPanel(panel)) return;
+    await router.replace({ query: { panel } });
     return current;
   });
 }
