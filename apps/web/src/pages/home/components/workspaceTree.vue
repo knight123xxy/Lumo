@@ -205,8 +205,11 @@ watch(() => store.project?.directory, directory => {
   void load(directory);
 }, { immediate: true });
 
-watch(() => store.agentHistoryChange, directory => {
-  if (directory && (expanded.has(directory.directory) || searchOpen.value || !grouped.value)) void load(directory.directory);
+watch(() => store.agentHistoryChange, change => {
+  if (!change) return;
+  // ACT: 新 Agent 一启动就展开所属项目并刷新，索引立即可见。
+  if (grouped.value) expanded.add(change.directory);
+  void load(change.directory);
 });
 </script>
 

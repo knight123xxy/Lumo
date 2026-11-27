@@ -408,6 +408,18 @@ watch([visible, () => workspaceActive, loading, historyLoading, () => workspaceS
   workspaceStore.pendingAgentSession = null;
   void selectConversation(pending.file);
 }, { flush: "post" });
+// ACT: Agent 一启动就落盘会话，侧栏项目下立即出现该 Agent 的索引，关闭后可从侧栏重新打开。
+// 每个项目与模式只尝试一次，创建失败不反复重试。
+const autoIndexAttempted = ref("");
+watch([visible, () => workspaceActive, initialized, loading, historyLoading, sessionFile, () => workspaceStore.project?.directory], ([expanded, active, ready, busy, reading, file, directory]) => {
+  if (!expanded || !active || !ready || busy || reading || file || !directory) return;
+  if (workspaceStore.pendingAgentMessage || workspaceStore.pendingAgentSession) return;
+  const key = `${directory}|${mode}`;
+  if (autoIndexAttempted.value === key) return;
+  autoIndexAttempted.value = key;
+  void newConversation();
+}, { flush: "post" });
+
 watch(() => workspaceStore.sidebarSessionChange, change => {
   if (!change || change.directory !== projectDirectory) return;
   const opened = conversations.value.find(item => item.file === change.file);

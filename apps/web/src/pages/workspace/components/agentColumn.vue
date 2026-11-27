@@ -3,12 +3,9 @@
     id="agentPanel"
     ref="column"
     class="agentColumn"
-    :class="{ resizing, collapsed: !visible }"
-    :style="{ width: visible ? `${currentWidth}px` : undefined }"
+    :class="{ resizing, hidden: !visible }"
+    :style="{ width: `${currentWidth}px` }"
     aria-label="AI 对话">
-    <el-button v-if="!visible" text class="agentExpand" aria-controls="agentPanel" :aria-label="translate('展开 Lumo Agent')" @click="visible = true">
-      <icon-layout-sidebar-left-expand :size="17" aria-hidden="true" />
-    </el-button>
     <div
       v-if="visible"
       class="resizeHandle"
@@ -22,7 +19,7 @@
       @pointerdown.prevent="startResize"
       @lostpointercapture="stopResize"
       @keydown="resizeWithKeyboard" />
-    <div v-show="visible" class="agentColumnInner">
+    <div class="agentColumnInner">
       <agent ref="agentRef" v-model="visible" :mode="mode" :workspaceActive="active" @command="emit('command', $event)">
         <template #menuItems><slot name="menuItems" /></template>
       </agent>
@@ -32,8 +29,6 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { IconLayoutSidebarLeftExpand } from "@tabler/icons-vue";
-import { translate } from "@lumo/i18n/vue";
 import agent from "@/components/agent/index.vue";
 
 defineProps<{ mode: "canvas" | "edit"; active: boolean }>();
@@ -119,13 +114,8 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
 
   &.resizing { cursor: ew-resize; user-select: none; }
-  &.collapsed { width: 36px; }
-
-  .agentExpand {
-    width: 100%;
-    margin-top: calc(var(--titlebarInset, 0px) + 8px);
-    padding-inline: 0;
-  }
+  // ACT: 关闭后整栏消失，由侧栏的 Agent 索引重新打开。
+  &.hidden { display: none; }
 
   .resizeHandle {
     position: absolute;
