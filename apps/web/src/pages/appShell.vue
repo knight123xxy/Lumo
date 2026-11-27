@@ -1,7 +1,18 @@
 <template>
-  <div class="appShell" :inert="workspaceStore.projectLoadingVisible">
+  <div class="appShell" :class="{ sidebarCollapsed, nativeTitlebar: actualPlatform.isDesktop && actualPlatform.isMac }" :inert="workspaceStore.projectLoadingVisible">
+    <button
+      class="sidebarToggle"
+      type="button"
+      :aria-label="translate(sidebarCollapsed ? '展开侧栏' : '收起侧栏')"
+      :title="translate(sidebarCollapsed ? '展开侧栏' : '收起侧栏')"
+      :aria-expanded="!sidebarCollapsed"
+      aria-controls="workspaceSidebar"
+      @click="sidebarCollapsed = !sidebarCollapsed">
+      <icon-layout-sidebar-left-expand v-if="sidebarCollapsed" :size="16" aria-hidden="true" />
+      <icon-layout-sidebar-left-collapse v-else :size="16" aria-hidden="true" />
+    </button>
     <appSidebar
-      v-model:collapsed="sidebarCollapsed"
+      v-show="!sidebarCollapsed"
       :disabled="!currentPage || currentPage.navigationBusy || creatingConversation"
       :activeSection="activeSection"
       @create="projectModeVisible = true"
@@ -48,10 +59,12 @@ import { translate } from "@lumo/i18n/vue";
 import { computed, onScopeDispose, provide, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
+import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from "@tabler/icons-vue";
 import type { CanvasContext } from "@lumo/tool-canvas/runtime";
 import type { MentionCanvasSource } from "@lumo/server/agent/mentionSources";
 import { waitForControlValue } from "@/lib/mcpControl";
 import http from "@/lib/http";
+import { actualPlatform } from "@/lib/platform";
 import { currentUser } from "@/stores/multiTenant";
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
 import settingsDialog from "@/components/settings/index.vue";
@@ -239,9 +252,40 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 
 <style scoped lang="scss">
 .appShell {
+  --sidebarWidth: clamp(212px, 18vw, 256px);
+  position: relative;
   display: flex;
   height: 100dvh;
   overflow: hidden;
+
+  .sidebarToggle {
+    position: absolute;
+    inset-block-start: 22px;
+    inset-inline-start: calc(var(--sidebarWidth) - 38px);
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--el-text-color-secondary);
+    background: var(--el-bg-color);
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+    &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
+  }
+
+  &.sidebarCollapsed .sidebarToggle { inset-block-start: 4px; inset-inline-start: 8px; }
+
+  // ACT: hiddenInset 保留原生红绿灯，开关定位在同一行且独立于左侧栏宽度。
+  &.nativeTitlebar .sidebarToggle {
+    inset-block-start: calc((var(--titlebarInset) - 26px) / 2);
+    inset-inline-start: auto;
+    left: 80px;
+  }
 
   .shellContent {
     position: relative;
