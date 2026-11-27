@@ -4063,5 +4063,17 @@
   "如果该邮箱支持找回密码，你将收到验证码": "If this email is eligible for password recovery, you will receive a code.",
   "密码已重设，请使用新密码登录": "Password reset. Sign in with your new password.",
   "当前未启用邮箱密码重置": "Email password reset is disabled.",
-  "重置验证码无效或已过期，请重新获取": "The password reset code is invalid or expired. Request a new code."
+  "重置验证码无效或已过期，请重新获取": "The password reset code is invalid or expired. Request a new code.",
+  "模型管理": "Model management",
+  "折扣": "Discount",
+  "原价": "Full price",
+  "{0} 折": "{0} / 10 of list price",
+  "折扣（%，选填）": "Discount (%, optional)",
+  "例如填写 80 表示 8 折。折扣仅用于展示。": "Enter 80 to display 80% of the reference price. This value is for display only.",
+  "折扣请输入 1 到 100 的整数": "Enter a whole number from 1 to 100 for the discount",
+  "Lumo 云端": "Lumo Cloud",
+  "Lumo 云端凭据": "Lumo Cloud credentials",
+  "通过此地址登录或注册 Lumo。": "Use this address to sign in to or register for Lumo.",
+  "为业务能力选择由多租户后端处理，或经后端转发至 Lumo 云端。": "Choose whether to process each capability in the platform backend or forward it to Lumo Cloud.",
+  "按对外模型配置用户售价与上游成本，路由映射在模型管理中维护。": "Configure selling prices and upstream costs by model. Manage routes in Model management."
 }
