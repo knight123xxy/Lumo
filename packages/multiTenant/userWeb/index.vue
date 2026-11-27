@@ -11,6 +11,7 @@
         <section class="authPanel" aria-labelledby="authTitle">
           <header class="panelHeader">
             <h1 id="authTitle">{{ mode === "login" ? translate("登录") : translate("注册") }}</h1>
+            <el-button v-if="mode === 'register'" class="modeButton" link type="primary" :disabled="busy || sending" @click="switchMode">{{ translate('返回登录') }}</el-button>
           </header>
           <el-form class="authForm" labelPosition="top" hideRequiredAsterisk :disabled="busy" :aria-busy="busy" @submit.prevent="submit">
             <el-form-item :label="emailRegistration ? translate('邮箱') : translate('账号')" for="userAccount" :error="userNameError" required>
@@ -34,7 +35,7 @@
             <el-alert v-if="requestError" class="requestError" :title="requestError" type="error" :closable="false" showIcon />
             <el-button class="submitButton" type="primary" nativeType="submit" :loading="busy" :disabled="busy">{{ mode === "login" ? translate("登录") : translate("注册") }}</el-button>
           </el-form>
-          <footer v-if="registrationEnabled" class="accountSwitch">
+          <footer v-if="registrationEnabled && mode === 'login'" class="accountSwitch">
             <el-button class="modeButton" link type="primary" :disabled="busy" @click="switchMode">{{ mode === "login" ? translate("注册账号") : translate("返回登录") }}</el-button>
           </footer>
         </section>
@@ -225,7 +226,7 @@ onBeforeUnmount(() => {
       align-items: center;
       justify-content: center;
       min-width: 0;
-      padding: 40px clamp(24px, 4.4vw, 64px) 112px;
+      padding: 12px clamp(16px, 4.4vw, 64px) 24px;
 
       .authPanel {
         width: 100%;
@@ -238,7 +239,13 @@ onBeforeUnmount(() => {
         min-width: 0;
 
         .panelHeader {
-          margin-bottom: 32px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 20px;
+
+          .modeButton { min-height: 44px; margin-left: 0; }
 
           h1 { margin: 0; font-size: 32px; font-weight: 650; line-height: 1.35; letter-spacing: -0.6px; overflow-wrap: anywhere; }
         }
@@ -277,7 +284,7 @@ onBeforeUnmount(() => {
   @media (max-width: 600px) {
     .authContent {
       .authHeader { padding: 24px; }
-      .authMain { padding: 32px 24px 96px; }
+      .authMain { padding: 8px 16px 20px; }
     }
   }
 }
