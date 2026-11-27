@@ -303,6 +303,10 @@ function loadModels() {
   modelsRequest = ai.getMediaModels().then((items) => {
     if (disposed || generating.value || deleting.value) return;
     models.value = items.filter((item) => item.type === "image");
+    // ACT: 旧内置图片模型迁移到同名官方线路，保留节点生成参数。
+    const migrated = models.value.find(model => model.providerId === "multiTenant"
+      && data.value.model === JSON.stringify(["ideamine", model.modelId]));
+    if (migrated && !selectedModel.value) data.value.model = getNodeModelKey(migrated);
     // ACT: 仅为空配置补默认值，保留已有模型和生成参数。
     if (!data.value.model) {
       const choice = findNodeModel(models.value, modelMemory.getDefault()) ?? findNodeModel(models.value, modelMemory.get()) ?? modelGroups.value[0]?.models[0];

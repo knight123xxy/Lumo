@@ -1,4 +1,5 @@
 import express from "express";
+import { createOfficialMedia } from "./officialMedia";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { translateMessage } from "@lumo/server/i18n";
 import type { AgentTextTransport } from "@lumo/server/agent/types";
@@ -130,7 +131,7 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
     if (!readLocalSession(req)) return void res.status(401).json({ code: 401, message: translateMessage("请先登录 Lumo") });
     next();
   };
-  function requestText(req: express.Request, path: "/api/ai/models" | "/api/ai/generate", data?: Parameters<AgentTextTransport["generate"]>[0], signal?: AbortSignal) {
+  function requestCloud(req: express.Request, path: string, data?: object, signal?: AbortSignal) {
     const session = readLocalSession(req);
     if (!session) return Promise.resolve(Response.json({ code: 401, message: translateMessage("请先登录 Lumo") }, { status: 401 }));
     const origin = accountServiceOrigin!;
@@ -143,13 +144,31 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
     });
   }
   async function readOfficialModels(req: express.Request) {
-    const response = await requestText(req, "/api/ai/models", undefined, AbortSignal.timeout(10000));
+    const response = await requestCloud(req, "/api/ai/models", undefined, AbortSignal.timeout(10000));
     if (!response.ok) throw Object.assign(new Error(translateMessage(response.status === 401 ? "请先登录 Lumo" : "读取模型列表失败")), { status: response.status });
     const result = await response.json() as { code?: number; data?: AgentTextTransport["models"] };
     if (result.code !== 200 || !Array.isArray(result.data)) throw new Error(translateMessage("读取模型列表失败"));
     return result.data.filter(model => model.providerId === "multiTenant").map(model => ({ ...model, reasoningLevels: [] }));
   }
   if (accountServiceOrigin) {
+    const media = createOfficialMedia(requestCloud);
+    const json = express.json({ limit: "2mb" });
+    const localRequest = (req: express.Request, path: string, body?: object) => fetch(`http://${req.get("host")}${path}`, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+      headers: { Origin: `http://${req.get("host")}`, "x-lumo-workspace": "1", "Content-Type": "application/json",
+        "Accept-Language": req.get("accept-language") ?? "zh-CN" },
+      body: JSON.stringify(body),
+    });
+    officialTextRouter.get("/api/ai/media/models", requireSession, media.models);
+    officialTextRouter.post("/api/ai/media/price", requireSession, json, media.price);
+    officialTextRouter.post("/api/ai/media/generate", requireSession, json, media.submit);
+    for (const action of ["status", "cancel"] as const) {
+      officialTextRouter.post(`/api/ai/media/tasks/${action}`, (req, res, next) => {
+        // 本机聚合请求不带桌面会话，交回本地服务处理旧任务。
+        if (!readLocalSession(req)) return next("route");
+        requireSession(req, res, next);
+      }, json, media.tasks(action, localRequest));
+    }
     officialTextRouter.get("/api/ai/models", requireSession, async (req, res) => {
       res.json({ code: 200, data: await readOfficialModels(req) });
     });
@@ -160,7 +179,7 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
       const transport: AgentTextTransport = {
         models,
         generate: (input, signal) => session && readLocalSession(req) === session
-          ? requestText(req, "/api/ai/generate", input, signal)
+          ? requestCloud(req, "/api/ai/generate", input, signal)
           : Promise.resolve(Response.json({ code: 401, message: translateMessage("请先登录 Lumo") }, { status: 401 })),
       };
       res.locals.agentTextTransport = transport;

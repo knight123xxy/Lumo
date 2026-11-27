@@ -134,7 +134,10 @@ export default async function createDesktopConnection(app: express.Express, dire
     });
     gateway.use((error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
       if (res.headersSent) return next(error);
-      res.status(500).json({ message: error instanceof Error ? translateError(error) : translateMessage("设备连接失败") });
+      const requestedStatus = (error as { status?: number } | null)?.status;
+      const status = typeof requestedStatus === "number" && Number.isInteger(requestedStatus)
+        && requestedStatus >= 400 && requestedStatus <= 599 ? requestedStatus : 500;
+      res.status(status).json({ code: status, message: error instanceof Error ? translateError(error) : translateMessage("设备连接失败") });
     });
     const server = gateway.listen(0, "127.0.0.1");
     const sockets = new Set<Socket>();
