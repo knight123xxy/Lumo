@@ -37,8 +37,8 @@ export async function getConfiguredModel(providerId: string, modelId: string) {
       const hosted = await hosting.getUserSubAccount(actor.id);
       provider.apiKey = hosted.key;
     } catch {
-      // ACT: 上游凭据与用户 Lumo 钱包分离；主账号凭据失效时给出可操作提示，不回传上游细节。
-      throw Object.assign(new Error("Lumo 上游算力凭据暂不可用，请联系管理员"), { status: 503 });
+      // ACT: 托管凭据不可用时允许管理员配置的平台 Key 兜底；两者都没有才拒绝。
+      if (!provider.apiKey.trim()) throw Object.assign(new Error("Lumo 上游算力凭据暂不可用，请联系管理员"), { status: 503 });
     }
   }
   const model = resolved?.model ?? provider.models.find(item => item.id === modelId);
