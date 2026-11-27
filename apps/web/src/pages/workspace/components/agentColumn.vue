@@ -137,12 +137,20 @@ onBeforeUnmount(() => {
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    padding-block-start: var(--titlebarInset, 0px);
+    padding-block-start: var(--shellHeaderTop);
   }
 
   :deep(.agent) {
     flex: 1;
     min-height: 0;
+  }
+
+  :deep(.agentMenu) {
+    min-block-size: var(--shellHeaderHeight);
+    padding-block: 0;
+    padding-inline-start: var(--agentHeaderStart, 12px);
+
+    .subAgentCount { top: 0; }
   }
 }
 </style>

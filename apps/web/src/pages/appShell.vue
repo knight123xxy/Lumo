@@ -253,6 +253,8 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 <style scoped lang="scss">
 .appShell {
   --sidebarWidth: clamp(212px, 18vw, 256px);
+  --shellHeaderTop: 21px;
+  --shellHeaderHeight: 28px;
   position: relative;
   display: flex;
   height: 100dvh;
@@ -260,7 +262,7 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 
   .sidebarToggle {
     position: absolute;
-    inset-block-start: 22px;
+    inset-block-start: calc(var(--shellHeaderTop) + (var(--shellHeaderHeight) - 26px) / 2);
     inset-inline-start: calc(var(--sidebarWidth) - 38px);
     z-index: 20;
     display: grid;
@@ -278,13 +280,24 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
   }
 
-  &.sidebarCollapsed .sidebarToggle { inset-block-start: 4px; inset-inline-start: 8px; }
+  &.sidebarCollapsed {
+    --shellHeaderTop: 3px;
+    --agentHeaderStart: 44px;
 
-  // ACT: hiddenInset 保留原生红绿灯，开关定位在同一行且独立于左侧栏宽度。
-  &.nativeTitlebar .sidebarToggle {
-    inset-block-start: calc((var(--titlebarInset) - 26px) / 2);
-    inset-inline-start: auto;
-    left: 80px;
+    .sidebarToggle { inset-inline-start: 8px; }
+  }
+
+  // ACT: hiddenInset 保留原生红绿灯，开关和 Agent 共用标题栏高度。
+  &.nativeTitlebar {
+    --shellHeaderTop: 0px;
+    --shellHeaderHeight: var(--titlebarInset);
+
+    &.sidebarCollapsed { --agentHeaderStart: 116px; }
+
+    .sidebarToggle {
+      inset-inline-start: auto;
+      left: 80px;
+    }
   }
 
   .shellContent {
