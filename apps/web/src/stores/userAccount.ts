@@ -12,6 +12,13 @@ const redeeming = ref(false);
 let balanceRequest: AbortController | undefined;
 let redeemRequest: AbortController | undefined;
 
+function clearExpiredBalance(error: unknown) {
+  if (error instanceof Error && "status" in error && error.status === 401) {
+    balance.value = null;
+    balanceError.value = error.message;
+  }
+}
+
 function cancelBalanceRequest() {
   balanceRequest?.abort();
   balanceRequest = undefined;
@@ -37,7 +44,10 @@ async function refreshBalance() {
     const snapshot = await http<BillingSnapshot>({ method: "GET", url: "/api/multiTenant/user/balance", signal: request.signal });
     if (balanceRequest === request) balance.value = snapshot;
   } catch (error) {
-    if (balanceRequest === request) balanceError.value = error instanceof Error ? error.message : translate("读取余额失败，请重试");
+    if (balanceRequest === request) {
+      clearExpiredBalance(error);
+      balanceError.value = error instanceof Error ? error.message : translate("读取余额失败，请重试");
+    }
   } finally {
     if (balanceRequest === request) {
       balanceRequest = undefined;
@@ -61,6 +71,7 @@ async function redeemCard(code: string) {
     return true;
   } catch (error) {
     if (redeemRequest !== request) return false;
+    clearExpiredBalance(error);
     throw error;
   } finally {
     if (redeemRequest === request) {
