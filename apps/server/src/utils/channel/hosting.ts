@@ -6,6 +6,8 @@ const hostingBaseUrl = "https://api.ideamine.cn";
 const lumoMasterUserId = "78";
 const trialRemainQuota = 142857;
 const requestTimeoutMs = 20000;
+const hostedKeyLifetime = 5 * 60 * 1000;
+const hostedKeyCache = new Map<string, { key: string; expiresAt: number }>();
 
 export type HostedSubAccount = { id: number; key: string };
 export type HostedTokenSummary = { id: number; name: string };
@@ -158,11 +160,26 @@ export const hosting = {
   // 文本只需子账号 Key；上游余额接口格式变动不能阻断取 Key。
   async getUserSubAccountKey(userId: string, signal?: AbortSignal): Promise<string> {
     if (typeof userId !== "string" || !userId.trim() || userId.trim().length > 64) fail("用户 ID 无效", 400);
-    const name = `lumo-${userId.trim()}`;
-    const matches = await this.searchSubAccounts(name, signal);
-    const account = matches.find(item => item.name === name);
-    if (!account) fail("未找到算力汇子账号，请重新注册或联系客服", 404);
-    return this.getSubAccountKey(account.id, signal);
+    const id = userId.trim();
+    const cached = hostedKeyCache.get(id);
+    if (cached && cached.expiresAt > Date.now()) return cached.key;
+    const service = this;
+    async function resolve() {
+      const name = `lumo-${id}`;
+      const matches = await service.searchSubAccounts(name, signal);
+      const account = matches.find((item: HostedTokenSummary) => item.name === name);
+      if (!account) fail("未找到算力汇子账号，请重新注册或联系客服", 404);
+      return service.getSubAccountKey(account.id, signal);
+    }
+    let key: string;
+    try {
+      key = await resolve();
+    } catch (error) {
+      if ((error as { status?: number }).status === 404 || signal?.aborted) throw error;
+      key = await resolve();
+    }
+    hostedKeyCache.set(id, { key, expiresAt: Date.now() + hostedKeyLifetime });
+    return key;
   },
 
   // 按 Lumo 用户 ID 反查子账号（name=lumo-<uid>）并取明文 key + 余额。明文 key 仅用于本次请求，不落日志、不持久化。
