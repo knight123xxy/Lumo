@@ -74,6 +74,8 @@ import { onAgentStopped, stopAgent } from "@/lib/agentControl";
 import { writeClipboardText } from "@/lib/clipboard";
 import { showNotification } from "@/lib/notification";
 import anonymousData from "@/lib/anonymousData";
+import { desktopAccountUser } from "@/lib/lumoAccountService";
+import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { modelChoices, refreshModelChoices } from "@/stores/settings";
 import { useWorkspaceStore } from "@/stores/workspace";
 import type { AgentAttachment, AgentConversation, AgentMessage } from "./types";
@@ -232,8 +234,9 @@ async function sendQueuedMessage(streamingBehavior: "steer" | "followUp") {
   let accepted = false;
   try {
     await refreshModelChoices(true, requestController.signal);
+    if (desktopAccountUser.value && !selectedModelChoice.value) selectedModel.value = getDefaultModelKey("text", modelChoices.value);
     const currentModel = selectedModelChoice.value;
-    if (!currentModel) throw new Error("请先选择模型");
+    if (!currentModel) throw new Error(desktopAccountUser.value ? "平台尚未发布文本模型，请联系管理员" : "请先选择模型");
     const response = await fetch("/api/agent", {
       method: "POST",
       headers: { "Accept-Language": locale.value, "Content-Type": "application/json", "x-lumo-workspace": "1" },
@@ -528,8 +531,9 @@ async function sendMessage(source?: AgentMessage) {
     requestController.signal.throwIfAborted();
     await uploadAttachments(attachments, directory, requestController.signal);
     await refreshModelChoices(true, requestController.signal);
+    if (desktopAccountUser.value && !selectedModelChoice.value) selectedModel.value = getDefaultModelKey("text", modelChoices.value);
     const currentModel = selectedModelChoice.value;
-    if (!currentModel) throw new Error("请先选择模型");
+    if (!currentModel) throw new Error(desktopAccountUser.value ? "平台尚未发布文本模型，请联系管理员" : "请先选择模型");
     if (!isSuperseded()) remoteRunning.value = true;
     pendingRunIds.add(requestRunId);
     const response = await fetch("/api/agent", {

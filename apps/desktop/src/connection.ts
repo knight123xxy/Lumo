@@ -14,7 +14,7 @@ import { isEnabled, startMultiTenantRuntime, stopMultiTenantRuntime } from "@lum
 export default async function createDesktopConnection(app: express.Express, directory: string, mcpEntry: string, accountRestoreSecret: string,
   onNavigate: (port: number, remote: boolean, hostMode: boolean) => void, onError: (error: unknown) => void) {
   let current: { connection: Awaited<ReturnType<typeof createRemoteConnection>>; server: Server; sockets: Set<Socket>; port: number };
-  const accountServiceRouter = createAccountServiceRouter(directory, accountRestoreSecret);
+  const { accountServiceRouter, officialTextRouter } = createAccountServiceRouter(directory, accountRestoreSecret);
   let switching = false;
   let closed = false;
   // ACT: 首次开启后主窗口固定为后台直到退出，关闭开关不恢复本进程的创作入口。
@@ -114,6 +114,10 @@ export default async function createDesktopConnection(app: express.Express, dire
     gateway.use("/api/desktop/account", (req, res, next) => {
       if (connection.remote || localOnly()) return void res.sendStatus(403);
       accountServiceRouter(req, res, next);
+    });
+    gateway.use((req, res, next) => {
+      if (connection.remote || localOnly()) return next();
+      officialTextRouter(req, res, next);
     });
     gateway.use((req, res, next) => {
       if (!connection.remote) return app(req, res, next);
