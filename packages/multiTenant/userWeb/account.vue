@@ -21,12 +21,11 @@
       <el-skeleton v-if="balanceLoading && !balance" :rows="4" animated />
       <template v-if="balance">
         <div class="walletList">
-          <section v-for="wallet in balance.wallets" :key="wallet.currency" class="walletRow" :aria-label="wallet.currency">
-            <h4>{{ wallet.currency }}</h4>
+          <section v-if="cnyWallet" class="walletRow" :aria-label="translate('余额')">
             <dl>
-              <div><dt>{{ translate("余额") }}</dt><dd>{{ wallet.balance }}</dd></div>
-              <div><dt>{{ translate("已预占") }}</dt><dd>{{ wallet.reserved }}</dd></div>
-              <div><dt>{{ translate("可用余额") }}</dt><dd>{{ wallet.available }}</dd></div>
+              <div><dt>{{ translate("余额") }}</dt><dd>{{ moneyFormat.format(Number(cnyWallet.balance)) }}</dd></div>
+              <div><dt>{{ translate("已预占") }}</dt><dd>{{ moneyFormat.format(Number(cnyWallet.reserved)) }}</dd></div>
+              <div><dt>{{ translate("可用余额") }}</dt><dd>{{ moneyFormat.format(Number(cnyWallet.available)) }}</dd></div>
             </dl>
           </section>
         </div>
@@ -90,6 +89,8 @@ const busy = ref(false);
 const requestError = ref("");
 const cardCode = ref("");
 const redeemError = ref("");
+const cnyWallet = computed(() => props.balance?.wallets.find(wallet => wallet.currency === "CNY"));
+const moneyFormat = computed(() => new Intl.NumberFormat(locale.value, { style: "currency", currency: "CNY", maximumFractionDigits: 6 }));
 const timeFormat = computed(() => new Intl.DateTimeFormat(locale.value, {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 }));

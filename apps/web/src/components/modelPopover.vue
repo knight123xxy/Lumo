@@ -33,8 +33,8 @@
                 <div class="modelOption">
                   <modelIcon :model="model.modelId" :size="16" />
                   <modelLabel class="modelOptionLabel" :label="modelName(model)" :providerId="showReasoning ? provider.id : undefined" />
-                   <span v-if="!showReasoning && model.discountPercent !== undefined" class="modelDiscount">
-                     {{ model.discountPercent === 100 ? translate('原价') : t`${model.discountPercent / 10} 折` }}
+                   <span v-if="!showReasoning && provider.id === 'multiTenant'" class="modelDiscount">
+                     {{ model.discountPercent == null ? translate('未配置') : model.discountPercent === 100 ? translate('原价') : t`${model.discountPercent / 10} 折` }}
                    </span>
                 </div>
               </el-option>

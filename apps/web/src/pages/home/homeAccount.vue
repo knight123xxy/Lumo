@@ -12,7 +12,7 @@
       <template #dropdown>
         <div v-if="loggedIn" class="accountSummary">
           <div class="summaryName">{{ accountName }}</div>
-          <div v-if="showBalance" class="summaryBalance">{{ translate('可用余额') }} {{ balanceError || balanceText || '—' }}</div>
+          <div v-if="showBalance" class="summaryBalance">{{ translate('可用余额') }} {{ balanceError || compactBalance || '—' }}</div>
           <div v-if="!publicWeb && mobileConnection.mode === 'remote' && mobileConnection.online === true" class="summaryDevice">
             {{ mobileConnectionLabel }}<template v-if="mobileConnection.name"> · {{ mobileConnection.name }}</template>
           </div>
@@ -62,16 +62,10 @@ const showBalance = computed(() => loggedIn.value && (publicWeb.value ? currentU
 const { redeeming, redeemCard } = userAccount;
 const desktopBalanceText = ref("");
 const desktopBalanceError = ref("");
-const wallets = computed(() => userAccount.balance.value?.wallets ?? []);
-const balanceText = computed(() => publicWeb.value || desktopAccount.value
-  ? wallets.value.map(wallet => `${wallet.available} ${wallet.currency}`).join(" / ")
-  : desktopBalanceText.value);
 const compactBalance = computed(() => {
   if (!publicWeb.value && !desktopAccount.value) return desktopBalanceText.value;
-  const wallet = wallets.value.find(item => item.currency === "CNY") ?? wallets.value[0];
-  if (!wallet) return "";
-  return new Intl.NumberFormat(locale.value, { style: "currency", currency: wallet.currency,
-    minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(wallet.available));
+  const wallet = userAccount.balance.value?.wallets.find(item => item.currency === "CNY");
+  return wallet ? moneyFormat.value.format(Number(wallet.available)) : "";
 });
 const balanceError = computed(() => publicWeb.value || desktopAccount.value ? userAccount.balanceError.value : desktopBalanceError.value);
 const loggingOut = ref(false);
