@@ -1,5 +1,5 @@
 <template>
-  <aside id="workspaceSidebar" class="appSidebar" :class="{ collapsed }" :aria-hidden="collapsed ? 'true' : undefined" :inert="collapsed" aria-label="工作区侧栏">
+  <aside id="workspaceSidebar" class="appSidebar" :class="{ collapsed }" aria-label="工作区侧栏">
     <button v-if="collapsed" class="sidebarRestore" type="button" :aria-label="translate('展开侧栏')" :title="translate('展开侧栏')" :aria-expanded="false" aria-controls="workspaceSidebar" @click="emit('update:collapsed', false)">
       <icon-layout-sidebar-left-expand :size="17" aria-hidden="true" />
     </button>
@@ -76,23 +76,23 @@ const emit = defineEmits<{
   border-inline-end: 1px solid var(--el-border-color-lighter);
   transition: flex-basis .18s ease, width .18s ease;
 
-  // ACT: 收起时不保留图标栏，只在上方留一个展开按钮。
+  // ACT: 收起时只留顶部一个展开按钮，其余内容全部移除。
   &.collapsed {
-    --sidebarWidth: 0px;
-    flex-basis: 0;
-    width: 0;
+    --sidebarWidth: 44px;
+    flex-basis: var(--sidebarWidth);
+    width: var(--sidebarWidth);
     padding: 0;
+    background: transparent;
     border-inline-end: 0;
     overflow: visible;
+    align-items: center;
 
     .sidebarRestore {
-      position: absolute;
-      inset-block-start: calc(10px + var(--titlebarInset, 0px));
-      inset-inline-start: 10px;
       display: grid;
       place-items: center;
       width: 30px;
       height: 30px;
+      margin-top: calc(8px + var(--titlebarInset, 0px));
       padding: 0;
       color: var(--el-text-color-regular);
       background: var(--el-bg-color);
@@ -100,7 +100,6 @@ const emit = defineEmits<{
       border-radius: 8px;
       box-shadow: var(--el-box-shadow-light);
       cursor: pointer;
-      z-index: 20;
 
       &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
       &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
