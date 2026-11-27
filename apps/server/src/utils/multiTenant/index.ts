@@ -12,6 +12,9 @@ import { assertAppRequest } from "@/utils/mcp/control";
 import { isMobileLinkRequest } from "@/utils/mobileLink";
 import { changeMultiTenantEnabled } from "./runtime";
 import { isEnabled } from "./mode";
+import { isRegistrationEmailRequired, registrationCodeSchema, registrationEmailSchema, sendRegistrationEmail, verifyRegistrationEmail } from "./registrationEmail";
+
+export { registrationCodeSchema, registrationEmailSchema };
 
 export { startMultiTenantRuntime, stopMultiTenantRuntime } from "./runtime";
 export { creationPort, isEnabled } from "./mode";
@@ -160,11 +163,33 @@ export async function userSession(req: Request) {
       if ((error as { status?: number }).status !== 401) throw error;
     }
   }
-  return { user, publicWeb, enabled: isEnabled(), host, registrationEnabled: await accessControl(() => control.getRegistrationEnabled()) };
+  return {
+    user, publicWeb, enabled: isEnabled(), host,
+    registrationEnabled: await accessControl(() => control.getRegistrationEnabled()),
+    ...(isRegistrationEmailRequired() ? { emailVerificationRequired: true } : {}),
+  };
 }
 
-export async function registerUser(req: Request, res: Response, userName: string, password: string, referralCode?: string) {
+async function assertRegistrationEnabled() {
+  if (!await accessControl(() => control.getRegistrationEnabled())) {
+    throw Object.assign(new Error("当前已关闭注册，请联系管理员创建账号"), { status: 403 });
+  }
+}
+
+export async function sendRegistrationCode(req: Request, email: string) {
   assertUserRequest(req);
+  await assertRegistrationEnabled();
+  if (!isRegistrationEmailRequired()) throw Object.assign(new Error("当前未启用邮箱注册验证"), { status: 403 });
+  return sendRegistrationEmail(registrationEmailSchema.parse(email));
+}
+
+export async function registerUser(req: Request, res: Response, userName: string, password: string, referralCode?: string, code?: string) {
+  assertUserRequest(req);
+  if (isRegistrationEmailRequired()) {
+    await assertRegistrationEnabled();
+    userName = registrationEmailSchema.parse(userName);
+    await verifyRegistrationEmail(userName, code);
+  }
   const result = await accessControl(() => control.register(userName, password, referralCode));
   try {
     // 静默建算力汇子账号（name=lumo-<uid>）；失败不阻断注册，后续按 name 反查补齐（S2 对账）。

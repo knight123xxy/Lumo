@@ -13320,5 +13320,35 @@
   ],
   "默认模型": [
     "apps/web/src/components/settings/panels/model/index.vue"
+  ],
+  "邮箱": [
+    "packages/multiTenant/userWeb/index.vue"
+  ],
+  "邮箱验证码": [
+    "packages/multiTenant/userWeb/index.vue"
+  ],
+  "发送验证码": [
+    "packages/multiTenant/userWeb/index.vue"
+  ],
+  "请输入有效的邮箱地址": [
+    "packages/multiTenant/userWeb/index.vue"
+  ],
+  "请输入六位邮箱验证码": [
+    "packages/multiTenant/userWeb/index.vue"
+  ],
+  "邮箱验证服务暂不可用，请稍后重试": [
+    "apps/server/src/utils/multiTenant/registrationEmail.ts"
+  ],
+  "发送验证码过于频繁，请稍后重试": [
+    "apps/server/src/utils/multiTenant/registrationEmail.ts"
+  ],
+  "请输入注册验证码": [
+    "apps/server/src/utils/multiTenant/registrationEmail.ts"
+  ],
+  "注册验证码无效或已过期，请重新获取": [
+    "apps/server/src/utils/multiTenant/registrationEmail.ts"
+  ],
+  "当前未启用邮箱注册验证": [
+    "apps/server/src/utils/multiTenant/index.ts"
   ]
 }

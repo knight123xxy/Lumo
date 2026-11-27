@@ -20,7 +20,7 @@ export async function initializeMultiTenant(): Promise<{ session: UserSession; a
   if (session.publicWeb && !session.user) {
     const { default: userWeb } = await import("@lumo/multi-tenant-user-web");
     app = createApp({ render: () => h(ElConfigProvider, { locale: elementLocales[locale.value] }, () => h(userWeb, {
-      request: http, logoUrl, registrationEnabled: session.registrationEnabled, onAuthenticated: () => window.location.reload(),
+      request: http, logoUrl, registrationEnabled: session.registrationEnabled, emailVerificationRequired: session.emailVerificationRequired, onAuthenticated: () => window.location.reload(),
     })) });
   } else if (!session.publicWeb && (session.enabled || window.location.hash.startsWith("#/multiTenant"))) {
     const [{ createAdminRouter }, { RouterView }] = await Promise.all([

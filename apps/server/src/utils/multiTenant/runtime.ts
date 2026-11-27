@@ -154,6 +154,7 @@ export async function multiTenantAccess(req: Request, res: Response, next: NextF
     || ["/api/multitenant/users", "/api/multitenant/sourcemapping", "/api/multitenant/models", "/api/multitenant/providers", "/api/multitenant/billing"].some(prefix => path === prefix || path.startsWith(`${prefix}/`));
   const desktopRoute = path === "/api/desktop" || path.startsWith("/api/desktop/");
   if (userRoutes.has(path) && (publicWeb || path === "/api/multitenant/user/session")) return next();
+  if (publicWeb && req.method === "POST" && path === "/api/multitenant/user/sendregistrationcode") return next();
   if (!publicWeb && (managementRoute || path === "/api/desktop/ready")) return next();
   if (!publicWeb && !desktopRoute) throw Object.assign(new Error("请通过端口 10888 访问创作功能"), { status: 403 });
   const platformRoute = platformPrefixes.some(prefix => path === prefix || path.startsWith(`${prefix}/`))

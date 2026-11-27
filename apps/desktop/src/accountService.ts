@@ -7,7 +7,7 @@ const service = address && URL.canParse(address) ? new URL(address) : undefined;
 const accountServiceOrigin = service?.protocol === "https:" && !service.username && !service.password
   && service.pathname === "/" && !service.search && !service.hash ? service.origin : undefined;
 
-const methods = new Map([["session", "GET"], ["balance", "GET"], ["login", "POST"], ["register", "POST"], ["logout", "POST"], ["redeemCard", "POST"]]);
+const methods = new Map([["session", "GET"], ["balance", "GET"], ["login", "POST"], ["register", "POST"], ["sendRegistrationCode", "POST"], ["logout", "POST"], ["redeemCard", "POST"]]);
 const cookieName = "lumoDesktopAccount";
 const sessions = new Map<string, { token: string; expiresAt: number }>();
 const sessionLifetime = 8 * 60 * 60 * 1000;
@@ -41,10 +41,13 @@ accountServiceRouter.all("/:action", async (req, res) => {
   const cookieOptions = { httpOnly: true, sameSite: "strict", path: "/api/desktop/account" } as const;
   try {
     const upstream = await fetch(`${accountServiceOrigin}/api/multiTenant/user/${action}`, {
-      method: req.method, headers, redirect: "error", signal: AbortSignal.timeout(12000),
+      method: req.method, headers, redirect: "error",
+      signal: AbortSignal.timeout(action === "sendRegistrationCode" ? 24000 : 12000),
       body: req.method === "POST" ? JSON.stringify(req.body ?? {}) : undefined,
     });
     const result = await upstream.json();
+    const retryAfter = upstream.headers.get("retry-after");
+    if (upstream.status === 429 && retryAfter && /^\d{1,6}$/.test(retryAfter)) res.setHeader("Retry-After", retryAfter);
     if (upstream.ok && result?.code === 200 && (action === "login" || action === "register")) {
       const upstreamToken = upstream.headers.getSetCookie().map(value => /^lumoWebSession=([a-f0-9]{64});/.exec(value)?.[1]).find(Boolean);
       if (!upstreamToken) return void res.status(502).json({ code: 502, message: translateMessage("登录失败") });

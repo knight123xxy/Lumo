@@ -4048,5 +4048,15 @@
   "签发推荐码失败": "Could not issue a referral code",
   "签发推荐码": "Issue referral code",
   "签发充值卡": "Issue recharge card",
-  "此代码仅显示一次，请复制保存。": "This code is shown only once. Copy it and keep it safe."
+  "此代码仅显示一次，请复制保存。": "This code is shown only once. Copy it and keep it safe.",
+  "邮箱": "Email",
+  "邮箱验证码": "Email verification code",
+  "发送验证码": "Send code",
+  "请输入有效的邮箱地址": "Enter a valid email address",
+  "请输入六位邮箱验证码": "Enter the six-digit email verification code",
+  "邮箱验证服务暂不可用，请稍后重试": "Email verification is unavailable. Try again later.",
+  "发送验证码过于频繁，请稍后重试": "Too many code requests. Try again later.",
+  "请输入注册验证码": "Enter the registration code",
+  "注册验证码无效或已过期，请重新获取": "The verification code is invalid or expired. Request a new one.",
+  "当前未启用邮箱注册验证": "Email verification is disabled."
 }

@@ -13,8 +13,14 @@
             <h1 id="authTitle">{{ mode === "login" ? translate("登录") : translate("注册") }}</h1>
           </header>
           <el-form class="authForm" labelPosition="top" hideRequiredAsterisk :disabled="busy" :aria-busy="busy" @submit.prevent="submit">
-            <el-form-item :label="translate('账号')" for="userAccount" :error="userNameError" required>
-              <el-input id="userAccount" ref="userNameInput" v-model="userName" name="username" autocomplete="username" aria-required="true" :maxlength="64" />
+            <el-form-item :label="emailRegistration ? translate('邮箱') : translate('账号')" for="userAccount" :error="userNameError" required>
+              <el-input id="userAccount" ref="userNameInput" v-model="userName" name="username" :autocomplete="emailRegistration ? 'email' : 'username'" :inputmode="emailRegistration ? 'email' : undefined" aria-required="true" :maxlength="64" />
+            </el-form-item>
+            <el-form-item v-if="emailRegistration" :label="translate('邮箱验证码')" for="registrationCode" required>
+              <div class="codeFields">
+                <el-input id="registrationCode" v-model="verificationCode" inputmode="numeric" autocomplete="one-time-code" :maxlength="6" />
+                <el-button nativeType="button" :loading="sending" :disabled="remaining > 0" @click="sendCode">{{ remaining ? `${remaining}s` : translate('发送验证码') }}</el-button>
+              </div>
             </el-form-item>
             <el-form-item :label="translate('密码')" for="userPassword" :error="passwordError" required>
               <el-input id="userPassword" ref="passwordInput" v-model="password" name="password" type="password" showPassword aria-required="true" :autocomplete="mode === 'register' ? 'new-password' : 'current-password'" :minlength="8" :maxlength="128" />
@@ -39,7 +45,7 @@
 
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
-import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, type InputInstance } from "element-plus";
 import type { UserIdentity, UserRequest } from "./types";
 import "element-plus/es/components/alert/style/css";
@@ -48,7 +54,7 @@ import "element-plus/es/components/form/style/css";
 import "element-plus/es/components/form-item/style/css";
 import "element-plus/es/components/input/style/css";
 
-const props = defineProps<{ request: UserRequest; logoUrl?: string; registrationEnabled: boolean }>();
+const props = defineProps<{ request: UserRequest; logoUrl?: string; registrationEnabled: boolean; emailVerificationRequired?: boolean }>();
 const emit = defineEmits<{ authenticated: [user: UserIdentity] }>();
 const mode = ref<"login" | "register">("login");
 const userName = ref("");
@@ -56,6 +62,11 @@ const password = ref("");
 const passwordConfirm = ref("");
 const referralCode = ref("");
 const busy = ref(false);
+const emailRegistration = computed(() => mode.value === "register" && props.emailVerificationRequired);
+const verificationCode = ref("");
+const sending = ref(false);
+const remaining = ref(0);
+let countdown: ReturnType<typeof setInterval> | undefined;
 const userNameError = ref("");
 const passwordError = ref("");
 const confirmationError = ref("");
@@ -65,19 +76,53 @@ const passwordInput = ref<InputInstance>();
 const confirmationInput = ref<InputInstance>();
 const controller = new AbortController();
 
-watch([userName, password, passwordConfirm, referralCode], () => {
+watch([userName, password, passwordConfirm, referralCode, verificationCode], () => {
   userNameError.value = "";
   passwordError.value = "";
   confirmationError.value = "";
   requestError.value = "";
 });
 
+function emailAddress() {
+  const email = userName.value.trim();
+  if (email.length <= 64 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return email;
+  userNameError.value = translate("请输入有效的邮箱地址");
+  userNameInput.value?.focus();
+}
+
+async function sendCode() {
+  if (sending.value || remaining.value || busy.value || !emailRegistration.value || !props.registrationEnabled) return;
+  const email = emailAddress();
+  if (!email) return;
+  sending.value = true;
+  requestError.value = "";
+  try {
+    const result = await props.request<{ retryAfter: number }>({ method: "POST", url: "/api/multiTenant/user/sendRegistrationCode", data: { email }, signal: controller.signal });
+    startCountdown(result.retryAfter);
+  } catch (cause) {
+    if (controller.signal.aborted) return;
+    if (cause instanceof Error && "retryAfter" in cause && typeof cause.retryAfter === "number") startCountdown(cause.retryAfter);
+    requestError.value = cause instanceof Error ? cause.message : translate("账号操作失败，请重试");
+  } finally { sending.value = false; }
+}
+
+function startCountdown(seconds: number) {
+  clearInterval(countdown);
+  const retryAt = Date.now() + seconds * 1000;
+  remaining.value = seconds;
+  countdown = setInterval(() => {
+    remaining.value = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+    if (!remaining.value) clearInterval(countdown);
+  }, 1000);
+}
+
 async function switchMode() {
-  if (busy.value || !props.registrationEnabled) return;
+  if (busy.value || sending.value || !props.registrationEnabled) return;
   mode.value = mode.value === "login" ? "register" : "login";
   password.value = "";
   passwordConfirm.value = "";
   referralCode.value = "";
+  verificationCode.value = "";
   userNameError.value = "";
   passwordError.value = "";
   confirmationError.value = "";
@@ -87,9 +132,14 @@ async function switchMode() {
 }
 
 async function submit() {
-  if (busy.value) return;
+  if (busy.value || sending.value) return;
   if (mode.value === "register" && !props.registrationEnabled) return;
-  const name = userName.value.trim();
+  const name = emailRegistration.value ? emailAddress() : userName.value.trim();
+  if (name === undefined) return;
+  if (emailRegistration.value && !/^\d{6}$/.test(verificationCode.value.trim())) {
+    requestError.value = translate("请输入六位邮箱验证码");
+    return;
+  }
   if (!name || name.length > 64) {
     userNameError.value = translate("账号长度应为 1 到 64 个字符");
     userNameInput.value?.focus();
@@ -120,7 +170,8 @@ async function submit() {
   try {
     const result = await props.request<{ user: UserIdentity }>({
       method: "POST", url: `/api/multiTenant/user/${mode.value}`,
-      data: { userName: name, password: password.value, ...(code ? { referralCode: code } : {}) }, signal: controller.signal,
+      data: { userName: name, password: password.value, ...(code ? { referralCode: code } : {}),
+        ...(emailRegistration.value ? { code: verificationCode.value.trim() } : {}) }, signal: controller.signal,
     });
     password.value = "";
     passwordConfirm.value = "";
@@ -132,6 +183,7 @@ async function submit() {
 }
 
 onBeforeUnmount(() => {
+  clearInterval(countdown);
   controller.abort();
   password.value = "";
   passwordConfirm.value = "";
@@ -199,6 +251,8 @@ onBeforeUnmount(() => {
           :deep(.el-input__wrapper) { min-height: 46px; padding: 1px 14px; }
           :deep(.el-input__inner) { height: 44px; line-height: 44px; }
           :deep(.el-form-item__error) { position: static; padding-top: 6px; line-height: 1.5; overflow-wrap: anywhere; }
+
+          .codeFields { display: flex; gap: 8px; width: 100%; }
 
           .requestError {
             align-items: flex-start;
