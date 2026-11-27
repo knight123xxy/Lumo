@@ -53,12 +53,16 @@ export function createMultiTenant(dataDirectory: string) {
     await db.createWebSession({ tokenHash: digest(token), userId: user.id, role: user.role, expiresAt: Date.now() + 8 * 60 * 60 * 1000, authVersion });
     return { token, user };
   }
+  async function assertAccountAvailable(db: AdminDatabase, adminName: string, userNameKey: string) {
+    if (userNameKey === accountKey(adminName) || await db.getUser(userNameKey)) fail("账号已存在，请使用其他账号", 409);
+  }
+
   async function addUser(db: AdminDatabase, account: string, password: string, selfRegistration = false, referralCodeHash?: string) {
     const admin = await db.getAdmin();
     if (!admin) fail("请先设置超级管理员账号", 409);
     await db.initialize();
     const userNameKey = accountKey(account);
-    if (userNameKey === accountKey(admin.userName) || await db.getUser(userNameKey)) fail("账号已存在，请使用其他账号", 409);
+    await assertAccountAvailable(db, admin.userName, userNameKey);
     const passwordHash = await Bun.password.hash(password, { algorithm: "argon2id" });
     const user = { id: randomUUID(), userName: account, userNameKey, passwordHash, createdAt: Date.now() };
     if (selfRegistration && !await db.getRegistrationEnabled()) fail("当前已关闭注册，请联系管理员创建账号", 403);
@@ -72,6 +76,13 @@ export function createMultiTenant(dataDirectory: string) {
     return user;
   }
   return {
+    async checkRegistrationAccount(userName: string) {
+      const key = accountKey(adminAccountSchema.parse(userName));
+      const db = await getDatabase();
+      const admin = await db?.getAdmin();
+      if (!db || !admin) fail("请先设置超级管理员账号", 409);
+      await assertAccountAvailable(db, admin.userName, key);
+    },
     async isConfigured() {
       const db = await getDatabase();
       return !!(await db?.getAdmin());

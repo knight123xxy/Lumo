@@ -137,13 +137,15 @@ function createService({ redisUrl, secret, host, user, password }: z.output<type
   function emailKey(email: string) { return `${prefix}${digest("email", email)}`; }
 
   return {
-    async send(email: string) {
+    async send(email: string, checkAccount: () => Promise<void>) {
       const key = emailKey(email);
       const pending = `pending:${randomUUID()}`;
       const retryAfter = await execute(reserveScript, [`${key}:code`, `${key}:cooldown`, `${key}:quota`, `${prefix}quota`],
         [pending, String(codeLifetime), String(sendCooldown), String(quotaWindow), String(emailQuota), String(globalQuota)]);
       if (retryAfter) throw Object.assign(new Error("发送验证码过于频繁，请稍后重试"), { status: 429, retryAfter });
 
+      // 先预留额度，让已注册地址的检查也受同一套频控保护。
+      await checkAccount();
       const code = String(randomInt(1_000_000)).padStart(6, "0");
       try {
         const result = await mail.sendMail({
@@ -171,8 +173,8 @@ function createService({ redisUrl, secret, host, user, password }: z.output<type
   };
 }
 
-export function sendRegistrationEmail(email: string) {
-  return getService().send(email);
+export function sendRegistrationEmail(email: string, checkAccount: () => Promise<void>) {
+  return getService().send(email, checkAccount);
 }
 
 export function verifyRegistrationEmail(email: string, code: string | undefined) {

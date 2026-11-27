@@ -180,7 +180,8 @@ export async function sendRegistrationCode(req: Request, email: string) {
   assertUserRequest(req);
   await assertRegistrationEnabled();
   if (!isRegistrationEmailRequired()) throw Object.assign(new Error("当前未启用邮箱注册验证"), { status: 403 });
-  return sendRegistrationEmail(registrationEmailSchema.parse(email));
+  const account = registrationEmailSchema.parse(email);
+  return sendRegistrationEmail(account, () => accessControl(() => control.checkRegistrationAccount(account)));
 }
 
 export async function registerUser(req: Request, res: Response, userName: string, password: string, referralCode?: string, code?: string) {
