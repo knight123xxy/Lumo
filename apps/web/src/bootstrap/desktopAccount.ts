@@ -47,6 +47,7 @@ export async function requireDesktopAccount(showDesktop: () => Promise<void>) {
   try {
     await nextTick();
     await showDesktop();
+    await (window as Window & { lumoDesktopAccountReady?: Promise<unknown> }).lumoDesktopAccountReady;
     void refresh();
     await new Promise<void>(resolve => {
       watch(desktopAccountUser, account => {

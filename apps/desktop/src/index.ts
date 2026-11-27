@@ -177,6 +177,7 @@ async function start() {
     });
     trace?.("本地服务已初始化，正在建立桌面连接");
     const hostSecret = randomBytes(32).toString("hex");
+    const accountRestoreSecret = randomBytes(32).toString("hex");
     const { registerHostClient } = await import("@lumo/server/multiTenant");
     registerHostClient(app, hostSecret);
     let studioConnectionRevision = 0;
@@ -194,7 +195,7 @@ async function start() {
       }
     }
     const { default: createDesktopConnection } = await import("./connection");
-    const connection = desktopConnection = await createDesktopConnection(app, dataDirectory, resolve(PATHS.VIEWS_FOLDER, "../mcp/stdio.js"), (port, remote, hostMode) => {
+    const connection = desktopConnection = await createDesktopConnection(app, dataDirectory, resolve(PATHS.VIEWS_FOLDER, "../mcp/stdio.js"), accountRestoreSecret, (port, remote, hostMode) => {
       studioConnectionRevision++;
       openFilmBridgeToken = randomBytes(32).toString("hex");
       closeOpenFilmStudio();
@@ -252,6 +253,16 @@ async function start() {
                 throw new Error(body.message || ${JSON.stringify(t`登录失败`)});
               }
             });
+          const params = new URLSearchParams(location.search);
+          if (window === window.top && location.origin === ${JSON.stringify(`http://127.0.0.1:${connection.port}`)}
+            && params.get("desktop") === "1" && !params.has("remote") && !params.has("host")) {
+            window.lumoDesktopAccountReady = fetch("/api/desktop/account/restore", {
+              method: "POST",
+              headers: { "x-lumo-workspace": "1", "x-lumo-account-restore": ${JSON.stringify(accountRestoreSecret)} },
+              redirect: "error",
+              signal: AbortSignal.timeout(5000),
+            }).catch(() => {});
+          }
           // 开发者工具仅通过设置调用宿主 API 打开，屏蔽 WebView 的默认入口。
           window.addEventListener("keydown", event => {
             if (event.key === "F12" || ["KeyI", "KeyJ", "KeyC"].includes(event.code)
