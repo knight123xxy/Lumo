@@ -20,6 +20,11 @@ import showWindowsNotification from "./windowsNotification";
 import registerWindowAppearance from "./windowAppearance";
 import startOpenFilmStudio, { openFilmRuntime } from "./openFilmStudio";
 
+const accountServiceAddress = process.env.VITE_LUMO_ACCOUNT_SERVICE_URL?.trim();
+const accountService = accountServiceAddress && URL.canParse(accountServiceAddress) ? new URL(accountServiceAddress) : undefined;
+const accountServiceOrigin = accountService?.protocol === "https:" && !accountService.username && !accountService.password
+  && accountService.pathname === "/" && !accountService.search && !accountService.hash ? accountService.origin : undefined;
+
 const execFileAsync = promisify(execFile);
 const pendingInstalls: PluginInstallRequest[] = [];
 let deliverInstall: ((request: PluginInstallRequest) => void) | undefined;
@@ -98,11 +103,15 @@ async function start() {
   let splash: Awaited<ReturnType<typeof showNativeSplash>> | undefined;
   let desktopConnection: Awaited<ReturnType<typeof import("./connection").default>> | undefined;
   let creationWindow: BrowserWindow | undefined;
+  let accountWindow: BrowserWindow | undefined;
   let isClosing = false;
   function closeCreationWindow() {
     const current = creationWindow;
     creationWindow = undefined;
     current?.close();
+    const account = accountWindow;
+    accountWindow = undefined;
+    account?.close();
   }
 
   try {
@@ -349,6 +358,32 @@ async function start() {
       const target = new URL(url);
       if (target.protocol !== "http:" && target.protocol !== "https:") return;
       const current = new URL(mainWindow.webview.url!);
+      if (!connection.remote && !connection.hostMode && target.href === `${accountServiceOrigin}/`) {
+        if (accountWindow) {
+          accountWindow.unminimize();
+          accountWindow.show();
+          accountWindow.activate();
+          return;
+        }
+        // 正式站点在独立窗口管理自己的 HTTPS 会话，无需注入本机认证或文件接口。
+        const width = Math.min(1100, workArea.width - 64);
+        const height = Math.min(800, workArea.height - 64);
+        const opened = accountWindow = new BrowserWindow({
+          title: t`Lumo 账号与积分`,
+          url: target.href,
+          sandbox: true,
+          navigationRules: JSON.stringify(["^http://*", "^https://*", `${target.origin}/*`]),
+          frame: {
+            width,
+            height,
+            x: workArea.x + Math.round((workArea.width - width) / 2),
+            y: workArea.y + Math.round((workArea.height - height) / 2),
+          },
+        });
+        registerWindowAppearance(opened);
+        opened.on("close", () => { if (accountWindow === opened) accountWindow = undefined; });
+        return;
+      }
       if (connection.hostMode && target.origin === current.origin && !target.username && !target.password
         && target.pathname === "/" && !target.search && target.hash === "#/multiTenant") {
         mainWindow.webview.loadURL(getMainWindowUrl(connection.port, connection.remote, true));

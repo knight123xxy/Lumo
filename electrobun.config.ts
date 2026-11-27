@@ -19,6 +19,7 @@ export default {
     // ACT: Photon、anydoc 与沙盒依赖保留运行时目录，避免 WASM/Worker 引用构建机路径。
     bun: {
       entrypoint: "apps/desktop/src/bootstrap.ts", minify: true,
+      define: { "process.env.VITE_LUMO_ACCOUNT_SERVICE_URL": JSON.stringify(process.env.VITE_LUMO_ACCOUNT_SERVICE_URL ?? "") },
       external: ["@silvia-odwyer/photon-node", "@firecrawl/anydoc", "@firecrawl/anydoc-wasm", "just-bash"],
       ...(process.platform === "darwin" && process.env.LUMO_EXTERNAL_RUNTIME === "1" ? {
         alias: { "electrobun/main": fileURLToPath(new URL("./build/desktop/runtime/electrobunMain.js", import.meta.url)) },
