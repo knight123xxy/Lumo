@@ -132,6 +132,7 @@ jobs:
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     env:
       appVersion: ${{ needs.prepare.outputs.version }}
+      VITE_LUMO_ACCOUNT_SERVICE_URL: ${{ vars.LUMO_ACCOUNT_SERVICE_URL }}
       releaseMode: ${{ inputs.generatePatch && '--auto' || '--initial' }}
       macCodesign: ${{ matrix.platform == 'darwin' && '1' || '0' }}
     steps:
