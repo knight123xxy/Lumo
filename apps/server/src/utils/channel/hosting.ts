@@ -155,6 +155,16 @@ export const hosting = {
     });
   },
 
+  // 文本只需子账号 Key；上游余额接口格式变动不能阻断取 Key。
+  async getUserSubAccountKey(userId: string, signal?: AbortSignal): Promise<string> {
+    if (typeof userId !== "string" || !userId.trim() || userId.trim().length > 64) fail("用户 ID 无效", 400);
+    const name = `lumo-${userId.trim()}`;
+    const matches = await this.searchSubAccounts(name, signal);
+    const account = matches.find(item => item.name === name);
+    if (!account) fail("未找到算力汇子账号，请重新注册或联系客服", 404);
+    return this.getSubAccountKey(account.id, signal);
+  },
+
   // 按 Lumo 用户 ID 反查子账号（name=lumo-<uid>）并取明文 key + 余额。明文 key 仅用于本次请求，不落日志、不持久化。
   async getUserSubAccount(userId: string, signal?: AbortSignal): Promise<HostedUserAccount> {
     if (typeof userId !== "string" || !userId.trim() || userId.trim().length > 64) fail("用户 ID 无效", 400);

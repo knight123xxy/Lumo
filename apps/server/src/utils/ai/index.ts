@@ -34,8 +34,7 @@ export async function getConfiguredModel(providerId: string, modelId: string) {
   const actor = currentIdentity();
   if (execution && actor?.role === "user" && execution.route.providerId === hostedTextProviderId) {
     try {
-      const hosted = await hosting.getUserSubAccount(actor.id);
-      provider.apiKey = hosted.key;
+      provider.apiKey = await hosting.getUserSubAccountKey(actor.id);
     } catch {
       // ACT: 托管凭据不可用时允许管理员配置的平台 Key 兜底；两者都没有才拒绝。
       if (!provider.apiKey.trim()) throw Object.assign(new Error("Lumo 上游算力凭据暂不可用，请联系管理员"), { status: 503 });
