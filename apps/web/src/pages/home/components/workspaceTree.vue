@@ -9,8 +9,8 @@
           <template #dropdown><el-dropdown-menu>
             <el-dropdown-item :command="'group:project'">{{ grouped ? '✓ ' : '' }}{{ translate('按项目分组') }}</el-dropdown-item>
             <el-dropdown-item :command="'group:list'">{{ !grouped ? '✓ ' : '' }}{{ translate('对话列表') }}</el-dropdown-item>
-            <el-dropdown-item divided command="sort:recent">{{ recent ? '✓ ' : '' }}{{ translate('最近更新') }}</el-dropdown-item>
-            <el-dropdown-item command="sort:name">{{ !recent ? '✓ ' : '' }}{{ translate('按名称排序') }}</el-dropdown-item>
+            <el-dropdown-item divided command="sort:created">{{ sortByCreated ? '✓ ' : '' }}{{ translate('创建时间') }}</el-dropdown-item>
+            <el-dropdown-item command="sort:name">{{ !sortByCreated ? '✓ ' : '' }}{{ translate('按名称排序') }}</el-dropdown-item>
             <el-dropdown-item v-for="option in filters" :key="option.value" :command="`filter:${option.value}`" :divided="option.value === 'all'">{{ filter === option.value ? '✓ ' : '' }}{{ option.label }}</el-dropdown-item>
           </el-dropdown-menu></template>
         </el-dropdown>
@@ -99,12 +99,12 @@ const matches = (project: Project, value: string) => {
 const projects = computed(() => store.projectList.filter(project => matches(project, filter.value)));
 const router = useRouter();
 const grouped = ref(true);
-const recent = ref(true);
+const sortByCreated = ref(true);
 const searchOpen = ref(false);
 const query = ref("");
 function setView(command: string) {
   if (command.startsWith("group:")) grouped.value = command === "group:project";
-  else if (command.startsWith("sort:")) recent.value = command === "sort:recent";
+  else if (command.startsWith("sort:")) sortByCreated.value = command === "sort:created";
   else {
     const option = filters.value.find(option => command === `filter:${option.value}`);
     if (option) filter.value = option.value;
@@ -178,7 +178,9 @@ async function load(directory: string) {
 }
 
 function compareChats(a: AgentHistory, b: AgentHistory) {
-  return recent.value ? Date.parse(b.modified) - Date.parse(a.modified) : a.name.localeCompare(b.name);
+  // 会话文件名以创建时间开头，文件名在继续对话或重命名时保持不变。
+  if (sortByCreated.value) return b.file.localeCompare(a.file);
+  return a.name.localeCompare(b.name) || b.file.localeCompare(a.file);
 }
 function chatsFor(directory: string) {
   return [...(chats.get(directory) ?? [])].sort(compareChats);

@@ -70,10 +70,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       mode,
       category: existing?.category ?? metadata?.category ?? (mode === "edit" ? "videoEditing" : mode === "canvas" ? "aiCreation" : undefined),
     };
-    projectList.value = [
-      added,
-      ...projectList.value.filter(item => item.directory !== previousDirectory && item.directory !== checkedDirectory),
-    ];
+    projectList.value = existing
+      ? projectList.value.flatMap(item => item === existing ? [added] : item.directory === checkedDirectory ? [] : [item])
+      : [added, ...projectList.value];
     return added;
   }
 
