@@ -1,4 +1,5 @@
 import express from "express";
+import { accountServiceRouter } from "./accountService";
 import { once } from "node:events";
 import { hostname } from "node:os";
 import { posix } from "node:path";
@@ -109,6 +110,10 @@ export default async function createDesktopConnection(app: express.Express, dire
       next();
     });
     gateway.use("/api/connection", connection.router);
+    gateway.use("/api/desktop/account", (req, res, next) => {
+      if (connection.remote || localOnly()) return void res.sendStatus(403);
+      accountServiceRouter(req, res, next);
+    });
     gateway.use((req, res, next) => {
       if (!connection.remote) return app(req, res, next);
       // ACT: 远端页面不能把原生握手凭据经代理发送到其他主机。

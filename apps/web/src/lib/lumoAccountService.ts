@@ -1,21 +1,25 @@
 import { shallowRef } from "vue";
-import { actualPlatform } from "@/lib/platform";
+import type { UserIdentity, UserRequest, UserSession } from "@lumo/multi-tenant-user-web/types";
+import http from "@/lib/http";
 
-// 发布构建注入已确认的正式创作站点，账号会话由该站点管理。
-const configuredUrl = import.meta.env.VITE_LUMO_ACCOUNT_SERVICE_URL?.trim();
-const service = configuredUrl && URL.canParse(configuredUrl) ? new URL(configuredUrl) : undefined;
-export const lumoAccountServiceUrl = service?.protocol === "https:" && !service.username && !service.password
-  && service.pathname === "/" && !service.search && !service.hash ? service.origin : undefined;
+export const desktopAccountUser = shallowRef<UserIdentity | null>(null);
 
-type AccountSummary = { userName: string; wallets: { currency: "CNY" | "USD"; available: string }[] };
-export const lumoAccountSummary = shallowRef<AccountSummary | null>(null);
+export const desktopAccountRequest: UserRequest = async <T>(config: Parameters<UserRequest>[0]) => {
+  const action = /^\/api\/multiTenant\/user\/(session|login|register|logout|balance|redeemCard)$/.exec(config.url)?.[1];
+  if (!action) throw new Error("账号接口无效");
+  try {
+    return await http<T>({ ...config, url: `/api/desktop/account/${action}` });
+  } catch (error) {
+    if ((action === "balance" || action === "redeemCard") && error instanceof Error && "status" in error && error.status === 401) {
+      desktopAccountUser.value = null;
+    }
+    throw error;
+  }
+};
 
-if (actualPlatform.isLocalDesktop && lumoAccountServiceUrl) {
-  window.addEventListener("lumo:account-summary", event => {
-    lumoAccountSummary.value = (event as CustomEvent<AccountSummary | null>).detail;
-  });
-}
-
-export function openLumoAccountService() {
-  if (lumoAccountServiceUrl) window.open(lumoAccountServiceUrl, "_blank", "noopener,noreferrer");
+export async function readDesktopAccount() {
+  const session = await desktopAccountRequest<UserSession>({ method: "GET", url: "/api/multiTenant/user/session" });
+  if (!session.publicWeb || !session.enabled) throw new Error("Lumo 账号服务暂不可用");
+  desktopAccountUser.value = session.user?.role === "user" ? session.user : null;
+  return session;
 }

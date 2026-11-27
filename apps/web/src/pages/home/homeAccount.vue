@@ -12,16 +12,15 @@
       </button>
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item v-if="publicWeb && loggedIn" class="accountMenuItem" :icon="IconUserCircle" command="account">{{ currentUser?.role === 'user' ? translate('账号与余额') : translate('账号') }}</el-dropdown-item>
+          <el-dropdown-item v-if="(publicWeb || desktopAccount) && loggedIn" class="accountMenuItem" :icon="IconUserCircle" command="account">{{ desktopAccount || currentUser?.role === 'user' ? translate('账号与余额') : translate('账号') }}</el-dropdown-item>
           <el-dropdown-item class="accountMenuItem" :icon="IconSettings" command="settings">设置</el-dropdown-item>
           <el-dropdown-item v-if="!publicWeb" class="accountMenuItem" :class="{ connected: deviceHubEnabled || mobileConnection.online === true }" command="deviceLink" :icon="deviceHubEnabled || mobileConnection.mode === 'remote' ? IconDeviceDesktop : IconQrcode">
             <span>{{ mobileConnectionLabel }}</span>
           </el-dropdown-item>
           <el-dropdown-item class="accountMenuItem" :icon="IconBrandGithub" command="github">Github</el-dropdown-item>
-          <el-dropdown-item v-if="publicWeb && currentUser?.role === 'user'" class="accountMenuItem" command="redeem" :disabled="redeeming || loggingOut">{{ translate('兑换充值卡') }}</el-dropdown-item>
-          <el-dropdown-item v-if="loggedIn && !desktopAccount" class="accountMenuItem" :icon="IconLogout" command="logout" :disabled="loggingOut || redeeming">退出登录</el-dropdown-item>
+          <el-dropdown-item v-if="desktopAccount || (publicWeb && currentUser?.role === 'user')" class="accountMenuItem" command="redeem" :disabled="redeeming || loggingOut">{{ translate('兑换充值卡') }}</el-dropdown-item>
+          <el-dropdown-item v-if="loggedIn" class="accountMenuItem" :icon="IconLogout" command="logout" :disabled="loggingOut || redeeming">退出登录</el-dropdown-item>
           <el-dropdown-item v-if="!publicWeb && !loggedIn" class="accountMenuItem" :icon="IconUserCircle" command="account">{{ translate('账号') }}</el-dropdown-item>
-          <el-dropdown-item v-if="!publicWeb && lumoAccountServiceUrl" class="accountMenuItem" :icon="desktopAccount ? IconUserCircle : IconLogin" command="accountService">{{ desktopAccount ? translate('账号与积分') : translate('登录或注册') }}</el-dropdown-item>
         </el-dropdown-menu>
       </template>
     </el-dropdown>
@@ -34,11 +33,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { IconBrandGithub, IconDeviceDesktop, IconDownload, IconLogin, IconLogout, IconQrcode, IconSettings, IconUserCircle } from "@tabler/icons-vue";
+import { IconBrandGithub, IconDeviceDesktop, IconDownload, IconLogout, IconQrcode, IconSettings, IconUserCircle } from "@tabler/icons-vue";
 import { locale, translate } from "@lumo/i18n/vue";
 import type { Login, PreviewData } from "@lumo/server/channel";
 import http from "@/lib/http";
-import { lumoAccountServiceUrl, lumoAccountSummary, openLumoAccountService } from "@/lib/lumoAccountService";
+import { desktopAccountUser, desktopAccountRequest } from "@/lib/lumoAccountService";
 import { multiTenantEnabled, saveSettings, settings, lumoAccountToken } from "@/stores/settings";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { userAccount } from "@/stores/userAccount";
@@ -47,17 +46,17 @@ import { deviceHubEnabled, mobileConnection, mobileConnectionLabel } from "@/lib
 
 defineProps<{ collapsed: boolean }>();
 const emit = defineEmits<{ openSettings: []; openAccount: []; openUpdate: []; openDeviceLink: [] }>();
-const desktopAccount = computed(() => !publicWeb.value ? lumoAccountSummary.value : null);
+const desktopAccount = desktopAccountUser;
 const loggedIn = computed(() => publicWeb.value ? !!currentUser.value : !!(desktopAccount.value || lumoAccountToken.value));
 const accountName = computed(() => (publicWeb.value ? currentUser.value?.userName : desktopAccount.value?.userName ?? (settings.value.lumoAccount as Partial<Login> | null)?.info?.userName) || translate("未登录"));
 const showBalance = computed(() => loggedIn.value && (publicWeb.value ? currentUser.value?.role === "user" : !!desktopAccount.value || !multiTenantEnabled.value));
 const { redeeming, redeemCard } = userAccount;
 const desktopBalanceText = ref("");
 const desktopBalanceError = ref("");
-const balanceText = computed(() => publicWeb.value
+const balanceText = computed(() => publicWeb.value || desktopAccount.value
   ? userAccount.balance.value?.wallets.map(wallet => `${wallet.available} ${wallet.currency}`).join(" / ") ?? ""
-  : desktopAccount.value ? desktopAccount.value.wallets.map(wallet => `${wallet.available} ${wallet.currency}`).join(" / ") : desktopBalanceText.value);
-const balanceError = computed(() => publicWeb.value ? userAccount.balanceError.value : desktopAccount.value ? "" : desktopBalanceError.value);
+  : desktopBalanceText.value);
+const balanceError = computed(() => publicWeb.value || desktopAccount.value ? userAccount.balanceError.value : desktopBalanceError.value);
 const loggingOut = ref(false);
 const moneyFormat = computed(() => new Intl.NumberFormat(locale.value, { style: "currency", currency: "CNY", minimumFractionDigits: 0, maximumFractionDigits: 2 }));
 let controller: AbortController | undefined;
@@ -65,8 +64,8 @@ let controller: AbortController | undefined;
 async function refreshBalance() {
   controller?.abort();
   if (!showBalance.value || document.hidden) return;
-  if (publicWeb.value) return userAccount.refreshBalance();
-  if (desktopAccount.value || !lumoAccountToken.value) return;
+  if (publicWeb.value || desktopAccount.value) return userAccount.refreshBalance();
+  if (!lumoAccountToken.value) return;
   const request = new AbortController();
   controller = request;
   desktopBalanceError.value = "";
@@ -82,19 +81,18 @@ async function refreshBalance() {
 async function handleCommand(command: string) {
   if (command === "settings") emit("openSettings");
   if (command === "account") emit("openAccount");
-  if (command === "accountService" && !publicWeb.value) openLumoAccountService();
   if (command === "deviceLink") emit("openDeviceLink");
   if (command === "github") window.open("https://github.com/knight123xxy/Lumo", "_blank", "noopener,noreferrer");
   if (command === "redeem") {
-    const accountId = currentUser.value?.id;
-    if (!publicWeb.value || currentUser.value?.role !== "user" || redeeming.value || loggingOut.value) return;
+    const accountId = (desktopAccount.value ?? currentUser.value)?.id;
+    if (!(desktopAccount.value || (publicWeb.value && currentUser.value?.role === "user")) || redeeming.value || loggingOut.value) return;
     await ElMessageBox.prompt(translate("输入充值卡密"), translate("兑换充值卡"), {
       inputType: "password", inputPattern: /^\s*[a-f0-9]{32}\s*$/i,
       inputErrorMessage: translate("请输入有效的充值卡密"),
       confirmButtonText: translate("兑换"), cancelButtonText: translate("取消"),
       beforeClose: async (action, instance, done) => {
         if (instance.confirmButtonLoading) return;
-        if (action !== "confirm" || currentUser.value?.id !== accountId || !showBalance.value || !publicWeb.value) { done(); return; }
+        if (action !== "confirm" || (desktopAccount.value ?? currentUser.value)?.id !== accountId || !showBalance.value) { done(); return; }
         instance.confirmButtonLoading = true;
         try {
           if (await redeemCard(instance.inputValue.trim())) {
@@ -111,7 +109,10 @@ async function handleCommand(command: string) {
   if (command !== "logout" || loggingOut.value || redeeming.value) return;
   loggingOut.value = true;
   try {
-    if (publicWeb.value) {
+    if (desktopAccount.value) {
+      await desktopAccountRequest({ method: "POST", url: "/api/multiTenant/user/logout" });
+      window.location.reload();
+    } else if (publicWeb.value) {
       await http({ method: "POST", url: "/api/multiTenant/user/logout" });
       window.location.reload();
     } else {

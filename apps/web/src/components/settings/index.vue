@@ -23,8 +23,8 @@
         <h2 class="panelTitle">{{ translate(activePanel.label) }}</h2>
         <div class="panelContent">
             <keep-alive include="personalization">
-              <userAccount v-if="publicWeb && activePanel.id === 'account'" :key="currentUser?.id" :request="http"
-                :userName="currentUser?.userName ?? ''" :role="currentUser?.role" :active="visible"
+              <userAccount v-if="(publicWeb || desktopAccountUser) && activePanel.id === 'account'" :key="accountIdentity?.id" :request="desktopAccountUser ? desktopAccountRequest : http"
+                :userName="accountIdentity?.userName ?? ''" :role="accountIdentity?.role" :active="visible"
                 :balance="balance" :balanceLoading="balanceLoading" :balanceError="balanceError" :redeeming="redeeming"
                 :refreshBalance="refreshBalance" :redeemCard="redeemCard" @loggedOut="loggedOut" />
               <component
@@ -50,6 +50,7 @@ import { multiTenantEnabled } from "@/stores/settings";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { userAccount as userAccountState } from "@/stores/userAccount";
 import http from "@/lib/http";
+import { desktopAccountUser, desktopAccountRequest } from "@/lib/lumoAccountService";
 import { isMobile } from "@/lib/platform";
 import {
   IconSettings,
@@ -106,6 +107,7 @@ const panelGroups = computed(() => settingsGroups.map(group => ({
 })).filter(group => group.panels.length));
 const activePanel = shallowRef(settingsPanels.value.find(item => item.id === "general")!);
 const visible = defineModel<boolean>({ default: false });
+const accountIdentity = computed(() => desktopAccountUser.value ?? currentUser.value);
 const { balance, balanceLoading, balanceError, redeeming, refreshBalance, redeemCard } = userAccountState;
 
 watch(settingsPanels, panels => {

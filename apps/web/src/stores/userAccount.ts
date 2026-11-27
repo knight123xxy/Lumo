@@ -2,9 +2,10 @@ import { computed, ref, shallowRef, watch } from "vue";
 import { translate } from "@lumo/i18n/vue";
 import type { BillingSnapshot } from "@lumo/multi-tenant-user-web/account";
 import http from "@/lib/http";
+import { desktopAccountUser, desktopAccountRequest } from "@/lib/lumoAccountService";
 import { currentUser, publicWeb } from "./multiTenant";
 
-const userId = computed(() => publicWeb.value && currentUser.value?.role === "user" ? currentUser.value.id : undefined);
+const userId = computed(() => desktopAccountUser.value?.id ?? (publicWeb.value && currentUser.value?.role === "user" ? currentUser.value.id : undefined));
 const balance = shallowRef<BillingSnapshot | null>(null);
 const balanceError = ref("");
 const balanceLoading = ref(false);
@@ -41,7 +42,7 @@ async function refreshBalance() {
   balanceLoading.value = true;
   balanceError.value = "";
   try {
-    const snapshot = await http<BillingSnapshot>({ method: "GET", url: "/api/multiTenant/user/balance", signal: request.signal });
+    const snapshot = await (desktopAccountUser.value ? desktopAccountRequest : http)<BillingSnapshot>({ method: "GET", url: "/api/multiTenant/user/balance", signal: request.signal });
     if (balanceRequest === request) balance.value = snapshot;
   } catch (error) {
     if (balanceRequest === request) {
@@ -64,7 +65,7 @@ async function redeemCard(code: string) {
   const interruptedRefresh = !!balanceRequest;
   cancelBalanceRequest();
   try {
-    const snapshot = await http<BillingSnapshot>({ method: "POST", url: "/api/multiTenant/user/redeemCard", data: { code }, signal: request.signal });
+    const snapshot = await (desktopAccountUser.value ? desktopAccountRequest : http)<BillingSnapshot>({ method: "POST", url: "/api/multiTenant/user/redeemCard", data: { code }, signal: request.signal });
     if (redeemRequest !== request) return false;
     balance.value = snapshot;
     balanceError.value = "";

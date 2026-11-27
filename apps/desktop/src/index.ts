@@ -20,11 +20,6 @@ import showWindowsNotification from "./windowsNotification";
 import registerWindowAppearance from "./windowAppearance";
 import startOpenFilmStudio, { openFilmRuntime } from "./openFilmStudio";
 
-const accountServiceAddress = process.env.VITE_LUMO_ACCOUNT_SERVICE_URL?.trim();
-const accountService = accountServiceAddress && URL.canParse(accountServiceAddress) ? new URL(accountServiceAddress) : undefined;
-const accountServiceOrigin = accountService?.protocol === "https:" && !accountService.username && !accountService.password
-  && accountService.pathname === "/" && !accountService.search && !accountService.hash ? accountService.origin : undefined;
-
 const execFileAsync = promisify(execFile);
 const pendingInstalls: PluginInstallRequest[] = [];
 let deliverInstall: ((request: PluginInstallRequest) => void) | undefined;
@@ -103,15 +98,11 @@ async function start() {
   let splash: Awaited<ReturnType<typeof showNativeSplash>> | undefined;
   let desktopConnection: Awaited<ReturnType<typeof import("./connection").default>> | undefined;
   let creationWindow: BrowserWindow | undefined;
-  let accountWindow: BrowserWindow | undefined;
   let isClosing = false;
   function closeCreationWindow() {
     const current = creationWindow;
     creationWindow = undefined;
     current?.close();
-    const account = accountWindow;
-    accountWindow = undefined;
-    account?.close();
   }
 
   try {
@@ -358,97 +349,6 @@ async function start() {
       const target = new URL(url);
       if (target.protocol !== "http:" && target.protocol !== "https:") return;
       const current = new URL(mainWindow.webview.url!);
-      if (!connection.remote && !connection.hostMode && target.href === `${accountServiceOrigin}/`) {
-        if (accountWindow) {
-          accountWindow.unminimize();
-          accountWindow.show();
-          accountWindow.activate();
-          return;
-        }
-        // 正式站点在独立窗口管理自己的 HTTPS 会话，无需注入本机认证或文件接口。
-        const width = Math.min(1100, workArea.width - 64);
-        const height = Math.min(800, workArea.height - 64);
-        const accountBridgeToken = randomBytes(32).toString("hex");
-        const localOrigin = current.origin;
-        const opened = accountWindow = new BrowserWindow({
-          title: t`Lumo 账号与积分`,
-          url: target.href,
-          sandbox: true,
-          navigationRules: JSON.stringify(["^http://*", "^https://*", `${target.origin}/*`]),
-          preload: `(() => {
-            if (window !== window.top || location.origin !== ${JSON.stringify(target.origin)}) return;
-            const token = ${JSON.stringify(accountBridgeToken)};
-            async function read(path) {
-              const response = await fetch(path, { headers: { "x-lumo-workspace": "1" }, redirect: "error", signal: AbortSignal.timeout(10000) });
-              if (response.status === 401) return null;
-              if (!response.ok) throw new Error();
-              const body = await response.json();
-              if (body.code !== 200) throw new Error();
-              return body.data;
-            }
-            let timer;
-            let syncing = false;
-            async function sync() {
-              if (syncing) return;
-              clearTimeout(timer);
-              syncing = true;
-              try {
-                const session = await read("/api/multiTenant/user/session");
-                const user = session?.publicWeb && session.user?.role === "user" ? session.user : null;
-                const balance = user ? await read("/api/multiTenant/user/balance") : null;
-                window.__electrobunSendToHost?.({ type: "lumoAccountSummary", token, userName: balance ? user.userName : null, wallets: balance?.wallets ?? [] });
-              } catch {
-                window.__electrobunSendToHost?.({ type: "lumoAccountSummary", token, userName: null, wallets: [] });
-              } finally {
-                syncing = false;
-                timer = setTimeout(sync, document.hidden ? 30000 : 4000);
-              }
-            }
-            window.addEventListener("focus", sync);
-            void sync();
-          })();`,
-          frame: {
-            width,
-            height,
-            x: workArea.x + Math.round((workArea.width - width) / 2),
-            y: workArea.y + Math.round((workArea.height - height) / 2),
-          },
-        });
-        registerWindowAppearance(opened);
-        const summaryEvent = `host-message-${opened.webview.id}`;
-        function receiveAccountSummary(event: { data: { detail: unknown } }) {
-          if (accountWindow !== opened || isClosing || connection.remote || connection.hostMode) return;
-          if (localOrigin !== `http://127.0.0.1:${connection.port}`) return;
-          const detail = event.data.detail;
-          if (!detail || typeof detail !== "object" || !("type" in detail) || detail.type !== "lumoAccountSummary"
-            || !("token" in detail) || detail.token !== accountBridgeToken || !("userName" in detail)) return;
-          const userName = typeof detail.userName === "string" ? detail.userName.trim().slice(0, 64) : "";
-          const wallets = userName && "wallets" in detail && Array.isArray(detail.wallets)
-            ? detail.wallets.slice(0, 2).flatMap(wallet => {
-              if (wallet?.currency !== "CNY" && wallet?.currency !== "USD") return [];
-              if (typeof wallet.available !== "string" || !/^\d{1,16}(?:\.\d{1,6})?$/.test(wallet.available)) return [];
-              return [{ currency: wallet.currency, available: wallet.available }];
-            }) : [];
-          const summary = userName ? { userName, wallets } : null;
-          mainWindow.webview.executeJavascript(`if (location.origin === ${JSON.stringify(localOrigin)}) window.dispatchEvent(new CustomEvent("lumo:account-summary", { detail: ${JSON.stringify(summary)} }));`);
-        }
-        Electrobun.events.on(summaryEvent, receiveAccountSummary);
-        const closeEvent = `will-close-${opened.id}`;
-        function hideAccountWindow(event: { response?: { allow: boolean } }) {
-          if (isClosing || accountWindow !== opened) return;
-          event.response = { allow: false };
-          opened.hide();
-        }
-        // 用户关闭账号窗口时保留站点会话，切换连接或退出应用时实际关闭。
-        Electrobun.events.on(closeEvent, hideAccountWindow);
-        opened.on("close", () => {
-          Electrobun.events.off(closeEvent, hideAccountWindow);
-          Electrobun.events.off(summaryEvent, receiveAccountSummary);
-          if (accountWindow === opened) accountWindow = undefined;
-          mainWindow.webview.executeJavascript(`if (location.origin === ${JSON.stringify(localOrigin)}) window.dispatchEvent(new CustomEvent("lumo:account-summary", { detail: null }));`);
-        });
-        return;
-      }
       if (connection.hostMode && target.origin === current.origin && !target.username && !target.password
         && target.pathname === "/" && !target.search && target.hash === "#/multiTenant") {
         mainWindow.webview.loadURL(getMainWindowUrl(connection.port, connection.remote, true));
@@ -715,14 +615,20 @@ async function start() {
         const [path] = await Utils.openFileDialog({ canChooseFiles: false, canChooseDirectory: true, allowsMultipleSelection: false });
         return path ?? null;
       },
-      async ready(failed = false) {
+      async ready(failed = false, awaitingAccount = false) {
         if (isClosing) return;
-        if (!failed) installStudioBridge();
+        if (!failed && !awaitingAccount) installStudioBridge();
         if (!isShowing) {
           trace?.(failed ? "主窗口页面报告初始化失败" : "主窗口页面已完成初始化");
           await splash?.finish();
           if (isClosing) return;
           showMainWindow();
+        }
+        if (awaitingAccount && !failed && !connection.remote && !connection.hostMode) {
+          deliverInstall = undefined;
+          if (process.platform === "win32") confirmWindowsUpdateStartup(PATHS.RESOURCES_FOLDER);
+          else await (Updater as DesktopRuntime["updater"]).confirmStartup?.();
+          return;
         }
         if (failed && !connection.remote) {
           if (process.platform === "win32") confirmWindowsUpdateStartup(PATHS.RESOURCES_FOLDER, true);

@@ -1,5 +1,5 @@
 <template>
-  <div class="userWeb" :class="{ withArt: !!$slots.art }">
+  <div class="userWeb">
     <div class="authContent">
       <header class="authHeader">
         <div class="brand">
@@ -34,13 +34,6 @@
         </section>
       </main>
     </div>
-    <aside v-if="$slots.art" class="artPanel" aria-hidden="true">
-      <slot name="art" />
-      <div class="artBrand">
-        <img v-if="logoUrl" class="artLogo" :src="logoUrl" alt="" />
-        <span>Lumo</span>
-      </div>
-    </aside>
   </div>
 </template>
 
@@ -150,12 +143,9 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-height: 100svh;
-  padding: 8px;
-  background: var(--el-bg-color);
+  background: radial-gradient(ellipse at 50% 0%, var(--el-color-primary-light-9), transparent 65%), var(--el-bg-color-page);
   color: var(--el-text-color-primary);
   font-family: var(--el-font-family), "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-
-  &.withArt { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 
   .authContent {
     display: flex;
@@ -187,7 +177,12 @@ onBeforeUnmount(() => {
 
       .authPanel {
         width: 100%;
-        max-width: 380px;
+        max-width: 448px;
+        padding: clamp(24px, 5vw, 40px);
+        border: 1px solid var(--el-border-color-lighter);
+        border-radius: 20px;
+        background: var(--el-bg-color);
+        box-shadow: var(--el-box-shadow-light);
         min-width: 0;
 
         .panelHeader {
@@ -225,32 +220,7 @@ onBeforeUnmount(() => {
     }
   }
 
-  .artPanel {
-    position: relative;
-    min-width: 0;
-    overflow: hidden;
-    border-radius: var(--ui-radius-large, 12px);
-
-    .artBrand {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 12px;
-      padding: 28px;
-      color: #fff;
-      font-size: 30px;
-      font-weight: 600;
-      letter-spacing: 0.4px;
-
-      .artLogo { width: 44px; height: 44px; object-fit: contain; filter: brightness(0) invert(1); }
-    }
-  }
-
-  @media (max-width: 800px) {
-    &.withArt { grid-template-columns: minmax(0, 1fr); }
-    .artPanel { display: none; }
-
+  @media (max-width: 600px) {
     .authContent {
       .authHeader { padding: 24px; }
       .authMain { padding: 32px 24px 96px; }
