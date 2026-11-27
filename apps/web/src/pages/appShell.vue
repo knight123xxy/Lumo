@@ -10,10 +10,10 @@
       @section="goSection"
       @openProject="project => currentPage?.openSidebarProject(project)"
       @openChat="openChat"
-      @settings="currentPage?.openSidebarSettings()"
-      @account="currentPage?.openSidebarSettings('account')"
-      @update="currentPage?.openSidebarSettings('about')"
-      @deviceLink="currentPage?.openSidebarSettings('deviceLink')" />
+      @settings="openSettingsPanel()"
+      @account="openSettingsPanel('account')"
+      @update="openSettingsPanel('about')"
+      @deviceLink="openSettingsPanel('deviceLink')" />
     <agentColumn v-show="route.path === '/workspace' && workspaceStore.project" ref="agentRef" v-model="agentVisible" :mode="workspacePage?.agentMode ?? workspaceStore.project?.mode ?? 'canvas'" :active="route.path === '/workspace'" @command="runAgentCommand">
       <template #menuItems>
         <template v-if="workspacePage?.canvasMenu">
@@ -39,6 +39,7 @@
         <component :is="Component" ref="currentPage" />
       </router-view>
     </div>
+    <settingsDialog ref="settingsPanel" v-model="settingsVisible" />
     <creationDialog v-model="projectModeVisible" :busy="currentPage?.navigationBusy" @select="createProjectInMode" />
   </div>
 </template>
@@ -54,6 +55,7 @@ import { waitForControlValue } from "@/lib/mcpControl";
 import http from "@/lib/http";
 import { currentUser } from "@/stores/multiTenant";
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
+import settingsDialog from "@/components/settings/index.vue";
 import appSidebar from "./home/components/appSidebar.vue";
 import creationDialog from "./home/components/creationDialog.vue";
 import agentColumn from "./workspace/components/agentColumn.vue";
@@ -89,7 +91,6 @@ const currentPage = shallowRef<Partial<WorkspaceAgentPage> & {
   navigationBusy: boolean;
   createSidebarProject(mode: ProjectMode): Promise<void | boolean>;
   openSidebarProject(project: Project, mode?: ProjectMode): Promise<Project | undefined>;
-  openSidebarSettings(panel?: string): void;
 } | null>(null);
 // ACT: 路由内容切换期间不向上一页派发工作区命令。
 const workspacePage = computed(() => route.path === "/workspace" && currentPage.value?.getCanvasContext ? currentPage.value as WorkspaceAgentPage : undefined);
@@ -114,7 +115,15 @@ watch(() => workspaceStore.pendingAgentDraft, draft => {
 provide("canvas", () => workspacePage.value?.getCanvasContext());
 provide("mentionCanvas", () => workspacePage.value?.getMentionSource());
 provide("canDispatchPendingAgentMessage", () => workspacePage.value?.agentReady === true);
-provide("openSettingsPanel", (id: string) => currentPage.value?.openSidebarSettings(id));
+const settingsVisible = ref(false);
+const settingsPanel = ref<InstanceType<typeof settingsDialog>>();
+function openSettingsPanel(id?: string) {
+  if (id) return settingsPanel.value?.openPanel(id) ?? false;
+  settingsVisible.value = true;
+  return true;
+}
+provide("openSettingsPanel", openSettingsPanel);
+provide("settingsVisible", settingsVisible);
 provide("openFilmTimeline", async (directory: string) => {
   if (directory !== workspaceStore.project?.directory) return;
   await withWorkspace(page => page.openFilmTimeline());

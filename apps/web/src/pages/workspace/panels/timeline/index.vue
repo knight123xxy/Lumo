@@ -205,6 +205,7 @@ import {
 import { useRouter } from "vue-router";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { modelChoices } from "@/stores/settings";
+import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { useTimeline } from "./useTimeline";
 import { pixelsPerSecond, timelineAssetMime, trackGutter } from "./timelineModel";
 import { buildStyleConstraint } from "./stylePrompt";
@@ -671,8 +672,7 @@ function onApplyStyle(style: ProjectStyle) {
 function regenerateWithStyle() {
   const style = project.value.style;
   if (!style) return;
-  // ACT: 模型沿用「节点回退首个可用模型」的约定，选第一个语言模型；无可用模型时留空，由 Agent 提示选择。
-  const model = modelChoices.value[0]?.value ?? "";
+  const model = getDefaultModelKey("text", modelChoices.value);
   workspaceStore.pendingAgentMessage = {
     directory: props.directory,
     prompt: `请按以下风格约束重新生成：\n\n${buildStyleConstraint(style)}`,

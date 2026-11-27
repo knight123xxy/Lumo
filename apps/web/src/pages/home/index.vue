@@ -5,14 +5,12 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll" @scroll="backgroundScrollTop = $event.scrollTop">
       <div class="pageBody">
         <el-main class="pageContent">
-          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="enterDestination('template')" @manage="settingsDialog?.openPanel('pluginMarket')" />
+          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="enterDestination('template')" @manage="openSettingsPanel?.('pluginMarket')" />
         </el-main>
       </div>
     </el-scrollbar>
     <!-- 素材库自带内部滚动，需要确定高度，所以与滚动区占同一格，而不放进滚动区。 -->
     <assetsPage v-if="currentUser?.role !== 'user'" v-show="activeSection === 'assets'" :active="activeSection === 'assets'" />
-    <settings ref="settingsDialog" v-model="settingsVisible" />
-    <mobileConnect v-if="!publicWeb" v-model="mobileConnectVisible" />
     <el-dialog v-model="filmProjectVisible" :title="`${translate(destinationLabels[workspaceDestination])} · ${translate('选择工作区')}`" width="min(440px, calc(100vw - 32px))">
       <el-select v-if="workspaceStore.projectList.length" v-model="filmProjectDirectory" :placeholder="translate('选择已有项目')" :aria-label="translate('选择已有项目')">
         <el-option v-for="project in workspaceStore.projectList" :key="project.directory" :label="project.name" :value="project.directory" />
@@ -29,32 +27,28 @@
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
 import axios from "axios";
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, ref, watch } from "vue";
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox, type ScrollbarInstance } from "element-plus";
 import type { HomeAdvertisement, HomeAdvertisements } from "@lumo/server/channel";
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
-import { currentUser, publicWeb } from "@/stores/multiTenant";
+import { currentUser } from "@/stores/multiTenant";
 import http from "@/lib/http";
-import settings from "@/components/settings/index.vue";
 import bg from "./bg.vue";
 import workspacePicker from "./workspacePicker.vue";
 import homeAdvertisementCarousel from "./homeAdvertisementCarousel.vue";
 import assetsPage from "./pages/assets/index.vue";
 import skillsPage from "./pages/skills/index.vue";
 import { modelChoices, saveSettings } from "@/stores/settings";
+import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 
-const settingsVisible = ref(false);
-const settingsDialog = ref<InstanceType<typeof settings>>();
-provide("openSettingsPanel", (id: string) => settingsDialog.value?.openPanel(id));
+const openSettingsPanel = inject<(id: string) => boolean>("openSettingsPanel");
 const advertisements = ref<HomeAdvertisements>({ banner: null, banners: [], bannerMode: "carousel", bannerInterval: 5, sidebar: [] });
-const mobileConnectVisible = ref(false);
 const pageScroll = ref<ScrollbarInstance>();
 const backgroundScrollTop = ref(0);
 const activeSection = ref("skills");
 const homeSectionIds = ["skills", "assets"];
 
-const mobileConnect = defineAsyncComponent(() => import("@/components/mobileConnect.vue"));
 const router = useRouter();
 const route = useRoute();
 const pageLifetime = new AbortController();
@@ -198,7 +192,7 @@ async function loadAdvertisements() {
 
 async function activateAdvertisement(advertisement: HomeAdvertisement) {
   if (advertisement.actionType === "settings") {
-    if (!settingsDialog.value?.openPanel(advertisement.actionTarget)) ElMessage.warning("当前设备不支持该设置项");
+    if (!openSettingsPanel?.(advertisement.actionTarget)) ElMessage.warning("当前设备不支持该设置项");
     return;
   }
   if (advertisement.actionType !== "path") return;
@@ -278,11 +272,6 @@ defineExpose({
   navigationBusy: computed(() => creating.value || opening.value),
   createSidebarProject: createWorkspaceProject,
   openSidebarProject: (project: Project, mode?: ProjectMode) => openProject(project, undefined, mode),
-  openSidebarSettings(panel?: string) {
-    if (panel === "deviceLink") mobileConnectVisible.value = true;
-    else if (panel) settingsDialog.value?.openPanel(panel);
-    else settingsVisible.value = true;
-  },
 });
 
 async function startPipeline(request: { name: string; summary: string; category: string; topic: string }) {
@@ -295,7 +284,7 @@ async function startPipeline(request: { name: string; summary: string; category:
     workspaceStore.pendingAgentMessage = {
       directory: project.directory,
       prompt: `按「${request.name}」流水线制作。\n类别：${request.category}\n定位：${request.summary}\n主题与要求：${request.topic}\n请先给出阶段计划与分镜方案，确认后再开始生成。`,
-      model: modelChoices.value[0]?.value ?? "",
+      model: getDefaultModelKey("text", modelChoices.value),
       reasoningEffort: "",
     };
     await enterWorkspace("agent");

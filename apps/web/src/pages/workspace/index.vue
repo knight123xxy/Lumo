@@ -42,7 +42,6 @@
         <el-button type="primary" :disabled="!previsScript.trim()" @click="openStandaloneWorkspacePrevis">{{ translate('生成白模预演') }}</el-button>
       </template>
     </el-dialog>
-    <settings ref="settingsDialog" v-model="settingsVisible" />
     <el-dialog v-model="contactVisible" :title="contactInfo.title" width="min(360px, calc(100vw - 32px))" alignCenter appendToBody>
       <div class="contactContent">
         <q-r-code
@@ -62,12 +61,11 @@
 
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
-import { computed, defineAsyncComponent, effectScope, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
+import { computed, defineAsyncComponent, effectScope, inject, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import axios from "axios";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { QRCode } from "tdesign-vue-next";
-import settings from "@/components/settings/index.vue";
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
 import { registerWorkspaceControl, waitForControlValue } from "@/lib/mcpControl";
 import anonymousData from "@/lib/anonymousData";
@@ -115,9 +113,7 @@ function runCanvasCommand(command: string) {
   }
 }
 
-const settingsVisible = ref(false);
-const settingsDialog = ref<InstanceType<typeof settings>>();
-provide("openSettingsPanel", (id: string) => settingsDialog.value?.openPanel(id));
+const settingsVisible = inject("settingsVisible", ref(false));
 const helpVisible = ref(false);
 const contactVisible = ref(false);
 const contactType = ref<"community" | "business">("community");
@@ -446,10 +442,6 @@ defineExpose({
   navigationBusy: switchingProject,
   openSidebarProject,
   createSidebarProject,
-  openSidebarSettings(panel?: string) {
-    if (panel) settingsDialog.value?.openPanel(panel);
-    else settingsVisible.value = true;
-  },
 });
 
 onBeforeRouteLeave(async () => {

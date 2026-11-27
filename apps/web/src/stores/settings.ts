@@ -146,7 +146,8 @@ export async function refreshLumoProvider() {
       "/api/providers/account/install", { sources, token },
       { signal: request.signal, headers: { "x-lumo-workspace": "1", Authorization: `Bearer ${token}` }, timeout: 45000 },
     );
-    if (data.code !== 200 || data.data?.provider?.id !== "算力汇") throw new Error(data.message || "安装账号供应商失败");
+    const providerId = data.data?.provider?.id;
+    if (data.code !== 200 || (providerId !== "Lumo" && providerId !== "lumo")) throw new Error(data.message || "安装账号供应商失败");
     await saveSettings(() => request.signal.aborted || multiTenantEnabled.value || lumoAccountToken.value !== token
       ? undefined : { lumoProvider: data.data.provider }, request.signal);
   } catch (error) {

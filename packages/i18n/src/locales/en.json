@@ -1613,6 +1613,7 @@
   "模型与连接配置已保存，读取最新模型失败：{0}。请重新打开编辑。": "Models and connection settings saved, but the latest models could not be fetched: {0}. Reopen the editor.",
   "模型与思考强度设置": "Model and reasoning effort settings",
   "默认": "Default",
+  "默认模型": "Default model",
   "默认 10588，占用时自动顺延。保存后自动切换 MCP 端口，地址变化后请重新复制客户端配置。": "Defaults to 10588 and tries subsequent ports if it is in use. Saving automatically switches the MCP port. Copy the client configuration again if the address changes.",
   "默认包含": "Included by default",
   "默认打开方式": "Default File Associations",

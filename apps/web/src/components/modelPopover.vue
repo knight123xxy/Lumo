@@ -63,6 +63,7 @@ import modelLabel from "@lumo/node-shared/modelLabel";
 import type { ThinkingLevel } from "@lumo/server/modelReasoning";
 import { modelChoices, multiTenantEnabled, refreshModelChoices, lumoAccountToken } from "@/stores/settings";
 import modelLoginGuide from "./modelLoginGuide.vue";
+import { getDefaultModelKey } from "./settings/panels/model/defaultModels";
 
 const selectedModel = defineModel<string>({ default: "" });
 const reasoningEffort = defineModel<string>("reasoningEffort", { default: "" });
@@ -87,7 +88,7 @@ const reasoningColumns = computed(() => Math.min(4, reasoningOptions.value.lengt
 const reasoningLabel = computed(() => reasoningOptions.value.find(item => item.value === reasoningEffort.value)?.label ?? "默认");
 
 watch(modelChoices, items => {
-  if (!selectedModel.value) selectedModel.value = items[0]?.value ?? "";
+  if (!selectedModel.value) selectedModel.value = getDefaultModelKey("text", items);
 }, { immediate: true });
 watch([() => selectedModelChoice.value?.reasoningLevels, reasoningEffort], ([levels, effort]) => {
   if (levels && effort && !levels.includes(effort as ThinkingLevel)) reasoningEffort.value = "";
