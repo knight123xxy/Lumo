@@ -55,7 +55,7 @@ export async function generateAgentText(
   transport: AgentTextTransport, providerId: string, modelId: string, context: Context, signal: AbortSignal,
   partial: AssistantMessage, emit: (event: AssistantMessageEvent) => void,
 ): Promise<Extract<AssistantMessageEvent, { type: "done" }>> {
-  if ((context.tools?.length ?? 0) > 32) throw new Error("云端文本模型单次最多接收 32 个工具，请减少启用的工具后重试");
+  if ((context.tools?.length ?? 0) > 128) throw new Error("云端文本模型单次最多接收 128 个工具，请减少启用的工具后重试");
   const originals = new Set(context.tools?.map(tool => tool.name));
   const names = new Map<string, string>();
   const aliases = new Map<string, string>();
