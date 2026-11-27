@@ -368,11 +368,36 @@ async function start() {
         // 正式站点在独立窗口管理自己的 HTTPS 会话，无需注入本机认证或文件接口。
         const width = Math.min(1100, workArea.width - 64);
         const height = Math.min(800, workArea.height - 64);
+        const accountBridgeToken = randomBytes(32).toString("hex");
+        const localOrigin = current.origin;
         const opened = accountWindow = new BrowserWindow({
           title: t`Lumo 账号与积分`,
           url: target.href,
           sandbox: true,
           navigationRules: JSON.stringify(["^http://*", "^https://*", `${target.origin}/*`]),
+          preload: `(() => {
+            if (window !== window.top || location.origin !== ${JSON.stringify(target.origin)}) return;
+            const token = ${JSON.stringify(accountBridgeToken)};
+            async function read(path) {
+              const response = await fetch(path, { headers: { "x-lumo-workspace": "1" }, redirect: "error", signal: AbortSignal.timeout(10000) });
+              if (response.status === 401) return null;
+              if (!response.ok) throw new Error();
+              const body = await response.json();
+              if (body.code !== 200) throw new Error();
+              return body.data;
+            }
+            async function sync() {
+              try {
+                const session = await read("/api/multiTenant/user/session");
+                const user = session?.publicWeb && session.user?.role === "user" ? session.user : null;
+                const balance = user ? await read("/api/multiTenant/user/balance") : null;
+                window.__electrobunSendToHost?.({ type: "lumoAccountSummary", token, userName: balance ? user.userName : null, wallets: balance?.wallets ?? [] });
+              } catch {
+                window.__electrobunSendToHost?.({ type: "lumoAccountSummary", token, userName: null, wallets: [] });
+              } finally { setTimeout(sync, 4000); }
+            }
+            void sync();
+          })();`,
           frame: {
             width,
             height,
@@ -381,7 +406,29 @@ async function start() {
           },
         });
         registerWindowAppearance(opened);
-        opened.on("close", () => { if (accountWindow === opened) accountWindow = undefined; });
+        const summaryEvent = `host-message-${opened.webview.id}`;
+        function receiveAccountSummary(event: { data: { detail: unknown } }) {
+          if (accountWindow !== opened || isClosing || connection.remote || connection.hostMode) return;
+          if (localOrigin !== `http://127.0.0.1:${connection.port}`) return;
+          const detail = event.data.detail;
+          if (!detail || typeof detail !== "object" || !("type" in detail) || detail.type !== "lumoAccountSummary"
+            || !("token" in detail) || detail.token !== accountBridgeToken || !("userName" in detail)) return;
+          const userName = typeof detail.userName === "string" ? detail.userName.trim().slice(0, 64) : "";
+          const wallets = userName && "wallets" in detail && Array.isArray(detail.wallets)
+            ? detail.wallets.slice(0, 2).flatMap(wallet => {
+              if (wallet?.currency !== "CNY" && wallet?.currency !== "USD") return [];
+              if (typeof wallet.available !== "string" || !/^\d{1,16}(?:\.\d{1,6})?$/.test(wallet.available)) return [];
+              return [{ currency: wallet.currency, available: wallet.available }];
+            }) : [];
+          const summary = userName ? { userName, wallets } : null;
+          mainWindow.webview.executeJavascript(`if (location.origin === ${JSON.stringify(localOrigin)}) window.dispatchEvent(new CustomEvent("lumo:account-summary", { detail: ${JSON.stringify(summary)} }));`);
+        }
+        Electrobun.events.on(summaryEvent, receiveAccountSummary);
+        opened.on("close", () => {
+          Electrobun.events.off(summaryEvent, receiveAccountSummary);
+          if (accountWindow === opened) accountWindow = undefined;
+          mainWindow.webview.executeJavascript(`if (location.origin === ${JSON.stringify(localOrigin)}) window.dispatchEvent(new CustomEvent("lumo:account-summary", { detail: null }));`);
+        });
         return;
       }
       if (connection.hostMode && target.origin === current.origin && !target.username && !target.password
