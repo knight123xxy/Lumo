@@ -16,11 +16,13 @@ export async function requireDesktopAccount(showDesktop: () => Promise<void>) {
   const error = ref("");
   const registrationEnabled = ref(false);
   const emailVerificationRequired = ref(false);
+  const passwordResetEnabled = ref(false);
   let checkingAccount: Promise<void> | undefined;
   function refresh() {
     checkingAccount ??= readDesktopAccount().then(session => {
       registrationEnabled.value = session.registrationEnabled;
       emailVerificationRequired.value = session.emailVerificationRequired === true;
+      passwordResetEnabled.value = session.passwordResetEnabled === true;
       error.value = "";
     }).catch(cause => {
       error.value = cause instanceof Error ? cause.message : translate("连接失败");
@@ -38,7 +40,7 @@ export async function requireDesktopAccount(showDesktop: () => Promise<void>) {
         icon: () => null,
         extra: () => error.value ? h(ElButton, { type: "primary", onClick: refresh }, () => translate("重试")) : null,
       });
-      return h(userWeb, { request: desktopAccountRequest, logoUrl, registrationEnabled: registrationEnabled.value, emailVerificationRequired: emailVerificationRequired.value, onAuthenticated: refresh });
+      return h(userWeb, { request: desktopAccountRequest, logoUrl, registrationEnabled: registrationEnabled.value, emailVerificationRequired: emailVerificationRequired.value, passwordResetEnabled: passwordResetEnabled.value, onAuthenticated: refresh });
     })]),
   });
   loginApp.mount(loginRoot);

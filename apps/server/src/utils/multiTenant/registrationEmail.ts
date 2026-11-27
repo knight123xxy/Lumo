@@ -3,9 +3,23 @@ import { RedisClient } from "bun";
 import nodemailer from "nodemailer";
 import { z } from "zod";
 
-// 与现有账号长度一致。先校验 ASCII 邮箱，避免认证层 NFKC 把未验证的地址折叠成另一个账号。
-export const registrationEmailSchema = z.string().trim().max(64).pipe(z.email()).transform(email => email.toLowerCase());
 export const registrationCodeSchema = z.string().regex(/^\d{6}$/);
+
+type CodePurpose = "registrationEmail" | "passwordReset";
+type RecoveryAccount = { id: string; authVersion: number; emailVerifiedAt: number };
+
+const emailSubject = {
+  registrationEmail: "Lumo 注册验证码",
+  passwordReset: "Lumo 密码重置验证码",
+};
+const emailText = {
+  registrationEmail: (code: string) => `你的 Lumo 注册验证码为 ${code}，5 分钟内有效。请勿向他人透露此验证码。如果你没有发起注册，请忽略此邮件。`,
+  passwordReset: (code: string) => `你的 Lumo 密码重置验证码为 ${code}，5 分钟内有效。请勿向他人透露此验证码。如果你没有发起密码重置，请忽略此邮件。`,
+};
+
+function codeScope(account: RecoveryAccount | undefined) {
+  return account ? `${account.id}:${account.authVersion}:${account.emailVerifiedAt}` : "ineligible";
+}
 
 const codeLifetime = 300;
 const sendCooldown = 60;
@@ -13,7 +27,7 @@ const quotaWindow = 3600;
 const emailQuota = 5;
 const globalQuota = 120;
 const maxAttempts = 5;
-const prefix = "lumo:{registrationEmail}:";
+const resetResponse = { retryAfter: sendCooldown };
 
 // ACT: 固定窗口从首笔额度预留开始；SMTP 失败仍占额度和冷却，避免自动重发和故障期间无限触发。
 const reserveScript = `
@@ -73,17 +87,24 @@ const configSchema = z.object({
   password: z.string().refine(value => !!value.trim()),
 });
 
-let service: ReturnType<typeof createService> | undefined;
-function getService() {
-  if (process.env.LUMO_EMAIL_REGISTRATION_REQUIRED !== "1") throw unavailable();
-  if (service) return service;
-  const config = configSchema.safeParse({
+function readConfig() {
+  return configSchema.safeParse({
     redisUrl: process.env.LUMO_REGISTRATION_REDIS_URL,
     secret: process.env.LUMO_REGISTRATION_CODE_SECRET,
     host: process.env.LUMO_DIRECTMAIL_SMTP_HOST,
     user: process.env.LUMO_DIRECTMAIL_SMTP_USER,
     password: process.env.LUMO_DIRECTMAIL_SMTP_PASSWORD,
   });
+}
+
+export function isPasswordResetEnabled() {
+  return readConfig().success;
+}
+
+let service: ReturnType<typeof createService> | undefined;
+function getService() {
+  if (service) return service;
+  const config = readConfig();
   if (!config.success) throw unavailable();
   return service = createService(config.data);
 }
@@ -134,49 +155,79 @@ function createService({ redisUrl, secret, host, user, password }: z.output<type
     }
   }
 
-  function emailKey(email: string) { return `${prefix}${digest("email", email)}`; }
+  function emailKey(prefix: string, email: string) { return `${prefix}${digest("email", email)}`; }
+  function codeDigest(purpose: CodePurpose, email: string, code: string, scope: string) {
+    // 保持已有注册码兼容，重置码与用途、账号、认证版本和验邮时间绑定。
+    return purpose === "registrationEmail" ? digest("code", email, code) : digest(purpose, email, `${scope}\0${code}`);
+  }
+
+  async function reserve(purpose: CodePurpose, email: string) {
+    const prefix = `lumo:{${purpose}}:`;
+    const key = emailKey(prefix, email);
+    const pending = `pending:${randomUUID()}`;
+    const retryAfter = await execute(reserveScript, [`${key}:code`, `${key}:cooldown`, `${key}:quota`, `${prefix}quota`],
+      [pending, String(codeLifetime), String(sendCooldown), String(quotaWindow), String(emailQuota), String(globalQuota)]);
+    if (retryAfter) throw Object.assign(new Error("发送验证码过于频繁，请稍后重试"), { status: 429, retryAfter });
+    return { key, pending };
+  }
+
+  async function deliver(purpose: CodePurpose, email: string, { key, pending }: Awaited<ReturnType<typeof reserve>>, scope = "") {
+    const code = String(randomInt(1_000_000)).padStart(6, "0");
+    try {
+      const result = await mail.sendMail({
+        from: { name: "Lumo", address: user }, to: { name: "", address: email },
+        subject: emailSubject[purpose], text: emailText[purpose](code),
+      });
+      if (result.accepted.length !== 1) throw unavailable();
+    } catch {
+      // 邮件服务异常可能带有邮箱或供应商响应，统一错误不能附带原异常。
+      throw unavailable();
+    }
+    // 仅激活本次仍有效的发送，防止 SMTP 延迟后覆盖更新的验证码。
+    if (await execute(activateScript, [`${key}:code`], [pending, `${codeDigest(purpose, email, code, scope)}:${maxAttempts}`]) !== 1) {
+      throw unavailable();
+    }
+  }
 
   return {
-    async send(email: string, checkAccount: () => Promise<void>) {
-      const key = emailKey(email);
-      const pending = `pending:${randomUUID()}`;
-      const retryAfter = await execute(reserveScript, [`${key}:code`, `${key}:cooldown`, `${key}:quota`, `${prefix}quota`],
-        [pending, String(codeLifetime), String(sendCooldown), String(quotaWindow), String(emailQuota), String(globalQuota)]);
-      if (retryAfter) throw Object.assign(new Error("发送验证码过于频繁，请稍后重试"), { status: 429, retryAfter });
-
-      // 先预留额度，让已注册地址的检查也受同一套频控保护。
-      await checkAccount();
-      const code = String(randomInt(1_000_000)).padStart(6, "0");
-      try {
-        const result = await mail.sendMail({
-          from: { name: "Lumo", address: user }, to: { name: "", address: email },
-          subject: "Lumo 注册验证码",
-          text: `你的 Lumo 注册验证码为 ${code}，5 分钟内有效。请勿向他人透露此验证码。如果你没有发起注册，请忽略此邮件。`,
-        });
-        if (result.accepted.length !== 1) throw unavailable();
-      } catch {
-        // 邮件服务异常可能带有邮箱或供应商响应，统一错误不能附带原异常。
-        throw unavailable();
-      }
-      // 仅激活本次仍有效的发送，防止 SMTP 延迟后覆盖更新的验证码。
-      if (await execute(activateScript, [`${key}:code`], [pending, `${digest("code", email, code)}:${maxAttempts}`]) !== 1) {
-        throw unavailable();
-      }
-      return { retryAfter: sendCooldown };
-    },
-    async verify(email: string, code: string | undefined) {
-      if (!code) throw Object.assign(new Error("请输入注册验证码"), { status: 400 });
-      if (await execute(verifyScript, [`${emailKey(email)}:code`], [digest("code", email, code)]) !== 1) {
-        throw Object.assign(new Error("注册验证码无效或已过期，请重新获取"), { status: 400 });
-      }
+    reserve, deliver,
+    async verify(purpose: CodePurpose, email: string, code: string, scope = "") {
+      const key = emailKey(`lumo:{${purpose}}:`, email);
+      return await execute(verifyScript, [`${key}:code`], [codeDigest(purpose, email, code, scope)]) === 1;
     },
   };
 }
 
-export function sendRegistrationEmail(email: string, checkAccount: () => Promise<void>) {
-  return getService().send(email, checkAccount);
+export async function sendRegistrationEmail(email: string, checkAccount: () => Promise<void>) {
+  if (process.env.LUMO_EMAIL_REGISTRATION_REQUIRED !== "1") throw unavailable();
+  const mail = getService();
+  const reservation = await mail.reserve("registrationEmail", email);
+  // 先预留额度，让已注册地址的检查也受同一套频控保护。
+  await checkAccount();
+  await mail.deliver("registrationEmail", email, reservation);
+  return { retryAfter: sendCooldown };
 }
 
-export function verifyRegistrationEmail(email: string, code: string | undefined) {
-  return getService().verify(email, code);
+export async function verifyRegistrationEmail(email: string, code: string | undefined) {
+  if (process.env.LUMO_EMAIL_REGISTRATION_REQUIRED !== "1") throw unavailable();
+  if (!code) throw Object.assign(new Error("请输入注册验证码"), { status: 400 });
+  if (!await getService().verify("registrationEmail", email, code)) {
+    throw Object.assign(new Error("注册验证码无效或已过期，请重新获取"), { status: 400 });
+  }
+}
+
+export async function sendPasswordResetEmail(email: string, findAccount: () => Promise<RecoveryAccount | undefined>) {
+  const mail = getService();
+  const reservation = await mail.reserve("passwordReset", email);
+  // 先统一确认预留。查询及投递异步执行，避免通过 SMTP 耗时或失败判断账号是否存在。
+  setImmediate(() => {
+    void findAccount().then(account => account && mail.deliver("passwordReset", email, reservation, codeScope(account))).catch(() => {
+      console.error("Lumo 密码重置邮件投递失败");
+    });
+  });
+  return resetResponse;
+}
+
+export function verifyPasswordResetEmail(email: string, code: string, account: RecoveryAccount | undefined) {
+  return getService().verify("passwordReset", email, code, codeScope(account));
 }

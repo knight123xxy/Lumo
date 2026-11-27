@@ -7,7 +7,7 @@ const service = address && URL.canParse(address) ? new URL(address) : undefined;
 const accountServiceOrigin = service?.protocol === "https:" && !service.username && !service.password
   && service.pathname === "/" && !service.search && !service.hash ? service.origin : undefined;
 
-const methods = new Map([["session", "GET"], ["balance", "GET"], ["login", "POST"], ["register", "POST"], ["sendRegistrationCode", "POST"], ["logout", "POST"], ["redeemCard", "POST"]]);
+const methods = new Map([["session", "GET"], ["balance", "GET"], ["login", "POST"], ["register", "POST"], ["sendRegistrationCode", "POST"], ["sendPasswordResetCode", "POST"], ["resetPassword", "POST"], ["logout", "POST"], ["redeemCard", "POST"]]);
 const cookieName = "lumoDesktopAccount";
 const sessions = new Map<string, { token: string; expiresAt: number }>();
 const sessionLifetime = 8 * 60 * 60 * 1000;
@@ -42,7 +42,7 @@ accountServiceRouter.all("/:action", async (req, res) => {
   try {
     const upstream = await fetch(`${accountServiceOrigin}/api/multiTenant/user/${action}`, {
       method: req.method, headers, redirect: "error",
-      signal: AbortSignal.timeout(action === "sendRegistrationCode" ? 24000 : 12000),
+      signal: AbortSignal.timeout((action === "sendRegistrationCode" || action === "sendPasswordResetCode") ? 24000 : 12000),
       body: req.method === "POST" ? JSON.stringify(req.body ?? {}) : undefined,
     });
     const result = await upstream.json();

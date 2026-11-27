@@ -5,7 +5,7 @@ import http from "@/lib/http";
 export const desktopAccountUser = shallowRef<UserIdentity | null>(null);
 
 export const desktopAccountRequest: UserRequest = async <T>(config: Parameters<UserRequest>[0]) => {
-  const action = /^\/api\/multiTenant\/user\/(session|login|register|logout|balance|redeemCard|sendRegistrationCode)$/.exec(config.url)?.[1];
+  const action = /^\/api\/multiTenant\/user\/(session|login|register|logout|balance|redeemCard|sendRegistrationCode|sendPasswordResetCode|resetPassword)$/.exec(config.url)?.[1];
   if (!action) throw new Error("账号接口无效");
   try {
     return await http<T>({ ...config, url: `/api/desktop/account/${action}` });

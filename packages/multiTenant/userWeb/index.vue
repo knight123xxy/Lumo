@@ -10,8 +10,8 @@
       <main class="authMain">
         <section class="authPanel" aria-labelledby="authTitle">
           <header class="panelHeader">
-            <h1 id="authTitle">{{ mode === "login" ? translate("登录") : translate("注册") }}</h1>
-            <el-button v-if="mode === 'register'" class="modeButton" link type="primary" :disabled="busy || sending" @click="switchMode">{{ translate('返回登录') }}</el-button>
+            <h1 id="authTitle">{{ mode === "reset" ? translate("重设密码") : mode === "login" ? translate("登录") : translate("注册") }}</h1>
+            <el-button v-if="mode !== 'login'" class="modeButton" link type="primary" :disabled="busy || sending" @click="switchMode('login')">{{ translate('返回登录') }}</el-button>
           </header>
           <el-form class="authForm" labelPosition="top" hideRequiredAsterisk :disabled="busy" :aria-busy="busy" @submit.prevent="submit">
             <el-form-item :label="emailRegistration ? translate('邮箱') : translate('账号')" for="userAccount" :error="userNameError" required>
@@ -23,20 +23,22 @@
                 <el-button nativeType="button" :loading="sending" :disabled="remaining > 0" @click="sendCode">{{ remaining ? `${remaining}s` : translate('发送验证码') }}</el-button>
               </div>
             </el-form-item>
-            <el-form-item :label="translate('密码')" for="userPassword" :error="passwordError" required>
-              <el-input id="userPassword" ref="passwordInput" v-model="password" name="password" type="password" showPassword aria-required="true" :autocomplete="mode === 'register' ? 'new-password' : 'current-password'" :minlength="8" :maxlength="128" />
+            <el-form-item :label="translate(mode === 'reset' ? '新密码' : '密码')" for="userPassword" :error="passwordError" required>
+              <el-input id="userPassword" ref="passwordInput" v-model="password" name="password" type="password" showPassword aria-required="true" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" :minlength="8" :maxlength="128" />
             </el-form-item>
-            <el-form-item v-if="mode === 'register'" :label="translate('确认密码')" for="userPasswordConfirm" :error="confirmationError" required>
+            <el-form-item v-if="mode !== 'login'" :label="translate('确认密码')" for="userPasswordConfirm" :error="confirmationError" required>
               <el-input id="userPasswordConfirm" ref="confirmationInput" v-model="passwordConfirm" type="password" showPassword autocomplete="new-password" aria-required="true" :minlength="8" :maxlength="128" />
             </el-form-item>
             <el-form-item v-if="mode === 'register'" :label="translate('推荐码（选填）')" for="userReferralCode">
               <el-input id="userReferralCode" v-model="referralCode" autocomplete="off" :maxlength="128" />
             </el-form-item>
+            <el-alert v-if="notice" class="formNotice" :title="notice" type="success" :closable="false" showIcon />
             <el-alert v-if="requestError" class="requestError" :title="requestError" type="error" :closable="false" showIcon />
-            <el-button class="submitButton" type="primary" nativeType="submit" :loading="busy" :disabled="busy">{{ mode === "login" ? translate("登录") : translate("注册") }}</el-button>
+            <el-button class="submitButton" type="primary" nativeType="submit" :loading="busy" :disabled="busy">{{ mode === "reset" ? translate("重设密码") : mode === "login" ? translate("登录") : translate("注册") }}</el-button>
           </el-form>
-          <footer v-if="registrationEnabled && mode === 'login'" class="accountSwitch">
-            <el-button class="modeButton" link type="primary" :disabled="busy" @click="switchMode">{{ mode === "login" ? translate("注册账号") : translate("返回登录") }}</el-button>
+          <footer v-if="mode === 'login' && (registrationEnabled || passwordResetEnabled)" class="accountSwitch">
+            <el-button v-if="registrationEnabled" class="modeButton" link type="primary" :disabled="busy" @click="switchMode('register')">{{ translate('注册账号') }}</el-button>
+            <el-button v-if="passwordResetEnabled" class="modeButton" link type="primary" :disabled="busy" @click="switchMode('reset')">{{ translate('忘记密码') }}</el-button>
           </footer>
         </section>
       </main>
@@ -55,15 +57,17 @@ import "element-plus/es/components/form/style/css";
 import "element-plus/es/components/form-item/style/css";
 import "element-plus/es/components/input/style/css";
 
-const props = defineProps<{ request: UserRequest; logoUrl?: string; registrationEnabled: boolean; emailVerificationRequired?: boolean }>();
+const props = defineProps<{ request: UserRequest; logoUrl?: string; registrationEnabled: boolean; emailVerificationRequired?: boolean; passwordResetEnabled?: boolean }>();
 const emit = defineEmits<{ authenticated: [user: UserIdentity] }>();
-const mode = ref<"login" | "register">("login");
+type Mode = "login" | "register" | "reset";
+const mode = ref<Mode>("login");
+const notice = ref("");
 const userName = ref("");
 const password = ref("");
 const passwordConfirm = ref("");
 const referralCode = ref("");
 const busy = ref(false);
-const emailRegistration = computed(() => mode.value === "register" && props.emailVerificationRequired);
+const emailRegistration = computed(() => mode.value === "reset" || (mode.value === "register" && props.emailVerificationRequired));
 const verificationCode = ref("");
 const sending = ref(false);
 const remaining = ref(0);
@@ -92,14 +96,16 @@ function emailAddress() {
 }
 
 async function sendCode() {
-  if (sending.value || remaining.value || busy.value || !emailRegistration.value || !props.registrationEnabled) return;
+  if (sending.value || remaining.value || busy.value || !emailRegistration.value) return;
+  if (mode.value === "reset" ? !props.passwordResetEnabled : !props.registrationEnabled) return;
   const email = emailAddress();
   if (!email) return;
   sending.value = true;
   requestError.value = "";
   try {
-    const result = await props.request<{ retryAfter: number }>({ method: "POST", url: "/api/multiTenant/user/sendRegistrationCode", data: { email }, signal: controller.signal });
+    const result = await props.request<{ retryAfter: number }>({ method: "POST", url: mode.value === "reset" ? "/api/multiTenant/user/sendPasswordResetCode" : "/api/multiTenant/user/sendRegistrationCode", data: { email }, signal: controller.signal });
     startCountdown(result.retryAfter);
+    if (mode.value === "reset") notice.value = translate("如果该邮箱支持找回密码，你将收到验证码");
   } catch (cause) {
     if (controller.signal.aborted) return;
     if (cause instanceof Error && "retryAfter" in cause && typeof cause.retryAfter === "number") startCountdown(cause.retryAfter);
@@ -117,9 +123,19 @@ function startCountdown(seconds: number) {
   }, 1000);
 }
 
-async function switchMode() {
-  if (busy.value || sending.value || !props.registrationEnabled) return;
-  mode.value = mode.value === "login" ? "register" : "login";
+async function switchMode(next: Mode) {
+  if (busy.value || sending.value) return;
+  if (next === "register" && !props.registrationEnabled || next === "reset" && !props.passwordResetEnabled) return;
+  setMode(next);
+  await nextTick();
+  userNameInput.value?.focus();
+}
+
+function setMode(next: Mode) {
+  mode.value = next;
+  notice.value = "";
+  clearInterval(countdown);
+  remaining.value = 0;
   password.value = "";
   passwordConfirm.value = "";
   referralCode.value = "";
@@ -128,13 +144,11 @@ async function switchMode() {
   passwordError.value = "";
   confirmationError.value = "";
   requestError.value = "";
-  await nextTick();
-  userNameInput.value?.focus();
 }
 
 async function submit() {
   if (busy.value || sending.value) return;
-  if (mode.value === "register" && !props.registrationEnabled) return;
+  if (mode.value === "register" && !props.registrationEnabled || mode.value === "reset" && !props.passwordResetEnabled) return;
   const name = emailRegistration.value ? emailAddress() : userName.value.trim();
   if (name === undefined) return;
   if (emailRegistration.value && !/^\d{6}$/.test(verificationCode.value.trim())) {
@@ -156,7 +170,7 @@ async function submit() {
     passwordInput.value?.focus();
     return;
   }
-  if (mode.value === "register" && password.value !== passwordConfirm.value) {
+  if (mode.value !== "login" && password.value !== passwordConfirm.value) {
     confirmationError.value = translate("两次输入的密码不一致");
     confirmationInput.value?.focus();
     return;
@@ -169,6 +183,14 @@ async function submit() {
   busy.value = true;
   requestError.value = "";
   try {
+    if (mode.value === "reset") {
+      await props.request({ method: "POST", url: "/api/multiTenant/user/resetPassword", data: { email: name, code: verificationCode.value.trim(), password: password.value }, signal: controller.signal });
+      setMode("login");
+      notice.value = translate("密码已重设，请使用新密码登录");
+      await nextTick();
+      passwordInput.value?.focus();
+      return;
+    }
     const result = await props.request<{ user: UserIdentity }>({
       method: "POST", url: `/api/multiTenant/user/${mode.value}`,
       data: { userName: name, password: password.value, ...(code ? { referralCode: code } : {}),
@@ -260,6 +282,8 @@ onBeforeUnmount(() => {
           :deep(.el-form-item__error) { position: static; padding-top: 6px; line-height: 1.5; overflow-wrap: anywhere; }
 
           .codeFields { display: flex; gap: 8px; width: 100%; }
+
+          .formNotice { margin-bottom: 16px; }
 
           .requestError {
             align-items: flex-start;
