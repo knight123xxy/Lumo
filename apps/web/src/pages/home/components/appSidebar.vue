@@ -26,7 +26,7 @@
     </nav>
     <workspaceTree v-show="!collapsed" class="sidebarTree" :disabled="disabled" @openProject="project => emit('openProject', project)" @openChat="(project, file, mode) => emit('openChat', project, file, mode)" @createProject="emit('createProject')" @createChat="project => emit('createChat', project)" />
     <div class="sidebarFooter">
-      <homeAccount :collapsed="collapsed" @openSettings="emit('settings')" @openAccount="emit('account')" @openUpdate="emit('update')" @openDeviceLink="emit('deviceLink')" />
+      <homeAccount :collapsed="collapsed" @openSettings="emit('settings')" @openAccount="emit('account')" @openUpdate="emit('update')" />
     </div>
   </aside>
 </template>
@@ -52,7 +52,6 @@ const emit = defineEmits<{
   settings: [];
   account: [];
   update: [];
-  deviceLink: [];
 }>();
 </script>
 

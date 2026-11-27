@@ -12,8 +12,7 @@
       @openChat="openChat"
       @settings="openSettingsPanel()"
       @account="openSettingsPanel('account')"
-      @update="openSettingsPanel('about')"
-      @deviceLink="openSettingsPanel('deviceLink')" />
+      @update="openSettingsPanel('about')" />
     <agentColumn v-show="route.path === '/workspace' && workspaceStore.project" ref="agentRef" v-model="agentVisible" :mode="workspacePage?.agentMode ?? workspaceStore.project?.mode ?? 'canvas'" :active="route.path === '/workspace'" @command="runAgentCommand">
       <template #menuItems>
         <template v-if="workspacePage?.canvasMenu">

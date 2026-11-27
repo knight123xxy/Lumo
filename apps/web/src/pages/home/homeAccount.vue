@@ -13,17 +13,16 @@
         <div v-if="loggedIn" class="accountSummary">
           <div class="summaryName">{{ accountName }}</div>
           <div v-if="showBalance" class="summaryBalance">{{ translate('可用余额') }} {{ balanceError || balanceText || '—' }}</div>
+          <div v-if="!publicWeb && mobileConnection.mode === 'remote' && mobileConnection.online === true" class="summaryDevice">
+            {{ mobileConnectionLabel }}<template v-if="mobileConnection.name"> · {{ mobileConnection.name }}</template>
+          </div>
         </div>
         <el-dropdown-menu>
-          <el-dropdown-item v-if="(publicWeb || desktopAccount) && loggedIn" class="accountMenuItem" :icon="IconUserCircle" command="account">{{ desktopAccount || currentUser?.role === 'user' ? translate('账号与余额') : translate('账号') }}</el-dropdown-item>
-          <el-dropdown-item class="accountMenuItem" :icon="IconSettings" command="settings">设置</el-dropdown-item>
-          <el-dropdown-item v-if="!publicWeb" class="accountMenuItem" :class="{ connected: deviceHubEnabled || mobileConnection.online === true }" command="deviceLink" :icon="deviceHubEnabled || mobileConnection.mode === 'remote' ? IconDeviceDesktop : IconQrcode">
-            <span>{{ mobileConnectionLabel }}</span>
-          </el-dropdown-item>
-          <el-dropdown-item class="accountMenuItem" :icon="IconBrandGithub" command="github">Github</el-dropdown-item>
-          <el-dropdown-item v-if="desktopAccount || (publicWeb && currentUser?.role === 'user')" class="accountMenuItem" command="redeem" :disabled="redeeming || loggingOut">{{ translate('兑换充值卡') }}</el-dropdown-item>
-          <el-dropdown-item v-if="loggedIn" class="accountMenuItem" :icon="IconLogout" command="logout" :disabled="loggingOut || redeeming">退出登录</el-dropdown-item>
-          <el-dropdown-item v-if="!publicWeb && !loggedIn" class="accountMenuItem" :icon="IconUserCircle" command="account">{{ translate('账号') }}</el-dropdown-item>
+          <el-dropdown-item v-if="desktopAccount || (publicWeb && currentUser?.role === 'user')" class="accountMenuItem" :icon="IconUserCircle" command="account">{{ translate('账号与积分') }}</el-dropdown-item>
+          <el-dropdown-item v-else-if="loggedIn || !publicWeb" class="accountMenuItem" :icon="IconUserCircle" command="account">{{ translate('账号') }}</el-dropdown-item>
+          <el-dropdown-item v-if="desktopAccount || (publicWeb && currentUser?.role === 'user')" class="accountMenuItem" :icon="IconCreditCard" command="redeem" :disabled="redeeming || loggingOut">{{ translate('兑换充值卡') }}</el-dropdown-item>
+          <el-dropdown-item class="accountMenuItem" :icon="IconSettings" command="settings">{{ translate('设置') }}</el-dropdown-item>
+          <el-dropdown-item v-if="loggedIn" divided class="accountMenuItem" :icon="IconLogout" command="logout" :disabled="loggingOut || redeeming">{{ translate('退出登录') }}</el-dropdown-item>
         </el-dropdown-menu>
       </template>
     </el-dropdown>
@@ -37,7 +36,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { IconBrandGithub, IconDeviceDesktop, IconDownload, IconLogout, IconQrcode, IconSettings, IconUserCircle } from "@tabler/icons-vue";
+import { IconCreditCard, IconDownload, IconLogout, IconSettings, IconUserCircle } from "@tabler/icons-vue";
 import { locale, translate } from "@lumo/i18n/vue";
 import type { Login, PreviewData } from "@lumo/server/channel";
 import http from "@/lib/http";
@@ -46,10 +45,10 @@ import { multiTenantEnabled, saveSettings, settings, lumoAccountToken } from "@/
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { userAccount } from "@/stores/userAccount";
 import { hasDesktopUpdate } from "@/stores/desktopUpdate";
-import { deviceHubEnabled, mobileConnection, mobileConnectionLabel } from "@/lib/mobile";
+import { mobileConnection, mobileConnectionLabel } from "@/lib/mobile";
 
 defineProps<{ collapsed: boolean }>();
-const emit = defineEmits<{ openSettings: []; openAccount: []; openUpdate: []; openDeviceLink: [] }>();
+const emit = defineEmits<{ openSettings: []; openAccount: []; openUpdate: [] }>();
 const desktopAccount = desktopAccountUser;
 const loggedIn = computed(() => publicWeb.value ? !!currentUser.value : !!(desktopAccount.value || lumoAccountToken.value));
 const accountName = computed(() => (publicWeb.value ? currentUser.value?.userName : desktopAccount.value?.userName ?? (settings.value.lumoAccount as Partial<Login> | null)?.info?.userName) || translate("未登录"));
@@ -99,8 +98,6 @@ async function refreshBalance() {
 async function handleCommand(command: string) {
   if (command === "settings") emit("openSettings");
   if (command === "account") emit("openAccount");
-  if (command === "deviceLink") emit("openDeviceLink");
-  if (command === "github") window.open("https://github.com/knight123xxy/Lumo", "_blank", "noopener,noreferrer");
   if (command === "redeem") {
     const accountId = (desktopAccount.value ?? currentUser.value)?.id;
     if (!(desktopAccount.value || (publicWeb.value && currentUser.value?.role === "user")) || redeeming.value || loggingOut.value) return;
@@ -246,7 +243,7 @@ onBeforeUnmount(() => {
     border-bottom: 1px solid var(--el-border-color-lighter);
     overflow-wrap: anywhere;
     .summaryName { font-weight: 600; color: var(--el-text-color-primary); }
-    .summaryBalance { margin-top: 4px; font-size: 12px; color: var(--el-text-color-secondary); }
+    .summaryBalance, .summaryDevice { margin-top: 4px; font-size: 12px; color: var(--el-text-color-secondary); }
   }
 
   .el-dropdown-menu { padding: 6px; }
@@ -261,7 +258,6 @@ onBeforeUnmount(() => {
     font-size: 14px;
 
     > .el-icon { margin-right: 0; }
-    &.connected { color: var(--el-color-success); }
   }
 }
 </style>
