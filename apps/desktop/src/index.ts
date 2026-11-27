@@ -386,7 +386,12 @@ async function start() {
               if (body.code !== 200) throw new Error();
               return body.data;
             }
+            let timer;
+            let syncing = false;
             async function sync() {
+              if (syncing) return;
+              clearTimeout(timer);
+              syncing = true;
               try {
                 const session = await read("/api/multiTenant/user/session");
                 const user = session?.publicWeb && session.user?.role === "user" ? session.user : null;
@@ -394,8 +399,12 @@ async function start() {
                 window.__electrobunSendToHost?.({ type: "lumoAccountSummary", token, userName: balance ? user.userName : null, wallets: balance?.wallets ?? [] });
               } catch {
                 window.__electrobunSendToHost?.({ type: "lumoAccountSummary", token, userName: null, wallets: [] });
-              } finally { setTimeout(sync, 4000); }
+              } finally {
+                syncing = false;
+                timer = setTimeout(sync, document.hidden ? 30000 : 4000);
+              }
             }
+            window.addEventListener("focus", sync);
             void sync();
           })();`,
           frame: {
@@ -424,7 +433,16 @@ async function start() {
           mainWindow.webview.executeJavascript(`if (location.origin === ${JSON.stringify(localOrigin)}) window.dispatchEvent(new CustomEvent("lumo:account-summary", { detail: ${JSON.stringify(summary)} }));`);
         }
         Electrobun.events.on(summaryEvent, receiveAccountSummary);
+        const closeEvent = `will-close-${opened.id}`;
+        function hideAccountWindow(event: { response?: { allow: boolean } }) {
+          if (isClosing || accountWindow !== opened) return;
+          event.response = { allow: false };
+          opened.hide();
+        }
+        // 用户关闭账号窗口时保留站点会话，切换连接或退出应用时实际关闭。
+        Electrobun.events.on(closeEvent, hideAccountWindow);
         opened.on("close", () => {
+          Electrobun.events.off(closeEvent, hideAccountWindow);
           Electrobun.events.off(summaryEvent, receiveAccountSummary);
           if (accountWindow === opened) accountWindow = undefined;
           mainWindow.webview.executeJavascript(`if (location.origin === ${JSON.stringify(localOrigin)}) window.dispatchEvent(new CustomEvent("lumo:account-summary", { detail: null }));`);
