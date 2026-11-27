@@ -194,6 +194,19 @@ export const hosting = {
     return { id: account.id, key, remainingQuota };
   },
 
+  // 按用户增量调高子账号额度；上游余额接口不参与，避免格式变动阻断充值对齐。
+  async addSubAccountQuota(userId: string, quotaDelta: number, signal?: AbortSignal): Promise<void> {
+    if (!Number.isSafeInteger(quotaDelta) || quotaDelta <= 0) fail("充值额度无效", 400);
+    const name = `lumo-${userId.trim()}`;
+    const matches = await this.searchSubAccounts(name, signal);
+    const account = matches.find(item => item.name === name);
+    if (!account) fail("未找到算力汇子账号，请重新注册或联系客服", 404);
+    const current = await request({ path: `/api/token/${account.id}`, newApiUser: true, signal });
+    const data = unwrap(current.body, signal) as { remain_quota?: unknown } | null;
+    const remain = typeof data?.remain_quota === "number" ? data.remain_quota : 0;
+    await this.rechargeSubAccount(account.id, remain + quotaDelta, signal);
+  },
+
   // 充值：先查当前余额，再按增量调大 remain_quota（PUT 的 remain_quota 为绝对值）。
   async rechargeUserSubAccount(userId: string, quotaDelta: number, signal?: AbortSignal): Promise<number> {
     if (!Number.isSafeInteger(quotaDelta) || quotaDelta <= 0) fail("充值额度无效", 400);
