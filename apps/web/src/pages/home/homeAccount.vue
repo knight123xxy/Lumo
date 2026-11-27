@@ -1,16 +1,19 @@
 <template>
   <div class="homeAccount" :class="{ collapsed }">
-    <el-dropdown class="accountDropdown" trigger="click" placement="top-start" popperClass="homeAccountMenu" @command="handleCommand" @visibleChange="(opened: boolean) => { if (opened) refreshBalance(); }">
-      <button class="accountTrigger" type="button" :aria-label="loggedIn ? '账号与余额' : '更多'" :title="loggedIn ? accountName : '更多'" aria-haspopup="menu">
+    <el-dropdown class="accountDropdown" :trigger="['hover', 'click']" :hideTimeout="180" placement="top-start" popperClass="homeAccountMenu" @command="handleCommand" @visibleChange="(opened: boolean) => { if (opened) refreshBalance(); }">
+      <button class="accountTrigger" type="button" :aria-label="loggedIn ? '账号与余额' : '更多'" aria-haspopup="menu">
         <icon-user-circle :size="20" aria-hidden="true" />
         <span v-if="loggedIn" class="accountInfo">
-          <span class="accountName">{{ accountName }}</span>
-          <span v-if="showBalance" class="accountBalance" :title="balanceError || balanceText"><span>{{ publicWeb || desktopAccount ? translate('可用余额') : '余额' }}</span><span>{{ balanceText || '—' }}</span></span>
+          <span class="accountName">{{ shortAccountName }}</span>
+          <span v-if="showBalance" class="accountBalance">{{ compactBalance || '—' }}</span>
         </span>
-        <span v-if="!loggedIn" class="moreLabel">更多</span>
-        <icon-chevron-down v-if="loggedIn" class="accountChevron" :size="14" aria-hidden="true" />
+        <span v-else class="moreLabel">{{ translate('更多') }}</span>
       </button>
       <template #dropdown>
+        <div v-if="loggedIn" class="accountSummary">
+          <div class="summaryName">{{ accountName }}</div>
+          <div v-if="showBalance" class="summaryBalance">{{ translate('可用余额') }} {{ balanceError || balanceText || '—' }}</div>
+        </div>
         <el-dropdown-menu>
           <el-dropdown-item v-if="(publicWeb || desktopAccount) && loggedIn" class="accountMenuItem" :icon="IconUserCircle" command="account">{{ desktopAccount || currentUser?.role === 'user' ? translate('账号与余额') : translate('账号') }}</el-dropdown-item>
           <el-dropdown-item class="accountMenuItem" :icon="IconSettings" command="settings">设置</el-dropdown-item>
@@ -24,9 +27,10 @@
         </el-dropdown-menu>
       </template>
     </el-dropdown>
-    <el-badge class="updateBadge" isDot :hidden="!hasDesktopUpdate">
-      <el-button class="updateButton" type="primary" plain size="small" :icon="IconDownload" :title="hasDesktopUpdate ? '发现新版本' : '检查更新'" aria-label="检查更新" @click="emit('openUpdate')"><span class="updateLabel">新版</span></el-button>
-    </el-badge>
+    <button v-if="hasDesktopUpdate" class="updateButton" type="button" :title="translate('有新版本可用')" :aria-label="translate('有新版本可用')" @click="emit('openUpdate')">
+      <icon-download :size="16" aria-hidden="true" />
+      <span class="updateDot" aria-hidden="true" />
+    </button>
   </div>
 </template>
 
@@ -49,13 +53,27 @@ const emit = defineEmits<{ openSettings: []; openAccount: []; openUpdate: []; op
 const desktopAccount = desktopAccountUser;
 const loggedIn = computed(() => publicWeb.value ? !!currentUser.value : !!(desktopAccount.value || lumoAccountToken.value));
 const accountName = computed(() => (publicWeb.value ? currentUser.value?.userName : desktopAccount.value?.userName ?? (settings.value.lumoAccount as Partial<Login> | null)?.info?.userName) || translate("未登录"));
+const shortAccountName = computed(() => {
+  const name = accountName.value;
+  const prefix = name.includes("@") ? name.split("@")[0] || name : name;
+  const characters = Array.from(prefix);
+  return characters.length > 10 ? `${characters.slice(0, 10).join("")}…` : prefix;
+});
 const showBalance = computed(() => loggedIn.value && (publicWeb.value ? currentUser.value?.role === "user" : !!desktopAccount.value || !multiTenantEnabled.value));
 const { redeeming, redeemCard } = userAccount;
 const desktopBalanceText = ref("");
 const desktopBalanceError = ref("");
+const wallets = computed(() => userAccount.balance.value?.wallets ?? []);
 const balanceText = computed(() => publicWeb.value || desktopAccount.value
-  ? userAccount.balance.value?.wallets.map(wallet => `${wallet.available} ${wallet.currency}`).join(" / ") ?? ""
+  ? wallets.value.map(wallet => `${wallet.available} ${wallet.currency}`).join(" / ")
   : desktopBalanceText.value);
+const compactBalance = computed(() => {
+  if (!publicWeb.value && !desktopAccount.value) return desktopBalanceText.value;
+  const wallet = wallets.value.find(item => item.currency === "CNY") ?? wallets.value[0];
+  if (!wallet) return "";
+  return new Intl.NumberFormat(locale.value, { style: "currency", currency: wallet.currency,
+    minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(wallet.available));
+});
 const balanceError = computed(() => publicWeb.value || desktopAccount.value ? userAccount.balanceError.value : desktopBalanceError.value);
 const loggingOut = ref(false);
 const moneyFormat = computed(() => new Intl.NumberFormat(locale.value, { style: "currency", currency: "CNY", minimumFractionDigits: 0, maximumFractionDigits: 2 }));
@@ -127,7 +145,7 @@ async function handleCommand(command: string) {
   }
 }
 
-watch([publicWeb, currentUser, lumoAccountToken, multiTenantEnabled, locale], () => {
+watch([publicWeb, currentUser, desktopAccount, lumoAccountToken, multiTenantEnabled, locale], () => {
   controller?.abort();
   desktopBalanceText.value = "";
   desktopBalanceError.value = "";
@@ -146,7 +164,7 @@ onBeforeUnmount(() => {
 .homeAccount {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
   min-width: 0;
 
   .accountDropdown { flex: 1; min-width: 0; }
@@ -157,7 +175,7 @@ onBeforeUnmount(() => {
     gap: 8px;
     width: 100%;
     min-width: 0;
-    min-height: 48px;
+    min-height: 40px;
     padding: 8px;
     border: 0;
     border-radius: var(--ui-radius);
@@ -168,30 +186,44 @@ onBeforeUnmount(() => {
     text-align: start;
     cursor: pointer;
 
+    > svg { flex-shrink: 0; }
     .accountInfo {
-      display: grid;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       flex: 1;
       min-width: 0;
-      gap: 4px;
+      gap: 8px;
 
-      .accountName { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-      .accountBalance { display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--el-text-color-secondary); font-size: 12px; font-variant-numeric: tabular-nums; span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+      .accountName, .accountBalance { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .accountName { min-width: 0; font-weight: 500; }
+      .accountBalance { flex-shrink: 0; max-width: 55%; color: var(--el-text-color-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
     }
-    .accountChevron { flex-shrink: 0; color: var(--el-text-color-secondary); }
     .moreLabel { color: var(--el-text-color-regular); font-size: 14px; }
     &:hover { background: var(--el-fill-color-light); }
     &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
   }
 
-  .updateBadge {
+  .updateButton {
+    position: relative;
+    display: grid;
+    place-items: center;
     flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: var(--ui-radius);
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+    cursor: pointer;
 
-    .updateButton { min-height: 32px; margin: 0; padding-inline: 8px; }
+    &:hover { background: var(--el-color-primary-light-8); }
+    &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
+    .updateDot { position: absolute; inset-block-start: 5px; inset-inline-end: 5px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
   }
 
   &.collapsed {
     flex-direction: column;
-
     .accountDropdown { width: 100%; }
     .accountTrigger {
       justify-content: center;
@@ -199,22 +231,6 @@ onBeforeUnmount(() => {
       padding: 0;
       .accountInfo, .moreLabel { display: none; }
     }
-    .updateLabel { display: none; }
-    .updateBadge .updateButton { width: 42px; min-height: 36px; padding: 0; :deep(.el-icon + span) { margin-left: 0; } }
-  }
-
-  @media (max-width: 900px) {
-    flex-direction: column;
-
-    .accountDropdown { width: 100%; }
-    .accountTrigger {
-      justify-content: center;
-      min-height: 42px;
-      padding: 0;
-      .accountInfo, .moreLabel { display: none; }
-    }
-    .updateLabel { display: none; }
-    .updateBadge .updateButton { width: 42px; min-height: 36px; padding: 0; :deep(.el-icon + span) { margin-left: 0; } }
   }
 }
 </style>
@@ -223,6 +239,15 @@ onBeforeUnmount(() => {
 .homeAccountMenu {
   min-width: 216px;
   max-width: calc(100vw - 24px);
+
+  .accountSummary {
+    max-width: min(320px, calc(100vw - 24px));
+    padding: 12px 16px 8px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+    overflow-wrap: anywhere;
+    .summaryName { font-weight: 600; color: var(--el-text-color-primary); }
+    .summaryBalance { margin-top: 4px; font-size: 12px; color: var(--el-text-color-secondary); }
+  }
 
   .el-dropdown-menu { padding: 6px; }
 
