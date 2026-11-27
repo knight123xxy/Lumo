@@ -61,7 +61,7 @@ export default {
         [`packages/startup/assets/${startupTarget}`]: `startup/${startupTarget}`,
       } : {}),
     },
-    buildFolder: "build/desktop/app",
+    buildFolder: process.env.LUMO_DESKTOP_BUILD_FOLDER || "build/desktop/app",
     artifactFolder: `build/desktop/artifacts${desktopTarget ? `/${desktopTarget}` : ""}`,
     win: {
       icon: "packages/assets/logo.ico",
