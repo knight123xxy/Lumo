@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
   flex-direction: row;
   min-width: 0;
   height: 100dvh;
-  background: var(--el-bg-color);
+  background: var(--el-fill-color-blank);
   border-inline-end: 1px solid var(--el-border-color-lighter);
   box-sizing: border-box;
 

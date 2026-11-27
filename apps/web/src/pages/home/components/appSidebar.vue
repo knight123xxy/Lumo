@@ -62,7 +62,7 @@ const emit = defineEmits<{
   padding: calc(20px + var(--titlebarInset, 0px)) 12px 16px;
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--el-bg-color);
+  background: color-mix(in srgb, var(--el-fill-color) 55%, var(--el-bg-color));
   border-inline-end: 1px solid var(--el-border-color-lighter);
 
   .sidebarHeader {

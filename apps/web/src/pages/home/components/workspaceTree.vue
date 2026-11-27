@@ -237,7 +237,8 @@ watch(() => store.agentHistoryChange, change => {
     border-radius: 8px;
 
     &:hover, &:focus-within { background: var(--el-fill-color-light); }
-    &:has([aria-current="true"]) { background: var(--el-fill-color); }
+    &:has(> [aria-current="true"]) { background: var(--el-fill-color); }
+    &:has(> .workspaceChat[aria-current="true"]) { background: var(--el-color-primary-light-9); }
   }
   .workspaceFolderToggle, .workspaceChat {
     display: flex;
@@ -253,7 +254,8 @@ watch(() => store.agentHistoryChange, change => {
     text-align: start;
     cursor: pointer;
 
-    &:hover:not(:disabled), &[aria-current="true"] { background: var(--el-fill-color-light); color: var(--el-text-color-primary); }
+    &:hover:not(:disabled), &[aria-current="true"] { color: var(--el-text-color-primary); }
+    &.workspaceChat[aria-current="true"] { color: var(--el-color-primary); }
     &:disabled { cursor: wait; }
     svg { flex-shrink: 0; }
     span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

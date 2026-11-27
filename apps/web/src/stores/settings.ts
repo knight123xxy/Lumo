@@ -161,7 +161,11 @@ export async function refreshLumoProvider() {
   }
 }
 
-type ResolvedAiModel = { providerId: string; providerLabel: string; modelId: string; routeId?: string; label: string; contextWindow: number; reasoningLevels: ThinkingLevel[] };
+type ResolvedAiModel = {
+  providerId: string; providerLabel: string; modelId: string; routeId?: string; label: string;
+  displayName?: string; priceLabel?: string; discountPercent?: number;
+  contextWindow: number; reasoningLevels: ThinkingLevel[];
+};
 const availableModels = ref<ResolvedAiModel[]>([]);
 export const modelChoices = computed(() => availableModels.value.map(model => ({ ...model, value: getNodeModelKey(model) })));
 
