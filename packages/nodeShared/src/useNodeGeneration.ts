@@ -46,9 +46,14 @@ export function useNodeGeneration(outputs: Readonly<Ref<NodeOutputs>>, cancel: (
 
   nodeTools.register({
     name: "getGenerationStatus",
-    description: "查询节点生成或恢复状态（idle/running/succeeded/failed）、当前输出和最近一次错误。生成或恢复失败即结束任务，可直接重新生成；仅画布关闭时中断的任务会在重新打开后自动复查",
-    parameters: z.strictObject({}),
-    execute: getStatus,
+    description: "查询节点生成或恢复状态（idle/running/succeeded/failed）、当前输出和最近一次错误。生成中默认等待最多 30 秒再返回，一次调用即可等到结果，不要连续反复查询；生成或恢复失败即结束任务，可直接重新生成；仅画布关闭时中断的任务会在重新打开后自动复查",
+    parameters: z.strictObject({ waitSeconds: z.number().min(0).max(60).optional() }),
+    async execute({ waitSeconds = 30 }) {
+      // ACT: 生成是异步任务，状态查询改为短轮询等待，避免模型连续发十几次相同调用。
+      const deadline = Date.now() + waitSeconds * 1000;
+      while (generating.value && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 500));
+      return getStatus();
+    },
   });
   nodeTools.register({
     name: "cancelGeneration",
