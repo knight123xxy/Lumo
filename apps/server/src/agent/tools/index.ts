@@ -1,4 +1,4 @@
-import { caseThemes, projectCase, templateCatalog } from "@/lib/templateCatalog";
+import { caseThemes, productPromoCase, projectCase, templateCatalog } from "@/lib/templateCatalog";
 import { t } from "@/lib/i18n";
 import { listMediaModels, generateMedia } from "@/utils/media/generation";
 import { createWorkspaceFfmpeg, executeWorkspaceFfmpeg } from "@/utils/ffmpeg";
@@ -26,7 +26,7 @@ import { createMcpAgentTools } from "@/utils/mcp/servers";
 import { currentIdentity } from "@/utils/multiTenant/context";
 import { modelGateway, requireDirectModelAccess } from "@/utils/multiTenant/gateway";
 import { z } from "zod";
-import { studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, timelineOperations } from "@/agent/bridge/canvas";
+import { productPromoOperations, studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, timelineOperations } from "@/agent/bridge/canvas";
 import { renderTemplate, templateSlotsSchema } from "@/utils/showcase";
 import * as mediaTasks from "@/utils/media/tasks";
 
@@ -240,6 +240,23 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });
+  if (canvas?.productPromo) {
+    const descriptions = {
+      openProductPromo: { label: "打开产品宣传动效", description: "在当前画布项目打开 Product Promo 同款编辑器，源工程绑定当前项目。" },
+      runProductPromo: { label: "制作产品宣传动效", description: "get 读取当前项目的 Product Promo 文案、录屏槽位、渲染状态及产物。save 保存项目内素材与文案。preview 生成第 9 秒小样，export 导出 MP4。修改与渲染需要用户页面确认，可停止本轮以取消渲染。" },
+      sendProductPromoToTimeline: { label: "发送产品宣传片到剪辑", description: "经页面确认，把当前项目 Product Promo 最近导出的 MP4 送到同一项目的剪辑时间线。先等待导出成功。" },
+    };
+    for (const name of Object.keys(productPromoOperations) as (keyof typeof productPromoOperations)[]) {
+      const schema = productPromoOperations[name];
+      tools.push({ name, ...descriptions[name], parameters: z.toJSONSchema(schema), executionMode: "sequential",
+        promptGuidelines: name === "runProductPromo" ? ["优先读取当前项目的实际素材与已有动效工程。先预览并交给用户审阅，再按确认导出，最后发送到当前项目剪辑。返回项目与产物的相对路径，不猜测素材或渲染结果。"] : [],
+        async execute(_id, input, signal) {
+          const result = await canvas.call({ name, args: schema.parse(input) }, signal);
+          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+        },
+      });
+    }
+  }
   const caseQuerySchema = z.strictObject({ query: z.string().trim().min(1).max(80).optional() });
   tools.push({
     name: "listMarketCases", label: "查找应用市场案例",
@@ -259,7 +276,9 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       const projects = terms.every(term => Object.values(projectCase).some(value => (typeof value === "string" ? value : Object.values(value).join(" ")).toLowerCase().includes(term)))
         ? [{ ...projectCase, detail: `#/home/cases/${projectCase.id}`, copyFromDetail: true }]
         : [];
-      const matches = [...result, ...projects];
+      const promo = terms.every(term => [productPromoCase.name, "Product Promo OpenMotion 产品宣传 产品录屏 动效", productPromoCase.id].some(value => value.toLowerCase().includes(term)))
+        ? [{ ...productPromoCase, detail: `#/home/cases/${productPromoCase.id}`, studio: "Product Promo" }] : [];
+      const matches = [...result, ...projects, ...promo];
       return { content: [{ type: "text", text: JSON.stringify(matches) }], details: matches };
     },
   });

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "duration": 20,
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "previewTime": 9,
+  "defaults": {
+    "title": "Lumo",
+    "subtitle": "用 Agent 生成配音、字幕和初剪",
+    "ending": "从一个想法，到一条成片。",
+    "operationPath": "media/operation.mp4",
+    "resultPath": "media/result.mp4"
+  }
+}

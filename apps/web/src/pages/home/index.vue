@@ -5,7 +5,7 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll" @scroll="backgroundScrollTop = $event.scrollTop">
       <div class="pageBody">
         <el-main class="pageContent">
-          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @manage="openSettingsPanel?.('pluginMarket')" />
+          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @manage="openSettingsPanel?.('pluginMarket')" />
         </el-main>
       </div>
     </el-scrollbar>
@@ -34,12 +34,13 @@ import type { HomeAdvertisement, HomeAdvertisements } from "@lumo/server/channel
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
 import { currentUser } from "@/stores/multiTenant";
 import http from "@/lib/http";
+import { requestProductPromo } from "@/lib/productPromo";
 import bg from "./bg.vue";
 import workspacePicker from "./workspacePicker.vue";
 import homeAdvertisementCarousel from "./homeAdvertisementCarousel.vue";
 import assetsPage from "./pages/assets/index.vue";
 import skillsPage from "./pages/skills/index.vue";
-import { projectCase, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
+import { productPromoCase, projectCase, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 import { modelChoices, saveSettings } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 
@@ -74,6 +75,23 @@ async function copyProjectCase() {
   } catch (error) {
     if (!pageLifetime.signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("无法新建项目，请重试"));
   } finally { creating.value = false; }
+}
+
+async function createProductPromo() {
+  if (creating.value || opening.value) return;
+  creating.value = true;
+  const signal = pageLifetime.signal;
+  try {
+    const { directory } = await http<{ directory: string }>({ method: "POST", url: "/api/workspaces/create", data: { name: productPromoCase.name }, signal });
+    const project = await workspaceStore.createProject("canvas", signal, directory);
+    await requestProductPromo(project.directory, "save", signal);
+    await saveSettings();
+    if (!signal.aborted) await router.push({ path: "/workspace", query: { panel: "canvas", productPromo: "1" } });
+  } catch (error) {
+    if (!signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("无法新建项目，请重试"));
+  } finally {
+    creating.value = false;
+  }
 }
 
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";

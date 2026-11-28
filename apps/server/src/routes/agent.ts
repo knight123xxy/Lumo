@@ -25,6 +25,7 @@ const inputSchema = z.object({
     id: z.string().max(256),
     studioSelection: z.boolean().optional(),
     embeddedTimeline: z.boolean().optional(),
+    productPromo: z.boolean().optional(),
     automaticFilm: z.boolean().optional(),
     tools: z.array(z.strictObject({
       nodeId: z.string().min(1).max(256),
