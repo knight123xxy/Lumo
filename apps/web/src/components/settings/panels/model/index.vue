@@ -13,17 +13,18 @@
           :placeholder="translate('选择模型')"
           filterable
           @update:modelValue="selectModel">
-          <el-option v-for="model in models" :key="getNodeModelKey(model)" :label="model.label" :value="getNodeModelKey(model)">
+          <el-option v-for="model in models" :key="getNodeModelKey(model)" :label="modelName(model)" :value="getNodeModelKey(model)">
             <div class="modelOption">
-              <span>{{ model.label }}</span>
-              <span class="providerLabel">{{ model.providerLabel }}</span>
+              <span>{{ modelName(model) }}</span>
+              <span v-if="model.providerId === 'multiTenant'" class="providerLabel">{{ model.discountPercent == null ? translate("未配置") : t`${model.discountPercent / 10} 折` }}</span>
+               <span v-else class="providerLabel">{{ model.providerLabel }}</span>
             </div>
           </el-option>
         </el-select>
       </el-form-item>
     </el-form>
     <el-empty v-if="!loading && !catalogError && !models.length" :description="translate('暂无模型')" :imageSize="56" />
-    <section v-if="maintenance && !official && !publicWeb && !multiTenantEnabled" class="providerSettings">
+    <section v-if="maintenance && !publicWeb && !multiTenantEnabled" class="providerSettings">
       <h3>{{ translate('供应商管理') }}</h3>
       <languageModel v-if="activeType === 'text'" :visible="visible" />
       <mediaModel v-else :visible="visible" />
@@ -33,7 +34,7 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onScopeDispose, ref, shallowRef, watch } from "vue";
-import { translate } from "@lumo/i18n/vue";
+import { t, translate } from "@lumo/i18n/vue";
 import { findNodeModel, getNodeModelKey, readNodeModels, subscribeNodeModels, type NodeAiModel, type NodeMediaModel } from "@lumo/nodes-scaffold/nodeAi";
 import { publicWeb } from "@/stores/multiTenant";
 import { multiTenantEnabled } from "@/stores/settings";
@@ -53,10 +54,11 @@ const typeOptions = computed(() => [
   { value: "audio", label: translate("音频") },
 ]);
 const catalogType = computed(() => activeType.value === "text" ? "language" : "media");
-const catalog = shallowRef<(NodeAiModel | NodeMediaModel)[]>([]);
+type CatalogModel = (NodeAiModel | NodeMediaModel) & { displayName?: string; discountPercent?: number; priceLabel?: string };
+const catalog = shallowRef<CatalogModel[]>([]);
 const loading = ref(false);
 const catalogError = ref("");
-const models = computed(() => catalog.value.filter(model => (model.providerId === "multiTenant") === official.value
+const models = computed(() => catalog.value.filter(model => (!publicWeb.value || model.providerId === "multiTenant")
   && ("type" in model ? model.type : "text") === activeType.value));
 const selectedKey = computed(() => {
   const model = findNodeModel(models.value, readDefaultModel(activeType.value, official.value));
@@ -72,7 +74,7 @@ async function refresh(fresh = false) {
   request = controller;
   loading.value = true;
   try {
-    catalog.value = await readNodeModels<NodeAiModel | NodeMediaModel>(catalogType.value, controller.signal, fresh);
+    catalog.value = await readNodeModels<CatalogModel>(catalogType.value, controller.signal, fresh);
   } catch (error) {
     if (!controller.signal.aborted) {
       catalog.value = [];
@@ -81,6 +83,11 @@ async function refresh(fresh = false) {
   } finally {
     if (request === controller) loading.value = false;
   }
+}
+
+function modelName(model: CatalogModel) {
+  const suffix = model.priceLabel ? ` · ${model.priceLabel}` : "";
+  return model.displayName ?? (suffix && model.label.endsWith(suffix) ? model.label.slice(0, -suffix.length) : model.label);
 }
 
 function selectModel(key: string) {

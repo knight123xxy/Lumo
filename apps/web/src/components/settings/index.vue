@@ -31,7 +31,7 @@
                 v-else
                 :is="activePanel.component"
                 v-bind="
-                  activePanel.id === 'model' ? { visible, official: publicWeb || !!desktopAccountUser, maintenance: !publicWeb && !desktopAccountUser }
+                  activePanel.id === 'model' ? { visible, official: publicWeb || !!desktopAccountUser, maintenance: !publicWeb }
                    : ['account', 'pluginMarket', 'personalization', 'deviceLink'].includes(activePanel.id) ? { visible } : {}
                 " />
             </keep-alive>

@@ -169,10 +169,12 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
         requireSession(req, res, next);
       }, json, media.tasks(action, localRequest));
     }
-    officialTextRouter.get("/api/ai/models", requireSession, async (req, res) => {
-      res.json({ code: 200, data: await readOfficialModels(req) });
+    officialTextRouter.get("/api/ai/models", requireSession, async (req, res, next) => {
+      res.locals.officialTextModels = await readOfficialModels(req);
+      next();
     });
-    officialTextRouter.post("/api/agent", requireSession, async (req, res, next) => {
+    officialTextRouter.post("/api/agent", requireSession, express.json({ limit: "8mb" }), async (req, res, next) => {
+      if (req.body?.providerId !== "multiTenant") return next();
       const models = await readOfficialModels(req);
       if (!models.length) return void res.status(503).json({ code: 503, message: translateMessage("平台尚未发布文本模型，请联系管理员") });
       const session = readLocalSession(req);

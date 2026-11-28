@@ -4,6 +4,6 @@ import u from "@/utils";
 
 export default Router().get("/", async (_req, res) => {
   const models = await u.mediaGeneration.listMediaModels();
-  const official: typeof models | undefined = res.locals.officialImageModels;
-  res.json(success(official ? [...official, ...models.filter(model => model.type !== "image")] : models));
+  const official: typeof models | undefined = res.locals.officialMediaModels;
+  res.json(success(official ? [...official, ...models.filter(model => model.providerId !== "ideamine" && model.providerId !== "lumo" && model.providerId !== "multiTenant")] : models));
 });

@@ -14,12 +14,12 @@ function readDefaultModels(stores: unknown): DefaultModels {
   return defaults && typeof defaults === "object" && !Array.isArray(defaults) ? defaults as DefaultModels : {};
 }
 
-export function readDefaultModel(type: DefaultModelType, official = publicWeb.value || (type === "text" && !!desktopAccountUser.value)) {
+export function readDefaultModel(type: DefaultModelType, official = publicWeb.value || !!desktopAccountUser.value) {
   const key = readDefaultModels(settings.value.stores)[official ? "official" : "local"]?.[type];
   return typeof key === "string" ? key : "";
 }
 
-export function saveDefaultModel(type: DefaultModelType, key: string, official = publicWeb.value || (type === "text" && !!desktopAccountUser.value)) {
+export function saveDefaultModel(type: DefaultModelType, key: string, official = publicWeb.value || !!desktopAccountUser.value) {
   const mode = official ? "official" : "local";
   const defaults = readDefaultModels(settings.value.stores);
   settingsStorage.setItem(settingsKey, JSON.stringify({ ...defaults, [mode]: { ...defaults[mode], [type]: key } }));

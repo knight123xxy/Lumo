@@ -3,18 +3,18 @@ import { basename, dirname } from "node:path";
 import type { Request, RequestHandler } from "express";
 import { lstat, mkdir, readFile } from "@lumo/file";
 import { translateMessage } from "@lumo/server/i18n";
-import { imageGenerationSchema } from "@lumo/server/mediaSchemas";
+import { audioGenerationSchema, imageGenerationSchema, videoGenerationSchema } from "@lumo/server/mediaSchemas";
 import { resolveWorkspace } from "@lumo/server/workspace";
 import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@lumo/server/workspaceFiles";
 
 const mediaPath = "/api/ai/media";
 const listPath = "/api/workspaces/list";
-const maxImageSize = 100 * 1024 * 1024;
+const maxMediaSize = 100 * 1024 * 1024;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 type CloudRequest = (req: Request, path: string, body?: object, signal?: AbortSignal) => Promise<Response>;
-type ImageResult = { path: string; mimeType: string; mediaType: "image" };
-type TaskStatus = { taskId: string; state: string; result?: { code: number; data: ImageResult[] | null } };
+type MediaResult = { path: string; mimeType: string; mediaType: "image" | "video" | "audio" };
+type TaskStatus = { taskId: string; state: string; result?: { code: number; data: MediaResult[] | null } };
 
 function fail(message: string, status: number): never {
   throw Object.assign(new Error(translateMessage(message)), { status });
@@ -44,18 +44,19 @@ export function createOfficialMedia(request: CloudRequest) {
     return (await lookup())?.absolutePath ?? fail("无法创建云端媒体工作区", 503);
   }
 
-  async function importImage(req: Request, local: string, remote: string, taskId: string, image: ImageResult) {
-    if (image.mediaType !== "image" || !/^image\/[a-z0-9.+-]+$/i.test(image.mimeType)
-      || !new RegExp(`^image${taskId.replaceAll("-", "")}\\d+\\.[a-z0-9]+$`).test(basename(image.path))) {
-      fail("云端图片结果无效", 502);
+  async function importMedia(req: Request, local: string, remote: string, taskId: string, image: MediaResult) {
+    if (!/^(image|video|audio)\/[a-z0-9.+-]+$/i.test(image.mimeType)
+      || image.mediaType !== image.mimeType.split("/", 1)[0]
+      || !new RegExp(`^(image|video|audio)${taskId.replaceAll("-", "")}\\d+\\.[a-z0-9]+$`).test(basename(image.path))) {
+      fail("云端媒体结果无效", 502);
     }
     const output = await resolveWorkspacePath(local, image.path, true);
     const query = new URLSearchParams({ directory: remote, path: image.path });
     const response = await request(req, `/api/workspaces/files/read?${query}`, undefined, AbortSignal.timeout(7800));
     const size = Number(response.headers.get("content-length"));
-    if (!response.ok || !response.body || !Number.isSafeInteger(size) || size <= 0 || size > maxImageSize) {
+    if (!response.ok || !response.body || !Number.isSafeInteger(size) || size <= 0 || size > maxMediaSize) {
       await response.body?.cancel();
-      fail("无法下载云端图片", 502);
+      fail("无法下载云端媒体", 502);
     }
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -65,11 +66,11 @@ export function createOfficialMedia(request: CloudRequest) {
         const { done, value } = await reader.read();
         if (done) break;
         received += value.byteLength;
-        if (received > size) fail("云端图片大小超出预期", 502);
+        if (received > size) fail("云端媒体大小超出预期", 502);
         chunks.push(value);
       }
     } finally { await reader.cancel().catch(() => {}); }
-    if (received !== size) fail("云端图片下载不完整", 502);
+    if (received !== size) fail("云端媒体下载不完整", 502);
     const bytes = Buffer.concat(chunks, received);
     const release = lockWorkspaceFiles([output.path]);
     try {
@@ -81,36 +82,39 @@ export function createOfficialMedia(request: CloudRequest) {
   }
 
   const models: RequestHandler = async (req, res, next) => {
-    // 目录保留独立模式的视频和音频，图片仅使用云端发布项。
-    const images = await cloud<{ type: string }[]>(req, `${mediaPath}/models`);
-    res.locals.officialImageModels = images.filter(model => model.type === "image");
+    // 登录桌面端使用云端发布的完整媒体目录。
+    const models = await cloud<{ type: string }[]>(req, `${mediaPath}/models`);
+    res.locals.officialMediaModels = models;
     next();
   };
 
   const submit: RequestHandler = async (req, res, next) => {
-    const { directory, mediaType, taskId, nodeId, canvasPath: _canvasPath, ...input } = req.body ?? {};
-    if (mediaType !== "image") return next();
+    const { directory, mediaType, taskId, ...input } = req.body ?? {};
+    if (input.providerId !== "multiTenant") return next();
+    delete input.nodeId;
+    delete input.canvasPath;
+    if (mediaType !== "image" && mediaType !== "video" && mediaType !== "audio") return next();
     if (typeof directory !== "string" || typeof taskId !== "string" || !uuid.test(taskId)) fail("媒体任务参数无效", 400);
-    const parsed = imageGenerationSchema.safeParse(input);
+    const schema = mediaType === "image" ? imageGenerationSchema : mediaType === "video" ? videoGenerationSchema : audioGenerationSchema;
+    const parsed = schema.safeParse(input);
     if (!parsed.success) fail("媒体任务参数无效", 400);
-    const image = parsed.data;
-    if (image.images?.length) fail("当前云端图片模型仅支持文生图，请移除参考图片", 400);
+    const media = parsed.data;
+    if (media.images?.length || ("videos" in media && media.videos?.length) || ("audios" in media && media.audios?.length)
+      || ("firstFrame" in media && media.firstFrame) || ("lastFrame" in media && media.lastFrame)) {
+      fail("当前云端媒体线路暂不支持本地参考素材", 400);
+    }
     const local = await resolveWorkspace(req, directory);
-    await resolveWorkspacePath(local, image.outputDirectory ?? "assets/generated", true);
+    await resolveWorkspacePath(local, media.outputDirectory ?? "assets/generated", true);
     const remote = await cloudDirectory(req, local, true);
-    const result = await cloud(req, `${mediaPath}/generate`, { ...image,
-      ...(image.providerId === "ideamine" ? { providerId: "multiTenant" } : {}),
-      directory: remote, mediaType, taskId, nodeId,
+    const result = await cloud(req, `${mediaPath}/generate`, { ...media, directory: remote, mediaType, taskId,
     });
     res.json({ code: 200, data: result });
   };
 
   const price: RequestHandler = async (req, res, next) => {
-    if (req.body?.mediaType !== "image") return next();
+    if (req.body?.providerId !== "multiTenant") return next();
     const { directory: _directory, ...input } = req.body;
-    const result = await cloud(req, `${mediaPath}/price`, { ...input,
-      ...(input.providerId === "ideamine" ? { providerId: "multiTenant" } : {}),
-    });
+    const result = await cloud(req, `${mediaPath}/price`, input);
     res.json({ code: 200, data: result });
   };
 
@@ -139,7 +143,7 @@ export function createOfficialMedia(request: CloudRequest) {
       for (const item of remoteTasks) {
         if (item.state !== "succeeded" || item.result?.code !== 200) continue;
         try {
-          for (const image of item.result.data ?? []) await importImage(req, local, remote, item.taskId, image);
+          for (const image of item.result.data ?? []) await importMedia(req, local, remote, item.taskId, image);
         } catch {
           // 下一次状态查询只重试下载已生成的文件。
           item.state = "running";
