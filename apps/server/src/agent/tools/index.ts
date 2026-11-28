@@ -1,3 +1,4 @@
+import { caseThemes, templateCatalog } from "@/lib/templateCatalog";
 import { t } from "@/lib/i18n";
 import { listMediaModels, generateMedia } from "@/utils/media/generation";
 import { createWorkspaceFfmpeg, executeWorkspaceFfmpeg } from "@/utils/ffmpeg";
@@ -25,7 +26,7 @@ import { createMcpAgentTools } from "@/utils/mcp/servers";
 import { currentIdentity } from "@/utils/multiTenant/context";
 import { modelGateway, requireDirectModelAccess } from "@/utils/multiTenant/gateway";
 import { z } from "zod";
-import { studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema } from "@/agent/bridge/canvas";
+import { studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, timelineOperations } from "@/agent/bridge/canvas";
 import { renderTemplate, templateSlotsSchema } from "@/utils/showcase";
 import * as mediaTasks from "@/utils/media/tasks";
 
@@ -172,6 +173,24 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
 
 export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
+  if (canvas?.embeddedTimeline) {
+    const descriptions = {
+      readTimeline: { label: "读取内置时间线", description: "读取当前项目内置时间线的播放头、所选片段与其区间，以及按起点排列的片段列表。时间单位为秒，使用 nextOffset 读取下一页。", },
+      trimTimelineClip: { label: "裁切内置时间线片段", description: "用读取结果返回的片段 ID 裁切视频或音频。start 和 end 是保留的源素材秒数，必须在当前源入点与出点内。保留时间线起点，其他片段不移动。页面确认后保存，可在时间线撤销。" },
+      setTimelineClipVolume: { label: "调整内置时间线片段音量", description: "用读取结果返回的视频或音频片段 ID 调整音量。0 为静音，1 为原音量，2 为两倍音量。页面确认后保存，可在时间线撤销。" },
+    };
+    for (const name of Object.keys(timelineOperations) as (keyof typeof timelineOperations)[]) {
+      const schema = timelineOperations[name];
+      tools.push({
+        name, ...descriptions[name], parameters: z.toJSONSchema(schema), executionMode: "sequential",
+        ...(name === "readTimeline" ? { promptGuidelines: ["用户要求局部剪辑时先读取当前时间线。优先根据当前选区或用户指定的顺序、轨道和时间定位片段；有歧义则询问。用原生剪辑工具执行并以实际结果为准，不直接写时间线 JSON。"] } : {}),
+        async execute(_id, input, signal) {
+          const result = await canvas.call({ name, args: schema.parse(input) }, signal);
+          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+        },
+      });
+    }
+  }
   if (canvas?.studioSelection) tools.push({
     name: "setStudioClipVolume", label: "调整 Studio 片段音量",
     description: "根据用户要求调整本次引用的 Studio 视频片段音量。使用草稿里的项目和片段 ID，1 为原音量，0 为静音。操作需要用户在页面确认。",
@@ -214,6 +233,24 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     parameters: z.toJSONSchema(automaticFilmSchema), executionMode: "sequential",
     async execute(_id, input, signal) {
       const result = await canvas.call({ name: "createAutomaticFilm", args: automaticFilmSchema.parse(input) }, signal);
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
+  const caseQuerySchema = z.strictObject({ query: z.string().trim().min(1).max(80).optional() });
+  tools.push({
+    name: "listMarketCases", label: "查找应用市场案例",
+    description: "按题材、风格或模板名查找应用市场案例。返回详情与成片路径、所需素材及可传给 renderProjectTemplate 的模板 ID。",
+    parameters: z.toJSONSchema(caseQuerySchema),
+    async execute(_id, input) {
+      const { query } = caseQuerySchema.parse(input);
+      const terms = query?.toLowerCase().split(/\s+/) ?? [];
+      const result = templateCatalog.flatMap(({ cover: _cover, ...item }) => {
+        const themes = item.id === "vertical-beat" ? caseThemes : [];
+        const searchable = [...Object.values(item), ...themes.flatMap(theme => [theme.id, theme.name])];
+        if (!terms.every(term => searchable.some(value => value.toLowerCase().includes(term)))) return [];
+        return [{ ...item, detail: `#/home/cases/${item.id}`, preview: `/cases/${item.id}.mp4`,
+          themes: themes.map(theme => ({ ...theme, preview: `/cases/${theme.id}.mp4` })) }];
+      });
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });

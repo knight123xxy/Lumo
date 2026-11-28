@@ -192,7 +192,7 @@ provide("agentWorkflows", agentChips.map(({ id, label, prompt }) => ({
   id, label, run: () => void insertWorkflowPrompt(prompt),
 })));
 
-const activeSection = computed(() => route.path === "/home"
+const activeSection = computed(() => route.name === "marketCase" ? "skills" : route.path === "/home"
   ? route.query.section === "assets" && currentUser.value?.role !== "user" ? "assets" : "skills"
   : undefined);
 

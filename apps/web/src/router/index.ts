@@ -28,6 +28,11 @@ const router = createRouter({
           component: () => import("@/pages/home/index.vue"),
         },
         {
+          path: "home/cases/:caseId",
+          name: "marketCase",
+          component: () => import("@/pages/home/index.vue"),
+        },
+        {
           path: "canvas",
           redirect: "/workspace",
         },

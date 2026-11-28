@@ -261,6 +261,7 @@ function getCanvasContext() {
     id: canvas?.id ?? "",
     tools: canvas?.tools ?? [],
     studioSelection,
+    embeddedTimeline: activePanel.value === "timeline" && timeline?.embeddedTimelineAvailable() === true,
     automaticFilm: true,
     call(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
       controlLifetime.signal.throwIfAborted();
@@ -271,6 +272,10 @@ function getCanvasContext() {
           throw new Error(translate("成片主题或视频素材无效"));
         }
         return createFilmFromConversation(directory, topic, videoPaths, signal);
+      }
+      if (request.name === "readTimeline" || request.name === "trimTimelineClip" || request.name === "setTimelineClipVolume") {
+        if (activePanel.value !== "timeline" || !timeline || timeline !== timelinePanelRef.value) throw new Error("内置时间线已切换");
+        return timeline.callEmbeddedTimeline(request, signal);
       }
       if (timeline && request.name === "setStudioClipVolume") return timeline.setStudioClipProperty("volume", request.args, signal);
       if (timeline && request.name === "setStudioClipSpeed") return timeline.setStudioClipProperty("speed", request.args, signal);

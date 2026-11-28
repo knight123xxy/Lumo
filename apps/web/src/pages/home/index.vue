@@ -5,7 +5,7 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll" @scroll="backgroundScrollTop = $event.scrollTop">
       <div class="pageBody">
         <el-main class="pageContent">
-          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="enterDestination('template')" @manage="openSettingsPanel?.('pluginMarket')" />
+          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @manage="openSettingsPanel?.('pluginMarket')" />
         </el-main>
       </div>
     </el-scrollbar>
@@ -39,6 +39,7 @@ import workspacePicker from "./workspacePicker.vue";
 import homeAdvertisementCarousel from "./homeAdvertisementCarousel.vue";
 import assetsPage from "./pages/assets/index.vue";
 import skillsPage from "./pages/skills/index.vue";
+import type { CaseThemeId, TemplateStructure } from "@lumo/server/templateCatalog";
 import { modelChoices, saveSettings } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 
@@ -56,6 +57,11 @@ const creating = ref(false);
 const opening = ref(false);
 const filmProjectVisible = ref(false);
 const filmProjectDirectory = ref("");
+let marketTemplate: { item: TemplateStructure; theme?: CaseThemeId } | undefined;
+function openCaseTemplate(item: TemplateStructure, theme?: CaseThemeId) {
+  marketTemplate = { item, theme };
+  return enterDestination("template");
+}
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";
 async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination) {
   if (creating.value || opening.value) return;
@@ -94,12 +100,13 @@ function startWorkspace(directory?: string) {
   filmProjectVisible.value = false;
   const project = workspaceStore.projectList.find(item => item.directory === directory);
   if (project) return openProject(project, workspaceDestination.value);
-  if (!directory) return createWorkspaceProject(workspaceDestination.value === "timeline" ? "edit" : "canvas", workspaceDestination.value);
+  if (!directory) return createWorkspaceProject(workspaceDestination.value === "timeline" || marketTemplate ? "edit" : "canvas", workspaceDestination.value);
 }
 const relocationPicker = ref<InstanceType<typeof workspacePicker>>();
 const workspaceStore = useWorkspaceStore();
 onMounted(() => { void loadAdvertisements(); });
-watch(() => route.query.section, section => {
+watch([() => route.query.section, () => route.name], ([section, name]) => {
+  if (name === "marketCase") return showSection("skills");
   if (route.path !== "/home") return;
   showSection(section === "assets" && currentUser.value?.role !== "user" ? "assets" : "skills");
 }, { immediate: true });
@@ -229,12 +236,13 @@ async function enterWorkspace(destination?: WorkspaceDestination, sessionMode?: 
   const directory = workspaceStore.project?.directory;
   await router.push({
     path: "/workspace",
-    query: destination === "template" ? { panel: "canvas", agent: "1" }
+    query: destination === "template" ? marketTemplate ? { panel: "timeline", template: marketTemplate.item.id, theme: marketTemplate.theme } : { panel: "canvas", agent: "1" }
       : destination === "agent" ? { panel: (sessionMode ?? workspaceStore.project?.mode) === "edit" ? "timeline" : "canvas", agent: "1" }
       : destination ? { panel: destination } : {},
   });
   if (destination === "template" && directory && router.currentRoute.value.path === "/workspace" && workspaceStore.project?.directory === directory) {
     const pending = workspaceStore.pendingAgentDraft;
+    if (marketTemplate) { marketTemplate = undefined; return; }
     const text = translate("我想用整集模板做一条视频。请先帮我确认主题、文案和已有素材，再推荐合适的结构。");
     workspaceStore.pendingAgentDraft = pending?.directory === directory && pending.mode === "canvas"
       ? { ...pending, text: `${pending.text}\n\n${text}` }

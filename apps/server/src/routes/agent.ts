@@ -24,6 +24,7 @@ const inputSchema = z.object({
     // 允许空 id：尚未打开画布时前端仍会带上画布上下文，Agent 可据此调用 addCanvas/getCanvas。
     id: z.string().max(256),
     studioSelection: z.boolean().optional(),
+    embeddedTimeline: z.boolean().optional(),
     automaticFilm: z.boolean().optional(),
     tools: z.array(z.strictObject({
       nodeId: z.string().min(1).max(256),

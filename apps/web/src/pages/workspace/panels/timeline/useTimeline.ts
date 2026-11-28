@@ -28,6 +28,10 @@ import type { AssetItem, ClipFilter, ClipCrop, FilmImportDraft, ProjectStyle, Ti
 
 type Selection = { trackId: string; clipId: string };
 
+function clipVolumePatch(volume: number) {
+  return { volume: clamp(volume, 0, 2) };
+}
+
 function snapshot<T>(data: T): T {
   return JSON.parse(JSON.stringify(data)) as T;
 }
@@ -449,7 +453,7 @@ export function useTimeline(directory: string) {
 
   function setVolume(clipId: string, volume: number) {
     commit();
-    applyToClip(clipId, { volume: clamp(volume, 0, 2) });
+    applyToClip(clipId, clipVolumePatch(volume));
   }
 
   function setFade(clipId: string, fadeIn: number, fadeOut: number) {
@@ -482,6 +486,22 @@ export function useTimeline(directory: string) {
     if (!clip) return;
     commit();
     applyToClip(clipId, setSourceRange(clip, inPoint, outPoint));
+  }
+
+  async function saveAgentClipEdit(clipId: string, expected: TimelineClip, edit: { volume: number } | { start: number; end: number }, checkContext: () => void) {
+    const beforeWrite = () => {
+      lifetime.signal.throwIfAborted();
+      checkContext();
+      if (timelineReadError) throw new Error(timelineReadError);
+      if (findInTracks(clipId)?.clip !== expected) throw new Error("剪辑片段已变化，请重新读取时间线");
+    };
+    const updated = "volume" in edit ? { ...expected, ...clipVolumePatch(edit.volume) }
+      : setSourceRange(expected, edit.start, edit.end);
+    await saveTimelineChange(() => ({
+      ...project.value,
+      tracks: project.value.tracks.map(track => ({ ...track, clips: track.clips.map(clip => clip.id === clipId ? updated : clip) })),
+    }), beforeWrite);
+    return updated;
   }
 
   function moveClipTo(clipId: string, timelineStart: number, trackId?: string) {
@@ -692,6 +712,7 @@ export function useTimeline(directory: string) {
     setText,
     setStyle,
     setClipRange,
+    saveAgentClipEdit,
     trimClip,
     moveClipTo,
     toggleTrackHidden,

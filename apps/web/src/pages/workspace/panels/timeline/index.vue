@@ -1,5 +1,5 @@
 <template>
-  <section class="timelinePanel" aria-label="时间线剪辑" tabindex="0" @keydown="handleKeydown">
+  <section class="timelinePanel" aria-label="时间线剪辑" :inert="savingAgentEdit" tabindex="0" @keydown="handleKeydown">
     <header v-show="!openFilmUrl" class="topBar">
       <button class="backButton" type="button" :aria-label="translate('返回应用市场')" :title="translate('返回应用市场')" @click="router.push('/home')">
         <icon-home :size="16" aria-hidden="true" />
@@ -10,12 +10,12 @@
       <div class="topActions">
         <div class="actionGroup">
         <el-tooltip :content="translate('撤销')" placement="bottom" :showArrow="false">
-          <el-button class="barButton" text size="small" :disabled="!canUndo" :aria-label="translate('撤销')" @click="timeline.undo()">
+          <el-button class="barButton" text size="small" :disabled="!canUndo" :aria-label="translate('撤销')" @click="restoreTimelineHistory('undo')">
             <icon-arrow-back-up :size="17" />
           </el-button>
         </el-tooltip>
         <el-tooltip :content="translate('重做')" placement="bottom" :showArrow="false">
-          <el-button class="barButton" text size="small" :disabled="!canRedo" :aria-label="translate('重做')" @click="timeline.redo()">
+          <el-button class="barButton" text size="small" :disabled="!canRedo" :aria-label="translate('重做')" @click="restoreTimelineHistory('redo')">
             <icon-arrow-forward-up :size="17" />
           </el-button>
         </el-tooltip>
@@ -175,6 +175,8 @@
       </div>
       <iframe :key="`${openFilmUrl}:${studioFrameRevision}`" ref="studioFrame" :src="openFilmUrl" :title="translate('时间线编辑器')" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer" class="editorFrame" />
     </section>
+    <templateDialog v-if="marketTemplate" v-model="marketTemplateVisible" :directory="directory" :assets="assets" :busy="busy"
+      :initialTemplate="marketTemplate" :initialTheme="marketTheme" :importFiles="timeline.importFiles" :saveVideo="timeline.appendCanvasVideo" @closed="marketTemplate = undefined" />
     <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" />
   </section>
 </template>
@@ -184,6 +186,8 @@ import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, ref, w
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import http from "@/lib/http";
+import templateDialog from "./components/templateDialog.vue";
+import { caseThemes, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 import {
   IconArrowBackUp,
   IconArrowForwardUp,
@@ -202,7 +206,7 @@ import {
   IconTrash,
   IconHome,
 } from "@tabler/icons-vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { modelChoices } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
@@ -570,6 +574,20 @@ onScopeDispose(() => {
   window.removeEventListener("message", receiveStudioSelection);
 });
 const timeline = useTimeline(props.directory);
+const route = useRoute();
+const marketTemplate = ref<TemplateStructure["id"]>();
+const marketTemplateVisible = ref(false);
+const marketTheme = ref<CaseThemeId>();
+watch([() => route.query.template, timeline.ready], ([template, ready]) => {
+  if (!ready || route.path !== "/workspace" || workspaceStore.project?.directory !== props.directory) return;
+  const item = templateCatalog.find(item => item.id === template);
+  if (!item) return;
+  marketTemplate.value = item.id;
+  marketTheme.value = caseThemes.find(theme => theme.id === route.query.theme)?.id;
+  marketTemplateVisible.value = true;
+  const { template: _template, theme: _theme, ...query } = route.query;
+  void router.replace({ query });
+}, { immediate: true });
 const studioDraft = computed(() => timeline.project.value.pendingFilmImports?.[0]);
 const {
   project,
@@ -629,7 +647,7 @@ const previewClip = computed<PreviewClip | null>(() => {
   if (!track) return null;
   const clip = track.clips.find(item => item.kind === "video" && playhead.value >= item.timelineStart && playhead.value <= item.timelineStart + item.timelineDuration);
   if (!clip) return null;
-  return { id: clip.id, source: clip.source, inPoint: clip.inPoint, timelineStart: clip.timelineStart, speed: clip.speed };
+  return { id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint, timelineStart: clip.timelineStart, speed: clip.speed, volume: track.muted ? 0 : clip.volume };
 });
 
 const previewEffects = computed(() => tracks.value.filter(track => track.type === "effect" && !track.hidden)
@@ -751,6 +769,12 @@ function isEditableTarget(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 
+function restoreTimelineHistory(action: "undo" | "redo") {
+  if (savingAgentEdit.value || !(action === "undo" ? canUndo.value : canRedo.value)) return;
+  timeline[action]();
+  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+}
+
 function handleKeydown(event: KeyboardEvent) {
   if (isEditableTarget(event.target)) return;
   const command = event.metaKey || event.ctrlKey;
@@ -766,12 +790,12 @@ function handleKeydown(event: KeyboardEvent) {
   }
   if (command && !event.shiftKey && event.key.toLowerCase() === "z") {
     event.preventDefault();
-    timeline.undo();
+    restoreTimelineHistory("undo");
     return;
   }
   if (command && event.shiftKey && event.key.toLowerCase() === "z") {
     event.preventDefault();
-    timeline.redo();
+    restoreTimelineHistory("redo");
     return;
   }
   if (event.shiftKey && event.key.toLowerCase() === "s") {
@@ -812,11 +836,77 @@ onDeactivated(() => { timelineActive.value = false; });
 watch([timelineActive, openFilmAvailable, timeline.ready], ([active, available, ready]) => {
   if (!active || !available || !ready || openFilmUrl.value || legacyTimelineSelected.value || openFilmLoading.value) return;
   // 旧工程先显示已有素材和轨道，用户可使用原有入口打开内嵌编辑器或迁移。
-  if (timeline.error.value || studioDraft.value || assets.value.length || tracks.value.some(track => track.clips.length)) return;
+  if (marketTemplateVisible.value || route.query.template || timeline.error.value || studioDraft.value || assets.value.length || tracks.value.some(track => track.clips.length)) return;
   openStudio();
 }, { flush: "post" });
 onMounted(() => { void timeline.load(); void loadEffects(); });
 onScopeDispose(() => timeline.dispose());
+
+const savingAgentEdit = ref(false);
+function embeddedTimelineAvailable() {
+  return timelineActive.value && timeline.ready.value && !timeline.error.value && !openFilmUrl.value && !openFilmLoading.value;
+}
+
+async function callEmbeddedTimeline(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
+  const directory = props.directory;
+  const checkContext = () => {
+    signal?.throwIfAborted();
+    if (!embeddedTimelineAvailable() || directory !== props.directory || directory !== workspaceStore.project?.directory) {
+      throw new Error("请在当前项目打开内置时间线");
+    }
+  };
+  checkContext();
+  if (request.name === "readTimeline") {
+    const { offset = 0 } = request.args;
+    if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) throw new Error("时间线分页位置无效");
+    const clips = tracks.value.flatMap(track => track.clips.map(clip => ({
+      id: clip.id, kind: clip.kind, source: clip.source, trackId: track.id, trackName: track.name,
+      trackHidden: track.hidden, trackMuted: track.muted, timelineStart: clip.timelineStart,
+      timelineEnd: clip.timelineStart + clip.timelineDuration, inPoint: clip.inPoint, outPoint: clip.outPoint,
+      speed: clip.speed, volume: clip.volume,
+    }))).sort((a, b) => a.timelineStart - b.timelineStart);
+    const pageSize = 40;
+    return { duration: duration.value, playhead: playhead.value,
+      selectedClip: clips.find(clip => clip.id === selection.value?.clipId) ?? null,
+      clips: clips.slice(offset, offset + pageSize), nextOffset: offset + pageSize < clips.length ? offset + pageSize : null };
+  }
+
+  if (busy.value || savingAgentEdit.value) throw new Error("剪辑工程正在处理，请稍后重试");
+  const { clipId, start, end, volume } = request.args;
+  const expected = tracks.value.flatMap(track => track.clips).find(clip => clip.id === clipId);
+  if (!expected || (expected.kind !== "video" && expected.kind !== "audio")) throw new Error("请先读取并指定视频或音频片段");
+  const selected = selection.value;
+  const name = assets.value.find(asset => asset.path === expected.source)?.name || expected.source.split(/[\\/]/).at(-1) || expected.id;
+  let edit: { start: number; end: number } | { volume: number };
+  let title: string;
+  let label: string;
+  if (request.name === "trimTimelineClip") {
+    if (typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end)
+      || start < expected.inPoint || end > expected.outPoint || end <= start) throw new Error("保留范围必须位于片段的当前源入点与出点之间");
+    edit = { start, end };
+    title = translate("确认裁切剪辑视频片段（源素材时间）");
+    label = `${start}–${end} s`;
+  } else if (request.name === "setTimelineClipVolume") {
+    if (typeof volume !== "number" || !Number.isFinite(volume) || volume < 0 || volume > 2) throw new Error("剪辑片段音量无效");
+    edit = { volume };
+    title = translate("确认修改剪辑片段音量");
+    label = `${Math.round(volume * 100)}%`;
+  } else throw new Error("内置时间线操作不存在");
+  const trackName = tracks.value.find(track => track.clips.includes(expected))?.name;
+  const confirmed = await ElMessageBox.confirm(`${trackName ?? ""} · ${name} · ${expected.timelineStart} s → ${label}`, title).then(() => true, () => false);
+  if (!confirmed) return { status: "cancelled", clipId: expected.id };
+  checkContext();
+  if (busy.value || savingAgentEdit.value) throw new Error("剪辑工程正在处理，请稍后重试");
+  savingAgentEdit.value = true;
+  try {
+    const clip = await timeline.saveAgentClipEdit(expected.id, expected, edit, () => {
+      checkContext();
+      if (busy.value || selection.value !== selected) throw new Error("剪辑状态已变化，请重新读取时间线");
+    });
+    return { status: "saved", clipId: clip.id, inPoint: clip.inPoint, outPoint: clip.outPoint,
+      timelineStart: clip.timelineStart, timelineEnd: clip.timelineStart + clip.timelineDuration, volume: clip.volume };
+  } finally { savingAgentEdit.value = false; }
+}
 
 // 剪辑→画布：把选中的视频片段交给画布建节点，不切换面板。
 function getSelectedVideo() {
@@ -829,7 +919,7 @@ function getSelectedVideo() {
 function sendSelectedToCanvas() {
   emit("sendToCanvas");
 }
-defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, setStudioClipProperty, studioEditAvailable });
+defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline });
 </script>
 
 <style scoped lang="scss">

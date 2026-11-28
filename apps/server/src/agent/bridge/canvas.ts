@@ -14,6 +14,14 @@ export const studioTrimSchema = studioVolumeSchema.omit({ volume: true }).extend
 
 export const studioDisabledSchema = studioVolumeSchema.omit({ volume: true }).extend({ disabled: z.boolean() });
 
+const timelineClipId = z.string().min(1).max(128);
+export const timelineOperations = {
+  readTimeline: z.strictObject({ offset: z.number().int().nonnegative().optional() }),
+  trimTimelineClip: z.strictObject({ clipId: timelineClipId, start: z.number().min(0), end: z.number().positive() })
+    .refine(({ start, end }) => end > start, "出点必须晚于入点"),
+  setTimelineClipVolume: z.strictObject({ clipId: timelineClipId, volume: z.number().min(0).max(2) }),
+};
+
 export const automaticFilmSchema = z.strictObject({ topic: z.string().trim().min(1).max(1000), videoPaths: z.array(z.string().min(1).max(1024)).min(1).max(8) });
 
 type CanvasResult = { result?: unknown; error?: string; cancelled?: boolean; unavailable?: boolean };
@@ -33,7 +41,9 @@ export function createCanvasContext(cwd: string, canvas: CanvasInfo, send: (even
       const pending = queue.then(() => {
         if (disposed) throw new Error("画布调用所属对话已结束");
         signal?.throwIfAborted();
-        const schema = request.name === "developPlugin" ? pluginDevelopmentSchema
+        const schema = canvas.embeddedTimeline && Object.hasOwn(timelineOperations, request.name)
+          ? timelineOperations[request.name as keyof typeof timelineOperations]
+          : request.name === "developPlugin" ? pluginDevelopmentSchema
           : request.name === "setStudioClipVolume" && canvas.studioSelection ? studioVolumeSchema
           : request.name === "setStudioClipSpeed" && canvas.studioSelection ? studioSpeedSchema
           : request.name === "trimStudioClip" && canvas.studioSelection ? studioTrimSchema

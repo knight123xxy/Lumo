@@ -3,6 +3,9 @@
   <el-text v-if="rendererError" type="danger">工具界面加载失败，请停止后重试：{{ rendererError }}</el-text>
   <el-button v-if="tool.name === 'createAutomaticFilm' && tool.status === 'success' && openFilmTimeline && directory"
     text size="small" @click="openFilmTimeline(directory)">{{ translate('查看成片时间线') }}</el-button>
+  <div v-if="marketCases.length" class="marketCaseLinks">
+    <router-link v-for="item in marketCases" :key="item.id" :to="{ name: 'marketCase', params: { caseId: item.id } }">{{ item.name }}</router-link>
+  </div>
   <chat-reasoning v-model:collapsed="collapsed" class="messageReasoning toolCall" expandIconPlacement="left">
     <template #expandIcon><component :is="collapsed ? IconChevronRight : IconChevronDown" :size="14" aria-hidden="true" /></template>
     <template #header>
@@ -36,6 +39,7 @@ import chatReasoning from "@tdesign-vue-next/chat/es/chat-reasoning";
 import type { AgentToolCall } from "@lumo/server/agent/types";
 import messageMarkdown from "@/components/messageMarkdown.vue";
 import marketInstallApproval from "./marketInstallApproval.vue";
+import { templateCatalog } from "@lumo/server/templateCatalog";
 
 const { tool, directory, toolSessionId } = defineProps<{ tool: AgentToolCall; directory?: string; toolSessionId?: string }>();
 const emit = defineEmits<{ copy: [content: string] }>();
@@ -78,6 +82,14 @@ const toolStatusLabels = { running: "调用中…", success: "已完成", error:
 const toolCodeOptions = { maxHeight: 240, lineNumbers: false };
 const args = computed(() => formatToolData(tool.args));
 const result = computed(() => formatToolData(tool.result));
+const marketCases = computed(() => {
+  if (tool.name !== "listMarketCases" || tool.status !== "success" || typeof tool.result !== "string") return [];
+  try {
+    const matches: unknown = JSON.parse(tool.result);
+    if (!Array.isArray(matches)) return [];
+    return templateCatalog.filter(item => matches.some(match => match?.id === item.id));
+  } catch { return []; }
+});
 
 function formatToolData(value: unknown) {
   if (value === undefined) return;
