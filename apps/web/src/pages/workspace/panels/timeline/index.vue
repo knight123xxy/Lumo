@@ -857,8 +857,9 @@ function embeddedTimelineAvailable() {
 
 async function callEmbeddedTimeline(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
   const directory = props.directory;
+  const operationSignal = signal ? AbortSignal.any([signal, timelineOperations.signal]) : timelineOperations.signal;
   const checkContext = () => {
-    signal?.throwIfAborted();
+    operationSignal.throwIfAborted();
     if (!embeddedTimelineAvailable() || directory !== props.directory || directory !== workspaceStore.project?.directory) {
       throw new Error("请在当前项目打开内置时间线");
     }
@@ -880,7 +881,6 @@ async function callEmbeddedTimeline(request: { name: string; args: Record<string
   }
 
   if (busy.value || savingAgentEdit.value) throw new Error("剪辑工程正在处理，请稍后重试");
-  const operationSignal = signal ? AbortSignal.any([signal, timelineOperations.signal]) : timelineOperations.signal;
   if (request.name === "exportTimelineMp4") {
     const snapshot = JSON.stringify(project.value);
     const confirmed = await ElMessageBox.confirm(translate("导出 MP4"), translate("确认导出当前时间线")).then(() => true, () => false);
@@ -912,7 +912,6 @@ async function callEmbeddedTimeline(request: { name: string; args: Record<string
   if (request.name === "tightenTimelineSpeech" || request.name === "subtitleTimelineSpeech") {
     const tightening = request.name === "tightenTimelineSpeech";
     const validateClip = () => {
-      operationSignal.throwIfAborted();
       checkContext();
       if (selection.value !== selected || !tracks.value.some(track => track.clips.includes(expected))) {
         throw new Error("剪辑状态已变化，请重新读取时间线");
