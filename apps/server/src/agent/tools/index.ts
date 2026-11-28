@@ -250,12 +250,13 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       const terms = query?.toLowerCase().split(/\s+/) ?? [];
       const result = templateCatalog.flatMap(({ cover: _cover, ...item }) => {
         const themes = item.id === "vertical-beat" ? caseThemes : [];
-        const searchable = [...Object.values(item), ...themes.flatMap(theme => [theme.id, theme.name])];
+        const searchable = [...Object.values(item).flatMap(value => typeof value === "string" ? [value] : Object.values(value)),
+          ...themes.flatMap(theme => [theme.id, theme.name])];
         if (!terms.every(term => searchable.some(value => value.toLowerCase().includes(term)))) return [];
         return [{ ...item, detail: `#/home/cases/${item.id}`, preview: `/cases/${item.id}.mp4`,
           themes: themes.map(theme => ({ ...theme, preview: `/cases/${theme.id}.mp4` })) }];
       });
-      const projects = terms.every(term => Object.values(projectCase).some(value => value.toLowerCase().includes(term)))
+      const projects = terms.every(term => Object.values(projectCase).some(value => (typeof value === "string" ? value : Object.values(value).join(" ")).toLowerCase().includes(term)))
         ? [{ ...projectCase, detail: `#/home/cases/${projectCase.id}`, copyFromDetail: true }]
         : [];
       const matches = [...result, ...projects];

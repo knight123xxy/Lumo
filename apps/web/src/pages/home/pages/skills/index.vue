@@ -9,6 +9,10 @@
         <div><dt>{{ translate('题材') }}</dt><dd>{{ projectCase.subject }}</dd></div>
         <div><dt>{{ translate('风格') }}</dt><dd>{{ projectCase.style }}</dd></div>
         <div><dt>{{ translate('所需素材') }}</dt><dd>{{ projectCase.materials }}</dd></div>
+        <div><dt>{{ translate('实际输出') }}</dt><dd>{{ projectCase.provenance.output }}</dd></div>
+        <div><dt>{{ translate('适配版本') }}</dt><dd>{{ projectCase.provenance.version }}</dd></div>
+        <div><dt>{{ translate('素材出处') }}</dt><dd>{{ projectCase.provenance.source }}</dd></div>
+        <div><dt>{{ translate('使用许可') }}</dt><dd>{{ projectCase.provenance.license }}</dd></div>
       </dl>
       <el-button type="primary" :disabled="disabled" @click="emit('copyProjectCase')">{{ translate('用同款制作') }}</el-button>
     </article>
@@ -26,6 +30,10 @@
           <div><dt>{{ translate('题材') }}</dt><dd>{{ currentCase.subject }}</dd></div>
           <div><dt>{{ translate('风格') }}</dt><dd>{{ currentCase.style }}</dd></div>
           <div><dt>{{ translate('所需素材') }}</dt><dd>{{ currentCase.materials }}</dd></div>
+          <div><dt>{{ translate('实际输出') }}</dt><dd>{{ currentCase.provenance.output }}</dd></div>
+          <div><dt>{{ translate('适配版本') }}</dt><dd>{{ currentCase.provenance.version }}</dd></div>
+          <div><dt>{{ translate('素材出处') }}</dt><dd>{{ currentCase.provenance.source }}</dd></div>
+          <div><dt>{{ translate('使用许可') }}</dt><dd>{{ currentCase.provenance.license }}</dd></div>
         </dl>
         <el-button type="primary" :disabled="disabled" @click="emit('openTemplate', currentCase, selectedTheme)">{{ translate('用同款制作') }}</el-button>
       </template>
