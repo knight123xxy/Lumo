@@ -19,6 +19,9 @@ export const timelineOperations = {
   readTimeline: z.strictObject({ offset: z.number().int().nonnegative().optional() }),
   trimTimelineClip: z.strictObject({ clipId: timelineClipId, start: z.number().min(0), end: z.number().positive() })
     .refine(({ start, end }) => end > start, "出点必须晚于入点"),
+  tightenTimelineSpeech: z.strictObject({ clipId: timelineClipId, mode: z.enum(["tighten", "speedUp"]) }),
+  subtitleTimelineSpeech: z.strictObject({ clipId: timelineClipId }),
+  exportTimelineMp4: z.strictObject({}),
   setTimelineClipVolume: z.strictObject({ clipId: timelineClipId, volume: z.number().min(0).max(2) }),
 };
 
@@ -69,7 +72,7 @@ export function createCanvasContext(cwd: string, canvas: CanvasInfo, send: (even
           };
           const abort = () => finish({ error: signal?.reason instanceof Error ? signal.reason.message : "画布调用已取消" });
           // ACT: 音频按实际时长播放，转写由浏览器检测停滞与收尾超时，仍接受本轮取消。
-          const timer = request.name === "transcribeAudio" ? undefined : setTimeout(() => finish({ error: "画布调用超时，请确认画布仍然打开", unavailable: true }), request.name === "createAutomaticFilm" ? 21 * 60_000 : request.name === "developPlugin" ? 360000 : 120000);
+          const timer = request.name === "transcribeAudio" ? undefined : setTimeout(() => finish({ error: "画布调用超时，请确认画布仍然打开", unavailable: true }), ["createAutomaticFilm", "tightenTimelineSpeech", "subtitleTimelineSpeech", "exportTimelineMp4"].includes(request.name) ? 21 * 60_000 : request.name === "developPlugin" ? 360000 : 120000);
           pendingCalls.set(callId, { cwd, finish });
           activeCalls.add(callId);
           signal?.addEventListener("abort", abort, { once: true });

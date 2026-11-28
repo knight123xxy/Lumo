@@ -186,6 +186,8 @@ import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, ref, w
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import http from "@/lib/http";
+import useWorkspaceFiles from "@/lib/workspaceFiles";
+import { exportTimeline } from "./timelineExport";
 import templateDialog from "./components/templateDialog.vue";
 import { caseThemes, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 import {
@@ -831,8 +833,14 @@ function showLegacyTimeline() {
   openFilmUrl.value = "";
   studioEditSelection.value = undefined;
 }
+let timelineOperations = new AbortController();
 onActivated(() => { timelineActive.value = true; });
-onDeactivated(() => { timelineActive.value = false; });
+onDeactivated(() => {
+  timelineActive.value = false;
+  timelineOperations.abort();
+  timelineOperations = new AbortController();
+});
+onScopeDispose(() => timelineOperations.abort());
 watch([timelineActive, openFilmAvailable, timeline.ready], ([active, available, ready]) => {
   if (!active || !available || !ready || openFilmUrl.value || legacyTimelineSelected.value || openFilmLoading.value) return;
   // 旧工程先显示已有素材和轨道，用户可使用原有入口打开内嵌编辑器或迁移。
@@ -872,11 +880,67 @@ async function callEmbeddedTimeline(request: { name: string; args: Record<string
   }
 
   if (busy.value || savingAgentEdit.value) throw new Error("剪辑工程正在处理，请稍后重试");
-  const { clipId, start, end, volume } = request.args;
+  const operationSignal = signal ? AbortSignal.any([signal, timelineOperations.signal]) : timelineOperations.signal;
+  if (request.name === "exportTimelineMp4") {
+    const snapshot = JSON.stringify(project.value);
+    const confirmed = await ElMessageBox.confirm(translate("导出 MP4"), translate("确认导出当前时间线")).then(() => true, () => false);
+    if (!confirmed) return { status: "cancelled" };
+    checkContext();
+    if (busy.value || savingAgentEdit.value || snapshot !== JSON.stringify(project.value)) throw new Error("剪辑状态已变化，请重新读取时间线");
+    savingAgentEdit.value = true;
+    try {
+      await timeline.flushSave();
+      checkContext();
+      const saved = JSON.parse(snapshot) as typeof project.value;
+      const files = useWorkspaceFiles(directory);
+      await files.mkdir("exports").catch(() => {});
+      const base = `exports/口播快剪-${crypto.randomUUID()}`;
+      const outputPath = `${base}.mp4`;
+      const credits = await exportTimeline(saved, { directory, outputPath, width: saved.width, height: saved.height,
+        videoBitrate: "8M", embedSubtitles: true, signal: operationSignal });
+      if (saved.style) await files.writeJson(`${base}.style.json`, saved.style, true);
+      if (credits.length) await files.writeJson(`${base}.credits.json`, credits, true);
+      workspaceStore.updateProjectMetadata(directory, { status: "exported" });
+      return { status: "exported", outputPath };
+    } finally { savingAgentEdit.value = false; }
+  }
+  const { clipId, start, end, volume, mode } = request.args;
   const expected = tracks.value.flatMap(track => track.clips).find(clip => clip.id === clipId);
   if (!expected || (expected.kind !== "video" && expected.kind !== "audio")) throw new Error("请先读取并指定视频或音频片段");
   const selected = selection.value;
   const name = assets.value.find(asset => asset.path === expected.source)?.name || expected.source.split(/[\\/]/).at(-1) || expected.id;
+  if (request.name === "tightenTimelineSpeech" || request.name === "subtitleTimelineSpeech") {
+    const tightening = request.name === "tightenTimelineSpeech";
+    const validateClip = () => {
+      operationSignal.throwIfAborted();
+      checkContext();
+      if (selection.value !== selected || !tracks.value.some(track => track.clips.includes(expected))) {
+        throw new Error("剪辑状态已变化，请重新读取时间线");
+      }
+      const end = expected.timelineStart + expected.timelineDuration;
+      if (tracks.value.some(track => track.type === "subtitle" && track.clips.some(clip =>
+        clip.timelineStart < end && clip.timelineStart + clip.timelineDuration > expected.timelineStart))) {
+        throw new Error("片段区间已有字幕，请先手动处理字幕");
+      }
+      if (tightening && (expected.inPoint !== 0 || expected.speed !== 1 || Math.abs(expected.outPoint - expected.sourceDuration) > 0.001)) {
+        throw new Error("请先选择未裁切且未变速的口播片段");
+      }
+    };
+    if (tightening && mode !== "tighten" && mode !== "speedUp") throw new Error("口播处理模式无效");
+    validateClip();
+    const title = tightening ? translate(mode === "speedUp" ? "加速停顿" : "剪沉默") : translate("识别字幕");
+    const confirmed = await ElMessageBox.confirm(name, title).then(() => true, () => false);
+    if (!confirmed) return { status: "cancelled", clipId: expected.id };
+    validateClip();
+    if (busy.value || savingAgentEdit.value) throw new Error("剪辑工程正在处理，请稍后重试");
+    savingAgentEdit.value = true;
+    try {
+      const result = tightening && (mode === "tighten" || mode === "speedUp")
+        ? await timeline.silenceEdit(mode, expected.id, operationSignal, validateClip)
+        : await timeline.generateSubtitles(expected.id, operationSignal, validateClip);
+      return { status: "silenceCount" in result && !result.silenceCount ? "unchanged" : "saved", clipId: expected.id, ...result };
+    } finally { savingAgentEdit.value = false; }
+  }
   let edit: { start: number; end: number } | { volume: number };
   let title: string;
   let label: string;

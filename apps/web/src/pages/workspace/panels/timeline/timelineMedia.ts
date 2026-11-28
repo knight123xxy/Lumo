@@ -45,10 +45,16 @@ export function runCommand(command: BrowserFfmpegCommand, signal?: AbortSignal, 
 }
 
 /** 抽取视频/音频片段对应的音频到工作区路径，供浏览器 ASR 或波形使用。 */
-export function extractAudio(factory: BrowserFfmpegFactory, source: string, outputPath: string, signal?: AbortSignal) {
+export function extractAudio(factory: BrowserFfmpegFactory, source: string, outputPath: string, signal?: AbortSignal, range?: { inPoint: number; outPoint: number; speed: number }) {
   signal?.throwIfAborted();
   if (normalizePath(source) === normalizePath(outputPath)) throw new Error("输出路径不能覆盖源文件");
   const command = factory(normalizePath(source));
+  if (range) {
+    if (![range.inPoint, range.outPoint, range.speed].every(Number.isFinite) || range.inPoint < 0 || range.outPoint <= range.inPoint || range.speed <= 0) {
+      throw new Error("字幕音频的时间范围或倍速无效");
+    }
+    command.audioFilter(`atrim=start=${range.inPoint}:end=${range.outPoint},asetpts=PTS-STARTPTS,${atempoChain(range.speed)}`);
+  }
   command.noVideo().audioCodec("libmp3lame").audioBitrate(128).format("mp3").output(normalizePath(outputPath)).outputOptions(["-map", "0:a:0"]);
   return runCommand(command, signal);
 }

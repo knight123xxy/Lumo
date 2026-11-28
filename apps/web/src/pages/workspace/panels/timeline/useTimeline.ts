@@ -585,7 +585,9 @@ export function useTimeline(directory: string) {
 
   // ---------- 字幕 ASR ----------
 
-  async function generateSubtitles(clipId: string) {
+  async function generateSubtitles(clipId: string, signal = lifetime.signal, check = () => signal.throwIfAborted()) {
+    check();
+    if (!ready.value || busy.value || timelineReadError) throw new Error(timelineReadError || translate("剪辑工程正在处理，请稍后重试"));
     const found = findInTracks(clipId);
     if (!found) throw new Error(translate("未找到片段"));
     if (!isBrowserAudioAsrSupported()) throw new Error(translate("当前浏览器暂不支持音频识别，可以换用 Chrome 再试"));
@@ -593,20 +595,29 @@ export function useTimeline(directory: string) {
     if (clip.kind === "text") throw new Error(translate("文字片段不需要识别字幕"));
     busy.value = true;
     try {
-      let audioPath = clip.kind === "audio" ? clip.source : "";
-      if (clip.kind !== "audio") {
-        audioPath = `assets/timeline/${clip.id}.mp3`;
-        await extractAudio(await getFfmpeg(), clip.source, audioPath, lifetime.signal);
+      for (const folder of ["assets", "assets/timeline"]) {
+        await files.mkdir(folder).catch(error => {
+          if (!axios.isAxiosError(error) || error.response?.data?.data?.code !== "EEXIST") throw error;
+        });
       }
+      const audioPath = `assets/timeline/${uid("speech")}.mp3`;
+      await extractAudio(await getFfmpeg(), clip.source, audioPath, signal, clip);
       const handle = files.acquireUrl(audioPath, "audio/mpeg");
       try {
-        const text = await transcribeBrowserAudio(await handle.url, { lang: "zh-CN", signal: lifetime.signal });
-        if (!text.trim()) throw new Error(translate("没有识别到清晰的人声"));
-        commit();
-        const track = ensureTrack("subtitle");
-        const subtitle = createClip({ kind: "text", timelineStart: clip.timelineStart, timelineDuration: clip.timelineDuration, text: text.trim() });
-        track.clips.push(subtitle);
-        selection.value = { trackId: track.id, clipId: subtitle.id };
+        const text = (await transcribeBrowserAudio(await handle.url, { lang: "zh-CN", signal })).trim();
+        if (!text) throw new Error(translate("没有识别到清晰的人声"));
+        const subtitle = createClip({ kind: "text", timelineStart: clip.timelineStart, timelineDuration: clip.timelineDuration, text });
+        await saveTimelineChange(() => {
+          if (findInTracks(clipId)?.clip !== clip) throw new Error("口播片段已改变，请重新读取时间线");
+          const next = snapshot(project.value);
+          let track = next.tracks.find(track => track.type === "subtitle");
+          if (!track) { track = createTrack("subtitle"); next.tracks.push(track); }
+          track.clips.push(subtitle);
+          return next;
+        }, check);
+        const inserted = findInTracks(subtitle.id);
+        if (inserted) selection.value = { trackId: inserted.trackId, clipId: subtitle.id };
+        return { subtitleId: subtitle.id, timelineStart: subtitle.timelineStart, duration: subtitle.timelineDuration };
       } finally {
         handle.release();
       }
@@ -617,10 +628,10 @@ export function useTimeline(directory: string) {
 
   // ---------- 口播自动化（剪沉默 / 加速停顿） ----------
 
-  async function silenceEdit(mode: SilenceEditMode) {
+  async function silenceEdit(mode: SilenceEditMode, clipId?: string, signal = lifetime.signal, check = () => signal.throwIfAborted()) {
     if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
     if (timelineReadError) throw new Error(timelineReadError);
-    const clip = selectedClip.value;
+    const clip = clipId ? findInTracks(clipId)?.clip : selectedClip.value;
     if (!clip) throw new Error(translate("请先选择要处理的口播片段"));
     if (clip.kind !== "video" && clip.kind !== "audio") throw new Error(translate("仅支持视频或音频片段"));
     // ACT: 对整段源素材做口播自动化，忽略片段已裁剪的 inPoint/outPoint 与变速，处理后重置为整段成品。
@@ -636,14 +647,19 @@ export function useTimeline(directory: string) {
         { path: source, duration, hasVideo: clip.kind === "video" },
         outputPath,
         mode,
-        lifetime.signal,
+        signal,
       );
-      lifetime.signal.throwIfAborted();
+      check();
       if (!result.silenceCount) return { silenceCount: 0, removedSeconds: 0 };
       await saveTimelineChange(() => {
         const next = snapshot(project.value);
         const target = next.tracks.flatMap(track => track.clips).find(item => item.id === clip.id);
-        if (!target || target.source !== source) throw new Error(translate("口播片段已改变，请重新选择片段"));
+        if (!target || findInTracks(clip.id)?.clip !== clip || target.source !== source) throw new Error(translate("口播片段已改变，请重新选择片段"));
+        const track = next.tracks.find(track => track.clips.includes(target));
+        if (clipId && track?.clips.some(other => other.id !== target.id && other.timelineStart >= target.timelineStart
+          && other.timelineStart < target.timelineStart + result.newDuration)) {
+          throw new Error("处理后的口播片段会与同轨其他片段重叠");
+        }
         Object.assign(target, {
           source: outputPath,
           sourceDuration: result.newDuration,
@@ -653,7 +669,7 @@ export function useTimeline(directory: string) {
           speed: 1,
         });
         return next;
-      });
+      }, check);
       return { silenceCount: result.silenceCount, removedSeconds: result.removedSeconds, outputPath };
     } finally {
       busy.value = false;

@@ -273,7 +273,7 @@ function getCanvasContext() {
         }
         return createFilmFromConversation(directory, topic, videoPaths, signal);
       }
-      if (request.name === "readTimeline" || request.name === "trimTimelineClip" || request.name === "setTimelineClipVolume") {
+      if (["readTimeline", "trimTimelineClip", "setTimelineClipVolume", "tightenTimelineSpeech", "subtitleTimelineSpeech", "exportTimelineMp4"].includes(request.name)) {
         if (activePanel.value !== "timeline" || !timeline || timeline !== timelinePanelRef.value) throw new Error("内置时间线已切换");
         return timeline.callEmbeddedTimeline(request, signal);
       }
