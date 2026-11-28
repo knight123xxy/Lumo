@@ -16,7 +16,8 @@ function readDefaultModels(stores: unknown): DefaultModels {
 
 export function readDefaultModel(type: DefaultModelType, official = publicWeb.value || !!desktopAccountUser.value) {
   const key = readDefaultModels(settings.value.stores)[official ? "official" : "local"]?.[type];
-  return typeof key === "string" ? key : "";
+  if (typeof key === "string" && key) return key;
+  return official && type === "text" ? JSON.stringify(["multiTenant", "deepseek-v4.1-flash-1017"]) : "";
 }
 
 export function saveDefaultModel(type: DefaultModelType, key: string, official = publicWeb.value || !!desktopAccountUser.value) {
