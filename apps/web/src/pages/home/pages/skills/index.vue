@@ -1,6 +1,18 @@
 <template>
   <div class="appStorePanel">
-    <article v-if="caseRoute" class="caseDetail">
+    <article v-if="caseRoute && isProjectCase" class="caseDetail">
+      <router-link to="/home">{{ translate('返回案例列表') }}</router-link>
+      <h1>{{ projectCase.name }}</h1>
+      <p>{{ projectCase.summary }}</p>
+      <video :src="projectCase.preview" controls playsinline preload="metadata" :aria-label="translate('观看成片')" />
+      <dl>
+        <div><dt>{{ translate('题材') }}</dt><dd>{{ projectCase.subject }}</dd></div>
+        <div><dt>{{ translate('风格') }}</dt><dd>{{ projectCase.style }}</dd></div>
+        <div><dt>{{ translate('所需素材') }}</dt><dd>{{ projectCase.materials }}</dd></div>
+      </dl>
+      <el-button type="primary" :disabled="disabled" @click="emit('copyProjectCase')">{{ translate('用同款制作') }}</el-button>
+    </article>
+    <article v-else-if="caseRoute" class="caseDetail">
       <router-link to="/home">{{ translate('返回案例列表') }}</router-link>
       <template v-if="currentCase">
         <h1>{{ currentCase.name }}</h1>
@@ -20,6 +32,7 @@
       <p v-else>{{ translate('未找到案例') }}</p>
     </article>
     <template v-else>
+    <router-link class="projectCaseLink" :to="{ name: 'marketCase', params: { caseId: projectCase.id } }">{{ projectCase.name }} · {{ translate('可编辑工程') }}</router-link>
     <section class="storeSection heroSection" aria-labelledby="latestTitle">
       <div class="sectionHeader">
         <h2 id="latestTitle">{{ translate('最新上线') }}</h2>
@@ -149,7 +162,7 @@ import { IconChevronLeft, IconChevronRight, IconPuzzle, IconX } from "@tabler/ic
 import http from "@/lib/http";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute, useRouter } from "vue-router";
-import { caseThemes, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
+import { caseThemes, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 
 type InstalledSkill = { name: string; displayName: string; description: string; builtin: boolean; enabled: boolean; version: string };
 
@@ -158,11 +171,13 @@ const emit = defineEmits<{
   start: [request: { name: string; summary: string; category: string; topic: string }];
   manage: [];
   openTemplate: [item: TemplateStructure, theme?: CaseThemeId];
+  copyProjectCase: [];
 }>();
 
 const route = useRoute();
 const router = useRouter();
 const caseRoute = computed(() => route.name === "marketCase");
+const isProjectCase = computed(() => route.params.caseId === projectCase.id);
 const currentCase = computed(() => templateCatalog.find(item => item.id === route.params.caseId));
 const selectedTheme = ref<CaseThemeId>();
 const casePreview = computed(() => `/cases/${currentCase.value?.id === "vertical-beat" && selectedTheme.value || currentCase.value?.id}.mp4`);

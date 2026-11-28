@@ -1,4 +1,4 @@
-import { caseThemes, templateCatalog } from "@/lib/templateCatalog";
+import { caseThemes, projectCase, templateCatalog } from "@/lib/templateCatalog";
 import { t } from "@/lib/i18n";
 import { listMediaModels, generateMedia } from "@/utils/media/generation";
 import { createWorkspaceFfmpeg, executeWorkspaceFfmpeg } from "@/utils/ffmpeg";
@@ -251,7 +251,11 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
         return [{ ...item, detail: `#/home/cases/${item.id}`, preview: `/cases/${item.id}.mp4`,
           themes: themes.map(theme => ({ ...theme, preview: `/cases/${theme.id}.mp4` })) }];
       });
-      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+      const projects = terms.every(term => Object.values(projectCase).some(value => value.toLowerCase().includes(term)))
+        ? [{ ...projectCase, detail: `#/home/cases/${projectCase.id}`, copyFromDetail: true }]
+        : [];
+      const matches = [...result, ...projects];
+      return { content: [{ type: "text", text: JSON.stringify(matches) }], details: matches };
     },
   });
   const templateInput = templateSlotsSchema.extend({ title: z.string().trim().min(1).max(200) });

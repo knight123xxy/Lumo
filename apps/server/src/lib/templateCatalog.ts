@@ -8,6 +8,16 @@ export const templateCatalog: TemplateStructure[] = [
   { id: "data-brief", name: "数据播报", summary: "数字 → 来源 → 图表 → 结论，适合财经与数据解读。", cover: "/covers/data-brief.mp4", subject: "财经、数据解读", style: "数字卡片与图表", materials: "数据和出处、图表截图、结论文案" },
 ];
 
+export const projectCase = {
+  id: "lumoPromo",
+  name: "Lumo 产品宣传片",
+  summary: "用产品录屏介绍分镜画布、应用市场和剪辑时间线。",
+  subject: "产品演示",
+  style: "实录宣传片",
+  materials: "示例工程附带产品录屏、片头、片尾与节奏音轨。",
+  preview: "/cases/lumoPromo.mp4",
+} as const;
+
 export const caseThemes = [
   { id: "celadon-paper", name: "青瓷白" },
   { id: "amber-noir", name: "琥珀黑金" },
