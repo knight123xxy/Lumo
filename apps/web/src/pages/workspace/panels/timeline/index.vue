@@ -146,7 +146,7 @@
         @update-filter="timeline.setFilter(selectedClip!.id, $event)"
         @update-crop="timeline.setCrop(selectedClip!.id, $event)"
         @send-to-canvas="sendSelectedToCanvas()"
-        @update-text="timeline.setText(selectedClip!.id, $event)"
+        @update-text="onUpdateText"
         @update-range="onUpdateRange"
         @remove-clip="timeline.removeClip($event)"
         @split="timeline.splitSelected()"
@@ -681,6 +681,13 @@ function onImportFiles(files: File[]) {
 
 function onAddAsset(asset: AssetItem) {
   timeline.addClip(asset, asset.kind === "audio" ? "audio" : "video");
+}
+
+// ACT: 字幕和文字的修改要立即落盘，避免重开时间线后丢失逐条编辑。
+function onUpdateText(text: string) {
+  if (!selectedClip.value) return;
+  timeline.setText(selectedClip.value.id, text);
+  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
 }
 
 function onApplyStyle(style: ProjectStyle) {

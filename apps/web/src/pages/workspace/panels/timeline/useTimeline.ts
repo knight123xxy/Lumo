@@ -24,6 +24,7 @@ import {
 } from "./timelineModel";
 import { extractAudio, probeMedia } from "./timelineMedia";
 import { applySilenceEdit, type SilenceEditMode } from "./timelineSilence";
+import { splitSubtitleText } from "./timelineSubtitles";
 import type { AssetItem, ClipFilter, ClipCrop, FilmImportDraft, ProjectStyle, TimelineClip, TimelineProject, TrackType } from "./timelineTypes";
 
 type Selection = { trackId: string; clipId: string };
@@ -606,18 +607,22 @@ export function useTimeline(directory: string) {
       try {
         const text = (await transcribeBrowserAudio(await handle.url, { lang: "zh-CN", signal })).trim();
         if (!text) throw new Error(translate("没有识别到清晰的人声"));
-        const subtitle = createClip({ kind: "text", timelineStart: clip.timelineStart, timelineDuration: clip.timelineDuration, text });
+        // ACT: 按句或短语切成独立字幕条，各自有起止时间，可逐条选中修改。
+        const subtitles = splitSubtitleText(text, clip.timelineDuration, clip.timelineStart)
+          .map(segment => createClip({ kind: "text", timelineStart: segment.start, timelineDuration: segment.end - segment.start, text: segment.text }));
+        if (!subtitles.length) throw new Error(translate("没有识别到清晰的人声"));
         await saveTimelineChange(() => {
           if (findInTracks(clipId)?.clip !== clip) throw new Error("口播片段已改变，请重新读取时间线");
           const next = snapshot(project.value);
           let track = next.tracks.find(track => track.type === "subtitle");
           if (!track) { track = createTrack("subtitle"); next.tracks.push(track); }
-          track.clips.push(subtitle);
+          track.clips.push(...subtitles);
           return next;
         }, check);
-        const inserted = findInTracks(subtitle.id);
-        if (inserted) selection.value = { trackId: inserted.trackId, clipId: subtitle.id };
-        return { subtitleId: subtitle.id, timelineStart: subtitle.timelineStart, duration: subtitle.timelineDuration };
+        const inserted = findInTracks(subtitles[0]!.id);
+        if (inserted) selection.value = { trackId: inserted.trackId, clipId: subtitles[0]!.id };
+        return { subtitleCount: subtitles.length, firstSubtitleId: subtitles[0]!.id, timelineStart: subtitles[0]!.timelineStart,
+          duration: subtitles.reduce((sum, item) => sum + item.timelineDuration, 0) };
       } finally {
         handle.release();
       }
