@@ -35,6 +35,12 @@
         :canvasKey="canvasPanelRef?.canvasReady ? canvasPanelRef.activeKey : undefined"
         @send-to-canvas="sendClipToCanvas" />
     </keep-alive>
+    <el-button v-if="productPromoState.input && !productPromoOpen" class="productPromoEntry" @click="showProductPromo">
+      {{ translate('编辑 Product Promo') }}
+    </el-button>
+    <productPromoEditor v-if="productPromoOpen && workspaceStore.project" :key="workspaceStore.project.directory"
+      ref="productPromoEditorRef" :directory="workspaceStore.project.directory" :state="productPromoState"
+      :run="runEditorProductPromo" :send="sendEditorProductPromo" @close="productPromoOpen = false" />
     <sceneProject v-if="previs" :directory="previs.directory" :projectPath="previs.path" :script="previs.script" @close="previs = undefined" />
     <el-dialog v-model="previsInputVisible" :title="translate('白模预演')" width="min(620px, calc(100vw - 32px))">
       <el-input v-model="previsScript" type="textarea" :rows="6" :maxlength="6000" :aria-label="translate('单场剧本')" />
@@ -61,7 +67,7 @@
 
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
-import { computed, defineAsyncComponent, effectScope, inject, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
+import { computed, defineAsyncComponent, effectScope, h, inject, nextTick, onMounted, onScopeDispose, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import axios from "axios";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -69,6 +75,7 @@ import { QRCode } from "tdesign-vue-next";
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
 import { registerWorkspaceControl, waitForControlValue } from "@/lib/mcpControl";
 import anonymousData from "@/lib/anonymousData";
+import { requestProductPromo, type ProductPromoAction, type ProductPromoInput, type ProductPromoState } from "@/lib/productPromo";
 import { useProviderBalances } from "@/lib/providerBilling";
 import canvasPanel from "./panels/canvas/canvasHost.vue";
 import { isScriptDraftPath } from "./components/scriptBreakdown";
@@ -78,6 +85,7 @@ import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
 
 const documentPanel = defineAsyncComponent(() => import("./panels/document/index.vue"));
 const timelinePanel = defineAsyncComponent(() => import("./panels/timeline/index.vue"));
+const productPromoEditor = defineAsyncComponent(() => import("./components/productPromoEditor.vue"));
 
 const route = useRoute();
 const router = useRouter();
@@ -263,9 +271,11 @@ function getCanvasContext() {
     studioSelection,
     embeddedTimeline: activePanel.value === "timeline" && timeline?.embeddedTimelineAvailable() === true,
     automaticFilm: true,
+    productPromo: true,
     call(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
       controlLifetime.signal.throwIfAborted();
       if (directory !== workspaceStore.project?.directory) throw new Error(translate("工作目录已切换"));
+      if (productPromoCommands.includes(request.name)) return callProductPromo(directory, request, signal);
       if (request.name === "createAutomaticFilm") {
         const { topic, videoPaths } = request.args;
         if (typeof topic !== "string" || !Array.isArray(videoPaths) || !videoPaths.length || !videoPaths.every((path): path is string => typeof path === "string")) {
@@ -319,6 +329,168 @@ onScopeDispose(() => {
   // 离开守卫已完成保存，先释放文档观察者，避免画布卸载被当成节点删除。
   documentPanelRef.value?.cancelSave();
 });
+const productPromoCommands = ["openProductPromo", "runProductPromo", "sendProductPromoToTimeline"];
+const productPromoOpen = ref(false);
+const productPromoState = shallowRef<ProductPromoState>({});
+const productPromoEditorRef = ref<InstanceType<typeof productPromoEditor>>();
+let productPromoLifetime = new AbortController();
+let productPromoBusy = false;
+let productPromoRequestVersion = 0;
+
+watch(() => workspaceStore.project?.directory, directory => {
+  productPromoLifetime.abort();
+  productPromoLifetime = new AbortController();
+  productPromoOpen.value = false;
+  productPromoState.value = {};
+  if (directory) void loadProductPromo(directory, productPromoLifetime.signal).catch(() => {
+    // 普通项目没有模板。显式打开时会展示接口错误。
+  });
+}, { immediate: true, flush: "sync" });
+
+watch([() => workspaceStore.project?.directory, () => route.query.productPromo], async ([directory, open]) => {
+  if (!directory || open !== "1") return;
+  const signal = productPromoLifetime.signal;
+  await showProductPromo();
+  if (signal.aborted || route.query.productPromo !== "1") return;
+  const query = { ...route.query };
+  delete query.productPromo;
+  await router.replace({ query });
+}, { immediate: true, flush: "post" });
+
+function promoSignal(directory: string, signal?: AbortSignal) {
+  if (directory !== workspaceStore.project?.directory) throw new Error(translate("工作目录已切换"));
+  return AbortSignal.any([controlLifetime.signal, productPromoLifetime.signal, ...(signal ? [signal] : [])]);
+}
+
+async function loadProductPromo(directory: string, signal?: AbortSignal) {
+  const boundSignal = promoSignal(directory, signal);
+  const version = productPromoRequestVersion;
+  const state = await requestProductPromo(directory, "get", boundSignal);
+  boundSignal.throwIfAborted();
+  if (version === productPromoRequestVersion && !productPromoEditorRef.value?.dirty) productPromoState.value = state;
+  return state;
+}
+
+async function openProductPromo(directory: string, signal?: AbortSignal) {
+  const boundSignal = promoSignal(directory, signal);
+  if (!productPromoOpen.value) {
+    await loadProductPromo(directory, boundSignal);
+    boundSignal.throwIfAborted();
+    productPromoOpen.value = true;
+  }
+  return { opened: true, ...productPromoState.value };
+}
+
+async function showProductPromo() {
+  const directory = workspaceStore.project?.directory;
+  if (!directory) return;
+  const signal = productPromoLifetime.signal;
+  try { await openProductPromo(directory, signal); }
+  catch (error) {
+    if (!signal.aborted && !controlLifetime.signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("无法打开 Product Promo"));
+  }
+}
+
+async function runEditorProductPromo(action: ProductPromoAction, input?: ProductPromoInput, signal?: AbortSignal) {
+  const directory = workspaceStore.project?.directory;
+  if (!directory || !productPromoOpen.value) throw new Error(translate("工作目录已切换"));
+  return runProductPromo(directory, action, input, signal);
+}
+
+async function runProductPromo(directory: string, action: ProductPromoAction, input?: ProductPromoInput, signal?: AbortSignal) {
+  if (action === "get") return loadProductPromo(directory, signal);
+  const boundSignal = promoSignal(directory, signal);
+  boundSignal.throwIfAborted();
+  if (productPromoBusy) throw new Error(translate("Product Promo 正在处理，请稍后重试"));
+  productPromoBusy = true;
+  productPromoRequestVersion++;
+  try {
+    const state = await requestProductPromo(directory, action, boundSignal, input);
+    boundSignal.throwIfAborted();
+    productPromoState.value = { ...productPromoState.value, ...state };
+    return state;
+  } finally {
+    productPromoRequestVersion++;
+    productPromoBusy = false;
+  }
+}
+
+async function confirmProductPromo(message: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let dismiss: (() => void) | undefined;
+  const abort = () => dismiss?.();
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    await ElMessageBox.confirm(({ cancel }) => {
+      dismiss = cancel;
+      if (signal.aborted) queueMicrotask(cancel);
+      return h("p", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, message);
+    }, "Product Promo", { closeOnClickModal: false, confirmButtonText: translate("确认"), cancelButtonText: translate("取消") });
+    signal.throwIfAborted();
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error === "cancel" || error === "close") throw new Error(translate("用户取消了 Product Promo 操作"));
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+async function callProductPromo(directory: string, request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
+  const boundSignal = promoSignal(directory, signal);
+  boundSignal.throwIfAborted();
+  if (request.name === "openProductPromo") return openProductPromo(directory, boundSignal);
+  if (request.name === "sendProductPromoToTimeline") {
+    const { output } = await loadProductPromo(directory, boundSignal);
+    if (!output) throw new Error(translate("请先导出 Product Promo MP4"));
+    await confirmProductPromo(`${translate("将最近导出的 MP4 发送到当前项目剪辑？")}
+${output}`, boundSignal);
+    if ((await loadProductPromo(directory, boundSignal)).output !== output) throw new Error(translate("导出文件已更新，请重新确认"));
+    if (productPromoEditorRef.value?.dirty || productPromoEditorRef.value?.busy) throw new Error(translate("请先保存并完成 Product Promo 编辑器中的操作"));
+    const target = await sendProductPromoToTimeline(directory, output, boundSignal);
+    if (!productPromoEditorRef.value?.dirty && !productPromoEditorRef.value?.busy) productPromoOpen.value = false;
+    return { output, ...target };
+  }
+  const { action, input } = request.args;
+  if (action === "get") return loadProductPromo(directory, boundSignal);
+  if (action !== "save" && action !== "preview" && action !== "export") throw new Error(translate("未知 Product Promo 操作"));
+  const fields = ["title", "subtitle", "ending", "operationPath", "resultPath"] as const;
+  if (input !== undefined && (!input || typeof input !== "object" || fields.some(field => typeof Reflect.get(input, field) !== "string"))) {
+    throw new Error(translate("Product Promo 文案或素材路径无效"));
+  }
+  const update = input === undefined ? undefined : Object.fromEntries(fields.map(field => [field, Reflect.get(input as object, field)])) as ProductPromoInput;
+  if (productPromoEditorRef.value?.busy || productPromoEditorRef.value?.dirty) throw new Error(translate("请先保存并完成 Product Promo 编辑器中的操作"));
+  const prompt = action === "save" ? translate("允许 Agent 保存 Product Promo 输入？") : action === "preview"
+    ? translate("允许 Agent 生成 Product Promo 预览帧？") : translate("已审阅预览，允许 Agent 导出 Product Promo MP4？");
+  await confirmProductPromo(update ? `${prompt}
+${fields.map(field => update[field]).filter(Boolean).join("\n")}` : prompt, boundSignal);
+  if (productPromoEditorRef.value?.busy || productPromoEditorRef.value?.dirty) throw new Error(translate("Product Promo 输入已更改，请先保存"));
+  return runProductPromo(directory, action, update, boundSignal);
+}
+
+async function sendEditorProductPromo(output: string, signal: AbortSignal) {
+  const directory = workspaceStore.project?.directory;
+  if (!directory || !productPromoOpen.value) throw new Error(translate("工作目录已切换"));
+  await sendProductPromoToTimeline(directory, output, promoSignal(directory, signal));
+  ElMessage.success(translate("视频已追加到时间线"));
+}
+
+async function sendProductPromoToTimeline(directory: string, output: string, signal: AbortSignal) {
+  if (sendingVideo.value) throw new Error(translate("正在发送视频，请稍后重试"));
+  sendingVideo.value = true;
+  try {
+    signal.throwIfAborted();
+    if (!await switchPanel("timeline")) throw new Error(translate("剪辑面板无法打开"));
+    const readySignal = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
+    const timeline = await waitForControlValue(() => timelinePanelRef.value?.ready ? timelinePanelRef.value : undefined, readySignal);
+    signal.throwIfAborted();
+    if (directory !== workspaceStore.project?.directory) throw new Error(translate("工作目录已切换"));
+    return await timeline.sendProjectVideo({ path: output, name: "Product Promo.mp4", mimeType: "video/mp4" });
+  } finally {
+    sendingVideo.value = false;
+  }
+}
+
 registerWorkspaceControl({
   getState: () => ({
     directory: workspaceStore.project?.directory ?? null,
@@ -337,6 +509,7 @@ registerWorkspaceControl({
       if (directory !== workspaceStore.project?.directory) throw new Error("工作区已切换，本次调用已停止");
     };
     checkDirectory();
+    if (productPromoCommands.includes(request.name)) return callProductPromo(directory, request, callSignal);
     if (request.name === "switchPanel") {
       if (request.args.panel !== "canvas" && request.args.panel !== "document" && request.args.panel !== "timeline") throw new Error("未知面板");
       if (!(await switchPanel(request.args.panel))) throw new Error("面板切换失败，请检查文档是否保存成功");
@@ -383,7 +556,7 @@ async function changeSidebarProject<T>(action: () => Promise<T>) {
 }
 
 async function prepareProjectSwitch() {
-  if (canvasPanelRef.value?.saveBusy || sendingVideo.value || generatingFilm || previs.value) {
+  if (canvasPanelRef.value?.saveBusy || sendingVideo.value || generatingFilm || previs.value || productPromoBusy || productPromoEditorRef.value?.busy || productPromoEditorRef.value?.dirty) {
     throw new Error(translate("项目正在处理，请稍后再切换"));
   }
   await flushSave();
@@ -450,7 +623,7 @@ defineExpose({
 });
 
 onBeforeRouteLeave(async () => {
-  if (switchingProject.value || generatingFilm || canvasPanelRef.value?.saveBusy) {
+  if (switchingProject.value || generatingFilm || sendingVideo.value || productPromoBusy || productPromoEditorRef.value?.busy || productPromoEditorRef.value?.dirty || canvasPanelRef.value?.saveBusy) {
     ElMessage.warning("画布操作尚未完成，请稍后退出");
     return false;
   }
@@ -617,6 +790,13 @@ function saveDocumentNode(directory: string, canvasPath: string, nodeId: string,
     backdrop-filter: blur(6px);
     border-color: var(--el-border-color-light);
     box-shadow: var(--el-box-shadow-light);
+  }
+
+  .productPromoEntry {
+    position: absolute;
+    z-index: 5;
+    inset-block-start: 58px;
+    inset-inline-end: 16px;
   }
 
   .canvasPanel {

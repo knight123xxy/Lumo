@@ -1,20 +1,20 @@
 <template>
   <div class="appStorePanel">
-    <article v-if="caseRoute && isProjectCase" class="caseDetail">
+    <article v-if="caseRoute && currentProjectCase" class="caseDetail">
       <router-link to="/home">{{ translate('返回案例列表') }}</router-link>
-      <h1>{{ projectCase.name }}</h1>
-      <p>{{ projectCase.summary }}</p>
-      <video :src="projectCase.preview" controls playsinline preload="metadata" :aria-label="translate('观看成片')" />
+      <h1>{{ currentProjectCase.name }}</h1>
+      <p>{{ currentProjectCase.summary }}</p>
+      <video :key="currentProjectCase.id" :src="currentProjectCase.preview" controls playsinline preload="metadata" :aria-label="translate('观看成片')" />
       <dl>
-        <div><dt>{{ translate('题材') }}</dt><dd>{{ projectCase.subject }}</dd></div>
-        <div><dt>{{ translate('风格') }}</dt><dd>{{ projectCase.style }}</dd></div>
-        <div><dt>{{ translate('所需素材') }}</dt><dd>{{ projectCase.materials }}</dd></div>
-        <div><dt>{{ translate('实际输出') }}</dt><dd>{{ projectCase.provenance.output }}</dd></div>
-        <div><dt>{{ translate('适配版本') }}</dt><dd>{{ projectCase.provenance.version }}</dd></div>
-        <div><dt>{{ translate('素材出处') }}</dt><dd>{{ projectCase.provenance.source }}</dd></div>
-        <div><dt>{{ translate('使用许可') }}</dt><dd>{{ projectCase.provenance.license }}</dd></div>
+        <div><dt>{{ translate('题材') }}</dt><dd>{{ currentProjectCase.subject }}</dd></div>
+        <div><dt>{{ translate('风格') }}</dt><dd>{{ currentProjectCase.style }}</dd></div>
+        <div><dt>{{ translate('所需素材') }}</dt><dd>{{ currentProjectCase.materials }}</dd></div>
+        <div><dt>{{ translate('实际输出') }}</dt><dd>{{ currentProjectCase.provenance.output }}</dd></div>
+        <div><dt>{{ translate('适配版本') }}</dt><dd>{{ currentProjectCase.provenance.version }}</dd></div>
+        <div><dt>{{ translate('素材出处') }}</dt><dd>{{ currentProjectCase.provenance.source }}</dd></div>
+        <div><dt>{{ translate('使用许可') }}</dt><dd>{{ currentProjectCase.provenance.license }}</dd></div>
       </dl>
-      <el-button type="primary" :disabled="disabled" @click="emit('copyProjectCase')">{{ translate('用同款制作') }}</el-button>
+      <el-button type="primary" :disabled="disabled" @click="startProjectCase">{{ translate('用同款制作') }}</el-button>
     </article>
     <article v-else-if="caseRoute" class="caseDetail">
       <router-link to="/home">{{ translate('返回案例列表') }}</router-link>
@@ -40,6 +40,11 @@
       <p v-else>{{ translate('未找到案例') }}</p>
     </article>
     <template v-else>
+    <router-link class="promoCard" :to="{ name: 'marketCase', params: { caseId: productPromoCase.id } }">
+      <video :src="productPromoCase.preview" muted playsinline preload="metadata" aria-hidden="true" />
+      <span><strong>{{ productPromoCase.name }}</strong><small>{{ productPromoCase.summary }}</small></span>
+      <icon-chevron-right :size="18" aria-hidden="true" />
+    </router-link>
     <router-link class="projectCaseLink" :to="{ name: 'marketCase', params: { caseId: projectCase.id } }">{{ projectCase.name }} · {{ translate('可编辑工程') }}</router-link>
     <section class="storeSection heroSection" aria-labelledby="latestTitle">
       <div class="sectionHeader">
@@ -170,7 +175,7 @@ import { IconChevronLeft, IconChevronRight, IconPuzzle, IconX } from "@tabler/ic
 import http from "@/lib/http";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute, useRouter } from "vue-router";
-import { caseThemes, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
+import { caseThemes, productPromoCase, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 
 type InstalledSkill = { name: string; displayName: string; description: string; builtin: boolean; enabled: boolean; version: string };
 
@@ -180,12 +185,17 @@ const emit = defineEmits<{
   manage: [];
   openTemplate: [item: TemplateStructure, theme?: CaseThemeId];
   copyProjectCase: [];
+  createProductPromo: [];
 }>();
 
 const route = useRoute();
 const router = useRouter();
 const caseRoute = computed(() => route.name === "marketCase");
-const isProjectCase = computed(() => route.params.caseId === projectCase.id);
+const currentProjectCase = computed(() => [productPromoCase, projectCase].find(item => item.id === route.params.caseId));
+function startProjectCase() {
+  if (currentProjectCase.value?.id === productPromoCase.id) emit("createProductPromo");
+  else emit("copyProjectCase");
+}
 const currentCase = computed(() => templateCatalog.find(item => item.id === route.params.caseId));
 const selectedTheme = ref<CaseThemeId>();
 const casePreview = computed(() => `/cases/${currentCase.value?.id === "vertical-beat" && selectedTheme.value || currentCase.value?.id}.mp4`);
@@ -677,6 +687,24 @@ watch(() => props.active, active => { if (active) void loadSkills(); }, { immedi
 :global(.appDetailDialog .el-dialog__header) { display: none; }
 
 :global(.appDetailDialog .el-dialog__body) { padding: 0; }
+
+.promoCard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-block: 12px 20px;
+  padding: 12px 16px;
+  color: var(--el-text-color-primary);
+  background: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--ui-radius);
+  text-decoration: none;
+
+  &:hover, &:focus-visible { border-color: var(--el-color-primary); }
+  video { width: clamp(72px, 20vw, 180px); aspect-ratio: 16 / 9; background: #15161a; border-radius: 6px; }
+  span { display: grid; gap: 5px; flex: 1; }
+  small { color: var(--el-text-color-secondary); }
+}
 
 .caseDetail {
   display: grid;

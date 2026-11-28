@@ -492,16 +492,37 @@ function receiveOpenFilm(event: Event) {
     emit("sendToCanvas", result.video, request.directory, request.canvasKey);
   } else ElMessage.error(result.error ?? translate("剪辑编辑器请求失败"));
 }
-function openStudio(videoPath?: string) {
+function releaseInitialStudioOpen() {
   // 自动打开空剪辑器时，优先处理用户主动发送的素材。
-  if (videoPath && openFilmRequest?.initialOpen) {
-    openFilmRequest = undefined;
-    clearTimeout(openFilmTimer);
-    openFilmLoading.value = false;
-  }
+  if (!openFilmRequest?.initialOpen) return;
+  openFilmRequest = undefined;
+  clearTimeout(openFilmTimer);
+  openFilmLoading.value = false;
+}
+function openStudio(videoPath?: string) {
+  if (videoPath) releaseInitialStudioOpen();
   if (!requestStudio("open", { videoPath })) return false;
   legacyTimelineSelected.value = false;
   return true;
+}
+async function sendProjectVideo(video: StudioVideo) {
+  if (!openFilmAvailable.value) {
+    await timeline.appendCanvasVideo(video);
+    return { timeline: "embedded" as const };
+  }
+  releaseInitialStudioOpen();
+  if (openFilmLoading.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
+  openFilmLoading.value = true;
+  try {
+    const result = await awaitStudioResponse({ action: "open", videoPath: video.path }, 150_000);
+    if (!result.url) throw new Error(result.error || translate("发送到剪辑失败"));
+    legacyTimelineSelected.value = false;
+    if (openFilmUrl.value === result.url) studioFrameRevision.value++;
+    openFilmUrl.value = result.url;
+    return { timeline: "openFilm" as const };
+  } finally {
+    openFilmLoading.value = false;
+  }
 }
 async function importStudioLegacy() {
   const directory = props.directory;
@@ -994,7 +1015,7 @@ function getSelectedVideo() {
 function sendSelectedToCanvas() {
   emit("sendToCanvas");
 }
-defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline });
+defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, sendProjectVideo, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline });
 </script>
 
 <style scoped lang="scss">

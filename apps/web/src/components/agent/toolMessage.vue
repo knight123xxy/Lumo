@@ -39,7 +39,7 @@ import chatReasoning from "@tdesign-vue-next/chat/es/chat-reasoning";
 import type { AgentToolCall } from "@lumo/server/agent/types";
 import messageMarkdown from "@/components/messageMarkdown.vue";
 import marketInstallApproval from "./marketInstallApproval.vue";
-import { projectCase, templateCatalog } from "@lumo/server/templateCatalog";
+import { productPromoCase, projectCase, templateCatalog } from "@lumo/server/templateCatalog";
 
 const { tool, directory, toolSessionId } = defineProps<{ tool: AgentToolCall; directory?: string; toolSessionId?: string }>();
 const emit = defineEmits<{ copy: [content: string] }>();
@@ -87,7 +87,7 @@ const marketCases = computed(() => {
   try {
     const matches: unknown = JSON.parse(tool.result);
     if (!Array.isArray(matches)) return [];
-    return [...templateCatalog, projectCase].filter(item => matches.some(match => match?.id === item.id));
+    return [...templateCatalog, projectCase, productPromoCase].filter(item => matches.some(match => match?.id === item.id));
   } catch { return []; }
 });
 

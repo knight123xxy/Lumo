@@ -2,6 +2,7 @@ import { z } from "zod";
 import { canvasOperations } from "@lumo/tool-canvas/runtime";
 import { pluginDevelopmentSchema } from "@/lib/pluginDevelopment";
 import type { CanvasInfo, CanvasContext } from "@lumo/tools-scaffold/runtime";
+import { inputSchema as productPromoInput } from "@/utils/productPromo";
 import { asrRequestSchema } from "@lumo/tools-scaffold/runtime";
 import type { AgentEvent } from "@/agent/runtime/types";
 
@@ -26,6 +27,12 @@ export const timelineOperations = {
   setTimelineClipVolume: z.strictObject({ clipId: timelineClipId, volume: z.number().min(0).max(2) }),
 };
 
+export const productPromoOperations = {
+  openProductPromo: z.strictObject({}),
+  runProductPromo: z.strictObject({ action: z.enum(["get", "save", "preview", "export"]), input: productPromoInput.optional() }),
+  sendProductPromoToTimeline: z.strictObject({}),
+};
+
 export const automaticFilmSchema = z.strictObject({ topic: z.string().trim().min(1).max(1000), videoPaths: z.array(z.string().min(1).max(1024)).min(1).max(8) });
 
 type CanvasResult = { result?: unknown; error?: string; cancelled?: boolean; unavailable?: boolean };
@@ -45,7 +52,9 @@ export function createCanvasContext(cwd: string, canvas: CanvasInfo, send: (even
       const pending = queue.then(() => {
         if (disposed) throw new Error("画布调用所属对话已结束");
         signal?.throwIfAborted();
-        const schema = canvas.embeddedTimeline && Object.hasOwn(timelineOperations, request.name)
+        const schema = canvas.productPromo && Object.hasOwn(productPromoOperations, request.name)
+          ? productPromoOperations[request.name as keyof typeof productPromoOperations]
+          : canvas.embeddedTimeline && Object.hasOwn(timelineOperations, request.name)
           ? timelineOperations[request.name as keyof typeof timelineOperations]
           : request.name === "developPlugin" ? pluginDevelopmentSchema
           : request.name === "setStudioClipVolume" && canvas.studioSelection ? studioVolumeSchema
@@ -73,7 +82,7 @@ export function createCanvasContext(cwd: string, canvas: CanvasInfo, send: (even
           };
           const abort = () => finish({ error: signal?.reason instanceof Error ? signal.reason.message : "画布调用已取消" });
           // ACT: 音频按实际时长播放，转写由浏览器检测停滞与收尾超时，仍接受本轮取消。
-          const timer = request.name === "transcribeAudio" ? undefined : setTimeout(() => finish({ error: "画布调用超时，请确认画布仍然打开", unavailable: true }), ["createAutomaticFilm", "tightenTimelineSpeech", "subtitleTimelineSpeech", "exportTimelineMp4"].includes(request.name) ? 21 * 60_000 : request.name === "developPlugin" ? 360000 : 120000);
+          const timer = request.name === "transcribeAudio" ? undefined : setTimeout(() => finish({ error: "画布调用超时，请确认画布仍然打开", unavailable: true }), ["runProductPromo", "createAutomaticFilm", "tightenTimelineSpeech", "subtitleTimelineSpeech", "exportTimelineMp4"].includes(request.name) ? 21 * 60_000 : request.name === "developPlugin" ? 360000 : 120000);
           pendingCalls.set(callId, { cwd, finish });
           activeCalls.add(callId);
           signal?.addEventListener("abort", abort, { once: true });
