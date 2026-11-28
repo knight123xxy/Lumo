@@ -21,6 +21,7 @@ export const timelineOperations = {
     .refine(({ start, end }) => end > start, "出点必须晚于入点"),
   tightenTimelineSpeech: z.strictObject({ clipId: timelineClipId, mode: z.enum(["tighten", "speedUp"]) }),
   subtitleTimelineSpeech: z.strictObject({ clipId: timelineClipId }),
+  subtitleTimelineFromScript: z.strictObject({ clipId: timelineClipId, script: z.string().trim().min(1).max(5000) }),
   exportTimelineMp4: z.strictObject({}),
   setTimelineClipVolume: z.strictObject({ clipId: timelineClipId, volume: z.number().min(0).max(2) }),
 };

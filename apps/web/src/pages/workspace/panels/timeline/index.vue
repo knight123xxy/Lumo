@@ -916,8 +916,9 @@ async function callEmbeddedTimeline(request: { name: string; args: Record<string
   if (!expected || (expected.kind !== "video" && expected.kind !== "audio")) throw new Error("请先读取并指定视频或音频片段");
   const selected = selection.value;
   const name = assets.value.find(asset => asset.path === expected.source)?.name || expected.source.split(/[\\/]/).at(-1) || expected.id;
-  if (request.name === "tightenTimelineSpeech" || request.name === "subtitleTimelineSpeech") {
+  if (request.name === "tightenTimelineSpeech" || request.name === "subtitleTimelineSpeech" || request.name === "subtitleTimelineFromScript") {
     const tightening = request.name === "tightenTimelineSpeech";
+    const script = request.name === "subtitleTimelineFromScript" ? request.args.script : undefined;
     const validateClip = () => {
       checkContext();
       if (selection.value !== selected || !tracks.value.some(track => track.clips.includes(expected))) {
@@ -934,8 +935,10 @@ async function callEmbeddedTimeline(request: { name: string; args: Record<string
     };
     if (tightening && mode !== "tighten" && mode !== "speedUp") throw new Error("口播处理模式无效");
     validateClip();
-    const title = tightening ? translate(mode === "speedUp" ? "加速停顿" : "剪沉默") : translate("识别字幕");
-    const confirmed = await ElMessageBox.confirm(name, title).then(() => true, () => false);
+    const title = tightening ? translate(mode === "speedUp" ? "加速停顿" : "剪沉默") : translate(request.name === "subtitleTimelineFromScript" ? "按文稿生成字幕" : "识别字幕");
+    if (request.name === "subtitleTimelineFromScript" && (typeof script !== "string" || !script.trim() || script.length > 5000)) throw new Error("文稿长度需为 1–5000 字");
+    const confirmed = await ElMessageBox.confirm(request.name === "subtitleTimelineFromScript" ? `${
+      `${name}\n\n${String(script).trim().slice(0, 120)}${String(script).trim().length > 120 ? "…" : ""}`}` : name, title).then(() => true, () => false);
     if (!confirmed) return { status: "cancelled", clipId: expected.id };
     validateClip();
     if (busy.value || savingAgentEdit.value) throw new Error("剪辑工程正在处理，请稍后重试");
@@ -943,7 +946,9 @@ async function callEmbeddedTimeline(request: { name: string; args: Record<string
     try {
       const result = tightening && (mode === "tighten" || mode === "speedUp")
         ? await timeline.silenceEdit(mode, expected.id, operationSignal, validateClip)
-        : await timeline.generateSubtitles(expected.id, operationSignal, validateClip);
+        : request.name === "subtitleTimelineFromScript"
+          ? await timeline.subtitleFromScript(expected.id, String(script), operationSignal, validateClip)
+          : await timeline.generateSubtitles(expected.id, operationSignal, validateClip);
       return { status: "silenceCount" in result && !result.silenceCount ? "unchanged" : "saved", clipId: expected.id, ...result };
     } finally { savingAgentEdit.value = false; }
   }

@@ -631,6 +631,32 @@ export function useTimeline(directory: string) {
     }
   }
 
+  /** 识别服务不可用时的兜底：按用户文稿断句，并按字符数分配片段区间。 */
+  async function subtitleFromScript(clipId: string, script: string, signal = lifetime.signal, check = () => signal.throwIfAborted()) {
+    check();
+    if (!ready.value || busy.value || timelineReadError) throw new Error(timelineReadError || translate("剪辑工程正在处理，请稍后重试"));
+    const clip = findInTracks(clipId)?.clip;
+    if (!clip) throw new Error(translate("未找到片段"));
+    if (clip.kind === "text") throw new Error(translate("文字片段不需要字幕"));
+    const text = script.trim();
+    if (!text) throw new Error("文稿不能为空");
+    const subtitles = splitSubtitleText(text, clip.timelineDuration, clip.timelineStart)
+      .map(segment => createClip({ kind: "text", timelineStart: segment.start, timelineDuration: segment.end - segment.start, text: segment.text }));
+    if (!subtitles.length) throw new Error("文稿无法断句");
+    await saveTimelineChange(() => {
+      if (findInTracks(clipId)?.clip !== clip) throw new Error("口播片段已改变，请重新读取时间线");
+      const next = snapshot(project.value);
+      let track = next.tracks.find(track => track.type === "subtitle");
+      if (!track) { track = createTrack("subtitle"); next.tracks.push(track); }
+      track.clips.push(...subtitles);
+      return next;
+    }, check);
+    const inserted = findInTracks(subtitles[0]!.id);
+    if (inserted) selection.value = { trackId: inserted.trackId, clipId: subtitles[0]!.id };
+    return { subtitleCount: subtitles.length, firstSubtitleId: subtitles[0]!.id, timelineStart: subtitles[0]!.timelineStart,
+      duration: subtitles.reduce((sum, item) => sum + item.timelineDuration, 0) };
+  }
+
   // ---------- 口播自动化（剪沉默 / 加速停顿） ----------
 
   async function silenceEdit(mode: SilenceEditMode, clipId?: string, signal = lifetime.signal, check = () => signal.throwIfAborted()) {
@@ -743,6 +769,7 @@ export function useTimeline(directory: string) {
     undo,
     redo,
     generateSubtitles,
+    subtitleFromScript,
     silenceEdit,
     select(trackId: string, clipId: string) {
       selection.value = { trackId, clipId };
