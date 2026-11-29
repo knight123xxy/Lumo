@@ -38,6 +38,30 @@
         <el-button v-if="studioClipUndo" size="small" @click="undoStudioClipEdit">{{ translate('撤销剪辑片段修改') }}</el-button>
         <el-button v-if="openFilmAvailable && duration" size="small" :loading="preparingLegacyImport" :disabled="!timeline.ready.value || busy || openFilmLoading" @click="importStudioLegacy">{{ translate('复制旧时间线到剪辑编辑器') }}</el-button>
         <el-button v-if="openFilmAvailable" size="small" :loading="openFilmLoading" :disabled="busy" @click="openStudio()">{{ translate('打开剪辑编辑器') }}</el-button>
+        <el-dropdown trigger="click" placement="bottom-end" @command="applyDeskPreset">
+          <button class="layoutButton" type="button" :aria-label="translate('布局预设')" :title="translate('布局预设')">
+            <icon-layout-grid :size="15" aria-hidden="true" />{{ translate(deskPresets[desk.preset].label) }}<icon-chevron-down :size="13" aria-hidden="true" />
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="(item, key) in deskPresets" :key="key" :command="key">
+                <span class="layoutItem" :class="{ checked: desk.preset === key }">{{ translate(item.label) }}</span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-dropdown trigger="click" placement="bottom-end" @command="toggleDeskPanel">
+          <button class="barButton" type="button" :aria-label="translate('面板')" :title="translate('面板')">
+            <icon-layout-sidebar-right :size="16" aria-hidden="true" />
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="panel in deskPanels" :key="panel.id" :command="panel.id" :disabled="!!panel.phase">
+                <span class="layoutItem" :class="{ checked: desk.panels[panel.id] }">{{ translate(panel.label) }}<em v-if="panel.phase">{{ translate('阶段') }}{{ panel.phase }}</em></span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <el-button class="exportButton" type="primary" size="small" :disabled="!duration || busy" @click="exportVisible = true">
           <icon-download :size="15" />
           {{ translate("导出") }}
@@ -47,39 +71,72 @@
     </header>
 
     <p v-if="timeline.error.value && !openFilmUrl" class="timelineError" role="alert">{{ timeline.error.value }}</p>
-    <div v-show="!openFilmUrl" class="timelineBody" :class="{ sidesSwapped: panes.swapped }">
-      <div v-show="panes.assets" class="leftPane">
-        <div class="leftTabs" role="tablist" :aria-label="translate('剪辑面板')">
-          <button class="leftTab" :class="{ active: leftTab === 'assets' }" type="button" role="tab" @click="leftTab = 'assets'">{{ translate("素材") }}</button>
-          <button class="leftTab" :class="{ active: leftTab === 'effects' }" type="button" role="tab" @click="leftTab = 'effects'">{{ translate('效果') }}</button>
-          <button class="leftTab" :class="{ active: leftTab === 'styles' }" type="button" role="tab" @click="leftTab = 'styles'">{{ translate("风格") }}</button>
-        </div>
-        <assetLibrary v-show="leftTab === 'assets'" class="assetPane" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
-        <form v-show="leftTab === 'effects'" class="effectForm assetPane" @submit.prevent="addLowerThird">
-          <el-select v-model="effectId" :aria-label="translate('效果样式')" :disabled="busy">
-            <el-option v-for="effect in effects" :key="effect.id" :label="effect.name" :value="effect.id" />
-          </el-select>
-          <p v-if="activeEffect" class="effectSummary">{{ activeEffect.summary }}</p>
-          <el-input v-model="effectKicker" :aria-label="translate('栏目')" :placeholder="translate('栏目')" :maxlength="32" :disabled="busy" />
-          <el-input v-model="effectName" :aria-label="translate('标题')" :placeholder="translate('标题')" :maxlength="64" :disabled="busy" />
-          <el-button nativeType="submit" type="primary" :loading="busy" :disabled="!timeline.ready.value || !effectKicker.trim() || !effectName.trim()">{{ translate('添加到动效轨') }}</el-button>
-        </form>
-        <stylePanel v-show="leftTab === 'styles'" class="assetPane" :currentStyle="project.style" @apply-style="onApplyStyle" />
+    <div v-show="!openFilmUrl" class="timelineBody" :class="{ timelineTall: tallTimeline, portraitPreview: desk.preset === 'portrait' }">
+      <div class="deskRow">
+        <section v-show="desk.panels.media" class="leftPane" :style="{ width: `${desk.leftWidth}px` }" :aria-label="translate('媒体与素材')">
+          <div class="paneTabs" role="tablist" :aria-label="translate('媒体与素材面板')">
+            <button class="paneTab" :class="{ active: desk.leftTab === 'media' }" type="button" role="tab" :aria-selected="desk.leftTab === 'media'" @click="desk.leftTab = 'media'">{{ translate('媒体池') }}</button>
+            <button class="paneTab" :class="{ active: desk.leftTab === 'library' }" type="button" role="tab" :aria-selected="desk.leftTab === 'library'" @click="desk.leftTab = 'library'">{{ translate('素材库') }}</button>
+            <button class="paneTab" :class="{ active: desk.leftTab === 'transcript' }" type="button" role="tab" :aria-selected="desk.leftTab === 'transcript'" disabled :title="translate('文字稿将在阶段 3 提供')">{{ translate('文字稿') }}<em>{{ translate('阶段3') }}</em></button>
+          </div>
+          <assetLibrary v-show="desk.leftTab === 'media'" class="assetPane" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
+
+          <div v-show="desk.leftTab === 'library'" class="libraryPane">
+          <form class="effectForm assetPane" @submit.prevent="addLowerThird">
+            <el-select v-model="effectId" :aria-label="translate('效果样式')" :disabled="busy">
+              <el-option v-for="effect in effects" :key="effect.id" :label="effect.name" :value="effect.id" />
+            </el-select>
+            <p v-if="activeEffect" class="effectSummary">{{ activeEffect.summary }}</p>
+            <el-input v-model="effectKicker" :aria-label="translate('栏目')" :placeholder="translate('栏目')" :maxlength="32" :disabled="busy" />
+            <el-input v-model="effectName" :aria-label="translate('标题')" :placeholder="translate('标题')" :maxlength="64" :disabled="busy" />
+            <el-button nativeType="submit" type="primary" :loading="busy" :disabled="!timeline.ready.value || !effectKicker.trim() || !effectName.trim()">{{ translate('添加到动效轨') }}</el-button>
+          </form>
+          <stylePanel class="assetPane" :currentStyle="project.style" @apply-style="onApplyStyle" />
+          </div>
+          <p v-if="desk.leftTab === 'transcript'" class="paneEmpty">{{ translate('文字稿将在阶段 3 提供；当前可先在字幕轨编辑。') }}</p>
+        </section>
+        <div v-show="desk.panels.media && (desk.panels.preview || desk.panels.inspector)" class="paneSplitter" role="separator" aria-orientation="vertical" :aria-label="translate('调整媒体栏宽度')" @pointerdown="startDeskResize('left', $event)" />
+        <section v-show="desk.panels.preview" class="previewColumn" :aria-label="translate('预览')">
+          <div class="paneTabs"><span class="paneTitle">{{ translate('预览') }}</span><em class="paneSource">{{ previewSourceLabel }}</em></div>
+          <div class="previewFrame">
+            <previewPlayer
+              class="previewPane"
+              :directory="directory"
+              :clip="previewClip"
+              :effects="previewEffects"
+              :aspect="project.width / project.height"
+              :playhead="playhead"
+              :playing="playing"
+              @update-playhead="setPlayhead"
+              @update-playing="setPlaying" />
+          </div>
+        </section>
+        <div v-show="desk.panels.preview && desk.panels.inspector" class="paneSplitter" role="separator" aria-orientation="vertical" :aria-label="translate('调整检查器宽度')" @pointerdown="startDeskResize('right', $event)" />
+        <section v-show="desk.panels.inspector" class="rightPane" :style="{ width: `${desk.rightWidth}px` }" :aria-label="translate('检查器')">
+          <div class="paneTabs" role="tablist" :aria-label="translate('检查器面板')">
+            <button class="paneTab" :class="{ active: desk.rightTab === 'inspector' }" type="button" role="tab" :aria-selected="desk.rightTab === 'inspector'" @click="desk.rightTab = 'inspector'">{{ translate('检查器') }}</button>
+            <button class="paneTab" type="button" role="tab" disabled :title="translate('撤销历史将在阶段 4 提供')">{{ translate('撤销历史') }}<em>{{ translate('阶段4') }}</em></button>
+          </div>
+        <propertyPanel
+          v-if="desk.rightTab === 'inspector'"
+          class="propertyPane"
+          :clip="selectedClip ?? null"
+          :busy="busy"
+          @update-speed="timeline.setSpeed(selectedClip!.id, $event)"
+          @update-volume="timeline.setVolume(selectedClip!.id, $event)"
+          @update-fade="onUpdateFade"
+          @update-filter="timeline.setFilter(selectedClip!.id, $event)"
+          @update-crop="timeline.setCrop(selectedClip!.id, $event)"
+          @send-to-canvas="sendSelectedToCanvas()"
+          @update-text="onUpdateText"
+          @update-range="onUpdateRange"
+          @remove-clip="timeline.removeClip($event)"
+          @split="timeline.splitSelected()"
+          @generate-subtitles="onGenerateSubtitles" />
+        </section>
       </div>
 
-      <div class="centerPane">
-        <previewPlayer
-          v-show="panes.preview"
-          class="previewPane"
-          :directory="directory"
-          :clip="previewClip"
-          :effects="previewEffects"
-          :aspect="project.width / project.height"
-          :playhead="playhead"
-          :playing="playing"
-          @update-playhead="setPlayhead"
-          @update-playing="setPlaying" />
-
+      <div v-show="desk.panels.timeline" class="timelineArea">
         <div class="toolbar" role="toolbar" aria-label="剪辑工具">
           <el-tooltip :content="translate('选择')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" @click="timeline.clearSelection()"><icon-pointer :size="16" /></el-button>
@@ -88,7 +145,7 @@
             <el-button class="toolButton" text size="small" :disabled="!selectedClip" @click="timeline.splitSelected()"><icon-scissors :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('变速')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" @click="propertyVisible = true"><icon-gauge :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" @click="desk.panels.inspector = true"><icon-gauge :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('剪沉默')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :disabled="!canSilenceEdit" @click="onSilenceEdit('tighten')"><icon-eraser :size="16" /></el-button>
@@ -100,10 +157,10 @@
             <el-button class="toolButton" text size="small" :disabled="!selectedClip || (selectedClip.kind !== 'video' && selectedClip.kind !== 'audio')" @click="onGenerateSubtitles"><icon-subtitles :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('调色')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" @click="propertyVisible = true"><icon-palette :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" @click="desk.panels.inspector = true"><icon-palette :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('配音')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" @click="propertyVisible = true"><icon-microphone :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" @click="desk.panels.inspector = true"><icon-microphone :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('删除（Delete）')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :disabled="!selectedClip" @click="timeline.removeSelected()"><icon-trash :size="16" /></el-button>
@@ -135,24 +192,6 @@
           </div>
         </div>
       </div>
-
-      <propertyPanel
-        v-if="propertyVisible && panes.properties"
-        class="propertyPane"
-        :clip="selectedClip ?? null"
-        :busy="busy"
-        @update-speed="timeline.setSpeed(selectedClip!.id, $event)"
-        @update-volume="timeline.setVolume(selectedClip!.id, $event)"
-        @update-fade="onUpdateFade"
-        @update-filter="timeline.setFilter(selectedClip!.id, $event)"
-        @update-crop="timeline.setCrop(selectedClip!.id, $event)"
-        @send-to-canvas="sendSelectedToCanvas()"
-        @update-text="onUpdateText"
-        @update-range="onUpdateRange"
-        @remove-clip="timeline.removeClip($event)"
-        @split="timeline.splitSelected()"
-        @generate-subtitles="onGenerateSubtitles" />
-      <el-button v-else class="propertyToggle" text size="small" :aria-label="translate('显示属性面板')" @click="propertyVisible = true"><icon-chevron-left :size="16" /></el-button>
     </div>
 
     <section v-if="openFilmUrl" class="embeddedEditor" :aria-label="translate('剪辑工作区')">
@@ -225,7 +264,10 @@ import exportDialog from "./components/exportDialog.vue";
 import stylePanel from "./components/stylePanel.vue";
 import { type SilenceEditMode } from "./timelineSilence";
 import type { AssetItem, FilmImportDraft, ProjectStyle, TrackType } from "./timelineTypes";
-import type { WorkspacePanes } from "../../workspaceLayout";
+import {
+  applyDeskPreset as applyDeskPresetLayout, deskDefaults, deskLimits, deskPanels, deskPresets,
+  normalizeDeskState, type DeskPanel, type DeskPreset, type DeskState,
+} from "./editingDesk";
 
 type StudioClipTransfer = { inPoint: number; outPoint: number; speed: number; volume: number; fadeIn?: number; fadeOut?: number };
 type StudioVideo = { path: string; name: string; mimeType: string };
@@ -236,9 +278,7 @@ type StudioClipEdit = { clipId: string; field: StudioClipField; value: StudioCli
 type OpenFilmMessage = { requestId: string; regionPng?: string; clipEdit?: StudioClipEdit; url?: string; error?: string; clips?: StudioClip[]; video?: StudioVideo };
 type StudioAction = "open" | "listVideos" | "copyVideo" | "renderVideo" | "renderRange" | "importDraft" | "importLegacy" | "setClipProperty" | "captureRegion";
 
-const props = withDefaults(defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string; panes?: WorkspacePanes }>(), {
-  panes: () => ({ assets: true, properties: true, preview: true, swapped: false }),
-});
+const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string }>();
 const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
 
 const workspaceStore = useWorkspaceStore();
@@ -659,9 +699,58 @@ function sendStudioSilence() {
   requestStudio("open", { videoPath: studioSilenceOutput.value, clipTiming });
 }
 
-const propertyVisible = ref(true);
+// 剪辑台布局：预设只在七个面板间重排，随项目保存到 editingDesk.json。
+const deskFile = "editingDesk.json";
+const desk = ref<DeskState>({ ...deskDefaults, panels: { ...deskDefaults.panels } });
+const tallTimeline = computed(() => desk.value.preset === "finecut" || desk.value.preset === "nle");
+const previewSourceLabel = computed(() => {
+  const clip = selectedClip.value;
+  if (!clip) return project.value.name;
+  return clip.text || clip.source.split(/[\\/]/).at(-1) || project.value.name;
+});
+let deskSaveTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleDeskSave() {
+  clearTimeout(deskSaveTimer);
+  deskSaveTimer = setTimeout(() => {
+    void useWorkspaceFiles(props.directory).writeJson(deskFile, desk.value).catch(() => console.warn("剪辑台布局保存失败"));
+  }, 300);
+}
+async function loadDeskLayout() {
+  try {
+    desk.value = normalizeDeskState(await useWorkspaceFiles(props.directory).readJson(deskFile));
+  } catch {
+    // 首次打开或文件损坏时使用默认布局。
+  }
+}
+function applyDeskPreset(preset: string) {
+  desk.value = applyDeskPresetLayout(desk.value, preset as DeskPreset);
+  scheduleDeskSave();
+}
+function toggleDeskPanel(id: string) {
+  const panel = deskPanels.find(item => item.id === id);
+  if (!panel || panel.phase) return;
+  desk.value = { ...desk.value, panels: { ...desk.value.panels, [panel.id]: !desk.value.panels[panel.id] } };
+  scheduleDeskSave();
+}
+function startDeskResize(side: "left" | "right", event: PointerEvent) {
+  event.preventDefault();
+  const startX = event.clientX;
+  const start = side === "left" ? desk.value.leftWidth : desk.value.rightWidth;
+  const [min, max] = side === "left" ? [deskLimits.leftMin, deskLimits.leftMax] : [deskLimits.rightMin, deskLimits.rightMax];
+  const move = (moveEvent: PointerEvent) => {
+    const delta = side === "left" ? moveEvent.clientX - startX : startX - moveEvent.clientX;
+    const next = Math.min(max, Math.max(min, Math.round(start + delta)));
+    desk.value = side === "left" ? { ...desk.value, leftWidth: next } : { ...desk.value, rightWidth: next };
+  };
+  const finish = () => {
+    window.removeEventListener("pointermove", move);
+    scheduleDeskSave();
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", finish, { once: true });
+}
+watch(() => props.directory, () => { void loadDeskLayout(); });
 const exportVisible = ref(false);
-const leftTab = ref<"assets" | "styles" | "effects">("assets");
 const timelineScrollRef = ref<HTMLElement>();
 const timelineInnerRef = ref<HTMLElement>();
 
@@ -759,7 +848,7 @@ function onDrop(event: DragEvent) {
 
 function editText(clipId: string) {
   timeline.select("", clipId);
-  propertyVisible.value = true;
+  desk.value = { ...desk.value, panels: { ...desk.value.panels, inspector: true } };
 }
 
 function onMoveClip(clipId: string, timelineStart: number) {
@@ -879,7 +968,7 @@ watch([timelineActive, openFilmAvailable, timeline.ready], ([active, available, 
   if (marketTemplateVisible.value || route.query.template || timeline.error.value || studioDraft.value || assets.value.length || tracks.value.some(track => track.clips.length)) return;
   openStudio();
 }, { flush: "post" });
-onMounted(() => { void timeline.load(); void loadEffects(); });
+onMounted(() => { void loadDeskLayout(); void timeline.load(); void loadEffects(); });
 onScopeDispose(() => timeline.dispose());
 
 const savingAgentEdit = ref(false);
@@ -1124,6 +1213,24 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       align-items: center;
       gap: 10px;
 
+      .layoutButton {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
+        color: var(--el-text-color-regular);
+        font: inherit;
+        font-size: 12px;
+        background: transparent;
+        border: 1px solid var(--el-border-color);
+        border-radius: 8px;
+        cursor: pointer;
+
+        &:hover { color: var(--el-text-color-primary); border-color: var(--el-border-color-dark); }
+        &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
+      }
+
       .actionGroup {
         display: flex;
         gap: 2px;
@@ -1152,53 +1259,115 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   .timelineBody {
     display: flex;
     flex: 1;
+    flex-direction: column;
     min-height: 0;
 
-    &.sidesSwapped { flex-direction: row-reverse; }
-
-    .leftPane {
+    .deskRow {
       display: flex;
-      flex-direction: column;
-      flex: 0 0 240px;
+      flex: 1;
+      min-height: 0;
       min-width: 0;
+    }
 
-      .leftTabs {
-        display: flex;
-        flex: 0 0 32px;
-        border-bottom: 1px solid var(--el-border-color-lighter);
+    .paneTabs {
+      display: flex;
+      flex: 0 0 32px;
+      align-items: center;
+      min-width: 0;
+      border-bottom: 1px solid var(--el-border-color-lighter);
 
-        .leftTab {
-          flex: 1;
-          border: 0;
-          background: transparent;
-          color: var(--el-text-color-secondary);
-          font-size: 12px;
-          cursor: pointer;
+      .paneTab {
+        flex: 0 1 auto;
+        min-width: 0;
+        padding: 0 10px;
+        overflow: hidden;
+        color: var(--el-text-color-secondary);
+        font: inherit;
+        font-size: 12px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        background: transparent;
+        border: 0;
+        cursor: pointer;
 
-          &.active {
-            color: var(--el-color-primary);
-            box-shadow: inset 0 -2px 0 var(--el-color-primary);
-          }
-        }
+        &.active { color: var(--el-color-primary); box-shadow: inset 0 -2px 0 var(--el-color-primary); }
+        &:disabled { cursor: not-allowed; opacity: .5; }
+        em { margin-left: 4px; font-size: 11px; font-style: normal; }
       }
 
-      .assetPane {
-        flex: 1;
-        min-width: 0;
-        min-height: 0;
+      .paneTitle { padding: 0 10px; color: var(--el-text-color-secondary); font-size: 12px; }
+      .paneSource { flex: 1; min-width: 0; padding-right: 10px; overflow: hidden; color: var(--el-text-color-regular); font-size: 12px; font-style: normal; text-align: end; white-space: nowrap; text-overflow: ellipsis; }
+    }
+
+    .leftPane, .rightPane {
+      display: flex;
+      flex-direction: column;
+      flex: 0 0 auto;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .leftPane { max-width: 46%; }
+    .rightPane { max-width: 46%; }
+
+    .assetPane { flex: 1; min-width: 0; min-height: 0; }
+
+    .libraryPane {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      overflow: auto;
+    }
+
+    .paneEmpty { margin: 0; padding: 14px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+
+    .paneSplitter {
+      flex: 0 0 6px;
+      cursor: col-resize;
+      background: transparent;
+      border-inline-start: 1px solid var(--el-border-color-lighter);
+      touch-action: none;
+
+      &:hover { background: var(--el-fill-color); }
+      &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+    }
+
+    .previewColumn {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+
+      .previewFrame { display: flex; flex: 1; min-height: 0; min-width: 0; }
+      .previewPane { flex: 1; min-height: 0; }
+    }
+
+    &.portraitPreview .previewFrame {
+      align-items: center;
+      justify-content: center;
+
+      .previewPane {
+        flex: 0 1 auto;
+        height: 100%;
+        aspect-ratio: 9 / 16;
+        max-width: 100%;
+        border: 1px solid var(--el-border-color-lighter);
+        border-radius: 8px;
+        overflow: hidden;
       }
     }
 
-    .centerPane {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-width: 0;
+    .propertyPane { flex: 1; min-width: 0; min-height: 0; }
 
-      .previewPane {
-        flex: 1;
-        min-height: 180px;
-      }
+    .timelineArea {
+      display: flex;
+      flex: 0 0 auto;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      border-top: 1px solid var(--el-border-color-lighter);
 
       .toolbar {
         display: flex;
@@ -1206,13 +1375,10 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         gap: 2px;
         flex: 0 0 36px;
         padding: 0 8px;
-        border-top: 1px solid var(--el-border-color-lighter);
+        overflow-x: auto;
         border-bottom: 1px solid var(--el-border-color-lighter);
 
-        .toolButton {
-          margin-left: 0;
-          padding: 5px;
-        }
+        .toolButton { flex-shrink: 0; margin-left: 0; padding: 5px; }
       }
 
       .timelineScroll {
@@ -1249,39 +1415,37 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       }
     }
 
-    .propertyPane {
-      flex: 0 0 260px;
-      min-width: 0;
-    }
-
-    .propertyToggle {
-      position: absolute;
-      top: 50%;
-      right: 0;
-      z-index: 3;
-      margin-left: 0;
-    }
+    &.timelineTall .timelineArea .timelineScroll { flex-basis: 56vh; }
   }
 
   @container timelineWorkspace (max-width: 760px) {
     .topBar .projectName { min-width: 96px; }
-    .topBar .topActions, .timelineBody .centerPane .toolbar {
-      min-width: 0;
-      overflow-x: auto;
-    }
-    .topBar .topActions .actionGroup,
-    .timelineBody .centerPane .toolbar .toolButton { flex-shrink: 0; }
+    .topBar .topActions { min-width: 0; overflow-x: auto; }
+    .topBar .topActions .actionGroup { flex-shrink: 0; }
 
     .timelineBody {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr) auto;
+      .deskRow {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+        overflow-y: auto;
+      }
 
-      .centerPane { grid-column: 1 / -1; grid-row: 1; }
-      .leftPane, .propertyPane { height: min(26dvh, 220px); }
-      .centerPane .previewPane { min-height: 0; }
-      .centerPane .timelineScroll { flex-basis: min(30dvh, 240px); }
+      .previewColumn { grid-column: 1 / -1; grid-row: 1; min-height: min(32dvh, 280px); }
+      .paneSplitter { display: none; }
+      .leftPane, .rightPane { width: auto !important; max-width: none; height: min(26dvh, 220px); }
+      .timelineArea .timelineScroll { flex-basis: min(30dvh, 240px); }
+      &.timelineTall .timelineArea .timelineScroll { flex-basis: min(46dvh, 360px); }
     }
   }
+}
+
+:global(.layoutItem) {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+
+  &.checked::before { content: "✓"; color: var(--el-color-primary); font-size: 12px; }
+  em { margin-left: 4px; color: var(--el-text-color-secondary); font-size: 11px; font-style: normal; }
 }
 </style>

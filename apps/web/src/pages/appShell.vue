@@ -44,6 +44,10 @@
         </template>
       </template>
     </agentColumn>
+    <button v-if="route.path === '/workspace' && workspaceStore.project && !agentVisible" class="agentReveal" type="button"
+      :aria-label="translate('展开 Agent 栏')" :title="translate('展开 Agent 栏')" @click="agentVisible = true">
+      <icon-layout-sidebar-right-expand :size="16" aria-hidden="true" />
+    </button>
     <div class="shellContent">
       <router-view v-slot="{ Component }">
         <component :is="Component" ref="currentPage" />
@@ -298,6 +302,26 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
       inset-inline-start: auto;
       left: 80px;
     }
+  }
+
+  .agentReveal {
+    position: absolute;
+    inset-block-start: calc(var(--shellHeaderTop) + (var(--shellHeaderHeight) - 26px) / 2);
+    inset-inline-end: 8px;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--el-text-color-secondary);
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+    &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
   }
 
   .shellContent {
