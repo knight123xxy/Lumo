@@ -1,0 +1,205 @@
+{
+  "site": {
+    "name": "Lumo",
+    "lang": "zh-CN",
+    "title": "Lumo · 一句话，做完整部片",
+    "description": "Lumo 把分镜画布、Agent 和时间线放在同一个工作区。从想法到成片，不换工具。",
+    "ogImage": "assets/og.svg",
+    "canonical": "https://lumoai.pro/"
+  },
+  "repo": {
+    "slug": "knight123xxy/Lumo",
+    "url": "https://github.com/knight123xxy/Lumo",
+    "cloneUrl": "https://github.com/knight123xxy/Lumo.git",
+    "releasesUrl": "https://github.com/knight123xxy/Lumo/releases",
+    "docsUrl": "https://github.com/knight123xxy/Lumo#readme",
+    "issuesUrl": "https://github.com/knight123xxy/Lumo/issues",
+    "license": "Apache-2.0"
+  },
+  "compute": {
+    "name": "算力汇",
+    "latin": "SUANLIHUI",
+    "url": "https://api.ideamine.cn",
+    "discountLine": "主力模型对官方价 4 折起，按量计费"
+  },
+  "release": {
+    "version": "2.0.0",
+    "size": "约 200 MB",
+    "macos": { "label": "macOS", "note": "Apple Silicon · Intel · 13+" },
+    "windows": { "label": "Windows", "note": "x64 · Windows 10+" }
+  },
+  "announce": {
+    "text": "Lumo 桌面版已发布",
+    "strong": "macOS 与 Windows 同步可用"
+  },
+  "nav": [
+    { "label": "功能", "href": "#features" },
+    { "label": "技能", "href": "#skills" },
+    { "label": "案例", "href": "#showcase" },
+    { "label": "开源", "href": "#opensource" },
+    { "label": "算力", "href": "#compute" },
+    { "label": "文档", "href": "https://github.com/knight123xxy/Lumo#readme", "external": true }
+  ],
+  "hero": {
+    "eyebrow": "画布 · Agent · 时间线，同一个工作区",
+    "titleLead": "一句话，",
+    "titleEm": "做完整部片",
+    "titleTail": "。",
+    "lede": "分镜、生成、精剪、导出，全在一个工作区里完成。你不用在三个软件之间来回倒素材。",
+    "note": "开源 · Apache-2.0 · macOS 13+ 与 Windows 10+ · 不需要显卡",
+    "agentPrompt": "帮我装一下 Lumo 桌面版（GitHub Releases 里下载），再用我的口播视频剪一条：去长停顿、加逐句字幕，出片前给我确认。",
+    "agentTip": "支持 Claude Code、Codex、Cursor 等能执行命令的智能体",
+    "demo": {
+      "title": "新对话 · 口播项目",
+      "user": "把这段口播剪快一点，去掉三秒以上的停顿，加上逐句字幕。",
+      "attach": "口播-素材.mp4 · 08:12",
+      "reply": "已压缩 14 处停顿，删掉 2 分 34 秒。字幕按句拆成 42 条，每条可以单独改。",
+      "chips": ["{b}14{/b} 处停顿", "{b}42{/b} 条字幕", "成片 {b}5:38{/b}", "可撤销"]
+    }
+  },
+  "skills": {
+    "kicker": "Skills",
+    "title": "想做什么，先选一个技能",
+    "desc": "每个技能带着自己的流程和检查项。选完直接开工，不用从空白工程开始。",
+    "items": [
+      { "label": "Talking head", "name": "口播快剪", "desc": "去停顿、去口癖、按句切字幕，保留原素材随时回改。" },
+      { "label": "Product promo", "name": "产品宣传", "desc": "录屏加文案，按痛点、解法、证据、行动四拍出片。" },
+      { "label": "Explainer", "name": "知识讲解", "desc": "提问、拆解、例证、收束，适合科普与课程片段。" },
+      { "label": "Data brief", "name": "数据播报", "desc": "数字、来源、图表、结论，四段结构讲清一个数据。" },
+      { "label": "Short film", "name": "短剧漫剧", "desc": "剧本拆分镜，逐镜生成，人物与场景跨镜头保持一致。" },
+      { "label": "Motion", "name": "MG 动画", "desc": "字卡、转场、片头，代码渲染，改字改色不用重出。" },
+      { "label": "Vertical beat", "name": "竖屏卡点", "desc": "跟随音乐节奏切镜，九种配色主题一键换。" },
+      { "label": "Translate", "name": "视频翻译", "desc": "按句对照改译文，字幕与配音同步更新。" }
+    ],
+    "hint": "左右滑动查看更多"
+  },
+  "showcase": {
+    "kicker": "Showcase",
+    "title": "这些都是用它做出来的",
+    "desc": "每条片子都附可编辑工程，能打开、能改、能重新出片。",
+    "items": [
+      { "img": "cases/product-promo.jpg", "name": "产品宣传 · 20 秒", "desc": "录屏加文案，四拍结构" },
+      { "img": "cases/vertical-beat.jpg", "name": "竖屏卡点 · 8 秒", "desc": "九种配色，一键换风格" },
+      { "img": "cases/knowledge-qa.jpg", "name": "知识讲解 · 8 秒", "desc": "提问、拆解、例证、收束" },
+      { "img": "cases/data-brief.jpg", "name": "数据播报 · 8 秒", "desc": "数字、来源、图表、结论" },
+      { "img": "cases/product-three.jpg", "name": "三段产品片 · 8 秒", "desc": "痛点、解法、证据、行动" },
+      { "img": "cases/lumo-promo.jpg", "name": "产品宣传片 · 15.5 秒", "desc": "附可编辑时间线工程" }
+    ]
+  },
+  "agentSplit": {
+    "kicker": "One workspace",
+    "title": "你的 Agent，<br>就是你的剪辑器",
+    "desc": "它看得到时间线、素材和字幕。你说改哪一段，它直接改那一段，改完你可以撤销。",
+    "bullets": [
+      "理解当前项目：轨道、片段、字幕、工程文件都在上下文里",
+      "改完留痕：每次操作可撤销，确认后才落盘",
+      "能查能引用：@ 素材、@ 片段、@ 画布节点"
+    ],
+    "visualTitle": "Agent 正在改第 2 段",
+    "visualLabels": ["V1 · 3 个片段", "S1 · 字幕跟随剪辑重排", "A1 · 音量与淡入淡出"]
+  },
+  "editSplit": {
+    "kicker": "Edit",
+    "title": "剪辑、包装，<br>一直发下去",
+    "desc": "整集模板把一条片子的结构固定下来：开场、正文、结论各占多少秒，换素材不换骨架。",
+    "bullets": [
+      "四种整集结构，六种配色主题，一个模板换风格",
+      "素材库里有 210 个效果块，套上就能改字改色",
+      "导出 MP4、字幕、工程，继续在你的剪辑软件里改"
+    ],
+    "visualTitle": "整集模板 · 竖屏卡点",
+    "visualLabels": ["开场 · 录屏 · 纸片卡 · 主张 · 结果 · 行动", "青瓷白 · 琥珀黑金 · 蓝图纸 · 珊瑚暗夜"]
+  },
+  "editable": {
+    "kicker": "Editable",
+    "title": "最后一刀，还是你说了算",
+    "desc": "字幕改字、动效改色、片段改时长，直接改，不用重新生成一遍。",
+    "subsTitle": "字幕 · 按句拆开，逐条可改",
+    "subs": [
+      { "time": "00:00", "text": "这是第一段测试。" },
+      { "time": "00:02", "text": "这一段用来对比字幕。", "focus": true },
+      { "time": "00:05", "text": "最后检查剪辑导出。" }
+    ],
+    "motionTitle": "动效 · 改字不重出",
+    "motion": ["主标题：一句话做完整部片", "副标题：分镜 · 生成 · 精剪"],
+    "motionNote": "改完文字直接重渲染，原来的动效节奏保留。"
+  },
+  "tools": {
+    "kicker": "Tools",
+    "title": "该有的都有，用不着再开别的",
+    "items": [
+      { "icon": "play", "name": "视频生成", "desc": "文生、图生、首尾帧，接多个模型，出片后直接进时间线。" },
+      { "icon": "image", "name": "图片生成", "desc": "封面、海报、分镜参考，同一套提示词可反复改。" },
+      { "icon": "audio", "name": "配音与音色", "desc": "整段旁白按句生成，可换音色、调语速。" },
+      { "icon": "text", "name": "字幕", "desc": "自动识别后按句拆条，逐条改字、改样式、导出。" },
+      { "icon": "mask", "name": "抠像与换背景", "desc": "固定机位直接换背景，人像边缘保留。" },
+      { "icon": "scissors", "name": "口播清理", "desc": "长停顿、口癖、重复句，一次处理完还能逐段回改。" }
+    ]
+  },
+  "numbers": [
+    { "value": "210", "label": "代码效果块" },
+    { "value": "80", "label": "视频风格" },
+    { "value": "94", "label": "图像模板" },
+    { "value": "4", "label": "整集结构" }
+  ],
+  "opensource": {
+    "kicker": "Open source",
+    "title": "开源，Apache-2.0",
+    "lede": "Lumo 的客户端、模板与效果块全部公开。你能看到每一帧是怎么画出来的，也能自己改、自己编译。片子存在你自己的磁盘上，不锁在任何人的服务器里。",
+    "primaryCta": "在 GitHub 上加星",
+    "secondaryCta": "看源码",
+    "trust": [
+      { "icon": "local", "name": "本地优先", "desc": "素材、工程、成片都是本机文件，卸载软件也不影响你的项目。" },
+      { "icon": "build", "name": "可自建", "desc": "一条命令 clone 下来就能跑，不必等我们的安装包。" },
+      { "icon": "edit", "name": "可改", "desc": "效果块与模板是代码，改一个字、换一个颜色都不用重新生成。" },
+      { "icon": "unlock", "name": "无锁定", "desc": "导出 MP4、字幕和工程，随时带走，继续在别的软件里剪。" }
+    ],
+    "noteTitle": "公开开发",
+    "noteText": "需求、问题与更新都在仓库里公开。发现问题直接提 issue，想加一个效果块可以提 PR。",
+    "licenseLine": "Lumo 新增与修改部分采用 Apache-2.0 · 上游代码沿用 MIT"
+  },
+  "download": {
+    "title": "现在就开始",
+    "desc": "装好就能用，不需要配置显卡，素材留在你自己的电脑上。",
+    "foot": "从 GitHub Releases 直接下载，不经过我们的服务器"
+  },
+  "faq": {
+    "kicker": "FAQ",
+    "title": "常见问题",
+    "items": [
+      { "q": "需要独立显卡吗？", "a": "不需要。桌面版在普通笔记本上就能跑，生成类任务走云端模型，本地只负责剪辑、渲染和导出。" },
+      { "q": "做出来的素材归谁？", "a": "你在项目里用自己的素材生成的成片、字幕和工程文件都在本机，归你所有，可以直接商用。" },
+      { "q": "能导出给别的剪辑软件吗？", "a": "可以导出 MP4、字幕文件，以及可继续编辑的工程。你也能在 Lumo 里剪完直接交付。" },
+      { "q": "Agent 会不会改坏我的时间线？", "a": "每次改动都有记录，可以撤销；涉及删除或覆盖的操作会先向你确认，确认后才写入工程。" },
+      { "q": "怎么收费？", "a": "客户端免费下载。生成类功能按用量计费，提交前会显示预计消耗，剪辑和导出不额外收费。" }
+    ]
+  },
+  "final": {
+    "title": "把下一条片子，<br>交给一句话",
+    "primary": "下载桌面版",
+    "secondary": "先看成片"
+  },
+  "footer": {
+    "tagline": "分镜、生成、精剪、导出，一个工作区完成。",
+    "columns": [
+      { "title": "产品", "links": [
+        { "label": "功能", "href": "#features" },
+        { "label": "技能", "href": "#skills" },
+        { "label": "案例", "href": "#showcase" },
+        { "label": "下载", "href": "#download" }
+      ]},
+      { "title": "资源", "links": [
+        { "label": "文档", "href": "__DOCS__", "external": true },
+        { "label": "开源", "href": "#opensource" },
+        { "label": "算力", "href": "#compute" },
+        { "label": "GitHub", "href": "__REPO__", "external": true }
+      ]},
+      { "title": "支持", "links": [
+        { "label": "常见问题", "href": "#faq" },
+        { "label": "反馈问题", "href": "__ISSUES__", "external": true }
+      ]}
+    ],
+    "copyright": "© 2026 Lumo",
+    "rights": "保留所有权利"
+  }
+}

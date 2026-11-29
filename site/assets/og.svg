@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#fbfbfc"/>
+  <rect x="0" y="0" width="1200" height="8" fill="#5b5ef0"/>
+  <rect x="96" y="96" width="56" height="56" rx="16" fill="#5b5ef0"/>
+  <circle cx="140" cy="112" r="9" fill="#ffa630"/>
+  <text x="172" y="136" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="34" font-weight="600" fill="#0d0f14">Lumo</text>
+  <text x="96" y="330" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="88" font-weight="300" letter-spacing="-3" fill="#0d0f14">一句话，</text>
+  <text x="96" y="428" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="88" font-weight="300" letter-spacing="-3" fill="#5b5ef0">做完整部片</text>
+  <text x="96" y="500" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="28" fill="#656b76">分镜、生成、精剪、导出，全在一个工作区完成。</text>
+  <text x="96" y="560" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="22" fill="#9aa0aa">开源 · Apache-2.0 · macOS 与 Windows</text>
+  <rect x="1000" y="96" width="104" height="104" rx="28" fill="#5b5ef0" opacity="0.1"/>
+  <circle cx="1076" cy="120" r="16" fill="#ffa630"/>
+</svg>
