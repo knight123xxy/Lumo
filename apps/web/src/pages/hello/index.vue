@@ -323,7 +323,7 @@ async function completeSetup() {
   }
 }
 
-// Lumo 品牌化首屏：单栏居中 + 网格底纹 + 顶部蓝青光晕，去掉 Toonflow 的双栏海报感。
+// Lumo 品牌化首屏：单栏居中 + 网格底纹 + 顶部蓝青光晕。
 .hello {
   grid-template-columns: 1fr;
   place-items: center;

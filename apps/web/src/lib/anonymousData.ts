@@ -142,7 +142,7 @@ export function registerAnonymousData() {
       events,
       agent,
     };
-    // ACT: Lumo 不向 Toonflow 官方上报匿名数据（S1a），保留本地采集但不再发送。
+    // ACT: Lumo 不向任何第三方上报匿名数据，保留本地采集但不再发送。
     void data;
   }
 

@@ -6,6 +6,7 @@ import type {
   PointsConsumptionParams, PreviewData, ProviderSources, RequestOptions, Sponsor, SubAccountsPage, SubAccountsParams, TaskRecordsPage, TaskRecordsParams,
   UpdatePluginParams, UploadExploreProjectParams, UploadPluginParams, UsageStatistics, UsageStatisticsParams, Vendor, VendorKind, VendorSource, WalletActivity, WalletBonusBatchesPage, WalletBonusBatchesParams, WalletOrdersPage, WalletOrdersParams, WalletPayment, WalletPaymentParams, WalletPaymentStatus, WalletPlan, WalletPresentation,
 } from "./types";
+import { builtinVendors } from "@/utils/media/builtin/builtinProviderSources";
 
 const pluginTypes: PluginType[] = ["node", "tool", "skill", "agent", "ext"];
 const vendorKind = z.enum(["language", "media"]);
@@ -194,48 +195,12 @@ const homeAdvertisement = z.object({
 });
 
 export class Lumo implements Channel {
-  private async request<T>(params: {
+  private async request<T>(_params: {
     path: string; method: "GET" | "POST"; data?: unknown; token?: string; signal?: AbortSignal; timeout?: number; sensitiveValues?: string[]; cache?: "no-store";
   }): Promise<T> {
-    if (params.path.startsWith("/web/web/plugIn/")) fail("在线插件市场暂未开放", 503);
-    const timeout = AbortSignal.timeout(params.timeout ?? 20000);
-    const signal = params.signal ? AbortSignal.any([params.signal, timeout]) : timeout;
-    let response: Response | undefined;
-    let body: { code?: unknown; data?: unknown; message?: unknown } | null;
-    try {
-      response = await fetch("https://api.toonflow.net" + params.path, {
-        method: params.method,
-        signal,
-        redirect: "error",
-        ...(params.cache ? { cache: params.cache } : {}),
-        headers: {
-          Accept: "application/json",
-          ...(params.data !== undefined ? { "Content-Type": "application/json" } : {}),
-          ...(params.token ? { Authorization: "Bearer " + params.token } : {}),
-        },
-        ...(params.data !== undefined ? { body: JSON.stringify(params.data) } : {}),
-      });
-      body = await response.json() as typeof body;
-    } catch {
-      if (params.signal?.aborted) fail("请求已取消", 499);
-      if (timeout.aborted) fail("算力汇 请求超时，请重试", 504);
-      if (response && !response.ok) fail(t`算力汇 请求失败（HTTP ${response.status}）`, response.status >= 400 && response.status <= 599 ? response.status : 502);
-      fail(response ? "算力汇 响应格式不正确" : "算力汇 请求失败，请检查网络连接", 502);
-    }
-    if (params.signal?.aborted) fail("请求已取消", 499);
-    if (!response.ok || body?.code !== 200) {
-      const status = !response.ok ? response.status : body?.code;
-      let message = typeof body?.message === "string" && body.message.trim() ? body.message : "算力汇 请求失败";
-      const input = params.data as Record<string, unknown> | null | undefined;
-      const verify = input?.verify as Record<string, unknown> | null | undefined;
-      for (const secret of [...(params.sensitiveValues ?? []), params.token, input?.key, input?.code, input?.password, input?.newPassword, input?.confirmPassword, input?.captcha,
-        input?.originalCaptcha, input?.verificationCode, verify?.ticket, verify?.randstr]) {
-        if (typeof secret === "string" && secret) message = message.replaceAll(secret, "••••••");
-      }
-      message = message.replace(/(Bearer\s+)[^\s"'<>]+/gi, "$1••••••").slice(0, 1000);
-      fail(message, typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599 ? status : 502);
-    }
-    return body.data as T;
+    // ACT: Lumo 账号、钱包与探索区已由 packages/multiTenant 接管，不再连接任何上游账号服务。
+    // 内置供应商与算力汇生成链路均不经过此方法，因此这里保持不可用即可。
+    return fail("该功能已由 Lumo 账号体系接管，请使用 Lumo 账号登录", 501);
   }
 
   async getSubAccounts(params: SubAccountsParams, options: AuthenticatedOptions): Promise<SubAccountsPage> {
@@ -630,38 +595,35 @@ export class Lumo implements Channel {
 
   async getVendors(kind: VendorKind, options?: RequestOptions): Promise<Vendor[]> {
     if (!vendorKind.safeParse(kind).success) fail("供应商类型无效");
-    const data = await this.request<unknown>({
-      method: "GET", path: `/web/toonflow/provider/getVendors?${new URLSearchParams({ kind })}`, signal: options?.signal, cache: "no-store",
-    });
+    options?.signal?.throwIfAborted();
+    // ACT: 内置供应商随客户端分发，不再向外部服务拉取模板列表。
+    const data = builtinVendors
+      .filter(item => (kind === "language" ? item.language : item.media))
+      .map(({ id, name, description, updateTime, version }) => ({ id, name, description, updateTime, version }));
     const parsed = z.array(vendor).safeParse(data);
-    if (!parsed.success || new Set(parsed.data.map(item => item.id.toLowerCase())).size !== parsed.data.length) fail("供应商列表响应格式不正确", 502);
+    if (!parsed.success) fail("内置供应商目录格式不正确", 500);
     return parsed.data;
   }
 
   async getVendorSource(id: string, kind: VendorKind, options?: RequestOptions): Promise<VendorSource> {
     if (!vendorKind.safeParse(kind).success || !vendor.shape.id.safeParse(id).success) fail("供应商参数无效");
-    const data = await this.request<unknown>({
-      method: "GET", path: `/web/toonflow/provider/getVendorSource?${new URLSearchParams({ id, kind })}`, signal: options?.signal, cache: "no-store",
-    });
-    const parsed = vendor.extend({ language: z.string().optional(), media: z.string().optional() }).safeParse(data);
-    if (!parsed.success || parsed.data.id !== id) fail("供应商源码响应格式不正确", 502);
-    const source = parsed.data[kind];
-    if (typeof source !== "string" || !source.trim()) fail("供应商源码响应格式不正确", 502);
+    options?.signal?.throwIfAborted();
+    const entry = builtinVendors.find(item => item.id === id);
+    if (!entry) fail("未找到该内置供应商", 404);
+    const source = kind === "language" ? entry.language : entry.media;
+    if (typeof source !== "string" || !source.trim()) fail("该内置供应商不提供所选类型", 404);
     if (Buffer.byteLength(source, "utf8") > 2 * 1024 * 1024) fail("供应商源码不能超过 2 MB", 502);
-    const { language, media, ...metadata } = parsed.data;
+    const { language, media, ...metadata } = entry;
     return { ...metadata, source };
   }
 
   async getProviderSource(options: AuthenticatedOptions): Promise<ProviderSources> {
-    const sources = await this.request<ProviderSources>({
-      ...authenticated(options), method: "GET", path: "/web/web/provider/getProviderSource",
-    });
-    if (!sources || typeof sources.language !== "string" || !sources.language.trim()
-      || typeof sources.media !== "string" || !sources.media.trim()) fail("供应商源码响应格式不正确", 502);
-    if ([sources.language, sources.media].some(source => Buffer.byteLength(source, "utf8") > 2 * 1024 * 1024)) {
-      fail("供应商源码不能超过 2 MB", 502);
-    }
-    return { language: sources.language, media: sources.media };
+    options.signal?.throwIfAborted();
+    // ACT: 平台模型配置改用随客户端分发的算力汇供应商源码，不再向外部服务拉取。
+    const text = builtinVendors.find(item => item.id === "ideamineText")?.language;
+    const media = builtinVendors.find(item => item.id === "ideamine")?.media;
+    if (!text || !media) fail("内置供应商配置缺失", 500);
+    return { language: text, media };
   }
 
   async getExploreProjects(params: ExploreParams, options?: RequestOptions): Promise<ExplorePage> {
@@ -769,26 +731,26 @@ export class Lumo implements Channel {
 
   async getExploreUploadSignature(params: ExploreUploadSignatureParams, options: AuthenticatedOptions): Promise<ExploreUploadSignature> {
     const data = await this.request<ExploreUploadSignature>({
-      ...authenticated(options), method: "POST", path: "/web/toonflow/explore/getUploadSignature", data: params,
+      ...authenticated(options), method: "POST", path: "/explore/getUploadSignature", data: params,
     });
     const contentTypes: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4", webm: "video/webm", zip: "application/zip" };
     const extension = params.fileName.split(".").at(-1)?.toLowerCase() ?? "";
     if (!data || !isExploreUrl(data.uploadUrl) || new URL(data.uploadUrl).protocol !== "https:"
-      || typeof data.fileKey !== "string" || !data.fileKey.startsWith(`toonflow/explore/${params.kind}/`) || data.fileKey.length > 512
+      || typeof data.fileKey !== "string" || !data.fileKey.startsWith(`explore/${params.kind}/`) || data.fileKey.length > 512
       || !contentTypes[extension] || data.contentType !== contentTypes[extension]) fail("作品上传签名格式不正确", 502);
     return data;
   }
 
   async uploadExploreProject(params: UploadExploreProjectParams, options: AuthenticatedOptions): Promise<ExploreSubmission> {
     const data = await this.request<ExploreSubmission>({
-      ...authenticated(options), method: "POST", path: "/web/toonflow/explore/uploadProject", data: params, timeout: 60000,
+      ...authenticated(options), method: "POST", path: "/explore/uploadProject", data: params, timeout: 60000,
     });
     if (!data || !Number.isSafeInteger(data.id) || data.id < 1 || data.state !== 0) fail("作品提交响应格式不正确", 502);
     return data;
   }
 
   async getAdvertisements(_options?: RequestOptions): Promise<HomeAdvertisements> {
-    // ACT: Lumo 已去掉 Toonflow 官方首页广告（S1a），不再请求 api.toonflow.net 广告接口，返回空列表。
+    // ACT: Lumo 不再提供首页运营广告，直接返回空列表。
     return { banner: null, banners: [], bannerMode: "carousel", bannerInterval: 5, sidebar: [] };
   }
 }

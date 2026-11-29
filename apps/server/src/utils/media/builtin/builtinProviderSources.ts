@@ -282,3 +282,44 @@ export const ideamineTextAiProvider = {
   protocol: "openai-completions" as const,
   models: ideamineTextModels,
 };
+
+// Lumo 只保留算力汇渠道：内置供应商改为随客户端分发，不再向外部服务拉取模板列表。
+// 这里登记可安装的内置供应商；source 字段直接引用上面的源码常量。
+export type BuiltinVendorEntry = {
+  id: string;
+  name: string;
+  description: string;
+  updateTime: number;
+  version?: string;
+  language?: string;
+  media?: string;
+};
+
+const builtinVendorUpdateTime = 1764547200000; // 2026-12-01，模板内容变更时同步更新
+
+export const builtinVendors: BuiltinVendorEntry[] = [
+  {
+    id: "ideamineText",
+    name: "算力汇（文本）",
+    description: "算力汇 OpenAI 兼容文本模型，开箱即用。",
+    updateTime: builtinVendorUpdateTime,
+    version: "1.0.0",
+    language: ideamineTextProviderSource,
+  },
+  {
+    id: "ideamine",
+    name: "算力汇（媒体）",
+    description: "算力汇图像与视频生成模型。",
+    updateTime: builtinVendorUpdateTime,
+    version: "1.0.0",
+    media: ideamineProviderSource,
+  },
+  {
+    id: "siliconflowAudio",
+    name: "算力汇（音频）",
+    description: "算力汇语音合成与音频处理。",
+    updateTime: builtinVendorUpdateTime,
+    version: "1.0.0",
+    media: siliconflowAudioProviderSource,
+  },
+];

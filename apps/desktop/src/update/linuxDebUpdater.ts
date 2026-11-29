@@ -172,8 +172,8 @@ export default function createLinuxDebUpdater(resourcesDirectory: string, dataDi
           }
         }
         if (!patched) {
-          const official = local.baseUrl.replace(/\/$/, "") === "https://api.toonflow.net/web/version/desktopUpdates";
-          await download(deb, official ? `${prefix}-${target.hash}.deb` : deb.file, nextPath);
+          // ACT: 上游官方源已停用，统一按 GitHub Releases 的产物命名取包。
+          await download(deb, `${prefix}-${target.hash}.deb`, nextPath);
         }
         await rename(nextPath, finalPath);
         console.log(`DEB 更新包已准备：${local.version} → ${target.version}，${patched ? "Patch" : "全量"}`);

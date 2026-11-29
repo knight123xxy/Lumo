@@ -84,9 +84,7 @@ export function isValidUpdateUrl(value: unknown): value is string {
 function getUpdateBaseUrl(): string {
   const settings = conf.get("settings", {});
   if (settings.desktopUpdateSource === "custom" && isValidUpdateUrl(settings.desktopUpdateCustomUrl)) {
-    const url = new URL(settings.desktopUpdateCustomUrl);
-    if (!/(^|\.)toonflow\.net$/i.test(url.hostname)
-      && !(url.hostname === "github.com" && /^\/HBAI-Ltd\/Toonflow-app(?:\/|$)/i.test(url.pathname))) return url.href;
+    return new URL(settings.desktopUpdateCustomUrl).href;
   }
   return defaultUpdateBaseUrl;
 }
