@@ -114,8 +114,11 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
 
   &.resizing { cursor: ew-resize; user-select: none; }
-  // ACT: 关闭后整栏消失，由侧栏的 Agent 索引重新打开。
+  // ACT: 关闭后整栏消失，由侧栏点击对话重新打开；重新显示时从左侧滑出。
   &.hidden { display: none; }
+  animation: agentSlideIn .18s ease-out;
+
+  @media (prefers-reduced-motion: reduce) { animation: none; }
 
   .resizeHandle {
     position: absolute;
@@ -152,5 +155,10 @@ onBeforeUnmount(() => {
 
     .subAgentCount { top: 0; }
   }
+}
+
+@keyframes agentSlideIn {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: none; }
 }
 </style>

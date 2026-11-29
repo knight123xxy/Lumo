@@ -1,16 +1,57 @@
 <template>
   <aside class="assetLibrary" :aria-label="translate('素材库')">
-    <div class="assetHeader">
-      <span class="assetTitle">{{ translate("素材库") }}</span>
-      <el-button class="importButton" size="small" :loading="busy" @click="pickFiles">
-        <icon-upload :size="14" />
-        {{ translate("导入") }}
+    <div class="assetToolbar">
+      <label class="assetSearch">
+        <icon-search :size="14" aria-hidden="true" />
+        <input v-model="query" type="search" :placeholder="translate('搜索')" :aria-label="translate('搜索素材')" />
+      </label>
+      <el-button class="toolButton" text size="small" :loading="busy" :aria-label="translate('上传')" :title="translate('上传')" @click="pickFiles">
+        <icon-upload :size="16" />
       </el-button>
-      <input ref="fileInput" type="file" class="fileInput" multiple accept="video/*,audio/*,image/*,.srt" @change="onFiles" />
+      <el-button class="toolButton" text size="small" disabled :aria-label="translate('新建文件夹')" :title="translate('新建文件夹（阶段 2）')">
+        <icon-folder-plus :size="16" />
+      </el-button>
+      <el-dropdown trigger="click" placement="bottom-end" @command="setView">
+        <button class="toolButton plain" type="button" :aria-label="translate('显示方式')" :title="translate('显示方式')"><icon-layout-grid :size="16" aria-hidden="true" /></button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="list"><span class="menuItem" :class="{ checked: view === 'list' }">{{ translate('列表') }}</span></el-dropdown-item>
+            <el-dropdown-item command="grid"><span class="menuItem" :class="{ checked: view === 'grid' }">{{ translate('网格') }}</span></el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <el-dropdown trigger="click" placement="bottom-end" @command="setSort">
+        <button class="toolButton plain" type="button" :aria-label="translate('排序')" :title="translate('排序')"><icon-arrows-sort :size="16" aria-hidden="true" /></button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-for="item in sorts" :key="item.id" :command="item.id"><span class="menuItem" :class="{ checked: sort === item.id }">{{ translate(item.label) }}</span></el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <el-dropdown trigger="click" placement="bottom-end">
+        <button class="toolButton plain" type="button" :aria-label="translate('按分类筛选')" :title="translate('按分类筛选')">
+          <icon-filter :size="16" aria-hidden="true" />
+        </button>
+        <template #dropdown>
+          <el-dropdown-menu class="filterMenu">
+            <div class="filterHeader"><span>{{ translate('显示') }}</span><button type="button" class="filterAll" @click="showAll">{{ translate('显示全部') }}</button></div>
+            <button v-for="item in kindCounts" :key="item.kind" class="filterRow" type="button" :class="{ off: hiddenKinds.has(item.kind) }"
+              :aria-pressed="!hiddenKinds.has(item.kind)" @click="toggleKind(item.kind)">
+              <icon-eye v-if="!hiddenKinds.has(item.kind)" :size="15" aria-hidden="true" />
+              <icon-eye-off v-else :size="15" aria-hidden="true" />
+              <component :is="assetIcon(item.kind)" :size="15" aria-hidden="true" />
+              <span>{{ translate(item.label) }}</span>
+              <em>{{ item.count }}</em>
+            </button>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <input ref="fileInput" type="file" multiple :accept="fileAccept" class="fileInput" @change="onFiles" />
     </div>
-    <div class="assetList">
+    <div v-if="!visibleAssets.length" class="assetEmpty">{{ translate(assets.length ? '没有符合条件的素材' : '导入素材开始剪辑') }}</div>
+    <div v-else class="assetList" :class="view">
       <button
-        v-for="asset in assets"
+        v-for="asset in visibleAssets"
         :key="asset.id"
         class="assetItem"
         type="button"
@@ -18,30 +59,78 @@
         :title="asset.name"
         @dragstart="startDrag($event, asset.id)"
         @click="$emit('addClip', asset)">
-        <component :is="assetIcon(asset.kind)" class="assetIcon" :size="18" />
-        <span class="assetName">{{ asset.name }}</span>
-        <span class="assetMeta">{{ assetMeta(asset) }}</span>
+        <span class="assetThumb"><component :is="assetIcon(asset.kind)" :size="18" aria-hidden="true" /><em v-if="asset.duration">{{ formatDuration(asset.duration) }}</em></span>
+        <span class="assetText">
+          <span class="assetName">{{ asset.name }}</span>
+          <span class="assetMeta">{{ assetMeta(asset) }}</span>
+        </span>
       </button>
-      <p v-if="!assets.length" class="assetEmpty">{{ translate("导入素材开始剪辑") }}</p>
     </div>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import { ElButton } from "element-plus";
+import { computed, ref } from "vue";
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
-import { IconMusic, IconPhoto, IconSubtitles, IconUpload, IconVideo } from "@tabler/icons-vue";
+import {
+  IconArrowsSort, IconEye, IconEyeOff, IconFilter, IconFolderPlus, IconLayoutGrid,
+  IconMusic, IconPhoto, IconSearch, IconSubtitles, IconUpload, IconVideo,
+} from "@tabler/icons-vue";
 import type { AssetItem } from "../timelineTypes";
 import { timelineAssetMime } from "../timelineModel";
 
-defineProps<{ assets: AssetItem[]; busy: boolean }>();
+const props = defineProps<{ assets: AssetItem[]; busy: boolean }>();
 const emit = defineEmits<{
   importFiles: [files: File[]];
   addClip: [asset: AssetItem];
 }>();
 
 const fileInput = ref<HTMLInputElement>();
+const fileAccept = "video/*,audio/*,image/*,.srt";
+const query = ref("");
+const view = ref<"list" | "grid">("list");
+const sort = ref<"added" | "name" | "duration" | "size">("added");
+const hiddenKinds = ref(new Set<AssetItem["kind"]>());
+const kinds: { kind: AssetItem["kind"]; label: string }[] = [
+  { kind: "video", label: "视频" },
+  { kind: "audio", label: "音频" },
+  { kind: "image", label: "图片" },
+  { kind: "srt", label: "字幕" },
+];
+const sorts = [
+  { id: "added", label: "添加顺序" },
+  { id: "name", label: "名称" },
+  { id: "duration", label: "时长" },
+  { id: "size", label: "大小" },
+] as const;
+
+const kindCounts = computed(() => kinds.map(item => ({ ...item, count: props.assets.filter(asset => asset.kind === item.kind).length })));
+
+const visibleAssets = computed(() => {
+  const keyword = query.value.trim().toLowerCase();
+  const list = props.assets.filter(asset => !hiddenKinds.value.has(asset.kind)
+    && (!keyword || asset.name.toLowerCase().includes(keyword)));
+  const order = [...list];
+  if (sort.value === "name") order.sort((left, right) => left.name.localeCompare(right.name, "zh-Hans-CN"));
+  else if (sort.value === "duration") order.sort((left, right) => (right.duration ?? 0) - (left.duration ?? 0));
+  else if (sort.value === "size") order.sort((left, right) => right.size - left.size);
+  return order;
+});
+
+function setView(value: string) { view.value = value === "grid" ? "grid" : "list"; }
+function setSort(value: string) { sort.value = value as typeof sort.value; }
+function toggleKind(kind: AssetItem["kind"]) {
+  const next = new Set(hiddenKinds.value);
+  if (next.has(kind)) next.delete(kind); else next.add(kind);
+  hiddenKinds.value = next;
+}
+function showAll() { hiddenKinds.value = new Set(); }
+
+function formatDuration(seconds: number) {
+  const total = Math.max(0, Math.round(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
 
 function pickFiles() {
   fileInput.value?.click();
@@ -70,7 +159,6 @@ function assetIcon(kind: AssetItem["kind"]) {
 }
 
 function assetMeta(asset: AssetItem) {
-  if (asset.duration) return `${asset.duration.toFixed(1)}s`;
   if (asset.width && asset.height) return `${asset.width}×${asset.height}`;
   return `${(asset.size / 1024 / 1024).toFixed(1)}MB`;
 }
@@ -82,29 +170,56 @@ function assetMeta(asset: AssetItem) {
   flex-direction: column;
   min-width: 0;
   height: 100%;
-  border-right: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color-overlay);
 
-  .assetHeader {
+  .assetToolbar {
     display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
+    padding: 6px 8px;
     border-bottom: 1px solid var(--el-border-color-lighter);
+  }
 
-    .assetTitle {
+  .assetSearch {
+    display: flex;
+    flex: 1 1 100%;
+    gap: 6px;
+    align-items: center;
+    padding: 4px 8px;
+    color: var(--el-text-color-secondary);
+    background: var(--el-fill-color-light);
+    border-radius: 7px;
+
+    input {
       flex: 1;
-      font-size: 13px;
-      font-weight: 600;
+      min-width: 0;
+      color: var(--el-text-color-primary);
+      font: inherit;
+      font-size: 12px;
+      background: transparent;
+      border: 0;
+      outline: none;
     }
+  }
 
-    .importButton {
-      margin-left: 0;
-    }
+  .toolButton {
+    margin: 0;
+    padding: 4px;
+    color: var(--el-text-color-secondary);
 
-    .fileInput {
-      display: none;
-    }
+    &.plain { background: transparent; border: 0; cursor: pointer; }
+    &:hover:not(:disabled) { color: var(--el-text-color-primary); }
+    &:disabled { opacity: .45; cursor: not-allowed; }
+  }
+
+  .fileInput { display: none; }
+
+  .assetEmpty {
+    margin: 16px 4px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    text-align: center;
   }
 
   .assetList {
@@ -113,50 +228,109 @@ function assetMeta(asset: AssetItem) {
     overflow: auto;
     padding: 8px;
 
+    &.grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+      gap: 8px;
+      align-content: start;
+
+      .assetItem { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
+      .assetThumb { aspect-ratio: 16 / 9; }
+      .assetText { min-width: 0; }
+      .assetMeta { display: none; }
+    }
+
     .assetItem {
       display: flex;
-      align-items: center;
       gap: 8px;
+      align-items: center;
       width: 100%;
-      padding: 7px 8px;
-      border: 0;
-      border-radius: 6px;
-      background: transparent;
+      padding: 6px 8px;
       color: var(--el-text-color-primary);
       font-size: 12px;
       text-align: left;
+      background: transparent;
+      border: 0;
+      border-radius: 7px;
       cursor: pointer;
 
-      &:hover {
-        background: var(--el-fill-color-light);
-      }
-
-      .assetIcon {
-        flex: 0 0 auto;
-        color: var(--el-text-color-secondary);
-      }
-
-      .assetName {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-      }
-
-      .assetMeta {
-        flex: 0 0 auto;
-        color: var(--el-text-color-secondary);
-        font-size: 11px;
-      }
+      &:hover { background: var(--el-fill-color-light); }
+      &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
     }
 
-    .assetEmpty {
-      margin: 16px 4px;
+    .assetThumb {
+      position: relative;
+      display: grid;
+      flex: 0 0 44px;
+      place-items: center;
+      overflow: hidden;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
-      text-align: center;
+      background: var(--color-field, var(--el-fill-color));
+      border-radius: 6px;
+
+      em {
+        position: absolute;
+        inset-block-end: 3px;
+        inset-inline-end: 4px;
+        padding: 0 3px;
+        color: #fff;
+        font-size: 10px;
+        font-style: normal;
+        background: rgb(0 0 0 / 55%);
+        border-radius: 4px;
+      }
     }
+
+    .assetText { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+    .assetName { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .assetMeta { color: var(--el-text-color-secondary); font-size: 11px; }
+  }
+}
+
+:global(.menuItem) {
+  &.checked::before { content: "✓"; margin-inline-end: 4px; color: var(--el-color-primary); }
+}
+
+:global(.filterMenu) {
+  min-width: 210px;
+  padding: 4px 0;
+
+  .filterHeader {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px 6px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+  }
+
+  .filterAll {
+    color: var(--el-color-primary);
+    font: inherit;
+    font-size: 12px;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .filterRow {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    padding: 6px 10px;
+    color: var(--el-text-color-primary);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+
+    &:hover { background: var(--el-fill-color-light); }
+    &.off { color: var(--el-text-color-disabled); }
+    em { margin-inline-start: auto; color: var(--el-text-color-secondary); font-style: normal; }
   }
 }
 </style>

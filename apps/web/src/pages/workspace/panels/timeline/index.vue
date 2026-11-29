@@ -79,7 +79,7 @@
             <button class="paneTab" :class="{ active: desk.leftTab === 'library' }" type="button" role="tab" :aria-selected="desk.leftTab === 'library'" @click="desk.leftTab = 'library'">{{ translate('素材库') }}</button>
             <button class="paneTab" :class="{ active: desk.leftTab === 'transcript' }" type="button" role="tab" :aria-selected="desk.leftTab === 'transcript'" disabled :title="translate('文字稿将在阶段 3 提供')">{{ translate('文字稿') }}<em>{{ translate('阶段3') }}</em></button>
           </div>
-          <assetLibrary v-show="desk.leftTab === 'media'" class="assetPane" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
+          <assetLibrary v-show="desk.leftTab === 'media'" class="assetPane mediaPane" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
 
           <div v-show="desk.leftTab === 'library'" class="libraryPane">
           <form class="effectForm assetPane" @submit.prevent="addLowerThird">
@@ -1311,6 +1311,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     .rightPane { max-width: 46%; }
 
     .assetPane { flex: 1; min-width: 0; min-height: 0; }
+    .mediaPane { border-inline-end: 0; }
 
     .libraryPane {
       display: flex;
@@ -1385,7 +1386,8 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         flex: 0 0 300px;
         min-height: 0;
         overflow: auto;
-        background: var(--color-dark);
+        // 轨道不足一屏时留面板底色，避免底部出现整块黑区。
+        background: var(--el-bg-color);
 
         .timelineInner {
           position: relative;
