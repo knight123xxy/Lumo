@@ -532,7 +532,7 @@ export function useTimeline(directory: string) {
   function moveClipTo(clipId: string, timelineStart: number, trackId?: string) {
     const found = findInTracks(clipId);
     if (!found) return;
-    commit("添加动效");
+    commit("移动片段");
     const next = moveClip(found.clip, timelineStart);
     if (trackId && trackId !== found.trackId) {
       const from = project.value.tracks.find(item => item.id === found.trackId)!;
