@@ -266,7 +266,7 @@ import { useWorkspaceStore } from "@/stores/workspace";
 import { modelChoices } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { useTimeline } from "./useTimeline";
-import { pixelsPerSecond, timelineAssetMime, trackGutter } from "./timelineModel";
+import { formatTime, pixelsPerSecond, timelineAssetMime, trackGutter } from "./timelineModel";
 import { buildStyleConstraint } from "./stylePrompt";
 import assetLibrary from "./components/assetLibrary.vue";
 import previewPlayer, { type PreviewClip } from "./components/previewPlayer.vue";
@@ -1166,7 +1166,17 @@ function getSelectedVideo() {
 function sendSelectedToCanvas() {
   emit("sendToCanvas");
 }
-defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, sendProjectVideo, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline });
+// 标注入口：把当前选区描述写回输入栏，Agent 据此定位片段或区间。
+function annotateSelection(kind: "region" | "range" | "sentence") {
+  const clip = selectedClip.value;
+  const stamp = formatTime(playhead.value);
+  if (kind === "sentence") return clip?.text ? `【文字稿句子 · ${stamp}】${clip.text}` : `【文字稿句子 · ${stamp}】`;
+  if (kind === "region") return clip ? `【画面区域 · ${stamp} · 片段 ${clip.id.slice(-6)}】` : `【画面区域 · ${stamp}】`;
+  const end = Math.min(duration.value, playhead.value + 3);
+  return `【时间线区间 · ${stamp}–${formatTime(end)}】`;
+}
+
+defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, sendProjectVideo, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline, annotateSelection });
 </script>
 
 <style scoped lang="scss">

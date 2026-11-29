@@ -25,6 +25,11 @@
       @keydown.up.prevent="setSenderHeight((sender?.chatElement.rollBox.clientHeight ?? 44) + 16)"
       @keydown.down.prevent="setSenderHeight((sender?.chatElement.rollBox.clientHeight ?? 44) - 16)" />
     <attachmentList v-if="draftAttachments.length" class="draftAttachments" :attachments="draftAttachments" :directory="directory" removable restorable :disabled="locked" @remove="draftAttachments.splice($event, 1)" @restore="restoreTextAttachment" />
+    <recipeRail v-if="active && !editingId" class="draftRail" :mode="composerMode" :styleId="composerStyle" :directory="directory"
+      :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
+      @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
+      @skill="insertSkill" @annotate="startAnnotate"
+      @manageStyle="emit('manageStyle')" @browseSkills="emit('browseSkills')" />
     <div class="senderInput" @pointerdown.capture="armVoiceInput" @contextmenu="voiceActive && $event.preventDefault()" @dragstart="voiceActive && $event.preventDefault()">
       <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown"></div>
       <div v-if="voiceActive" class="voiceOverlay" role="status" aria-live="polite">
@@ -95,12 +100,17 @@ import attachmentList from "../attachmentList.vue";
 import { createPastedTextFile, readTextAttachment } from "../textAttachments";
 import type { AgentAttachment, AgentMessage } from "../types";
 import contextUsagePopover from "./contextUsage.vue";
+import recipeRail, { type ComposerMode } from "./recipeRail.vue";
 import useVoiceInput from "./useVoiceInput";
 import xSender, { type AnyTagProps } from "x-sender";
 import "x-sender/lib/XSender.css";
 
 const props = defineProps<{ active: boolean; disabled: boolean; busy: boolean; remoteRunning: boolean; stopping: boolean; submitting: boolean; deletingId?: string; directory?: string; contextUsage?: AgentContext; stats?: AgentStats; contextWindow: number }>();
-const emit = defineEmits<{ submit: [mode?: "steer" | "followUp"]; stop: [] }>();
+const emit = defineEmits<{ submit: [mode?: "steer" | "followUp"]; stop: []; manageStyle: []; browseSkills: [] }>();
+const composerMode = ref<ComposerMode>("agent");
+const composerStyle = ref<string>("");
+// 标注能力由宿主页面注入：能选区域、时间线区间或文字稿句子时才启用。
+const annotate = inject<{ region?: () => void; range?: () => void; sentence?: () => void } | undefined>("agentAnnotate", undefined);
 const selectedModel = defineModel<string>("selectedModel", { required: true });
 const reasoningEffort = defineModel<string>("reasoningEffort", { required: true });
 const editingId = defineModel<string>("editingId");
@@ -320,6 +330,21 @@ async function fillPrompt(prompt: string, attachments?: AgentAttachment[]) {
   if (sender !== instance) return false;
   instance.focus("last");
   return true;
+}
+
+function applyComposerStyle(styleId: string) {
+  composerStyle.value = styleId;
+  // 风格随下一条消息带给 Agent，不另开参数通道。
+  void appendPrompt(`【设计风格】${styleId}`);
+}
+async function insertSkill(name: string) {
+  const instance = sender;
+  if (!instance || locked.value || running.value) return;
+  await instance.setText(`${instance.isEmpty(false) ? "" : "\n"}/skill:${name} `);
+  instance.focus("last");
+}
+function startAnnotate(kind: "region" | "range" | "sentence") {
+  annotate?.[kind]?.();
 }
 
 async function appendPrompt(prompt: string, images: File[] = []) {

@@ -610,6 +610,7 @@ defineExpose({
   agentReady: computed(() => activePanel.value === "timeline" ? !!timelinePanelRef.value?.ready : !!getCanvasContext()),
   canvasMenu,
   runCanvasCommand,
+  annotateSelection: (kind: "region" | "range" | "sentence") => timelinePanelRef.value?.annotateSelection?.(kind),
   getCanvasContext,
   getMentionSource,
   activateCanvas: () => switchPanel("canvas"),
