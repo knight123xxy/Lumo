@@ -76,10 +76,34 @@ export function useTimeline(directory: string) {
     return undefined;
   }
 
-  function commit() {
-    past.value = [...past.value, snapshot(project.value)];
+  // ACT: 历史步骤只存在本次会话，重开项目不保留；标签用于剪辑台的撤销历史面板。
+  type HistoryStep = { id: string; label: string; at: number; project: TimelineProject };
+  const history = shallowRef<HistoryStep[]>([]);
+  function commit(label = "编辑时间线") {
+    // 与上一步快照相同说明这次操作没有实际改动，不记空步骤。
+    const last = history.value.at(-1);
+    if (last && JSON.stringify(last.project) === JSON.stringify(project.value)) return;
+    const step = { id: uid("step"), label, at: Date.now(), project: snapshot(project.value) };
+    past.value = [...past.value, step.project];
+    history.value = [...history.value, step].slice(-100);
     if (past.value.length > 100) past.value = past.value.slice(-100);
     future.value = [];
+  }
+  // 回退到某一步之前：step 代表该步执行前的快照，取它即可回到该步尚未发生时的工程状态。
+  function jumpToHistory(stepId: string) {
+    const index = history.value.findIndex(step => step.id === stepId);
+    if (index < 0) return;
+    const target = history.value[index]!.project;
+    future.value = [snapshot(project.value), ...past.value.slice(index).reverse()];
+    past.value = past.value.slice(0, index);
+    project.value = snapshot(target);
+    history.value = history.value.slice(0, index);
+    selection.value = null;
+  }
+  function clearHistory() {
+    past.value = [];
+    future.value = [];
+    history.value = [];
   }
 
   async function getFfmpeg() {
@@ -121,12 +145,12 @@ export function useTimeline(directory: string) {
     await queueSave(() => files.writeJson(timelineProjectFile, project.value));
   }
 
-  function saveTimelineChange(change: TimelineProject | (() => TimelineProject), beforeWrite = () => lifetime.signal.throwIfAborted()) {
+  function saveTimelineChange(change: TimelineProject | (() => TimelineProject), beforeWrite = () => lifetime.signal.throwIfAborted(), label = "修改时间线") {
     return queueSave(async () => {
       beforeWrite();
       const next = typeof change === "function" ? change() : change;
       await files.writeJson(timelineProjectFile, next);
-      commit();
+      commit(label);
       project.value = next;
     });
   }
@@ -347,7 +371,7 @@ export function useTimeline(directory: string) {
   }
 
   function addClip(asset: AssetItem, trackType: TrackType, timelineStart = playhead.value) {
-    commit();
+    commit("添加片段");
     if (asset.kind === "srt") {
       const track = ensureTrack("subtitle");
       for (const item of asset.subtitles ?? []) {
@@ -391,7 +415,7 @@ export function useTimeline(directory: string) {
   }
 
   function addTextClip(trackType: TrackType, timelineStart = playhead.value) {
-    commit();
+    commit("移动片段");
     const track = ensureTrack(trackType);
     const clip = createClip({ kind: "text", timelineStart, timelineDuration: 3, text: "文字" });
     track.clips.push(clip);
@@ -401,7 +425,7 @@ export function useTimeline(directory: string) {
   function removeClip(clipId: string) {
     const found = findInTracks(clipId);
     if (!found) return;
-    commit();
+    commit("裁切片段");
     const track = project.value.tracks.find(item => item.id === found.trackId)!;
     track.clips = track.clips.filter(item => item.id !== clipId);
     if (selection.value?.clipId === clipId) selection.value = null;
@@ -416,7 +440,7 @@ export function useTimeline(directory: string) {
     if (!clip) return;
     const at = playhead.value;
     if (at <= clip.timelineStart || at >= clip.timelineStart + clip.timelineDuration) return;
-    commit();
+    commit("分割片段");
     const [left, right] = splitClip(clip, at);
     const track = project.value.tracks.find(item => item.id === selection.value!.trackId)!;
     const index = track.clips.findIndex(item => item.id === clip.id);
@@ -430,7 +454,7 @@ export function useTimeline(directory: string) {
 
   function pasteSelected() {
     if (!clipboardClip) return;
-    commit();
+    commit("删除片段");
     const track = ensureTrack(trackTypeForClip(clipboardClip.kind));
     const clip = { ...structuredClone(clipboardClip), id: uid("clip"), timelineStart: playhead.value };
     track.clips.push(clip);
@@ -448,44 +472,44 @@ export function useTimeline(directory: string) {
   function setSpeed(clipId: string, speed: number) {
     const clip = findInTracks(clipId)?.clip;
     if (!clip) return;
-    commit();
+    commit("修改变速");
     applyToClip(clipId, applySpeed(clip, speed));
   }
 
   function setVolume(clipId: string, volume: number) {
-    commit();
+    commit("修改音量");
     applyToClip(clipId, clipVolumePatch(volume));
   }
 
   function setFade(clipId: string, fadeIn: number, fadeOut: number) {
-    commit();
+    commit("修改淡入淡出");
     applyToClip(clipId, { fadeIn: Math.max(0, fadeIn), fadeOut: Math.max(0, fadeOut) });
   }
 
   function setFilter(clipId: string, filter: ClipFilter) {
-    commit();
+    commit("修改滤镜");
     applyToClip(clipId, { filter });
   }
 
   function setCrop(clipId: string, crop: ClipCrop) {
-    commit();
+    commit("修改裁切");
     applyToClip(clipId, { crop });
   }
 
   function setText(clipId: string, text: string) {
-    commit();
+    commit("修改文字");
     applyToClip(clipId, { text });
   }
 
   function setStyle(style: ProjectStyle | undefined) {
-    commit();
+    commit("替换片段素材");
     project.value.style = style;
   }
 
   function setClipRange(clipId: string, inPoint: number, outPoint: number) {
     const clip = findInTracks(clipId)?.clip;
     if (!clip) return;
-    commit();
+    commit("修改项目风格");
     applyToClip(clipId, setSourceRange(clip, inPoint, outPoint));
   }
 
@@ -501,14 +525,14 @@ export function useTimeline(directory: string) {
     await saveTimelineChange(() => ({
       ...project.value,
       tracks: project.value.tracks.map(track => ({ ...track, clips: track.clips.map(clip => clip.id === clipId ? updated : clip) })),
-    }), beforeWrite);
+    }), beforeWrite, "volume" in edit ? "调整音量" : "裁切片段");
     return updated;
   }
 
   function moveClipTo(clipId: string, timelineStart: number, trackId?: string) {
     const found = findInTracks(clipId);
     if (!found) return;
-    commit();
+    commit("添加动效");
     const next = moveClip(found.clip, timelineStart);
     if (trackId && trackId !== found.trackId) {
       const from = project.value.tracks.find(item => item.id === found.trackId)!;
@@ -527,7 +551,7 @@ export function useTimeline(directory: string) {
     const end = clamp(timelineEnd, start, clip.timelineStart + clip.timelineDuration);
     const offsetStart = start - clip.timelineStart;
     const offsetEnd = end - clip.timelineStart;
-    commit();
+    commit("添加文字");
     applyToClip(clipId, {
       ...clip,
       timelineStart: start,
@@ -540,26 +564,26 @@ export function useTimeline(directory: string) {
   // ---------- 轨道 ----------
 
   function toggleTrackHidden(trackId: string) {
-    commit();
+    commit("删除片段");
     const track = project.value.tracks.find(item => item.id === trackId);
     if (track) track.hidden = !track.hidden;
   }
 
   function toggleTrackMuted(trackId: string) {
-    commit();
+    commit("添加轨道");
     const track = project.value.tracks.find(item => item.id === trackId);
     if (track) track.muted = !track.muted;
   }
 
   function addTrack(type: TrackType) {
-    commit();
+    commit("删除轨道");
     project.value.tracks.push(createTrack(type));
   }
 
   function removeTrack(trackId: string) {
     const index = project.value.tracks.findIndex(item => item.id === trackId);
     if (index < 0) return;
-    commit();
+    commit("删除片段");
     project.value.tracks.splice(index, 1);
     if (selection.value?.trackId === trackId) selection.value = null;
   }
@@ -572,13 +596,16 @@ export function useTimeline(directory: string) {
     future.value = [snapshot(project.value), ...future.value];
     project.value = previous;
     past.value = past.value.slice(0, -1);
+    history.value = history.value.slice(0, -1);
     selection.value = null;
   }
 
   function redo() {
     const next = future.value[0];
     if (!next) return;
-    past.value = [...past.value, snapshot(project.value)];
+    const step = { id: uid("step"), label: "重做", at: Date.now(), project: snapshot(project.value) };
+    past.value = [...past.value, step.project];
+    history.value = [...history.value, step];
     project.value = next;
     future.value = future.value.slice(1);
     selection.value = null;
@@ -618,7 +645,7 @@ export function useTimeline(directory: string) {
           if (!track) { track = createTrack("subtitle"); next.tracks.push(track); }
           track.clips.push(...subtitles);
           return next;
-        }, check);
+        }, check, "识别字幕");
         const inserted = findInTracks(subtitles[0]!.id);
         if (inserted) selection.value = { trackId: inserted.trackId, clipId: subtitles[0]!.id };
         return { subtitleCount: subtitles.length, firstSubtitleId: subtitles[0]!.id, timelineStart: subtitles[0]!.timelineStart,
@@ -700,7 +727,7 @@ export function useTimeline(directory: string) {
           speed: 1,
         });
         return next;
-      }, check);
+      }, check, mode === "speedUp" ? "加速停顿" : "剪沉默");
       return { silenceCount: result.silenceCount, removedSeconds: result.removedSeconds, outputPath };
     } finally {
       busy.value = false;
@@ -768,6 +795,9 @@ export function useTimeline(directory: string) {
     removeTrack,
     undo,
     redo,
+    history,
+    jumpToHistory,
+    clearHistory,
     generateSubtitles,
     subtitleFromScript,
     silenceEdit,

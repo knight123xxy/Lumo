@@ -23,7 +23,7 @@ export const deskPanels: { id: DeskPanel; label: string; phase?: number }[] = [
   { id: "timeline", label: "时间线" },
   { id: "inspector", label: "检查器" },
   { id: "transcript", label: "文字稿" },
-  { id: "history", label: "撤销历史", phase: 4 },
+  { id: "history", label: "撤销历史" },
 ];
 
 export const deskPresets: Record<DeskPreset, { label: string; panels: DeskPanels }> = {

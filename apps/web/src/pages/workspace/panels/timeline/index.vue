@@ -124,8 +124,9 @@
         <section v-show="desk.panels.inspector" class="rightPane" :style="{ width: `${desk.rightWidth}px` }" :aria-label="translate('检查器')">
           <div class="paneTabs" role="tablist" :aria-label="translate('检查器面板')">
             <button class="paneTab" :class="{ active: desk.rightTab === 'inspector' }" type="button" role="tab" :aria-selected="desk.rightTab === 'inspector'" @click="desk.rightTab = 'inspector'">{{ translate('检查器') }}</button>
-            <button class="paneTab" type="button" role="tab" disabled :title="translate('撤销历史将在阶段 4 提供')">{{ translate('撤销历史') }}<em>{{ translate('阶段4') }}</em></button>
+            <button class="paneTab" :class="{ active: desk.rightTab === 'history' }" type="button" role="tab" :aria-selected="desk.rightTab === 'history'" @click="desk.rightTab = 'history'">{{ translate('撤销历史') }}</button>
           </div>
+        <historyPanel v-if="desk.rightTab === 'history'" :steps="timelineHistory" @jump="jumpHistory" @clear="clearHistory" />
         <propertyPanel
           v-if="desk.rightTab === 'inspector'"
           class="propertyPane"
@@ -275,6 +276,7 @@ import propertyPanel from "./components/propertyPanel.vue";
 import exportDialog from "./components/exportDialog.vue";
 import materialLibrary from "./components/materialLibrary.vue";
 import transcriptPanel from "./components/transcriptPanel.vue";
+import historyPanel from "./components/historyPanel.vue";
 import { type SilenceEditMode } from "./timelineSilence";
 import type { AssetItem, FilmImportDraft, ProjectStyle, TrackType } from "./timelineTypes";
 import {
@@ -839,6 +841,16 @@ function onAddAsset(asset: AssetItem) {
 }
 
 // ACT: 字幕和文字的修改要立即落盘，避免重开时间线后丢失逐条编辑。
+const timelineHistory = computed(() => timeline.history.value.map(step => ({ id: step.id, label: step.label, at: step.at })));
+async function jumpHistory(stepId: string) {
+  timeline.jumpToHistory(stepId);
+  await timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+}
+async function clearHistory() {
+  timeline.clearHistory();
+  await timeline.flushSave().catch(() => {});
+}
+
 function onTranscriptText(clipId: string, text: string) {
   timeline.setText(clipId, text);
   void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
