@@ -33,8 +33,26 @@
         :directory="workspaceStore.project?.directory ?? ''"
         :openFilmAvailable="openFilmAvailable"
         :canvasKey="canvasPanelRef?.canvasReady ? canvasPanelRef.activeKey : undefined"
+        :panes="layoutPanes"
         @send-to-canvas="sendClipToCanvas" />
     </keep-alive>
+    <div class="layoutBar" role="group" :aria-label="translate('工作区布局')">
+      <button v-for="(preset, key) in workspacePresets" :key="key" class="layoutPreset" type="button"
+        :class="{ active: layoutPreset === key }" :aria-pressed="layoutPreset === key" @click="applyPreset(key as WorkspacePreset)">{{ translate(preset.label) }}</button>
+      <el-dropdown trigger="click" placement="bottom-end" @command="onLayoutCommand">
+        <button class="layoutPanels" type="button" :aria-label="translate('面板设置')" :title="translate('面板设置')">
+          <icon-layout-sidebar-right :size="15" aria-hidden="true" />
+        </button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="assets" :class="{ checked: layoutPanes.assets }">{{ translate('素材区') }}</el-dropdown-item>
+            <el-dropdown-item command="properties" :class="{ checked: layoutPanes.properties }">{{ translate('属性面板') }}</el-dropdown-item>
+            <el-dropdown-item command="preview" :class="{ checked: layoutPanes.preview }">{{ translate('预览') }}</el-dropdown-item>
+            <el-dropdown-item command="swapped" divided :class="{ checked: layoutPanes.swapped }">{{ translate('素材区与属性左右互换') }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </div>
     <el-button v-if="productPromoState.input && !productPromoOpen" class="productPromoEntry" @click="showProductPromo">
       {{ translate('编辑 Product Promo') }}
     </el-button>
@@ -77,6 +95,7 @@ import { registerWorkspaceControl, waitForControlValue } from "@/lib/mcpControl"
 import anonymousData from "@/lib/anonymousData";
 import { requestProductPromo, type ProductPromoAction, type ProductPromoInput, type ProductPromoState } from "@/lib/productPromo";
 import { useProviderBalances } from "@/lib/providerBilling";
+import { workspacePresets, type WorkspacePanes, type WorkspacePreset } from "./workspaceLayout";
 import canvasPanel from "./panels/canvas/canvasHost.vue";
 import { isScriptDraftPath } from "./components/scriptBreakdown";
 import { timelineProjectFile } from "./panels/timeline/timelineModel";
@@ -94,6 +113,20 @@ const activePanel = ref<"canvas" | "document" | "timeline">(
   route.query.panel === "timeline" || route.query.panel !== "canvas" && projectMode() === "edit" ? "timeline" : "canvas",
 );
 const selectedTool = ref<"move" | "hand">("move");
+// ACT: 布局预设只在本次会话内生效；切换预设立即套用该预设的面板组合并保留显隐与左右互换调整。
+const layoutPreset = ref<WorkspacePreset>(activePanel.value === "timeline" ? "edit" : "canvas");
+const layoutPanes = ref<WorkspacePanes>({ ...workspacePresets[layoutPreset.value].panes });
+function applyPreset(preset: WorkspacePreset) {
+  layoutPreset.value = preset;
+  layoutPanes.value = { ...workspacePresets[preset].panes };
+  void switchPanel(workspacePresets[preset].panel);
+}
+function onLayoutCommand(command: string) {
+  if (command === "swapped") layoutPanes.value = { ...layoutPanes.value, swapped: !layoutPanes.value.swapped };
+  else if (command === "assets" || command === "properties" || command === "preview") {
+    layoutPanes.value = { ...layoutPanes.value, [command]: !layoutPanes.value[command] };
+  }
+}
 const sideButtonEvents = ["mousedown", "mouseup", "auxclick"] as const;
 // 鼠标侧键会直接触发原生历史导航，需在 DOM 事件阶段拦截，避免生成中的工作区被误关闭。
 function preventSideButtonNavigation(event: MouseEvent) {
@@ -792,10 +825,47 @@ function saveDocumentNode(directory: string, canvasPath: string, nodeId: string,
     box-shadow: var(--el-box-shadow-light);
   }
 
+  .layoutBar {
+    position: absolute;
+    z-index: 6;
+    inset-block-start: 52px;
+    inset-inline-end: 12px;
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    padding: 3px;
+    background: color-mix(in srgb, var(--el-bg-color-overlay) 82%, transparent);
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 10px;
+    backdrop-filter: blur(6px);
+    box-shadow: var(--el-box-shadow-light);
+
+    .layoutPreset, .layoutPanels {
+      padding: 4px 9px;
+      color: var(--el-text-color-secondary);
+      font: inherit;
+      font-size: 12px;
+      background: transparent;
+      border: 0;
+      border-radius: 7px;
+      cursor: pointer;
+
+      &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+      &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
+      &.active { color: var(--el-color-primary); background: var(--el-fill-color); font-weight: 600; }
+    }
+
+    .layoutPanels {
+      display: grid;
+      place-items: center;
+      padding: 5px 7px;
+    }
+  }
+
   .productPromoEntry {
     position: absolute;
     z-index: 5;
-    inset-block-start: 58px;
+    inset-block-start: 96px;
     inset-inline-end: 16px;
   }
 

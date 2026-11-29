@@ -47,8 +47,8 @@
     </header>
 
     <p v-if="timeline.error.value && !openFilmUrl" class="timelineError" role="alert">{{ timeline.error.value }}</p>
-    <div v-show="!openFilmUrl" class="timelineBody">
-      <div class="leftPane">
+    <div v-show="!openFilmUrl" class="timelineBody" :class="{ sidesSwapped: panes.swapped }">
+      <div v-show="panes.assets" class="leftPane">
         <div class="leftTabs" role="tablist" :aria-label="translate('剪辑面板')">
           <button class="leftTab" :class="{ active: leftTab === 'assets' }" type="button" role="tab" @click="leftTab = 'assets'">{{ translate("素材") }}</button>
           <button class="leftTab" :class="{ active: leftTab === 'effects' }" type="button" role="tab" @click="leftTab = 'effects'">{{ translate('效果') }}</button>
@@ -69,6 +69,7 @@
 
       <div class="centerPane">
         <previewPlayer
+          v-show="panes.preview"
           class="previewPane"
           :directory="directory"
           :clip="previewClip"
@@ -136,7 +137,7 @@
       </div>
 
       <propertyPanel
-        v-if="propertyVisible"
+        v-if="propertyVisible && panes.properties"
         class="propertyPane"
         :clip="selectedClip ?? null"
         :busy="busy"
@@ -224,6 +225,7 @@ import exportDialog from "./components/exportDialog.vue";
 import stylePanel from "./components/stylePanel.vue";
 import { type SilenceEditMode } from "./timelineSilence";
 import type { AssetItem, FilmImportDraft, ProjectStyle, TrackType } from "./timelineTypes";
+import type { WorkspacePanes } from "../../workspaceLayout";
 
 type StudioClipTransfer = { inPoint: number; outPoint: number; speed: number; volume: number; fadeIn?: number; fadeOut?: number };
 type StudioVideo = { path: string; name: string; mimeType: string };
@@ -234,7 +236,9 @@ type StudioClipEdit = { clipId: string; field: StudioClipField; value: StudioCli
 type OpenFilmMessage = { requestId: string; regionPng?: string; clipEdit?: StudioClipEdit; url?: string; error?: string; clips?: StudioClip[]; video?: StudioVideo };
 type StudioAction = "open" | "listVideos" | "copyVideo" | "renderVideo" | "renderRange" | "importDraft" | "importLegacy" | "setClipProperty" | "captureRegion";
 
-const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string }>();
+const props = withDefaults(defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string; panes?: WorkspacePanes }>(), {
+  panes: () => ({ assets: true, properties: true, preview: true, swapped: false }),
+});
 const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
 
 const workspaceStore = useWorkspaceStore();
@@ -1149,6 +1153,8 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     display: flex;
     flex: 1;
     min-height: 0;
+
+    &.sidesSwapped { flex-direction: row-reverse; }
 
     .leftPane {
       display: flex;
