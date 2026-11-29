@@ -17,7 +17,8 @@
       </button>
     </div>
     <div class="libGrid">
-      <article v-for="item in visibleItems" :key="item.key" class="libCard" :class="{ selected: selectedKey === item.key, styled: item.kind === 'style' }">
+      <article v-for="item in visibleItems" :key="item.key" class="libCard"
+          :class="{ selected: selectedKey === item.key, styled: item.kind === 'style', pending: item.renderable === false }">
         <button class="libThumb" type="button" :aria-label="item.name" :title="item.summary || item.name" @click="select(item)">
           <video v-if="item.kind === 'effect' && previews[item.id]" :src="previews[item.id]" muted loop playsinline autoplay aria-hidden="true" />
           <span v-else class="libThumbFallback" :class="thumbTone(item)" aria-hidden="true">
@@ -34,23 +35,6 @@
       </article>
       <p v-if="!visibleItems.length" class="libEmpty">{{ translate(onlyFavorites ? '还没有收藏的素材' : '没有匹配的素材') }}</p>
     </div>
-    <div v-if="selected" class="libApply">
-      <div class="applyHead">
-        <span class="applyName">{{ selected.name }}</span>
-        <button class="applyClose" type="button" :aria-label="translate('取消选择')" @click="selectedKey = ''"><icon-x :size="13" /></button>
-      </div>
-      <p class="applySummary">{{ selected.summary }}</p>
-      <template v-if="selected.kind === 'effect'">
-        <div class="applyFields">
-          <el-input v-model="kicker" size="small" :aria-label="translate('标签')" :placeholder="translate('标签，如 栏目名')" :maxlength="32" :disabled="busy" />
-          <el-input v-model="nameText" size="small" :aria-label="translate('主文案')" :placeholder="translate('主文案')" :maxlength="64" :disabled="busy" />
-        </div>
-        <p v-if="missingPreview" class="applyHint">{{ translate('该动效的结果尚未生成，渲染耗时较长，暂未上架预览。') }}</p>
-        <el-button type="primary" size="small" :loading="busy" :disabled="!timelineReady || !kicker.trim() || !nameText.trim()"
-          @click="applyEffect">{{ translate('套用到动效轨') }}</el-button>
-      </template>
-      <el-button v-else type="primary" size="small" :disabled="!timelineReady || busy || !styleGroups.length" @click="applyStyle">{{ translate('套用到项目风格') }}</el-button>
-    </div>
   </div>
 </template>
 
@@ -63,10 +47,10 @@ import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { styleGroups } from "../videoStyles";
 import type { ProjectStyle } from "../timelineTypes";
 
-type EffectOption = { id: string; name: string; category: string; summary: string; seconds: number; preview?: string };
+type EffectOption = { id: string; name: string; category: string; summary: string; seconds: number; preview?: string; renderable?: boolean; source?: string; license?: string };
 type LibraryItem = {
   key: string; id: string; kind: "effect" | "style"; name: string; summary: string;
-  category: string; seconds?: number; style?: ProjectStyle;
+  category: string; seconds?: number; style?: ProjectStyle; renderable?: boolean;
 };
 
 const props = defineProps<{
@@ -77,8 +61,7 @@ const props = defineProps<{
   timelineReady: boolean;
 }>();
 const emit = defineEmits<{
-  applyEffect: [payload: { effectId: string; kicker: string; name: string }];
-  applyStyle: [style: ProjectStyle];
+  preview: [item: { kind: "effect" | "style"; id: string; name: string; summary: string; seconds?: number; renderable?: boolean }];
 }>();
 
 const favoritesFile = "materialFavorites.json";
@@ -88,27 +71,32 @@ const category = ref("all");
 const onlyFavorites = ref(false);
 const favorites = ref<string[]>([]);
 const selectedKey = ref("");
-const kicker = ref("栏目");
-const nameText = ref("标题文案");
 const previews = computed(() => Object.fromEntries(props.effects.filter(item => item.preview).map(item => [item.id, item.preview!])));
 
+// 分类沿用 ChatCut 素材库语义；Lumo 现有条目按此映射，缺类目在条目补齐前不占位。
 const categories = [
   { id: "all", label: "全部" },
-  { id: "标题条", label: "标题条" },
-  { id: "引述", label: "引述" },
-  { id: "数据", label: "数据" },
-  { id: "字幕", label: "字幕" },
-  { id: "风格", label: "风格" },
+  { id: "favorites", label: "收藏" },
+  { id: "effect", label: "特效" },
+  { id: "mg", label: "MG 动画" },
+  { id: "sound", label: "音效" },
+  { id: "transition", label: "转场" },
+  { id: "zoom", label: "缩放" },
+  { id: "audio", label: "音频效果" },
 ];
+// 内置可渲染动效按旧分类传入，归档块已带 ChatCut 类目。
+const effectCategoryMap: Record<string, string> = { 标题条: "mg", 引述: "mg", 数据: "mg", 字幕: "mg" };
+const categoryIds = new Set(["effect", "mg", "sound", "transition", "zoom", "audio"]);
 
 const items = computed<LibraryItem[]>(() => [
   ...props.effects.map(effect => ({
     key: `effect:${effect.id}`, id: effect.id, kind: "effect" as const, name: effect.name,
-    summary: effect.summary, category: effect.category, seconds: effect.seconds,
+    summary: effect.summary, category: categoryIds.has(effect.category) ? effect.category : effectCategoryMap[effect.category] ?? "mg",
+    seconds: effect.seconds, renderable: effect.renderable !== false,
   })),
   ...styleGroups.flatMap(group => group.styles.map(style => ({
     key: `style:${style.slug}`, id: style.slug, kind: "style" as const, name: style.name,
-    summary: style.summary, category: "风格",
+    summary: style.summary, category: "mg",
     // 工程风格记录分组名，已套用状态才能正确回显。
     style: { ...style, group: group.name } as ProjectStyle,
   }))),
@@ -116,12 +104,15 @@ const items = computed<LibraryItem[]>(() => [
 
 const visibleItems = computed(() => {
   const keyword = query.value.trim().toLowerCase();
-  return items.value.filter(item => (category.value === "all" || item.category === category.value)
-    && (!onlyFavorites.value || favorites.value.includes(item.key))
-    && (!keyword || `${item.name}${item.summary}`.toLowerCase().includes(keyword)));
+  const categoryId = category.value;
+  return items.value.filter(item => {
+    const byCategory = categoryId === "all" ? true
+      : categoryId === "favorites" ? favorites.value.includes(item.key)
+      : item.category === categoryId;
+    const byFavorite = onlyFavorites.value ? favorites.value.includes(item.key) : true;
+    return byCategory && byFavorite && (!keyword || `${item.name}${item.summary}`.toLowerCase().includes(keyword));
+  });
 });
-const selected = computed(() => items.value.find(item => item.key === selectedKey.value));
-const missingPreview = computed(() => selected.value?.kind === "effect" && !previews.value[selected.value.id]);
 
 // ACT: 尚未渲染真实预览时，用分类色板 + 版式示意代替纯灰占位，让卡片可区分即可，不冒充成片。
 function thumbTone(item: LibraryItem) {
@@ -131,7 +122,7 @@ function thumbTone(item: LibraryItem) {
 }
 
 function countOf(id: string) {
-  return items.value.filter(item => id === "all" || item.category === id).length;
+  return items.value.filter(item => id === "all" ? true : id === "favorites" ? favorites.value.includes(item.key) : item.category === id).length;
 }
 function isFavorite(key: string) { return favorites.value.includes(key); }
 async function toggleFavorite(key: string) {
@@ -140,15 +131,10 @@ async function toggleFavorite(key: string) {
 }
 function select(item: LibraryItem) {
   selectedKey.value = item.key;
-  if (item.kind === "effect") nameText.value = item.name;
-}
-function applyEffect() {
-  if (selected.value?.kind !== "effect") return;
-  emit("applyEffect", { effectId: selected.value.id, kicker: kicker.value.trim(), name: nameText.value.trim() });
-}
-function applyStyle() {
-  if (selected.value?.kind !== "style" || !selected.value.style) return;
-  emit("applyStyle", selected.value.style);
+  // ACT: 选中即在预览栏显示该素材的成片或风格说明，套用按钮也在预览栏，不在左栏重复弹层。
+  emit("preview", item.kind === "effect"
+    ? { kind: "effect", id: item.id, name: item.name, summary: item.summary, seconds: item.seconds ?? 0, renderable: item.renderable !== false }
+    : { kind: "style", id: item.id, name: item.name, summary: item.summary });
 }
 
 async function saveFavorites() {
@@ -281,6 +267,8 @@ defineExpose({ loadFavorites });
     cursor: pointer;
 
     &.selected .libThumb { border-color: var(--el-color-primary); box-shadow: 0 0 0 2px var(--el-color-primary-light-7); }
+    &.pending .libThumb { opacity: .55; }
+    &.pending .libName { color: var(--el-text-color-placeholder); }
   }
 
   .libThumb {
@@ -393,23 +381,5 @@ defineExpose({ loadFavorites });
     text-align: center;
   }
 
-  .libApply {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px;
-    background: var(--el-bg-color-overlay);
-    border-top: 1px solid var(--el-border-color-lighter);
-    box-shadow: 0 -8px 20px rgb(0 0 0 / 4%);
-
-    .applyHead { display: flex; gap: 6px; align-items: center; }
-    .applyName { flex: 1; overflow: hidden; color: var(--el-text-color-primary); font-size: 12.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-    .applyClose { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; color: var(--el-text-color-secondary); background: transparent; border: 0; border-radius: 5px; cursor: pointer; &:hover { background: var(--el-fill-color-light); } }
-    .applySummary { display: -webkit-box; margin: 0; overflow: hidden; color: var(--el-text-color-secondary); font-size: 11.5px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-    .applyFields { display: grid; gap: 6px; }
-    .applyHint { margin: 0; color: var(--el-text-color-placeholder); font-size: 11px; line-height: 1.5; }
-
-    :deep(.el-button) { width: 100%; margin: 0; }
-  }
 }
 </style>

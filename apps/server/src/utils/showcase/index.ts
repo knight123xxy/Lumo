@@ -7,9 +7,11 @@ import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/
 import { beatSeconds, buildTemplateMusic } from "./templateMusic";
 import type { LowerThirdEffectId } from "./lowerThird";
 import { effects, findEffect, type EffectParams } from "./effects";
+import blockCatalog from "@/lib/blockCatalog.json";
 
 // 动效目录对外暴露，路由用它生成可选项并校验 effectId。
 export { effects };
+export { blockCatalog };
 export type { EffectDefinition, EffectParams } from "./effects";
 
 // ACT: 多套竖屏模板共用同一渲染管线，模板只决定镜头顺序与文案槽位；素材段可缺省，缺省时自动缩短总时长。

@@ -17,8 +17,12 @@ const router = Router();
 
 // 目录与渲染同挂 /api/effect/render：GET 取可选项，POST 出片，避免再动路由编号。
 router.get("/", (_req, res) => {
-  res.set("Cache-Control", "no-store").json(success(u.showcase.effects.map(({ id, name, category, summary, seconds, width, height }) =>
-    ({ id, name, category, summary, seconds, width, height }))));
+  // 已能直接渲染的内置动效在前；归档块仅登记清单，渲染能力在补齐后接入。
+  res.set("Cache-Control", "no-store").json(success([
+    ...u.showcase.effects.map(({ id, name, category, summary, seconds, width, height }) =>
+      ({ id, name, category, summary, seconds, width, height, renderable: true })),
+    ...u.showcase.blockCatalog.map(item => ({ ...item, width: 1920, height: 1080, renderable: false })),
+  ]));
 });
 
 router.post("/", validateFields(input.shape), async (req, res) => {

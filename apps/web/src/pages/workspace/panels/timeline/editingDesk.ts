@@ -2,6 +2,7 @@
 export type DeskPanel = "media" | "library" | "preview" | "timeline" | "inspector" | "transcript" | "history";
 export type DeskPreset = "default" | "finecut" | "transcript" | "nle" | "portrait";
 export type DeskLeftTab = "media" | "library" | "transcript";
+export type LibraryCategory = "all" | "favorites" | "effect" | "mg" | "sound" | "transition" | "zoom" | "audio";
 export type DeskRightTab = "inspector" | "history";
 
 export type DeskPanels = Record<DeskPanel, boolean>;
@@ -21,7 +22,7 @@ export const deskPanels: { id: DeskPanel; label: string; phase?: number }[] = [
   { id: "preview", label: "预览" },
   { id: "timeline", label: "时间线" },
   { id: "inspector", label: "检查器" },
-  { id: "transcript", label: "文字稿", phase: 3 },
+  { id: "transcript", label: "文字稿" },
   { id: "history", label: "撤销历史", phase: 4 },
 ];
 

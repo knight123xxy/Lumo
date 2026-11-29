@@ -15,8 +15,9 @@
         <button class="toolButton plain" type="button" :aria-label="translate('显示方式')" :title="translate('显示方式')"><icon-layout-grid :size="16" aria-hidden="true" /></button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item command="list"><span class="menuItem" :class="{ checked: view === 'list' }">{{ translate('列表') }}</span></el-dropdown-item>
-            <el-dropdown-item command="grid"><span class="menuItem" :class="{ checked: view === 'grid' }">{{ translate('网格') }}</span></el-dropdown-item>
+            <el-dropdown-item command="list"><span class="menuItem" :class="{ checked: view === 'list' }">{{ translate('列表视图') }}</span></el-dropdown-item>
+            <el-dropdown-item command="grid"><span class="menuItem" :class="{ checked: view === 'grid' }">{{ translate('缩略图视图') }}</span></el-dropdown-item>
+            <el-dropdown-item command="table"><span class="menuItem" :class="{ checked: view === 'table' }">{{ translate('表格视图') }}</span></el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -48,7 +49,20 @@
       </el-dropdown>
       <input ref="fileInput" type="file" multiple :accept="fileAccept" class="fileInput" @change="onFiles" />
     </div>
-    <div v-if="!visibleAssets.length" class="assetEmpty">{{ translate(assets.length ? '没有符合条件的素材' : '导入素材开始剪辑') }}</div>
+    <div v-if="view === 'table' && visibleAssets.length" class="assetTableHead" role="row">
+      <span>{{ translate('名称') }}</span><span>{{ translate('类型') }}</span><span>{{ translate('时长') }}</span><span>{{ translate('大小') }}</span>
+    </div>
+    <div v-else-if="view === 'table'" />
+    <div v-if="!visibleAssets.length && view !== 'table'" class="assetEmpty">{{ translate(assets.length ? '没有符合条件的素材' : '导入素材开始剪辑') }}</div>
+    <div v-else-if="view === 'table'" class="assetList table">
+      <button v-for="asset in visibleAssets" :key="asset.id" class="assetRow" type="button" draggable="true" :title="asset.name"
+        @dragstart="startDrag($event, asset.id)" @click="$emit('addClip', asset)">
+        <span class="assetName"><component :is="assetIcon(asset.kind)" :size="14" aria-hidden="true" />{{ asset.name }}</span>
+        <span>{{ translate(kindLabel(asset.kind)) }}</span>
+        <span>{{ asset.duration ? formatDuration(asset.duration) : '—' }}</span>
+        <span>{{ (asset.size / 1024 / 1024).toFixed(1) }}MB</span>
+      </button>
+    </div>
     <div v-else class="assetList" :class="view">
       <button
         v-for="asset in visibleAssets"
@@ -112,7 +126,7 @@ watch(() => props.assets.map(asset => asset.id).join(","), () => {
 onScopeDispose(() => { held.forEach(handle => handle.release()); held.length = 0; });
 const fileAccept = "video/*,audio/*,image/*,.srt";
 const query = ref("");
-const view = ref<"list" | "grid">("list");
+const view = ref<"list" | "grid" | "table">("list");
 const sort = ref<"added" | "name" | "duration" | "size">("added");
 const hiddenKinds = ref(new Set<AssetItem["kind"]>());
 const kinds: { kind: AssetItem["kind"]; label: string }[] = [
@@ -141,7 +155,7 @@ const visibleAssets = computed(() => {
   return order;
 });
 
-function setView(value: string) { view.value = value === "grid" ? "grid" : "list"; }
+function setView(value: string) { view.value = value === "grid" ? "grid" : value === "table" ? "table" : "list"; }
 function setSort(value: string) { sort.value = value as typeof sort.value; }
 function toggleKind(kind: AssetItem["kind"]) {
   const next = new Set(hiddenKinds.value);
@@ -179,6 +193,10 @@ function assetIcon(kind: AssetItem["kind"]) {
   if (kind === "audio") return IconMusic;
   if (kind === "srt") return IconSubtitles;
   return IconPhoto;
+}
+
+function kindLabel(kind: AssetItem["kind"]) {
+  return kind === "video" ? "视频" : kind === "audio" ? "音频" : kind === "srt" ? "字幕" : "图片";
 }
 
 function assetMeta(asset: AssetItem) {
@@ -254,6 +272,44 @@ function assetMeta(asset: AssetItem) {
     color: var(--el-text-color-secondary);
     font-size: 12px;
     text-align: center;
+  }
+
+  .assetTableHead,
+  .assetList.table .assetRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px 52px 56px;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .assetTableHead {
+    padding: 4px 10px;
+    color: var(--el-text-color-placeholder);
+    font-size: 10.5px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+
+    span:not(:first-child) { text-align: end; }
+  }
+
+  .assetList.table {
+    padding: 2px 0;
+
+    .assetRow {
+      width: 100%;
+      padding: 5px 10px;
+      color: var(--el-text-color-regular);
+      font: inherit;
+      font-size: 11.5px;
+      text-align: start;
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+
+      &:hover { background: var(--el-fill-color-light); }
+      span:not(.assetName) { color: var(--el-text-color-placeholder); text-align: end; font-variant-numeric: tabular-nums; }
+    }
+
+    .assetName { display: flex; gap: 6px; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   }
 
   .assetList {
