@@ -149,15 +149,19 @@ export async function userSession(req: Request) {
   if (publicWeb) assertUserRequest(req);
   else assertControlRequest(req);
   const host = !publicWeb && authenticateHost(req);
+  // ACT: 主机身份只代表「这台机器的主人」，不再等同于超管；桌面端同样要注册或登录 Lumo 账号。
   let user: AuthIdentity | null = null;
   if (publicWeb) user = await authenticateWeb(req);
-  else if (host) user = await accessControl(() => control.getAdminIdentity());
   else {
-    try {
-      await authorize(req);
-      user = await accessControl(() => control.getAdminIdentity());
-    } catch (error) {
-      if ((error as { status?: number }).status !== 401) throw error;
+    // 已登录的 Lumo 账号优先，其次才是管理端会话。
+    user = await accessControl(() => control.authenticateWeb(cookie(req, "lumoWebSession")));
+    if (!user) {
+      try {
+        await authorize(req);
+        user = await accessControl(() => control.getAdminIdentity());
+      } catch (error) {
+        if ((error as { status?: number }).status !== 401) throw error;
+      }
     }
   }
   return { user, publicWeb, enabled: isEnabled(), host, registrationEnabled: await accessControl(() => control.getRegistrationEnabled()) };

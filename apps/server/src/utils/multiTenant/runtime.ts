@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import type { Socket } from "node:net";
 import { posix } from "node:path";
 import type { AuthIdentity } from "@lumo/multi-tenant-auth";
-import { authenticateHost, authenticateWeb } from "./index";
+import { authenticateWeb } from "./index";
 import { creationPort, isEnabled } from "./mode";
 import { errorFromCause } from "@/lib/responseFormat";
 import { getAppOrigin } from "@/utils/mcp/control";
@@ -161,8 +161,8 @@ export async function multiTenantAccess(req: Request, res: Response, next: NextF
   if (publicWeb && (managementRoute || desktopRoute || platformRoute || path === "/api/mobilelink" || path.startsWith("/api/mobilelink/"))) {
     throw Object.assign(new Error("创作入口不能访问主机管理接口"), { status: 403 });
   }
-  const user: AuthIdentity | null = !publicWeb && authenticateHost(req)
-    ? { id: "admin", userName: "", role: "admin" } : await authenticateWeb(req);
+  // ACT: 主机身份不再直接获得 admin；桌面端与网页端一致，都要有 Lumo 账号会话。
+  const user: AuthIdentity | null = await authenticateWeb(req);
   if (!user) throw Object.assign(new Error("请先登录 算力汇"), { status: 401 });
   res.locals.multiTenantUser = user;
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) getAppOrigin(req);

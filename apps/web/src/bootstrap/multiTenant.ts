@@ -17,14 +17,17 @@ export async function initializeMultiTenant(): Promise<{ session: UserSession; a
   hostWeb.value = session.host;
   let app: App<Element> | undefined;
 
-  if (session.publicWeb && !session.user) {
+  // ACT: 账号体系开启后，桌面主窗口与网页端一致——没有 Lumo 账号会话就先登录，再进创作界面。
+  const needsAccount = session.enabled && !session.user && !window.location.hash.startsWith("#/multiTenant");
+  if ((session.publicWeb || needsAccount) && !session.user) {
     const [{ default: userWeb }, { default: authBackdrop }] = await Promise.all([
       import("@lumo/multi-tenant-user-web"), import("@/pages/hello/bg.vue"),
     ]);
     app = createApp({ render: () => h(ElConfigProvider, { locale: elementLocales[locale.value] }, () => h(userWeb, {
       request: http, logoUrl, registrationEnabled: session.registrationEnabled, onAuthenticated: () => window.location.reload(),
     }, { art: () => h(authBackdrop) })) });
-  } else if (!session.publicWeb && (session.enabled || window.location.hash.startsWith("#/multiTenant"))) {
+  } else if (!session.publicWeb && window.location.hash.startsWith("#/multiTenant")) {
+    // ACT: 管理后台只在显式访问 #/multiTenant 时进入，桌面主窗口默认仍是创作界面。
     const [{ createAdminRouter }, { RouterView }] = await Promise.all([
       import("@/pages/multiTenant/router"), import("vue-router"),
     ]);

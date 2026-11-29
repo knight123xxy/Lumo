@@ -559,7 +559,8 @@ async function start() {
     }
     saveRuntime(connection.port);
     function getMainWindowUrl(port: number, remote: boolean, hostMode: boolean) {
-      return `http://127.0.0.1:${port}/?desktop=1${remote ? "&remote=1" : ""}${hostMode ? "&host=1#/multiTenant" : ""}`;
+      // ACT: 主窗口始终进创作界面；开启账号体系后未登录会落到 hello 登录页，管理后台改由显式访问 #/multiTenant 进入。
+      return `http://127.0.0.1:${port}/?desktop=1${remote ? "&remote=1" : ""}${hostMode ? "&host=1" : ""}`;
     }
     function getNavigationRules(port: number) {
       return ["^http://*", "^https://*", `http://127.0.0.1:${port}/*`];
