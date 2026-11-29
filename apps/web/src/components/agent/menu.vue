@@ -85,7 +85,7 @@
         </template>
       </el-dropdown>
       <slot name="actions" />
-      <el-button text circle :aria-label="translate('关闭对话')" :title="translate('关闭')" @click="emit('close')"><icon-x :size="16" /></el-button>
+      <el-button text circle aria-label="关闭对话" title="关闭" @click="emit('close')"><icon-x :size="16" /></el-button>
     </div>
   </header>
   <nodeToolsDialog v-model="configVisible" />
