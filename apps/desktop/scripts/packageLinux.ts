@@ -110,7 +110,7 @@ try {
     `Installed-Size: ${sizeKiB}`,
     "Pre-Depends: ca-certificates, curl, unzip",
     "Depends: libc6 (>= 2.39), libstdc++6, libgcc-s1, libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, libayatana-appindicator3-1, librsvg2-2, libpipewire-0.3-0t64 | libpipewire-0.3-0, zenity, ffmpeg, util-linux, xdg-utils, apt, pkexec | policykit-1",
-    "Homepage: https://github.com/HBAI-Ltd/Toonflow-app",
+    "Homepage: https://github.com/knight123xxy/Lumo",
     "Description: Lumo AI creative workspace", " Local AI workflow for scripts, images and video.", "",
   ].join("\n"), { mode: 0o644 });
   // ACT: 包管理器负责 /opt 内的程序升级；安装与卸载均不触碰用户目录中的项目和配置。

@@ -4,5 +4,5 @@ export default createNodeConfig({
   name: "audioGenerationNode",
   displayName: "音频生成",
   author: "Lumo",
-  github: "https://github.com/HBAI-Ltd/Toonflow-app",
+  github: "https://github.com/knight123xxy/Lumo",
 }, import.meta.url);

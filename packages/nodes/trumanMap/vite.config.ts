@@ -6,7 +6,7 @@ const config = createNodeConfig({
   name: "trumanMap",
   displayName: "白模预演TrumanMap",
   author: "Lumo",
-  github: "https://github.com/HBAI-Ltd/Toonflow-app",
+  github: "https://github.com/knight123xxy/Lumo",
 }, import.meta.url);
 
 export default { ...config, plugins: [compactAnimationData(), ...config.plugins ?? [], compressNode()] };
