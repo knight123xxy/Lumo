@@ -81,18 +81,8 @@
           </div>
           <assetLibrary v-show="desk.leftTab === 'media'" class="assetPane mediaPane" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
 
-          <div v-show="desk.leftTab === 'library'" class="libraryPane">
-          <form class="effectForm assetPane" @submit.prevent="addLowerThird">
-            <el-select v-model="effectId" :aria-label="translate('效果样式')" :disabled="busy">
-              <el-option v-for="effect in effects" :key="effect.id" :label="effect.name" :value="effect.id" />
-            </el-select>
-            <p v-if="activeEffect" class="effectSummary">{{ activeEffect.summary }}</p>
-            <el-input v-model="effectKicker" :aria-label="translate('栏目')" :placeholder="translate('栏目')" :maxlength="32" :disabled="busy" />
-            <el-input v-model="effectName" :aria-label="translate('标题')" :placeholder="translate('标题')" :maxlength="64" :disabled="busy" />
-            <el-button nativeType="submit" type="primary" :loading="busy" :disabled="!timeline.ready.value || !effectKicker.trim() || !effectName.trim()">{{ translate('添加到动效轨') }}</el-button>
-          </form>
-          <stylePanel class="assetPane" :currentStyle="project.style" @apply-style="onApplyStyle" />
-          </div>
+          <materialLibrary v-show="desk.leftTab === 'library'" class="assetPane" :directory="directory" :effects="effects"
+            :currentStyle="project.style" :busy="busy" :timelineReady="timeline.ready.value" @apply-effect="applyLibraryEffect" @apply-style="onApplyStyle" />
           <p v-if="desk.leftTab === 'transcript'" class="paneEmpty">{{ translate('文字稿将在阶段 3 提供；当前可先在字幕轨编辑。') }}</p>
         </section>
         <div v-show="desk.panels.media && (desk.panels.preview || desk.panels.inspector)" class="paneSplitter" role="separator" aria-orientation="vertical" :aria-label="translate('调整媒体栏宽度')" @pointerdown="startDeskResize('left', $event)" />
@@ -261,7 +251,7 @@ import trackRow from "./components/trackRow.vue";
 import timelineRuler from "./components/timelineRuler.vue";
 import propertyPanel from "./components/propertyPanel.vue";
 import exportDialog from "./components/exportDialog.vue";
-import stylePanel from "./components/stylePanel.vue";
+import materialLibrary from "./components/materialLibrary.vue";
 import { type SilenceEditMode } from "./timelineSilence";
 import type { AssetItem, FilmImportDraft, ProjectStyle, TrackType } from "./timelineTypes";
 import {
@@ -770,22 +760,17 @@ const previewEffects = computed(() => tracks.value.filter(track => track.type ==
   .flatMap(track => track.clips).filter(clip => playhead.value >= clip.timelineStart && playhead.value < clip.timelineStart + clip.timelineDuration));
 type EffectOption = { id: string; name: string; category: string; summary: string; seconds: number };
 const effects = ref<EffectOption[]>([]);
-const effectId = ref("lt-kicker-name");
-const activeEffect = computed(() => effects.value.find(effect => effect.id === effectId.value));
-const effectKicker = ref("");
-const effectName = ref("");
+
 
 async function loadEffects() {
   try {
     const list = await http<EffectOption[]>({ method: "GET", url: "/api/effect/render" });
     effects.value = list;
-    if (list.length && !list.some(effect => effect.id === effectId.value)) effectId.value = list[0]!.id;
   } catch { /* 目录读不到时保留默认两项，添加仍可用 */ }
 }
 
-async function addLowerThird() {
-  if (!effectKicker.value.trim() || !effectName.value.trim()) return;
-  try { await timeline.addLowerThird(effectId.value, effectKicker.value.trim(), effectName.value.trim()); }
+async function applyLibraryEffect(payload: { effectId: string; kicker: string; name: string }) {
+  try { await timeline.addLowerThird(payload.effectId, payload.kicker, payload.name); }
   catch (error) { ElMessage.error(error instanceof Error ? error.message : translate("动效生成失败")); }
 }
 
