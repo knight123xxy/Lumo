@@ -153,9 +153,12 @@ export async function multiTenantAccess(req: Request, res: Response, next: NextF
   const managementRoute = controlRoutes.has(path) || path === "/api/multitenant/referrals/issue"
     || ["/api/multitenant/users", "/api/multitenant/sourcemapping", "/api/multitenant/models", "/api/multitenant/providers", "/api/multitenant/billing"].some(prefix => path === prefix || path.startsWith(`${prefix}/`));
   const desktopRoute = path === "/api/desktop" || path.startsWith("/api/desktop/");
-  if (userRoutes.has(path) && (publicWeb || path === "/api/multitenant/user/session")) return next();
+  // ACT: 桌面主窗口走本机回环端口而非 10888，同样是创作入口，不再要求切端口。
+  const localClient = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "")
+    && req.get("x-lumo-local-client") !== "0";
+  if (userRoutes.has(path) && (publicWeb || localClient || path === "/api/multitenant/user/session")) return next();
   if (!publicWeb && (managementRoute || path === "/api/desktop/ready")) return next();
-  if (!publicWeb && !desktopRoute) throw Object.assign(new Error("请通过端口 10888 访问创作功能"), { status: 403 });
+  if (!publicWeb && !desktopRoute && !localClient) throw Object.assign(new Error("请通过端口 10888 访问创作功能"), { status: 403 });
   const platformRoute = platformPrefixes.some(prefix => path === prefix || path.startsWith(`${prefix}/`))
     || platformControlRoutes.has(path) || path === "/api/ai/media/balance" || path === "/api/ai/media/balanceevents";
   if (publicWeb && (managementRoute || desktopRoute || platformRoute || path === "/api/mobilelink" || path.startsWith("/api/mobilelink/"))) {
