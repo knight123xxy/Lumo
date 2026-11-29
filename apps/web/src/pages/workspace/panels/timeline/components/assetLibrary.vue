@@ -59,7 +59,12 @@
         :title="asset.name"
         @dragstart="startDrag($event, asset.id)"
         @click="$emit('addClip', asset)">
-        <span class="assetThumb"><component :is="assetIcon(asset.kind)" :size="18" aria-hidden="true" /><em v-if="asset.duration">{{ formatDuration(asset.duration) }}</em></span>
+        <span class="assetThumb" :class="`kind-${asset.kind}`">
+          <img v-if="asset.kind === 'image' && thumbs[asset.id]" :src="thumbs[asset.id]" alt="" loading="lazy" decoding="async" />
+          <video v-else-if="asset.kind === 'video' && thumbs[asset.id]" :src="thumbs[asset.id]" muted playsinline preload="metadata" aria-hidden="true" />
+          <component :is="assetIcon(asset.kind)" v-else :size="15" aria-hidden="true" />
+          <em v-if="asset.duration">{{ formatDuration(asset.duration) }}</em>
+        </span>
         <span class="assetText">
           <span class="assetName">{{ asset.name }}</span>
           <span class="assetMeta">{{ assetMeta(asset) }}</span>
@@ -70,9 +75,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
+import useWorkspaceFiles from "@/lib/workspaceFiles";
 import {
   IconArrowsSort, IconEye, IconEyeOff, IconFilter, IconFolderPlus, IconLayoutGrid,
   IconMusic, IconPhoto, IconSearch, IconSubtitles, IconUpload, IconVideo,
@@ -80,13 +86,30 @@ import {
 import type { AssetItem } from "../timelineTypes";
 import { timelineAssetMime } from "../timelineModel";
 
-const props = defineProps<{ assets: AssetItem[]; busy: boolean }>();
+const props = defineProps<{ directory: string; assets: AssetItem[]; busy: boolean }>();
 const emit = defineEmits<{
   importFiles: [files: File[]];
   addClip: [asset: AssetItem];
 }>();
 
 const fileInput = ref<HTMLInputElement>();
+// ACT: 缩略图用项目文件直读，生成 object URL；离开组件时统一释放。
+const files = useWorkspaceFiles(props.directory);
+const thumbs = ref<Record<string, string>>({});
+const held: { release(): void }[] = [];
+function thumbMime(asset: AssetItem) {
+  if (asset.kind === "image") return asset.mimeType || "image/png";
+  return asset.mimeType || "video/mp4";
+}
+watch(() => props.assets.map(asset => asset.id).join(","), () => {
+  for (const asset of props.assets) {
+    if (thumbs.value[asset.id] || (asset.kind !== "video" && asset.kind !== "image")) continue;
+    const handle = files.acquireUrl(asset.path, thumbMime(asset));
+    held.push(handle);
+    void handle.url.then(url => { thumbs.value = { ...thumbs.value, [asset.id]: url }; }, () => {});
+  }
+}, { immediate: true });
+onScopeDispose(() => { held.forEach(handle => handle.release()); held.length = 0; });
 const fileAccept = "video/*,audio/*,image/*,.srt";
 const query = ref("");
 const view = ref<"list" | "grid">("list");
@@ -174,22 +197,25 @@ function assetMeta(asset: AssetItem) {
 
   .assetToolbar {
     display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
+    gap: 4px;
     align-items: center;
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--el-border-color-lighter);
+    padding: 8px 8px 6px;
   }
 
   .assetSearch {
     display: flex;
-    flex: 1 1 100%;
+    flex: 1;
     gap: 6px;
     align-items: center;
-    padding: 4px 8px;
-    color: var(--el-text-color-secondary);
+    height: 28px;
+    padding: 0 8px;
+    color: var(--el-text-color-placeholder);
     background: var(--el-fill-color-light);
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    transition: border-color .15s ease, background-color .15s ease;
+
+    &:focus-within { background: var(--el-bg-color); border-color: var(--el-color-primary-light-5); }
 
     input {
       flex: 1;
@@ -204,19 +230,27 @@ function assetMeta(asset: AssetItem) {
   }
 
   .toolButton {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     margin: 0;
-    padding: 4px;
     color: var(--el-text-color-secondary);
+    border-radius: 8px;
 
     &.plain { background: transparent; border: 0; cursor: pointer; }
-    &:hover:not(:disabled) { color: var(--el-text-color-primary); }
-    &:disabled { opacity: .45; cursor: not-allowed; }
+    &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+    &:disabled { opacity: .4; cursor: not-allowed; }
   }
+
+  .assetSearch + .toolButton { margin-inline-start: 2px; }
 
   .fileInput { display: none; }
 
   .assetEmpty {
-    margin: 16px 4px;
+    margin: 24px 8px;
     color: var(--el-text-color-secondary);
     font-size: 12px;
     text-align: center;
@@ -230,14 +264,14 @@ function assetMeta(asset: AssetItem) {
 
     &.grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
       gap: 8px;
       align-content: start;
 
-      .assetItem { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
-      .assetThumb { aspect-ratio: 16 / 9; }
-      .assetText { min-width: 0; }
+      .assetItem { flex-direction: column; align-items: stretch; gap: 4px; padding: 0; }
+      .assetThumb { aspect-ratio: 4 / 3; border-radius: 9px; }
       .assetMeta { display: none; }
+      .assetName { font-size: 11.5px; }
     }
 
     .assetItem {
@@ -245,14 +279,15 @@ function assetMeta(asset: AssetItem) {
       gap: 8px;
       align-items: center;
       width: 100%;
-      padding: 6px 8px;
+      padding: 5px 6px;
       color: var(--el-text-color-primary);
       font-size: 12px;
       text-align: left;
       background: transparent;
       border: 0;
-      border-radius: 7px;
+      border-radius: 8px;
       cursor: pointer;
+      transition: background-color .15s ease;
 
       &:hover { background: var(--el-fill-color-light); }
       &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
@@ -263,27 +298,36 @@ function assetMeta(asset: AssetItem) {
       display: grid;
       flex: 0 0 44px;
       place-items: center;
+      height: 30px;
       overflow: hidden;
-      color: var(--el-text-color-secondary);
-      background: var(--color-field, var(--el-fill-color));
-      border-radius: 6px;
+      color: var(--el-text-color-placeholder);
+      background: linear-gradient(160deg, var(--el-fill-color-light), var(--el-fill-color));
+      border: 1px solid var(--el-border-color-lighter);
+      border-radius: 7px;
+
+      img, video { width: 100%; height: 100%; object-fit: cover; }
+      &.kind-video { color: #6b7280; }
+      &.kind-audio { color: #12805c; }
+      &.kind-srt { color: #7a4bc2; }
+      &.kind-image { color: #b06a2c; }
 
       em {
         position: absolute;
-        inset-block-end: 3px;
-        inset-inline-end: 4px;
+        inset-block-end: 2px;
+        inset-inline-end: 3px;
         padding: 0 3px;
         color: #fff;
         font-size: 10px;
         font-style: normal;
-        background: rgb(0 0 0 / 55%);
+        font-variant-numeric: tabular-nums;
+        background: rgb(0 0 0 / 52%);
         border-radius: 4px;
       }
     }
 
-    .assetText { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-    .assetName { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .assetMeta { color: var(--el-text-color-secondary); font-size: 11px; }
+    .assetText { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+    .assetName { color: var(--el-text-color-primary); font-size: 12px; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .assetMeta { color: var(--el-text-color-placeholder); font-size: 10.5px; font-variant-numeric: tabular-nums; }
   }
 }
 

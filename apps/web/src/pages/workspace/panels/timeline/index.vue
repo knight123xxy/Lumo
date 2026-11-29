@@ -79,7 +79,7 @@
             <button class="paneTab" :class="{ active: desk.leftTab === 'library' }" type="button" role="tab" :aria-selected="desk.leftTab === 'library'" @click="desk.leftTab = 'library'">{{ translate('素材库') }}</button>
             <button class="paneTab" :class="{ active: desk.leftTab === 'transcript' }" type="button" role="tab" :aria-selected="desk.leftTab === 'transcript'" disabled :title="translate('文字稿将在阶段 3 提供')">{{ translate('文字稿') }}<em>{{ translate('阶段3') }}</em></button>
           </div>
-          <assetLibrary v-show="desk.leftTab === 'media'" class="assetPane mediaPane" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
+          <assetLibrary v-show="desk.leftTab === 'media'" class="assetPane mediaPane" :directory="directory" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
 
           <materialLibrary v-show="desk.leftTab === 'library'" class="assetPane" :directory="directory" :effects="effects"
             :currentStyle="project.style" :busy="busy" :timelineReady="timeline.ready.value" @apply-effect="applyLibraryEffect" @apply-style="onApplyStyle" />
@@ -1256,15 +1256,19 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
 
     .paneTabs {
       display: flex;
-      flex: 0 0 32px;
+      flex: 0 0 34px;
+      gap: 2px;
       align-items: center;
       min-width: 0;
+      padding: 0 6px;
+      background: var(--el-bg-color);
       border-bottom: 1px solid var(--el-border-color-lighter);
 
       .paneTab {
         flex: 0 1 auto;
         min-width: 0;
-        padding: 0 10px;
+        height: 24px;
+        padding: 0 8px;
         overflow: hidden;
         color: var(--el-text-color-secondary);
         font: inherit;
@@ -1273,15 +1277,18 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         text-overflow: ellipsis;
         background: transparent;
         border: 0;
+        border-radius: 6px;
         cursor: pointer;
+        transition: color .15s ease, background-color .15s ease;
 
-        &.active { color: var(--el-color-primary); box-shadow: inset 0 -2px 0 var(--el-color-primary); }
-        &:disabled { cursor: not-allowed; opacity: .5; }
-        em { margin-left: 4px; font-size: 11px; font-style: normal; }
+        &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+        &.active { color: var(--el-text-color-primary); font-weight: 600; background: var(--el-fill-color); }
+        &:disabled { cursor: not-allowed; opacity: .45; }
+        em { margin-left: 4px; padding: 0 4px; color: var(--el-text-color-placeholder); font-size: 10px; font-style: normal; background: var(--el-fill-color-dark); border-radius: 4px; }
       }
 
-      .paneTitle { padding: 0 10px; color: var(--el-text-color-secondary); font-size: 12px; }
-      .paneSource { flex: 1; min-width: 0; padding-right: 10px; overflow: hidden; color: var(--el-text-color-regular); font-size: 12px; font-style: normal; text-align: end; white-space: nowrap; text-overflow: ellipsis; }
+      .paneTitle { padding: 0 4px 0 8px; color: var(--el-text-color-secondary); font-size: 12px; }
+      .paneSource { flex: 1; min-width: 0; padding-right: 8px; overflow: hidden; color: var(--el-text-color-placeholder); font-size: 11.5px; font-style: normal; text-align: end; white-space: nowrap; text-overflow: ellipsis; }
     }
 
     .leftPane, .rightPane {
@@ -1309,14 +1316,25 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     .paneEmpty { margin: 0; padding: 14px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
 
     .paneSplitter {
+      position: relative;
       flex: 0 0 6px;
       cursor: col-resize;
       background: transparent;
       border-inline-start: 1px solid var(--el-border-color-lighter);
       touch-action: none;
 
-      &:hover { background: var(--el-fill-color); }
-      &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+      &:after {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: -2px;
+        width: 4px;
+        border-radius: 2px;
+        transition: background-color .15s ease;
+      }
+
+      &:hover:after, &:focus-visible:after { background: var(--el-color-primary-light-5); }
+      &:focus-visible { outline: none; }
     }
 
     .previewColumn {

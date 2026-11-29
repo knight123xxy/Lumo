@@ -13,27 +13,33 @@
     <div class="libCategories" role="tablist" :aria-label="translate('素材分类')">
       <button v-for="item in categories" :key="item.id" type="button" role="tab" class="libCategory"
         :class="{ active: category === item.id }" :aria-selected="category === item.id" @click="category = item.id">
-        {{ translate(item.label) }}<em>{{ countOf(item.id) }}</em>
+        <span>{{ translate(item.label) }}</span><em>{{ countOf(item.id) }}</em>
       </button>
     </div>
     <div class="libGrid">
-      <article v-for="item in visibleItems" :key="item.key" class="libCard" :class="{ selected: selectedKey === item.key }">
-        <button class="libThumb" type="button" :aria-label="item.name" :title="item.name" @click="select(item)">
+      <article v-for="item in visibleItems" :key="item.key" class="libCard" :class="{ selected: selectedKey === item.key, styled: item.kind === 'style' }">
+        <button class="libThumb" type="button" :aria-label="item.name" :title="item.summary || item.name" @click="select(item)">
           <video v-if="item.kind === 'effect' && previews[item.id]" :src="previews[item.id]" muted loop playsinline autoplay aria-hidden="true" />
-          <span v-else class="libThumbFallback" aria-hidden="true">{{ item.name.slice(0, 2) }}</span>
+          <span v-else class="libThumbFallback" :class="thumbTone(item)" aria-hidden="true">
+            <i class="toneBar" /><i class="toneBar" /><i class="toneBar" />
+          </span>
           <span v-if="item.seconds" class="libDuration">{{ item.seconds.toFixed(1) }}s</span>
-        </button>
-        <div class="libText">
-          <span class="libName">{{ item.name }}<em v-if="item.kind === 'style' && item.id === currentStyle?.slug" class="libApplied">{{ translate('已套用') }}</em><button class="libStar" type="button" :aria-label="translate(isFavorite(item.key) ? '取消收藏' : '收藏')"
+          <span v-if="item.kind === 'style' && item.id === currentStyle?.slug" class="libAppliedBadge">{{ translate('已套用') }}</span>
+          <button class="libStar" type="button" :aria-label="translate(isFavorite(item.key) ? '取消收藏' : '收藏')"
             :aria-pressed="isFavorite(item.key)" @click.stop="toggleFavorite(item.key)">
-            <icon-star :size="13" :fill="isFavorite(item.key) ? 'currentColor' : 'none'" />
-          </button></span>
-          <span class="libSummary">{{ item.summary }}</span>
-        </div>
+            <icon-star :size="12" :fill="isFavorite(item.key) ? 'currentColor' : 'none'" />
+          </button>
+        </button>
+        <span class="libName">{{ item.name }}</span>
       </article>
       <p v-if="!visibleItems.length" class="libEmpty">{{ translate(onlyFavorites ? '还没有收藏的素材' : '没有匹配的素材') }}</p>
     </div>
     <div v-if="selected" class="libApply">
+      <div class="applyHead">
+        <span class="applyName">{{ selected.name }}</span>
+        <button class="applyClose" type="button" :aria-label="translate('取消选择')" @click="selectedKey = ''"><icon-x :size="13" /></button>
+      </div>
+      <p class="applySummary">{{ selected.summary }}</p>
       <template v-if="selected.kind === 'effect'">
         <div class="applyFields">
           <el-input v-model="kicker" size="small" :aria-label="translate('标签')" :placeholder="translate('标签，如 栏目名')" :maxlength="32" :disabled="busy" />
@@ -43,10 +49,7 @@
         <el-button type="primary" size="small" :loading="busy" :disabled="!timelineReady || !kicker.trim() || !nameText.trim()"
           @click="applyEffect">{{ translate('套用到动效轨') }}</el-button>
       </template>
-      <template v-else>
-        <p class="applyHint">{{ selected.summary }}</p>
-        <el-button type="primary" size="small" :disabled="!timelineReady || busy || !styleGroups.length" @click="applyStyle">{{ translate('套用到项目风格') }}</el-button>
-      </template>
+      <el-button v-else type="primary" size="small" :disabled="!timelineReady || busy || !styleGroups.length" @click="applyStyle">{{ translate('套用到项目风格') }}</el-button>
     </div>
   </div>
 </template>
@@ -55,7 +58,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { ElButton, ElInput } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
-import { IconSearch, IconStar } from "@tabler/icons-vue";
+import { IconPalette, IconSearch, IconSparkles, IconStar, IconX } from "@tabler/icons-vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { styleGroups } from "../videoStyles";
 import type { ProjectStyle } from "../timelineTypes";
@@ -120,6 +123,13 @@ const visibleItems = computed(() => {
 const selected = computed(() => items.value.find(item => item.key === selectedKey.value));
 const missingPreview = computed(() => selected.value?.kind === "effect" && !previews.value[selected.value.id]);
 
+// ACT: 尚未渲染真实预览时，用分类色板 + 版式示意代替纯灰占位，让卡片可区分即可，不冒充成片。
+function thumbTone(item: LibraryItem) {
+  const tone = item.kind === "style" ? "style" : item.category === "标题条" ? "title"
+    : item.category === "数据" ? "data" : item.category === "引述" ? "quote" : item.category === "字幕" ? "caption" : "plain";
+  return `tone-${tone}`;
+}
+
 function countOf(id: string) {
   return items.value.filter(item => id === "all" || item.category === id).length;
 }
@@ -158,17 +168,19 @@ defineExpose({ loadFavorites });
 </script>
 
 <style scoped lang="scss">
+// 素材库：窄栏里以双列缩略图为主，文字只留名称；说明与套用放在底部固定区。
 .materialLibrary {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--el-bg-color);
 
   .libToolbar {
     display: flex;
     gap: 4px;
     align-items: center;
-    padding: 6px 8px;
+    padding: 8px 8px 6px;
   }
 
   .libSearch {
@@ -176,23 +188,46 @@ defineExpose({ loadFavorites });
     flex: 1;
     gap: 6px;
     align-items: center;
-    padding: 4px 8px;
-    color: var(--el-text-color-secondary);
+    height: 28px;
+    padding: 0 8px;
+    color: var(--el-text-color-placeholder);
     background: var(--el-fill-color-light);
-    border-radius: 7px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    transition: border-color .15s ease, background-color .15s ease;
 
-    input { flex: 1; min-width: 0; color: var(--el-text-color-primary); font: inherit; font-size: 12px; background: transparent; border: 0; outline: none; }
+    &:focus-within { background: var(--el-bg-color); border-color: var(--el-color-primary-light-5); }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      color: var(--el-text-color-primary);
+      font: inherit;
+      font-size: 12px;
+      background: transparent;
+      border: 0;
+      outline: none;
+
+      &::-webkit-search-cancel-button { display: none; }
+    }
   }
 
   .toolButton {
-    padding: 4px;
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     margin: 0;
     color: var(--el-text-color-secondary);
     background: transparent;
     border: 0;
+    border-radius: 8px;
     cursor: pointer;
 
-    &.active { color: var(--el-color-warning); }
+    &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+    &.active { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
   }
 
   .libCategories {
@@ -200,41 +235,52 @@ defineExpose({ loadFavorites });
     gap: 4px;
     padding: 0 8px 8px;
     overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar { display: none; }
 
     .libCategory {
+      display: inline-flex;
       flex: 0 0 auto;
-      padding: 3px 9px;
-      color: var(--el-text-color-secondary);
+      gap: 3px;
+      align-items: center;
+      height: 24px;
+      padding: 0 9px;
+      color: var(--el-text-color-regular);
       font: inherit;
       font-size: 12px;
-      background: transparent;
-      border: 1px solid var(--el-border-color-lighter);
+      white-space: nowrap;
+      background: var(--el-fill-color-light);
+      border: 0;
       border-radius: 999px;
       cursor: pointer;
+      transition: color .15s ease, background-color .15s ease;
 
-      em { margin-inline-start: 4px; color: var(--el-text-color-disabled); font-style: normal; }
-      &.active { color: var(--el-color-primary); border-color: var(--el-color-primary); }
+      em { color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; }
+      &:hover { color: var(--el-text-color-primary); }
+      &.active { color: #fff; background: var(--el-color-primary); em { color: rgb(255 255 255 / 72%); } }
     }
   }
 
   .libGrid {
     display: grid;
     flex: 1;
-    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
     align-content: start;
     min-height: 0;
-    padding: 0 8px 8px;
+    padding: 0 8px 10px;
     overflow-y: auto;
   }
 
   .libCard {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
+    cursor: pointer;
 
-    &.selected .libThumb { border-color: var(--el-color-primary); }
+    &.selected .libThumb { border-color: var(--el-color-primary); box-shadow: 0 0 0 2px var(--el-color-primary-light-7); }
   }
 
   .libThumb {
@@ -242,45 +288,128 @@ defineExpose({ loadFavorites });
     display: grid;
     place-items: center;
     width: 100%;
-    aspect-ratio: 16 / 10;
+    aspect-ratio: 4 / 3;
     padding: 0;
     overflow: hidden;
-    color: var(--el-text-color-secondary);
-    background: var(--color-field, var(--el-fill-color));
+    color: var(--el-text-color-placeholder);
+    background: linear-gradient(160deg, var(--el-fill-color-light), var(--el-fill-color));
     border: 1px solid var(--el-border-color-lighter);
-    border-radius: 8px;
+    border-radius: 9px;
     cursor: pointer;
+    transition: border-color .15s ease, transform .15s ease;
 
+    &:hover { border-color: var(--el-border-color); transform: translateY(-1px); }
+    &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
     video { width: 100%; height: 100%; object-fit: cover; }
-    .libDuration { position: absolute; inset-block-end: 4px; inset-inline-end: 4px; padding: 0 4px; color: #fff; font-size: 10px; background: rgb(0 0 0 / 60%); border-radius: 4px; }
+
+    .libThumbFallback {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: 12px 10px;
+
+      .toneBar { display: block; height: 3px; background: currentColor; border-radius: 2px; opacity: .9; }
+      .toneBar:nth-child(1) { width: 62%; }
+      .toneBar:nth-child(2) { width: 88%; opacity: .55; }
+      .toneBar:nth-child(3) { width: 46%; opacity: .3; }
+
+      &.tone-title { color: #2f6fd0; background: linear-gradient(150deg, #eef4ff, #dbe7ff); }
+      &.tone-data { color: #12805c; background: linear-gradient(150deg, #e9f8f1, #d3efe2); }
+      &.tone-quote { color: #b06a2c; background: linear-gradient(150deg, #fdf2e6, #f6e2cb); }
+      &.tone-caption { color: #7a4bc2; background: linear-gradient(150deg, #f4eeff, #e6dbff); }
+      &.tone-style { color: #444a55; background: linear-gradient(150deg, #f2f3f5, #e3e5e9); }
+      &.tone-plain { color: #6b7280; background: linear-gradient(150deg, #f5f6f7, #e8eaed); }
+    }
+
+    .libDuration {
+      position: absolute;
+      inset-block-end: 4px;
+      inset-inline-start: 4px;
+      padding: 0 4px;
+      color: #fff;
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      background: rgb(0 0 0 / 52%);
+      border-radius: 4px;
+    }
+
+    .libAppliedBadge {
+      position: absolute;
+      inset-block-end: 4px;
+      inset-inline-end: 4px;
+      padding: 0 5px;
+      color: #fff;
+      font-size: 10px;
+      background: var(--el-color-primary);
+      border-radius: 4px;
+    }
+
+    .libStar {
+      position: absolute;
+      inset-block-start: 3px;
+      inset-inline-end: 3px;
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      color: rgb(255 255 255 / 90%);
+      background: rgb(0 0 0 / 28%);
+      border: 0;
+      border-radius: 6px;
+      opacity: 0;
+      cursor: pointer;
+      transition: opacity .15s ease, background-color .15s ease;
+
+      &:hover { background: rgb(0 0 0 / 46%); }
+      &[aria-pressed="true"] { color: var(--el-color-warning); opacity: 1; background: rgb(0 0 0 / 42%); }
+    }
+
+    &:hover .libStar, &:focus-within .libStar { opacity: 1; }
   }
 
-  .libThumbFallback { font-size: 15px; font-weight: 700; }
-
-  .libText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .libName { display: flex; gap: 4px; align-items: center; overflow: hidden; font-size: 12px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-  .libApplied { color: var(--el-color-primary); font-size: 10px; font-style: normal; font-weight: 500; }
-  .libStar { padding: 0; color: var(--el-text-color-secondary); background: transparent; border: 0; cursor: pointer; }
-  .libSummary {
-    display: -webkit-box;
+  .libName {
+    display: block;
     overflow: hidden;
-    color: var(--el-text-color-secondary);
-    font-size: 11px;
-    line-height: 1.4;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    padding: 0 1px;
+    color: var(--el-text-color-regular);
+    font-size: 11.5px;
+    line-height: 1.35;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
-  .libEmpty { grid-column: 1 / -1; margin: 10px 4px; color: var(--el-text-color-secondary); font-size: 12px; text-align: center; }
+
+  .libCard.selected .libName { color: var(--el-color-primary); font-weight: 600; }
+
+  .libEmpty {
+    grid-column: 1 / -1;
+    padding: 24px 14px;
+    color: var(--el-text-color-placeholder);
+    font-size: 12px;
+    line-height: 1.7;
+    text-align: center;
+  }
 
   .libApply {
     display: flex;
     flex-direction: column;
     gap: 8px;
     padding: 10px;
+    background: var(--el-bg-color-overlay);
     border-top: 1px solid var(--el-border-color-lighter);
+    box-shadow: 0 -8px 20px rgb(0 0 0 / 4%);
 
-    .applyFields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .applyHint { margin: 0; color: var(--el-text-color-secondary); font-size: 11px; line-height: 1.5; }
+    .applyHead { display: flex; gap: 6px; align-items: center; }
+    .applyName { flex: 1; overflow: hidden; color: var(--el-text-color-primary); font-size: 12.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+    .applyClose { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; color: var(--el-text-color-secondary); background: transparent; border: 0; border-radius: 5px; cursor: pointer; &:hover { background: var(--el-fill-color-light); } }
+    .applySummary { display: -webkit-box; margin: 0; overflow: hidden; color: var(--el-text-color-secondary); font-size: 11.5px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    .applyFields { display: grid; gap: 6px; }
+    .applyHint { margin: 0; color: var(--el-text-color-placeholder); font-size: 11px; line-height: 1.5; }
+
+    :deep(.el-button) { width: 100%; margin: 0; }
   }
 }
 </style>
