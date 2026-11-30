@@ -16,6 +16,10 @@ metadata:
 
 先判断本次交付、已有资料和用户明确限制，沿用已知的时长、风格、画幅、语言与版本。只问影响结果且无法合理判断的缺项。
 
+### 歌词 MV 歌曲分析
+
+用户提供歌曲时，用 `analyzeLyricMvSong` 读取当前项目内的音频和可选 LRC。提供项目内相对路径。工具返回原曲毫秒时码和推荐片段，先请用户确认制作范围。没有 LRC 时引导补充带时间的歌词，用 `timedLyrics` 传入用户提供的原曲毫秒起止和歌词。用户明确选择纯音乐时可省略歌词。分析、出案和预览沿用同一份歌词输入。选段确认后调用 `proposeLyricMvPlans`，沿用歌曲、LRC 和确认过的原曲毫秒区间。展示工具返回的四案及共同歌词示例，用户选定方向后，调用 `renderLyricMvPreview`，传入确认的选段和该方案的 `style`、`treatment`。用户在工作台确认后，报告生成的预览和版本 ID。用 `editLyricMvScene` 修改指定版本中的场景歌词，用 `exportLyricMvSelection` 导出用户选定版本的完整区间。沿用实际返回的版本和场景 ID，等待页面确认。用户拒绝后，等用户重新发起操作。
+
 ### Product Promo 同款
 
 用户要用当前项目的录屏和文案制作产品宣传动效时，先用 `listMarketCases` 查找 Product Promo，再用 `openProductPromo` 打开当前画布的源工程。用 `runProductPromo` 的 `get` 读取已保存内容与状态。查找项目中真正存在的素材，按文案和操作录屏、结果录屏两个槽位更新；槽位不明确时询问。先调用 `preview` 并让用户审核小样，用户确认后调用 `export`。获得实际 MP4 路径后，再调用 `sendProductPromoToTimeline` 送入当前项目剪辑。按各步骤的工具结果报告项目入口、小样或成片路径，已取消或失败时保留工程，并说明具体卡点。
