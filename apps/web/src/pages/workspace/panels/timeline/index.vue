@@ -182,6 +182,16 @@
             <el-button class="toolButton" text size="small" :disabled="!canDetachAudio" :aria-label="translate('分离音频')" @click="onDetachAudio"><icon-music :size="16" /></el-button>
           </el-tooltip>
           <span class="toolbarDivider" aria-hidden="true" />
+          <el-tooltip :content="recording ? translate('停止录制') : translate('录制旁白')" placement="top" :showArrow="false">
+            <el-button class="toolButton recordButton" :class="{ recording }" text size="small" :aria-label="recording ? translate('停止录制') : translate('录制旁白')" :aria-pressed="recording" :disabled="!timeline.ready.value" @click="toggleVoiceRecord">
+              <icon-microphone :size="16" />
+            </el-button>
+          </el-tooltip>
+          <el-tooltip :content="playing ? translate('暂停') : translate('播放')" placement="top" :showArrow="false">
+            <el-button class="toolButton" text size="small" :aria-label="playing ? translate('暂停') : translate('播放')" @click="setPlaying(!playing)">
+              <component :is="playing ? IconPlayerPause : IconPlayerPlay" :size="16" />
+            </el-button>
+          </el-tooltip>
           <span class="toolbarTime">{{ formatTime(playhead) }}</span>
           <span class="toolbarSpacer" />
           <el-tooltip :content="translate('缩小时间线')" placement="top" :showArrow="false">
@@ -192,6 +202,12 @@
           </el-tooltip>
           <el-tooltip :content="translate('适配视图')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :aria-label="translate('适配视图')" @click="fitTimeline"><icon-arrows-horizontal :size="16" /></el-button>
+          </el-tooltip>
+          <el-tooltip :content="subtitleVisible ? translate('隐藏字幕') : translate('显示字幕')" placement="top" :showArrow="false">
+            <el-button class="toolButton ccButton" :class="{ ccOff: !subtitleVisible }" text size="small" :aria-label="translate('字幕开关')" :aria-pressed="subtitleVisible" :disabled="!subtitleTrack" @click="toggleSubtitles">CC</el-button>
+          </el-tooltip>
+          <el-tooltip :content="translate('全屏预览')" placement="top" :showArrow="false">
+            <el-button class="toolButton" text size="small" :aria-label="translate('全屏预览')" @click="previewRef?.toggleFullscreen()"><icon-maximize :size="16" /></el-button>
           </el-tooltip>
           <el-popover trigger="click" placement="top-end" :width="176" popper-class="deskPanelPopper">
             <template #reference>
@@ -290,6 +306,9 @@ import {
   IconGauge,
   IconMagnet,
   IconMusic,
+  IconMaximize,
+  IconPlayerPause,
+  IconPlayerPlay,
   IconMicrophone,
   IconPalette,
   IconPlayerSkipForward,
@@ -971,6 +990,57 @@ async function jumpHistory(stepId: string) {
 async function clearHistory() {
   timeline.clearHistory();
   await timeline.flushSave().catch(() => {});
+}
+
+// 录制旁白：边播边录，停止后把录音作为音频片段放到开始录制的位置。
+const recording = ref(false);
+let recorder: MediaRecorder | undefined;
+let recordStream: MediaStream | undefined;
+let recordStart = 0;
+async function toggleVoiceRecord() {
+  if (recording.value) { recorder?.stop(); return; }
+  try {
+    recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    ElMessage.error(translate("无法访问麦克风，请检查系统权限"));
+    return;
+  }
+  const chunks: Blob[] = [];
+  recorder = new MediaRecorder(recordStream);
+  recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+  recorder.onstop = async () => {
+    recording.value = false;
+    recordStream?.getTracks().forEach(track => track.stop());
+    recordStream = undefined;
+    setPlaying(false);
+    if (!chunks.length) return;
+    try {
+      const blob = new Blob(chunks, { type: "audio/webm" });
+      const file = new File([blob], `旁白-${Date.now()}.webm`, { type: "audio/webm" });
+      const [asset] = await timeline.importFiles([file]);
+      if (asset) {
+        timeline.addClip(asset, "audio", recordStart);
+        await timeline.flushSave();
+        ElMessage.success(translate("旁白已放入音频轨"));
+      }
+    } catch (error) {
+      ElMessage.error(error instanceof Error ? error.message : translate("旁白保存失败"));
+    }
+  };
+  recordStart = playhead.value;
+  recording.value = true;
+  setPlaying(true);
+  recorder.start();
+}
+
+// CC：字幕轨显示开关，直接复用轨道可见性，预览与导出一起生效。
+const subtitleTrack = computed(() => project.value.tracks.find(track => track.type === "subtitle"));
+const subtitleVisible = computed(() => !!subtitleTrack.value && !subtitleTrack.value.hidden);
+function toggleSubtitles() {
+  const track = subtitleTrack.value;
+  if (!track) return;
+  timeline.toggleTrackHidden(track.id);
+  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
 }
 
 // 画幅预设与帧率：改工程设置，预览、导出、时码一起跟随。
@@ -1655,6 +1725,18 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
           padding: 0;
           color: var(--el-text-color-regular);
         }
+
+        .ccButton {
+          width: auto;
+          padding: 0 5px;
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: .02em;
+
+          &.ccOff { color: var(--el-text-color-disabled); text-decoration: line-through; }
+        }
+
+        .recordButton.recording { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
 
         .ratioButton {
           width: auto;

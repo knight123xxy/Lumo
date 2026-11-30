@@ -35,6 +35,9 @@
         <component :is="playing ? IconPlayerPause : IconPlayerPlay" :size="18" />
       </el-button>
       <span class="timeIndicator">{{ timeLabel }}</span>
+      <span class="levelMeter" :title="translate('音频电平')" aria-hidden="true">
+        <i :style="{ transform: `scaleY(${levelBar})` }" />
+      </span>
     </div>
   </div>
 </template>
@@ -140,7 +143,51 @@ function saveAnnotation(image: File, boxes: { x: number; y: number; w: number; h
 }
 onDeactivated(cancelAnnotation);
 watch([() => props.clip?.id, () => props.directory, () => props.playhead], cancelAnnotation);
-defineExpose({ canCapture, startAnnotation, cancelAnnotation });
+// 全屏预览：直接让预览区域进入全屏，播放控件仍在。
+async function toggleFullscreen() {
+  const stage = document.querySelector(".previewPane");
+  if (!stage) return;
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await (stage as HTMLElement).requestFullscreen();
+  } catch { ElMessage.error(translate("当前环境不支持全屏预览")); }
+}
+
+// 音频电平：用 WebAudio 分析主视频，纯展示，不参与导出。
+const level = ref(0);
+const levelBar = computed(() => Math.min(1, Math.max(0.04, level.value)));
+let audioContext: AudioContext | undefined;
+let levelFrame = 0;
+function stopMeter() {
+  cancelAnimationFrame(levelFrame);
+  levelFrame = 0;
+  level.value = 0;
+}
+function startMeter() {
+  const video = videoRef.value;
+  if (!video || audioContext) return;
+  try {
+    audioContext = new AudioContext();
+    const source = audioContext.createMediaElementSource(video);
+    const analyser = audioContext.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    analyser.connect(audioContext.destination);
+    const data = new Uint8Array(analyser.fftSize);
+    const tick = () => {
+      analyser.getByteTimeDomainData(data);
+      let peak = 0;
+      for (const value of data) peak = Math.max(peak, Math.abs(value - 128) / 128);
+      level.value = peak;
+      levelFrame = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch { /* 浏览器拒绝分析时静默降级，不影响播放。 */ }
+}
+watch(() => props.playing, playing => { if (playing) startMeter(); else stopMeter(); });
+onBeforeUnmount(() => { stopMeter(); void audioContext?.close(); audioContext = undefined; });
+
+defineExpose({ canCapture, startAnnotation, cancelAnnotation, toggleFullscreen });
 watch([() => props.clip?.source, () => props.directory], ([source, directory], _, cleanup) => {
   src.value = "";
   frameReady.value = false;
@@ -290,6 +337,16 @@ function togglePlay() {
       color: var(--el-text-color-regular);
 
       &:hover { color: var(--el-text-color-primary); }
+    }
+
+    .levelMeter {
+      width: 44px;
+      height: 6px;
+      overflow: hidden;
+      background: var(--el-fill-color);
+      border-radius: 3px;
+
+      i { display: block; width: 100%; height: 100%; background: var(--el-color-primary); transform-origin: left center; transition: transform 60ms linear; }
     }
 
     .timeIndicator {
