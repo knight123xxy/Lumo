@@ -106,6 +106,7 @@ import route103 from "./routes/ffmpeg/events";
 import route104 from "./routes/ffmpeg/execute";
 import route105 from "./routes/ffmpeg/progress";
 import route106 from "./routes/ffmpeg/status";
+import route240 from "./routes/market/catalog";
 import route107 from "./routes/mcp/control/events";
 import route108 from "./routes/mcp/control/result";
 import route109 from "./routes/mcp/control/state";
@@ -347,6 +348,7 @@ export default (app: Express) => {
   app.use("/api/ffmpeg/execute", route104);
   app.use("/api/ffmpeg/progress", route105);
   app.use("/api/ffmpeg/status", route106);
+  app.use("/api/market/catalog", route240);
   app.use("/api/mcp/control/events", route107);
   app.use("/api/mcp/control/result", route108);
   app.use("/api/mcp/control/state", route109);

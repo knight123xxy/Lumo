@@ -66,6 +66,7 @@
       <p v-else>{{ translate('未找到案例') }}</p>
     </article>
     <template v-else>
+    <p v-if="marketOffline" class="marketOffline">{{ translate('离线，展示随包内容') }}</p>
     <section v-for="group in caseGroups" :key="group.title" class="storeSection">
       <div class="sectionHeader"><h2>{{ translate(group.title) }}</h2></div>
       <div class="caseGrid">
@@ -151,6 +152,7 @@ import http from "@/lib/http";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute } from "vue-router";
 import { caseThemes, productPromoCase, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
+import { loadMarketCatalog, type MarketCase } from "@/lib/marketCatalog";
 
 type InstalledSkill = { name: string; displayName: string; description: string; builtin: boolean; enabled: boolean; version: string };
 
@@ -164,23 +166,37 @@ const emit = defineEmits<{
 }>();
 
 const route = useRoute();
+// ACT: 阶段 1 清单远程化。远程失败时回退到上次缓存，再退到随包快照并标注离线。
+const marketCases = ref<MarketCase[]>([]);
+const marketOffline = ref(false);
+const catalogCases = computed<MarketCase[]>(() => marketCases.value.length
+  ? marketCases.value
+  : [...templateCatalog, projectCase, productPromoCase].map(item => ({ ...item, listed: true }) as MarketCase));
+
+async function loadCatalog() {
+  const result = await loadMarketCatalog();
+  marketCases.value = result.cases.filter(item => item.listed);
+  marketOffline.value = result.offline;
+}
+
 const caseRoute = computed(() => route.name === "marketCase");
 // ACT: 创作流水线也走下级路由，与案例详情共用一套详情版式，不再弹窗。
 const pipelineRoute = computed(() => route.name === "pipelineDetail");
 const detailRoute = computed(() => caseRoute.value || pipelineRoute.value);
 const currentPipeline = computed(() => pipelineCatalog.find(item => item.slug === route.params.pipelineSlug));
-const currentCase = computed(() => templateCatalog.find(item => item.id === route.params.caseId));
-const currentProjectCase = computed(() => [productPromoCase, projectCase].find(item => item.id === route.params.caseId));
+const currentCase = computed(() => catalogCases.value.find(item => item.id === route.params.caseId && item.id !== "lumoPromo" && item.id !== "productPromo"));
+const currentProjectCase = computed(() => catalogCases.value.find(item => item.id === route.params.caseId && (item.id === "lumoPromo" || item.id === "productPromo")));
 const detailCase = computed(() => currentCase.value ?? currentProjectCase.value);
 const selectedTheme = ref<CaseThemeId>();
 const casePreview = computed(() => currentProjectCase.value?.preview ?? `/cases/${selectedTheme.value ?? currentCase.value?.id}.mp4`);
 watch(() => route.params.caseId, () => { selectedTheme.value = undefined; });
 
-const caseGroups = [
-  { title: "产品宣传", items: [productPromoCase, projectCase, ...templateCatalog.filter(item => item.id === "product-three" || item.id === "vertical-beat")] },
-  { title: "知识讲解", items: templateCatalog.filter(item => item.id === "knowledge-qa") },
-  { title: "数据播报", items: templateCatalog.filter(item => item.id === "data-brief") },
-];
+// ACT: 分组按清单内容筛，运营改上下架后列表随之变化，不需要发版。
+const caseGroups = computed(() => [
+  { title: "产品宣传", items: catalogCases.value.filter(item => ["productPromo", "lumoPromo", "product-three", "vertical-beat"].includes(item.id)) },
+  { title: "知识讲解", items: catalogCases.value.filter(item => item.id === "knowledge-qa") },
+  { title: "数据播报", items: catalogCases.value.filter(item => item.id === "data-brief") },
+]);
 const replaceable = {
   productPromo: "标题、副标题、结尾文案、操作录屏和结果录屏",
   lumoPromo: "时间线里的录屏、片头片尾和节奏音轨",
@@ -313,7 +329,7 @@ function start() {
   emit("start", { name: pipeline.name, summary: pipeline.summary, category: pipeline.category, topic: value });
 }
 
-watch(() => props.active, active => { if (active) void loadSkills(); }, { immediate: true });
+watch(() => props.active, active => { if (active) { void loadSkills(); void loadCatalog(); } }, { immediate: true });
 </script>
 
 <style lang="scss" scoped>
@@ -493,6 +509,15 @@ watch(() => props.active, active => { if (active) void loadSkills(); }, { immedi
 }
 
 :global(html.dark) .appStorePanel { --storeIconBg: #1f1f1f; }
+
+.marketOffline {
+  margin: 0 0 4px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  background: var(--color-panel-2);
+}
 
 .caseDetail {
   display: grid;
