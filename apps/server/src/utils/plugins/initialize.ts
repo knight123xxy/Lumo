@@ -7,7 +7,9 @@ export default async function initializePlugins(targetDirectory: string, sourceD
     if (error.code === "ENOENT") return null;
     throw error;
   });
-  if (initialized !== null && (revision === undefined || initialized === revision)) return;
+  // ACT: 不带 revision 的初始化（技能和团队）保留用户改动，但补齐升级后新增的内置条目。
+  // 上限：用户主动删除的内置技能会被补回；需要长期停用时从内置目录移除。
+  if (initialized !== null && revision !== undefined && initialized === revision) return;
 
   const entries = await readdir(sourceDirectory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return null;
