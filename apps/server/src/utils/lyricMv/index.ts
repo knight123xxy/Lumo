@@ -239,6 +239,36 @@ function parseLyrics(source: string, durationMs: number) {
   return { offsetMs, cues };
 }
 
+// 用 ffmpeg 的 volumedetect 逐段测平均音量，挑最响的连续窗口作为高潮选段。
+// ACT: 按 2 秒粒度采样，够用且比整曲解码快；对慢歌副歌定位已经足够准确。
+async function detectChorusRange(ffmpeg: string, audioPath: string, durationMs: number, windowMs: number, signal: AbortSignal) {
+  const stepMs = 2_000;
+  const levels: { startMs: number; db: number }[] = [];
+  for (let startMs = 0; startMs + stepMs <= durationMs; startMs += stepMs) {
+    signal.throwIfAborted();
+    try {
+      const { stderr } = await execute(ffmpeg, [
+        "-v", "info", "-nostdin", "-ss", String(startMs / 1000), "-t", String(stepMs / 1000),
+        "-i", audioPath, "-af", "volumedetect", "-f", "null", "-",
+      ], { signal, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
+      const mean = /mean_volume:\s*(-?[\d.]+) dB/.exec(String(stderr))?.[1];
+      levels.push({ startMs, db: mean === undefined ? -99 : Number(mean) });
+    } catch {
+      // 单段失败不中断整体分析，按静音处理。
+      levels.push({ startMs, db: -99 });
+    }
+  }
+  if (!levels.length) return undefined;
+  const span = Math.max(1, Math.ceil(windowMs / stepMs));
+  let best = { startMs: 0, score: Number.NEGATIVE_INFINITY };
+  for (let index = 0; index + span <= levels.length; index++) {
+    const slice = levels.slice(index, index + span);
+    const score = slice.reduce((sum, item) => sum + item.db, 0) / slice.length;
+    if (score > best.score) best = { startMs: slice[0]!.startMs, score };
+  }
+  return { startMs: best.startMs, endMs: Math.min(best.startMs + windowMs, durationMs) };
+}
+
 export const analyzeSongSchema = analyzeSchema.omit({ directory: true });
 
 export async function analyzeSong(workspace: string, input: z.infer<typeof analyzeSongSchema>, cancel?: AbortSignal) {
@@ -250,7 +280,7 @@ export async function analyzeSong(workspace: string, input: z.infer<typeof analy
   }
   const deadline = AbortSignal.timeout(15_000);
   const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline;
-  const { ffprobe } = await prepareWorkspaceFfmpeg(signal);
+  const { ffprobe, ffmpeg } = await prepareWorkspaceFfmpeg(signal);
   const probe = await execute(ffprobe, [
     "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0", "-show_entries", "stream=codec_type,duration:format=duration", "-of", "json", audio.path,
   ], { signal, windowsHide: true, maxBuffer: 64 * 1024 }).catch(cause => {
@@ -281,8 +311,10 @@ export async function analyzeSong(workspace: string, input: z.infer<typeof analy
     }
     lyrics = parseLyrics(await readFile(lrc.path, "utf8"), durationMs);
   }
-  const startMs = lyrics?.cues.find(cue => cue.startMs + 12_000 <= durationMs)?.startMs ?? 0;
-  const range = input.range ?? { startMs, endMs: Math.min(startMs + 12_000, durationMs) };
+  // 未指定选段时优先按音量找高潮段；失败才回退到「第一条歌词起」。
+  const chorus = input.range ? undefined : await detectChorusRange(ffmpeg, audio.path, durationMs, 12_000, signal).catch(() => undefined);
+  const startMs = chorus?.startMs ?? lyrics?.cues.find(cue => cue.startMs + 12_000 <= durationMs)?.startMs ?? 0;
+  const range = input.range ?? { startMs, endMs: chorus?.endMs ?? Math.min(startMs + 12_000, durationMs) };
   if (range.startMs >= range.endMs || range.endMs > durationMs) {
     throw Object.assign(new Error("选段必须在歌曲时长内，结束时间须晚于开始时间"), { status: 400 });
   }

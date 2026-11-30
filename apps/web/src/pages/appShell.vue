@@ -32,7 +32,6 @@
           <el-dropdown-item command="hand">{{ workspacePage.canvasMenu.hand ? translate('切换为移动工具') : translate('切换为抓手') }}</el-dropdown-item>
           <el-dropdown-item command="sendTimeline" :disabled="workspacePage.canvasMenu.sendBlocked">{{ translate('发送到剪辑') }}</el-dropdown-item>
           <el-dropdown-item command="previs" :disabled="workspacePage.canvasMenu.previsBlocked">{{ translate('白模预演') }}</el-dropdown-item>
-          <el-dropdown-item command="lyricMv" :disabled="workspacePage.canvasMenu.lyricMvBlocked">{{ translate('歌词 MV') }}</el-dropdown-item>
           <el-dropdown-item v-if="workspacePage.canvasMenu.hasScene" command="previsScene" :disabled="workspacePage.canvasMenu.sceneBlocked">{{ translate('预演当前场景') }}</el-dropdown-item>
           <el-dropdown-item v-if="workspacePage.canvasMenu.hasShot" command="shot" :disabled="workspacePage.canvasMenu.shotBlocked">{{ translate('转为视频生成节点') }}</el-dropdown-item>
           <el-dropdown-item command="help">{{ translate('帮助与反馈') }}</el-dropdown-item>
@@ -85,7 +84,6 @@ type WorkspaceAgentPage = {
     sceneBlocked: boolean;
     hasShot: boolean;
     shotBlocked: boolean;
-    lyricMvBlocked: boolean;
   };
   runCanvasCommand(command: string): void | Promise<void>;
   getCanvasContext(): CanvasContext | undefined;
