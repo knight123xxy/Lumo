@@ -39,6 +39,8 @@ export interface TimelineClip {
   filter: ClipFilter;
   crop: ClipCrop;
   text: string; // 字幕 / 文字片段内容
+  linkedId?: string; // 与哪个片段联动（分离出来的音轨与原视频片段互相指向）
+  detachedAudio?: boolean; // 该视频片段的声音已分离到音频轨，导出时不再取原声
 }
 
 export interface TimelineTrack {

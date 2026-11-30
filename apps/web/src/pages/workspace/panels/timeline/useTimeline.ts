@@ -447,9 +447,15 @@ export function useTimeline(directory: string) {
   function removeClip(clipId: string) {
     const found = findInTracks(clipId);
     if (!found) return;
-    commit("裁切片段");
-    const track = project.value.tracks.find(item => item.id === found.trackId)!;
-    track.clips = track.clips.filter(item => item.id !== clipId);
+    commit("删除片段");
+    const removeAt = (trackId: string, id: string) => {
+      const track = project.value.tracks.find(item => item.id === trackId);
+      if (track) track.clips = track.clips.filter(item => item.id !== id);
+    };
+    // 音画联动：链接的另一段一起删除，避免留下孤立的音轨。
+    const partner = linkedClipOf(clipId);
+    if (partner) removeAt(partner.trackId, partner.clip.id);
+    removeAt(found.trackId, clipId);
     if (selection.value?.clipId === clipId) selection.value = null;
   }
 
@@ -555,6 +561,10 @@ export function useTimeline(directory: string) {
     const found = findInTracks(clipId);
     if (!found) return;
     commit("移动片段");
+    // 音画联动：链接的另一段跟随同样的位移。
+    const partner = linkedClipOf(clipId);
+    const delta = timelineStart - found.clip.timelineStart;
+    if (partner) applyToClip(partner.clip.id, moveClip(partner.clip, Math.max(0, partner.clip.timelineStart + delta)));
     const next = moveClip(found.clip, timelineStart);
     if (trackId && trackId !== found.trackId) {
       const from = project.value.tracks.find(item => item.id === found.trackId)!;
@@ -566,6 +576,35 @@ export function useTimeline(directory: string) {
     }
   }
 
+  // 分离音频：在音频轨生成同源片段并互相链接，之后移动/修剪/删除保持同步。
+  function detachAudio(clipId: string) {
+    const found = findInTracks(clipId);
+    if (!found || found.clip.kind !== "video" || found.clip.detachedAudio) return;
+    const video = found.clip;
+    const audioTrack = ensureTrack("audio");
+    const audioId = uid("clip");
+    commit("分离音频");
+    applyToClip(clipId, { ...video, detachedAudio: true, linkedId: audioId });
+    audioTrack.clips.push({
+      ...createClip({ kind: "audio", source: video.source, sourceDuration: video.sourceDuration,
+        timelineStart: video.timelineStart, timelineDuration: video.timelineDuration, speed: video.speed }),
+      id: audioId,
+      inPoint: video.inPoint,
+      outPoint: video.outPoint,
+      volume: video.volume,
+      fadeIn: video.fadeIn,
+      fadeOut: video.fadeOut,
+      text: video.text,
+      linkedId: clipId,
+    });
+  }
+
+  // 联动片段：返回与传入片段互相链接的另一段。
+  function linkedClipOf(clipId: string) {
+    const clip = findInTracks(clipId)?.clip;
+    return clip?.linkedId ? findInTracks(clip.linkedId) : undefined;
+  }
+
   function trimClip(clipId: string, timelineStart: number, timelineEnd: number) {
     const clip = findInTracks(clipId)?.clip;
     if (!clip) return;
@@ -573,14 +612,18 @@ export function useTimeline(directory: string) {
     const end = clamp(timelineEnd, start, clip.timelineStart + clip.timelineDuration);
     const offsetStart = start - clip.timelineStart;
     const offsetEnd = end - clip.timelineStart;
-    commit("添加文字");
-    applyToClip(clipId, {
+    commit("修剪片段");
+    const trimmed = {
       ...clip,
       timelineStart: start,
       timelineDuration: offsetEnd - offsetStart,
       inPoint: clip.inPoint + offsetStart * clip.speed,
       outPoint: clip.inPoint + offsetEnd * clip.speed,
-    });
+    };
+    applyToClip(clipId, trimmed);
+    // 音画联动：链接的另一段按同一入出点同步修剪。
+    const partner = linkedClipOf(clipId);
+    if (partner) applyToClip(partner.clip.id, { ...partner.clip, timelineStart: trimmed.timelineStart, timelineDuration: trimmed.timelineDuration, inPoint: trimmed.inPoint, outPoint: trimmed.outPoint });
   }
 
   // ---------- 轨道 ----------
@@ -798,6 +841,7 @@ export function useTimeline(directory: string) {
     addLowerThird,
     addTextClip,
     removeClip,
+    detachAudio,
     removeSelected,
     splitSelected,
     copySelected,

@@ -175,6 +175,9 @@
           <el-tooltip :content="translate('删除（Delete）')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :disabled="!selectedClip" @click="timeline.removeSelected()"><icon-trash :size="16" /></el-button>
           </el-tooltip>
+          <el-tooltip :content="translate('分离音频（音画联动）')" placement="top" :showArrow="false">
+            <el-button class="toolButton" text size="small" :disabled="!canDetachAudio" :aria-label="translate('分离音频')" @click="onDetachAudio"><icon-music :size="16" /></el-button>
+          </el-tooltip>
           <span class="toolbarDivider" aria-hidden="true" />
           <span class="toolbarTime">{{ formatTime(playhead) }}</span>
           <span class="toolbarSpacer" />
@@ -263,6 +266,7 @@ import {
   IconEraser,
   IconGauge,
   IconMagnet,
+  IconMusic,
   IconMicrophone,
   IconPalette,
   IconPlayerSkipForward,
@@ -929,6 +933,16 @@ async function jumpHistory(stepId: string) {
 async function clearHistory() {
   timeline.clearHistory();
   await timeline.flushSave().catch(() => {});
+}
+
+// 只有带声音、尚未分离的视频片段可以分离音频。
+const canDetachAudio = computed(() => !!selectedClip.value && selectedClip.value.kind === "video" && !selectedClip.value.detachedAudio);
+function onDetachAudio() {
+  const clip = selectedClip.value;
+  if (!clip || !canDetachAudio.value) return;
+  timeline.detachAudio(clip.id);
+  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+  ElMessage.success(translate("已分离音频，之后移动与修剪会联动"));
 }
 
 // 停顿：沿用时间线既有的剪沉默能力，压缩到所选时长。

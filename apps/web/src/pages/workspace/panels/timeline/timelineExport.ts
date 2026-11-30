@@ -164,7 +164,7 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
   // 视频片段的原始音频（若有）。
   if (includeVideoAudio) {
     inputs.forEach((input, index) => {
-      if (input.transparent || input.kind !== "video" || !audioSources.has(input.clip.source) || mutedVideoClipIds.has(input.clip.id)) return;
+      if (input.transparent || input.kind !== "video" || !audioSources.has(input.clip.source) || mutedVideoClipIds.has(input.clip.id) || input.clip.detachedAudio) return;
       const clip = input.clip;
       const trim = clip.outPoint - clip.inPoint;
       const filters = [

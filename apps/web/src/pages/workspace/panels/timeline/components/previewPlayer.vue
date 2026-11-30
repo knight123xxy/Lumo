@@ -19,10 +19,9 @@
         :volume="Math.min(1, currentClip.volume)"
         :style="{ transform: `scale(${zoom})` }"
         @loadedmetadata="seekToPlayhead" @loadeddata="frameReady = true" @seeking="frameReady = false" @seeked="frameReady = true" @emptied="frameReady = false" @error="frameReady = false"
-        @timeupdate="onTimeUpdate"
         @play="$emit('updatePlaying', true)"
         @pause="$emit('updatePlaying', false)"
-        @ended="stopAtLayerEnd" />
+        @ended="pauseSilently" />
       <effectPreview v-for="effect in effects" :key="effect.id" :clip="effect" :directory="directory" :playhead="playhead" :playing="playing" :previewSpeed="previewSpeed" :zoom="zoom" :aspect="aspect" />
       <div class="markTools">
         <button v-for="entry in markTools" :key="entry.id" type="button" :disabled="!canCapture" :aria-label="translate(entry.label)" :title="translate(entry.label)" @click="startAnnotation(entry.id)"><component :is="entry.icon" :size="16" /></button>
@@ -40,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onDeactivated, ref, shallowRef, watch } from "vue";
+import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from "vue";
 import { ElButton, ElMessage, ElSegmented } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { IconBrush, IconSquareDashed, IconPlayerPause, IconPlayerPlay, IconZoomIn, IconZoomOut } from "@tabler/icons-vue";
@@ -109,8 +108,6 @@ const currentClip = computed(() => props.clip);
 const timeLabel = computed(() => formatTime(props.playhead, props.fps));
 const markTools = [{ id: "box", label: "框选", icon: IconSquareDashed }, { id: "brush", label: "画笔", icon: IconBrush }] as const;
 const frameReady = ref(false);
-// 记录已经完成播放头定位的片段，避免未定位的新元素回写时间。
-const syncedClipId = ref<string>();
 const snapshot = shallowRef<{ frame: HTMLCanvasElement; tool: "box" | "brush"; time: number; sourceTime: number; clipId: string; fps: number }>();
 const canCapture = computed(() => !!props.clip && !!src.value && frameReady.value && !props.effects.length && !snapshot.value);
 function cancelAnnotation() { snapshot.value = undefined; }
@@ -144,7 +141,6 @@ defineExpose({ canCapture, startAnnotation, cancelAnnotation });
 watch([() => props.clip?.source, () => props.directory], ([source, directory], _, cleanup) => {
   src.value = "";
   frameReady.value = false;
-  syncedClipId.value = undefined;
   if (!source) return;
   const handle = useWorkspaceFiles(directory).acquireUrl(source);
   let active = true;
@@ -157,13 +153,29 @@ watch(previewSpeed, value => {
 });
 
 watch(() => props.playing, playing => {
+  cancelAnimationFrame(clockFrame);
   const video = videoRef.value;
+  underlayElements.forEach(element => { if (!playing) element.pause(); else void element.play().catch(() => {}); });
+  if (!playing) { video?.pause(); return; }
+  // 时钟从当前播放头继续推进，元素按各自片段的源时间跟随。
+  cursor = props.playhead;
+  clockLast = 0;
+  clockFrame = requestAnimationFrame(clockTick);
   if (!video || !currentClip.value) return;
-  if (playing) {
-    const { inPoint, outPoint } = currentClip.value;
-    if (video.currentTime < inPoint || video.currentTime >= outPoint) video.currentTime = inPoint;
-    void video.play();
-  } else video.pause();
+  const { inPoint, outPoint } = currentClip.value;
+  if (video.currentTime < inPoint || video.currentTime >= outPoint) video.currentTime = inPoint;
+  void video.play().catch(() => {});
+});
+
+// 播放中播放头变化时把主视频拉回对应源时间，避免与时钟漂移。
+watch(() => props.playhead, playhead => {
+  const video = videoRef.value;
+  const clip = currentClip.value;
+  if (!video || !clip) return;
+  const target = clip.inPoint + Math.max(0, playhead - clip.timelineStart) * clip.speed;
+  const drift = Math.abs(video.currentTime - target);
+  if (props.playing ? drift > 0.25 : drift > 0.05) video.currentTime = target;
+  if (!props.playing) underlayList.value.forEach(syncUnderlay);
 });
 
 watch([() => props.playhead, () => currentClip.value?.inPoint], () => {
@@ -174,38 +186,33 @@ watch([() => props.playhead, () => currentClip.value?.inPoint], () => {
   if (Math.abs(video.currentTime - sourceTime) > 0.05) video.currentTime = sourceTime;
 });
 
-// ACT: 预览以最上层片段为播放时钟。上层片段播完时停在片段末尾，不自动续播下层；
-// 多轨的跨层连续播放需要改成独立时钟驱动，留待后续处理。
-function stopAtLayerEnd() {
-  const clip = props.clip;
-  emit("updatePlaying", false);
-  // PreviewClip 没有时长字段，用出入点与倍速折算。
-  if (clip) emit("updatePlayhead", clip.timelineStart + (clip.outPoint - clip.inPoint) / clip.speed);
+// 播放时钟由组件自己推进：播放头是唯一真相，video 元素只跟随。
+// 这样上层片段结束、下层接管时不会因为元素换源而丢时钟。
+let clockFrame = 0;
+let clockLast = 0;
+let cursor = 0;
+function clockTick(timestamp: number) {
+  if (!props.playing) return;
+  const delta = clockLast ? (timestamp - clockLast) / 1000 : 0;
+  clockLast = timestamp;
+  cursor = Math.min(props.duration, cursor + delta * previewSpeed.value);
+  emit("updatePlayhead", cursor);
+  if (cursor >= props.duration) return void emit("updatePlaying", false);
+  clockFrame = requestAnimationFrame(clockTick);
 }
+// 单个元素播完只暂停它自己，是否继续由时钟决定。
+function pauseSilently() {
+  videoRef.value?.pause();
+}
+onBeforeUnmount(() => cancelAnimationFrame(clockFrame));
 
-// 播放中落到空档（所有视频轨都没有片段）就停止，避免空转。
-watch([() => props.clip, () => props.underlays?.length, () => props.playing], ([clip, underlays, playing]) => {
-  if (playing && !clip && !underlays) emit("updatePlaying", false);
-});
 
 function seekToPlayhead() {
   const video = videoRef.value;
   const clip = currentClip.value;
   if (!video || !clip) return;
-  syncedClipId.value = clip.id;
   const sourceTime = clip.inPoint + Math.max(0, props.playhead - clip.timelineStart) * clip.speed;
   video.currentTime = sourceTime;
-}
-
-function onTimeUpdate() {
-  const video = videoRef.value;
-  const clip = currentClip.value;
-  if (!video || !clip || !props.playing) return;
-  // 片段切换后新元素要先定位到播放头，否则会把播放头拉回 0。
-  if (syncedClipId.value !== clip.id) return;
-  const sourceTime = Math.min(video.currentTime, clip.outPoint);
-  if (video.currentTime >= clip.outPoint) video.pause();
-  emit("updatePlayhead", clip.timelineStart + (sourceTime - clip.inPoint) / clip.speed);
 }
 
 function togglePlay() {
