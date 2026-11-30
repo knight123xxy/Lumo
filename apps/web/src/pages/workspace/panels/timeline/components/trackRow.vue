@@ -134,7 +134,7 @@ function onMove(clipId: string, timelineStart: number) {
       font-size: 10px;
       font-weight: 600;
       background: var(--el-fill-color);
-      border-radius: 5px;
+      border-radius: var(--ui-radius-small);
     }
 
     .trackHint {

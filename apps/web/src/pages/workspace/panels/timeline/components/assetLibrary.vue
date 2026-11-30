@@ -228,7 +228,7 @@ function assetMeta(asset: AssetItem) {
     color: var(--el-text-color-placeholder);
     background: var(--el-fill-color-light);
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
     transition: border-color .15s ease, background-color .15s ease;
 
     &:focus-within { background: var(--el-bg-color); border-color: var(--el-color-primary-light-5); }
@@ -254,7 +254,7 @@ function assetMeta(asset: AssetItem) {
     padding: 0;
     margin: 0;
     color: var(--el-text-color-secondary);
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
 
     &.plain { background: transparent; border: 0; cursor: pointer; }
     &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
@@ -325,7 +325,7 @@ function assetMeta(asset: AssetItem) {
       align-content: start;
 
       .assetItem { flex-direction: column; align-items: stretch; gap: 4px; padding: 0; }
-      .assetThumb { aspect-ratio: 4 / 3; border-radius: 9px; }
+      .assetThumb { aspect-ratio: 4 / 3; border-radius: var(--ui-radius); }
       .assetMeta { display: none; }
       .assetName { font-size: 11.5px; }
     }
@@ -341,7 +341,7 @@ function assetMeta(asset: AssetItem) {
       text-align: left;
       background: transparent;
       border: 0;
-      border-radius: 8px;
+      border-radius: var(--ui-radius);
       cursor: pointer;
       transition: background-color .15s ease;
 
@@ -359,7 +359,7 @@ function assetMeta(asset: AssetItem) {
       color: var(--el-text-color-placeholder);
       background: linear-gradient(160deg, var(--el-fill-color-light), var(--el-fill-color));
       border: 1px solid var(--el-border-color-lighter);
-      border-radius: 7px;
+      border-radius: var(--ui-radius);
 
       img, video { width: 100%; height: 100%; object-fit: cover; }
       &.kind-video { color: #6b7280; }
@@ -377,7 +377,7 @@ function assetMeta(asset: AssetItem) {
         font-style: normal;
         font-variant-numeric: tabular-nums;
         background: rgb(0 0 0 / 52%);
-        border-radius: 4px;
+        border-radius: var(--ui-radius-small);
       }
     }
 
@@ -439,7 +439,7 @@ function assetMeta(asset: AssetItem) {
 .el-popover.poolMorePopper {
 
   padding: 6px !important;
-  border-radius: 14px !important;
+  border-radius: var(--ui-radius-large) !important;
 
   .poolMore { display: flex; flex-direction: column; gap: 4px; }
   .poolMoreRow { display: flex; gap: 2px; align-items: center; }
@@ -451,7 +451,7 @@ function assetMeta(asset: AssetItem) {
     color: var(--el-text-color-regular);
     background: transparent;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
     cursor: pointer;
 
     &:hover:not(:disabled) { background: var(--el-fill-color-light); }
@@ -472,7 +472,7 @@ function assetMeta(asset: AssetItem) {
     text-align: start;
     background: transparent;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--ui-radius);
     cursor: pointer;
 
     &:hover { background: var(--el-fill-color-light); }

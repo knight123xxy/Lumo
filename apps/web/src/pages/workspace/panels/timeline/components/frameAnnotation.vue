@@ -46,7 +46,7 @@ function render() {
   const ctx = canvas.value?.getContext('2d');
   if (!ctx) return;
   ctx.drawImage(props.frame, 0, 0);
-  ctx.strokeStyle = ctx.fillStyle = '#ff514b';
+  ctx.strokeStyle = ctx.fillStyle = '#111111';
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.lineWidth = Math.max(2, Math.min(props.frame.width, props.frame.height) / 190);
   for (const stroke of current ? [...strokes, current] : strokes) {
@@ -105,10 +105,10 @@ function save() {
 </script>
 
 <style scoped lang="scss">
-.frameAnnotation { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #151518; container-type: size;
+.frameAnnotation { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--color-dark); container-type: size;
   canvas { display: block; flex: 0 0 auto; width: auto; height: auto; max-width: 100%; max-height: calc(100cqh - 66px); touch-action: none; cursor: crosshair; }
   .annotationTools { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px; }
-  button { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 7px; border-radius: 5px; color: #eee; background: #303036; font-size: 12px; cursor: pointer;
+  button { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 7px; border-radius: 5px; color: var(--color-text); background: var(--color-panel-2); font-size: 12px; cursor: pointer;
     &[aria-pressed=true], &.confirmButton { background: var(--el-color-primary); color: white; } &:disabled { opacity: .45; cursor: default; } }
 }
 </style>

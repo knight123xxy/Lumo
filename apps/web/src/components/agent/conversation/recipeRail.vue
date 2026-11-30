@@ -132,7 +132,7 @@ function onSkill(name: string) {
     font: inherit;
     background: transparent;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
     cursor: pointer;
 
     &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
@@ -152,7 +152,7 @@ function onSkill(name: string) {
   height: auto;
   max-width: calc(100vw - 16px);
   padding: 4px !important;
-  border-radius: 12px !important;
+  border-radius: var(--ui-radius-large) !important;
 
   .railMenu {
     display: flex;
@@ -187,7 +187,7 @@ function onSkill(name: string) {
     text-align: start;
     background: transparent;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
     cursor: pointer;
 
     &:hover:not(:disabled) { background: var(--el-fill-color-light); }
@@ -207,7 +207,7 @@ function onSkill(name: string) {
     padding: 3px 7px;
     color: var(--el-text-color-placeholder);
     background: var(--el-fill-color-light);
-    border-radius: 7px;
+    border-radius: var(--ui-radius);
 
     input { flex: 1; min-width: 0; color: var(--el-text-color-primary); font: inherit; font-size: 12px; background: transparent; border: 0; outline: none; }
   }

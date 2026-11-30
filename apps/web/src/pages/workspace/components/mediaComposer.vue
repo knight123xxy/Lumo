@@ -275,7 +275,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
   color: var(--el-text-color-primary);
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color);
-  border-radius: 20px;
+  border-radius: var(--ui-radius-large);
 
   .referenceRow { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; align-items: center; }
   .referenceHint { margin: 0; color: var(--el-text-color-placeholder); font-size: 12px; }
@@ -317,7 +317,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
       white-space: nowrap;
       background: transparent;
       border: 0;
-      border-radius: 7px;
+      border-radius: var(--ui-radius-small);
       cursor: pointer;
 
       &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
@@ -344,13 +344,14 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
       width: 30px;
       height: 30px;
       padding: 0;
-      color: #fff;
-      background: #e8825f;
+      color: var(--el-bg-color);
+      background: var(--el-color-primary);
       border: 0;
       border-radius: 50%;
       cursor: pointer;
 
-      &:disabled { background: #f0bda9; cursor: default; }
+      &:hover:not(:disabled) { background: var(--el-color-primary-light-3); }
+      &:disabled { color: var(--el-text-color-secondary); background: var(--el-fill-color); cursor: default; }
     }
   }
 
@@ -374,7 +375,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
 .el-popover.composerPopper {
 
   padding: 6px !important;
-  border-radius: 14px !important;
+  border-radius: var(--ui-radius-large) !important;
 
   .popoverMenu { display: flex; flex-direction: column; }
   .popoverMenu button {
@@ -389,7 +390,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
     text-align: start;
     background: transparent;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius-small);
     cursor: pointer;
 
     &:hover { background: var(--el-fill-color-light); }
@@ -416,7 +417,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
       font-size: 12.5px;
       background: var(--el-fill-color-lighter);
       border: 1px solid var(--el-border-color-lighter);
-      border-radius: 8px;
+      border-radius: var(--ui-radius);
       cursor: pointer;
     }
   }

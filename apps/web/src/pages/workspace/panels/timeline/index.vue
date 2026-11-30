@@ -1344,7 +1344,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         height: 28px;
         margin: 0;
         padding: 0;
-        border-radius: 8px;
+        border-radius: var(--ui-radius);
       }
 
       .exportButton { margin: 0; }
@@ -1387,14 +1387,14 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         text-overflow: ellipsis;
         background: transparent;
         border: 0;
-        border-radius: 6px;
+        border-radius: var(--ui-radius-small);
         cursor: pointer;
         transition: color .15s ease, background-color .15s ease;
 
         &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
         &.active { color: var(--el-text-color-primary); font-weight: 600; background: var(--el-fill-color); }
         &:disabled { cursor: not-allowed; opacity: .45; }
-        em { margin-left: 4px; padding: 0 4px; color: var(--el-text-color-placeholder); font-size: 10px; font-style: normal; background: var(--el-fill-color-dark); border-radius: 4px; }
+        em { margin-left: 4px; padding: 0 4px; color: var(--el-text-color-placeholder); font-size: 10px; font-style: normal; background: var(--el-fill-color-dark); border-radius: var(--ui-radius-small); }
       }
 
       .paneTitle { padding: 0 4px 0 8px; color: var(--el-text-color-secondary); font-size: 12px; }
@@ -1448,7 +1448,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     }
 
     .previewAction { flex: 0 0 auto; height: 22px; margin: 0 2px 0 0; padding: 0 8px; }
-    .previewClose { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; color: var(--el-text-color-secondary); background: transparent; border: 0; border-radius: 5px; cursor: pointer; &:hover { background: var(--el-fill-color-light); } }
+    .previewClose { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; color: var(--el-text-color-secondary); background: transparent; border: 0; border-radius: var(--ui-radius-small); cursor: pointer; &:hover { background: var(--el-fill-color-light); } }
 
     .libraryPreview {
       display: flex;
@@ -1486,7 +1486,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         aspect-ratio: 9 / 16;
         max-width: 100%;
         border: 1px solid var(--el-border-color-lighter);
-        border-radius: 8px;
+        border-radius: var(--ui-radius);
         overflow: hidden;
       }
     }

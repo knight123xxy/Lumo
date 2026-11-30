@@ -42,7 +42,7 @@
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item v-for="item in trackChoices" :key="item.id" :command="item.id">
-              <span class="viewItem" :class="{ on: currentTrack?.id === item.id }">{{ item.label }}</span>
+              <span class="viewItem" :class="{ on: currentTrack?.id === item.id }">{{ trackShort(item.label) }}</span>
             </el-dropdown-item>
           </el-dropdown-menu>
         </template>
@@ -100,7 +100,9 @@ const trackChoices = computed(() => props.project.tracks
 const currentTrack = computed(() => props.project.tracks.find(track => track.id === trackId.value)
   ?? props.project.tracks.find(track => track.type === "subtitle")
   ?? props.project.tracks.find(track => track.type === "text"));
-const trackLabel = computed(() => currentTrack.value?.name ?? translate("选择轨道"));
+// 顶栏只显示轨道短代号（如 A1、V1），完整名称放 title。
+const trackShort = (name?: string) => name?.match(/[AVST]\d+$/)?.[0] ?? name ?? "";
+const trackLabel = computed(() => trackShort(currentTrack.value?.name) || translate("选择轨道"));
 
 // ACT: 首期以字幕轨与文字轨的现成句子为准；逐词对齐要等转写接口恢复后再做。
 const sentences = computed<TimelineClip[]>(() => (currentTrack.value?.clips ?? [])
@@ -150,7 +152,7 @@ function applyPause() {
       white-space: nowrap;
       background: transparent;
       border: 0;
-      border-radius: 7px;
+      border-radius: var(--ui-radius);
       cursor: pointer;
 
       &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
@@ -178,7 +180,7 @@ function applyPause() {
     .paragraphText { margin: 0; color: var(--el-text-color-primary); font-size: 13.5px; line-height: 2; }
 
     .paragraphSentence {
-      border-radius: 4px;
+      border-radius: var(--ui-radius-small);
       cursor: pointer;
 
       &:hover { background: var(--el-fill-color); }
@@ -202,7 +204,7 @@ function applyPause() {
     gap: 6px;
     align-items: flex-start;
     padding: 4px 6px 4px 2px;
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
 
     &:hover { background: var(--el-fill-color-light); }
     &.active { background: var(--el-fill-color); }
@@ -243,7 +245,7 @@ function applyPause() {
 
 :global(.pausePopper) {
   padding: 12px !important;
-  border-radius: 12px !important;
+  border-radius: var(--ui-radius-large) !important;
 
   .pausePanel { display: flex; flex-direction: column; gap: 8px; }
   .pauseTitle { color: var(--el-text-color-primary); font-size: 12.5px; font-weight: 600; }

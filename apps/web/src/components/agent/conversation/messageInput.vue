@@ -647,7 +647,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
     flex-shrink: 0;
     margin: 0 12px 10px;
     border: 1px solid var(--el-border-color);
-    border-radius: 18px;
+    border-radius: var(--ui-radius-large);
     background: var(--el-bg-color);
     box-shadow: 0 2px 10px rgb(0 0 0 / 5%);
 
@@ -879,19 +879,19 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         color: var(--el-text-color-regular);
       }
 
-      // 与 ChatCut 一致：发送为橙红圆形，是这一行唯一的实心主按钮。
+      // 实心主按钮统一用主题主色，与顶栏「导出」保持同一套强调色。
       .sendButton {
         width: 34px;
         height: 34px;
         flex-shrink: 0;
         margin: 0;
-        color: #fff;
-        background: #e8825f;
+        color: var(--el-bg-color);
+        background: var(--el-color-primary);
         border: none;
         box-shadow: none;
 
-        &:hover:not(.is-disabled) { background: #dd7350; }
-        &.is-disabled { color: #fff; background: #f0bda9; }
+        &:hover:not(.is-disabled) { background: var(--el-color-primary-light-3); }
+        &.is-disabled { color: var(--el-text-color-secondary); background: var(--el-fill-color); }
       }
     }
   }
