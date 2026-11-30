@@ -22,6 +22,8 @@ export interface ClipCrop {
   bottom: number;
 }
 
+export type ClipTransform = { x: number; y: number; scale: number }; // x/y 为画面中心相对位置 0..1
+
 export type ClipTransition = { type: "dissolve"; duration: number };
 
 export interface TimelineClip {
@@ -41,6 +43,7 @@ export interface TimelineClip {
   filter: ClipFilter;
   crop: ClipCrop;
   text: string; // 字幕 / 文字片段内容
+  transform?: ClipTransform; // 画中画：位置与缩放，缺省为整幅居中
   transitionIn?: ClipTransition; // 进入本镜头时与前一镜头的叠化
   linkedId?: string; // 与哪个片段联动（分离出来的音轨与原视频片段互相指向）
   detachedAudio?: boolean; // 该视频片段的声音已分离到音频轨，导出时不再取原声

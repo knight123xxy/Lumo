@@ -605,6 +605,19 @@ export function useTimeline(directory: string) {
     return clip?.linkedId ? findInTracks(clip.linkedId) : undefined;
   }
 
+  // 画中画：位置与缩放，仅对画面类片段有意义。
+  function setTransform(clipId: string, transform: { x: number; y: number; scale: number }) {
+    const found = findInTracks(clipId);
+    if (!found || (found.clip.kind !== "video" && found.clip.kind !== "image")) return;
+    commit("调整画面位置");
+    const next = {
+      x: Math.min(1, Math.max(0, Math.round(transform.x * 1000) / 1000)),
+      y: Math.min(1, Math.max(0, Math.round(transform.y * 1000) / 1000)),
+      scale: Math.min(1, Math.max(0.1, Math.round(transform.scale * 100) / 100)),
+    };
+    applyToClip(clipId, { ...found.clip, transform: next });
+  }
+
   // 画幅与帧率属于工程级设置，改了之后预览、导出和时码一起跟随。
   async function setCanvasSize(width: number, height: number) {
     if (!ready.value || busy.value) return;
@@ -865,6 +878,7 @@ export function useTimeline(directory: string) {
     removeClip,
     detachAudio,
     setTransition,
+    setTransform,
     setCanvasSize,
     setFps,
     removeSelected,

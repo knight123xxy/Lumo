@@ -110,7 +110,7 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
   }
 
   const graph: string[] = [];
-  const videoLabels: string[] = [];
+  const videoLabels: { label: string; x: string; y: string }[] = [];
   const audioLabels: string[] = [];
 
   // 背景板：时长对齐时间线总长，片段间的空隙显示为黑场。
@@ -134,7 +134,12 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
       else if (clip.filter.preset === "cold") filters.push("colorbalance=rs=-.15:gs=-.05:bs=.15");
       else if (clip.filter.preset === "mono") filters.push("hue=s=0");
       const alphaOutput = input.transparent || input.alpha;
-      filters.push(`scale=${width}:${height}:force_original_aspect_ratio=decrease`, `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2${alphaOutput ? ":color=black@0" : ""}`, "setsar=1", alphaOutput ? "format=yuva420p" : "format=yuv420p");
+      // 画中画：按片段缩放算目标尺寸，位置在 overlay 时按归一化中心换算。
+      const transform = clip.transform;
+      const scaleFactor = transform && transform.scale < 1 ? transform.scale : 1;
+      const targetWidth = Math.max(2, Math.round((width * scaleFactor) / 2) * 2);
+      const targetHeight = Math.max(2, Math.round((height * scaleFactor) / 2) * 2);
+      filters.push(`scale=${targetWidth}:${targetHeight}:force_original_aspect_ratio=decrease`, `pad=${targetWidth}:${targetHeight}:(ow-iw)/2:(oh-ih)/2${alphaOutput ? ":color=black@0" : ""}`, "setsar=1", alphaOutput ? "format=yuva420p" : "format=yuv420p");
       if (input.transparent) filters.push(`trim=duration=${(clip.outPoint - clip.inPoint).toFixed(4)}`);
       // 转场片段提前 transition 秒开始，并在该窗口内从透明淡入。
       const transition = clip.transitionIn;
@@ -142,7 +147,13 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
       if (transition && offset > 0) filters.push(`fade=t=in:st=${(clip.timelineStart - offset).toFixed(4)}:d=${offset.toFixed(4)}:alpha=1`);
       filters.push(`setpts=${speedShift}+${(clip.timelineStart - offset).toFixed(4)}/TB`);
       graph.push(`[${index}:v]${filters.join(",")}[${label}]`);
-      videoLabels.push(label);
+      const centerX = transform?.x ?? 0.5;
+      const centerY = transform?.y ?? 0.5;
+      videoLabels.push({
+        label,
+        x: String(Math.round(centerX * width - targetWidth / 2)),
+        y: String(Math.round(centerY * height - targetHeight / 2)),
+      });
     } else {
       const label = `a${index}`;
       const trim = clip.outPoint - clip.inPoint;
@@ -164,7 +175,8 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
   let background = "bg0";
   for (let index = 0; index < videoLabels.length; index++) {
     const next = `bg${index + 1}`;
-    graph.push(`[${background}][${videoLabels[index]}]overlay=0:0:eof_action=pass:repeatlast=0[${next}]`);
+    const entry = videoLabels[index]!;
+    graph.push(`[${background}][${entry.label}]overlay=${entry.x}:${entry.y}:eof_action=pass:repeatlast=0[${next}]`);
     background = next;
   }
 

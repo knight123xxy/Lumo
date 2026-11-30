@@ -42,6 +42,20 @@
       </div>
 
       <div v-if="clip.kind === 'video' || clip.kind === 'image'" class="propertySection">
+        <div class="field">
+          <label>{{ translate("画面缩放（画中画）") }}</label>
+          <el-slider v-model="form.scale" :min="0.1" :max="1" :step="0.05" @change="emitTransform" />
+        </div>
+        <div v-if="form.scale < 1" class="field">
+          <label>{{ translate("画面位置") }}</label>
+          <div class="inlineFields">
+            <el-input-number v-model="form.positionX" :min="0" :max="1" :step="0.05" size="small" :aria-label="translate('横向位置')" @change="emitTransform" />
+            <el-input-number v-model="form.positionY" :min="0" :max="1" :step="0.05" size="small" :aria-label="translate('纵向位置')" @change="emitTransform" />
+          </div>
+        </div>
+      </div>
+
+      <div v-if="clip.kind === 'video' || clip.kind === 'image'" class="propertySection">
         <div class="sectionTitle">{{ translate("调色") }}</div>
         <div class="field">
           <label>{{ translate("亮度") }}</label>
@@ -117,6 +131,7 @@ const emit = defineEmits<{
   split: [];
   generateSubtitles: [clipId: string];
   updateTransition: [duration: number];
+  updateTransform: [transform: { x: number; y: number; scale: number }];
 }>();
 
 const speedPresets = [0.5, 1, 1.5, 2, 4];
@@ -152,6 +167,9 @@ const form = reactive({
   inPoint: 0,
   outPoint: 0,
   transition: 0,
+  scale: 1,
+  positionX: 0.5,
+  positionY: 0.5,
 });
 
 watch(() => props.clip, sync, { immediate: true });
@@ -160,6 +178,9 @@ function sync() {
   const clip = props.clip;
   if (!clip) return;
   form.transition = clip.transitionIn?.duration ?? 0;
+  form.scale = clip.transform?.scale ?? 1;
+  form.positionX = clip.transform?.x ?? 0.5;
+  form.positionY = clip.transform?.y ?? 0.5;
   form.speed = clip.speed;
   form.volume = clip.volume;
   form.fadeIn = clip.fadeIn;
@@ -187,6 +208,10 @@ const clipLabel = computed(() => {
 
 function emitSpeed() { emit("updateSpeed", form.speed); }
 function emitVolume() { emit("updateVolume", form.volume); }
+function emitTransform() {
+  emit("updateTransform", { x: form.positionX, y: form.positionY, scale: form.scale });
+}
+
 function emitFade() { emit("updateFade", form.fadeIn, form.fadeOut); }
 function emitFilter() {
   emit("updateFilter", { brightness: form.brightness, contrast: form.contrast, saturation: form.saturation, preset: form.preset });

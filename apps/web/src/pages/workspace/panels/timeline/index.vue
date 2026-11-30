@@ -137,6 +137,7 @@
           @update-volume="timeline.setVolume(selectedClip!.id, $event)"
           @update-fade="onUpdateFade"
           @update-transition="onUpdateTransition"
+          @update-transform="onUpdateTransform"
           @update-filter="timeline.setFilter(selectedClip!.id, $event)"
           @update-crop="timeline.setCrop(selectedClip!.id, $event)"
           @send-to-canvas="sendSelectedToCanvas()"
@@ -884,7 +885,7 @@ const previewLayers = computed<PreviewClip[]>(() => project.value.tracks
     const toLayer = (clip: TimelineClip, opacity?: number): PreviewClip => ({
       id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint,
       timelineStart: clip.timelineStart, speed: clip.speed,
-      volume: track.muted ? 0 : clip.volume, opacity,
+      volume: track.muted ? 0 : clip.volume, opacity, transform: clip.transform,
     });
     const current = track.clips.find(item => item.kind === "video"
       && playhead.value >= item.timelineStart && playhead.value <= item.timelineStart + item.timelineDuration);
@@ -998,6 +999,11 @@ const hasPrecedingClip = computed(() => {
   if (!track) return false;
   return track.clips.some(item => item.id !== clip.id && Math.abs(item.timelineStart + item.timelineDuration - clip.timelineStart) < 0.02);
 });
+function onUpdateTransform(transform: { x: number; y: number; scale: number }) {
+  if (!selectedClip.value) return;
+  timeline.setTransform(selectedClip.value.id, transform);
+  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+}
 function onUpdateTransition(duration: number) {
   if (!selectedClip.value) return;
   timeline.setTransition(selectedClip.value.id, duration);
