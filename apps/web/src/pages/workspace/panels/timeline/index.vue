@@ -44,30 +44,28 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-        <el-dropdown trigger="click" placement="bottom-end" @command="applyDeskPreset">
-          <button class="barButton" type="button" :aria-label="translate('布局预设')" :title="`${translate('布局预设')}：${translate(deskPresets[desk.preset].label)}`">
-            <icon-layout-grid :size="17" aria-hidden="true" />
-          </button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item v-for="(item, key) in deskPresets" :key="key" :command="key">
-                <span class="layoutItem" :class="{ checked: desk.preset === key }">{{ translate(item.label) }}</span>
-              </el-dropdown-item>
-            </el-dropdown-menu>
+        <el-popover v-model:visible="panelMenuOpen" trigger="click" placement="bottom-end" :width="252" popper-class="deskPanelPopper">
+          <template #reference>
+            <button class="barButton" type="button" :aria-label="translate('面板')" :title="translate('面板')">
+              <icon-layout-sidebar-right :size="16" aria-hidden="true" />
+            </button>
           </template>
-        </el-dropdown>
-        <el-dropdown trigger="click" placement="bottom-end" @command="toggleDeskPanel">
-          <button class="barButton" type="button" :aria-label="translate('面板')" :title="translate('面板')">
-            <icon-layout-sidebar-right :size="16" aria-hidden="true" />
-          </button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item v-for="panel in deskPanels" :key="panel.id" :command="panel.id" :disabled="!!panel.phase">
-                <span class="layoutItem" :class="{ checked: desk.panels[panel.id] }">{{ translate(panel.label) }}<em v-if="panel.phase">{{ translate('阶段') }}{{ panel.phase }}</em></span>
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+          <div class="deskPanelMenu">
+            <p class="menuTitle">{{ translate('面板') }}</p>
+            <button v-for="panel in deskPanels" :key="panel.id" class="panelRow" type="button" :disabled="!!panel.phase"
+              :aria-pressed="desk.panels[panel.id]" @click="toggleDeskPanel(panel.id)">
+              <component :is="panelIcons[panel.id]" :size="16" aria-hidden="true" />
+              <span>{{ translate(panel.label) }}</span>
+              <em v-if="desk.panels[panel.id]" class="panelDot" aria-hidden="true" />
+            </button>
+            <div class="menuDivider" aria-hidden="true" />
+            <p class="menuTitle">{{ translate('布局预设') }}</p>
+            <div class="presetChips">
+              <button v-for="(item, key) in deskPresets" :key="key" type="button" class="presetChip"
+                :class="{ on: desk.preset === key }" :aria-pressed="desk.preset === key" @click="applyDeskPreset(key)">{{ translate(item.label) }}</button>
+            </div>
+          </div>
+        </el-popover>
         <el-button class="exportButton" type="primary" size="small" :disabled="!duration || busy" @click="exportVisible = true">
           <icon-download :size="15" />
           {{ translate("导出") }}
@@ -247,7 +245,7 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, ref, shallowRef, watch } from "vue";
-import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTooltip } from "element-plus";
+import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import http from "@/lib/http";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
@@ -274,6 +272,12 @@ import {
   IconHome,
   IconX,
   IconMovie,
+  IconLibraryPhoto,
+  IconLayoutGrid,
+  IconDeviceDesktop,
+  IconAdjustments,
+  IconBook,
+  IconHistory,
 } from "@tabler/icons-vue";
 import { useRoute, useRouter } from "vue-router";
 import { styleGroups } from "./videoStyles";
@@ -790,6 +794,17 @@ function applyDeskPreset(preset: string) {
   desk.value = applyDeskPresetLayout(desk.value, preset as DeskPreset);
   scheduleDeskSave();
 }
+const panelMenuOpen = ref(false);
+// 面板菜单图标，与 ChatCut 的面板列表保持同一套线性图标语义。
+const panelIcons = {
+  media: IconLibraryPhoto,
+  library: IconLayoutGrid,
+  preview: IconDeviceDesktop,
+  timeline: IconMovie,
+  inspector: IconAdjustments,
+  transcript: IconBook,
+  history: IconHistory,
+};
 function toggleDeskPanel(id: string) {
   const panel = deskPanels.find(item => item.id === id);
   if (!panel || panel.phase) return;
@@ -1622,12 +1637,49 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   }
 }
 
-:global(.layoutItem) {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
+// 面板与布局预设合并成一个弹层：列表带图标，显示中的面板右侧标品牌色圆点。
+.el-popover.deskPanelPopper {
+  padding: 8px !important;
+  border-radius: var(--ui-radius-large) !important;
 
-  &.checked::before { content: "✓"; color: var(--color-accent); font-size: 12px; }
-  em { margin-left: 4px; color: var(--el-text-color-secondary); font-size: 11px; font-style: normal; }
+  .menuTitle { margin: 2px 4px 6px; color: var(--el-text-color-secondary); font-size: 12px; }
+  .menuDivider { margin: 8px 0; border-top: 1px solid var(--el-border-color-lighter); }
+
+  .panelRow {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    width: 100%;
+    padding: 7px 8px;
+    color: var(--el-text-color-regular);
+    font: inherit;
+    font-size: 13px;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    cursor: pointer;
+
+    &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+    &:disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
+    span { flex: 1; min-width: 0; }
+  }
+
+  .panelDot { flex: 0 0 auto; width: 6px; height: 6px; background: var(--el-color-primary); border-radius: 50%; }
+
+  .presetChips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presetChip {
+    padding: 5px 10px;
+    color: var(--el-text-color-regular);
+    font: inherit;
+    font-size: 12px;
+    background: var(--el-fill-color-lighter);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--ui-radius-small);
+    cursor: pointer;
+
+    &:hover { border-color: var(--el-border-color); }
+    &.on { color: var(--el-color-primary); background: var(--el-color-primary-light-9); border-color: var(--el-color-primary-light-7); }
+  }
 }
 </style>
