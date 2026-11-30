@@ -1,6 +1,6 @@
 <template>
   <div class="appStorePanel">
-    <article v-if="caseRoute" class="caseDetail">
+    <article v-if="detailRoute" class="caseDetail">
       <router-link class="caseBack" to="/home"><icon-chevron-left :size="16" aria-hidden="true" />{{ translate('返回案例列表') }}</router-link>
       <template v-if="detailCase">
         <header class="caseHeader">
@@ -34,6 +34,35 @@
           <div><dt>{{ translate('使用许可') }}</dt><dd>{{ detailCase.provenance.license }}</dd></div>
         </dl>
       </template>
+      <template v-else-if="currentPipeline">
+        <router-link class="caseBack" to="/home"><icon-chevron-left :size="16" aria-hidden="true" />{{ translate('返回案例列表') }}</router-link>
+        <header class="caseHeader">
+          <h1>{{ currentPipeline.name }}</h1>
+          <p>{{ currentPipeline.summary }}</p>
+        </header>
+        <div class="caseLayout">
+          <section class="caseMedia" :aria-label="translate('创作流水线')">
+            <video :key="pipelineCovers[currentPipeline.slug]" :src="pipelineCovers[currentPipeline.slug]"
+              autoplay loop muted playsinline :aria-label="translate('创作流水线')" />
+          </section>
+          <section class="caseRequirements" :aria-label="translate('创作要求')">
+            <dl>
+              <div><dt>{{ translate('流程阶段') }}</dt><dd>{{ currentPipeline.stages.length }} {{ translate('个阶段') }}</dd></div>
+              <div><dt>{{ translate('适合题材') }}</dt><dd>{{ currentPipeline.summary }}</dd></div>
+            </dl>
+            <el-button type="primary" :disabled="disabled" @click="startPipelineDetail">{{ translate('用同款制作') }}</el-button>
+          </section>
+        </div>
+        <section class="pipelineStages" :aria-label="translate('阶段')">
+          <h2>{{ translate('阶段') }} <em>{{ currentPipeline.stages.length }}</em></h2>
+          <ol>
+            <li v-for="(stage, index) in currentPipeline.stages" :key="stage.name">
+              <span class="stageIndex">{{ String(index + 1).padStart(2, '0') }}</span>
+              <div><strong>{{ stage.name }}</strong><p>{{ stage.detail }}</p></div>
+            </li>
+          </ol>
+        </section>
+      </template>
       <p v-else>{{ translate('未找到案例') }}</p>
     </article>
     <template v-else>
@@ -58,14 +87,16 @@
         </button>
       </div>
       <div class="appList">
-        <button v-for="pipeline in visiblePipelines" :key="pipeline.slug" class="appRow" type="button" :disabled="disabled" @click="openDetail({ kind: 'pipeline', pipeline })">
+        <router-link v-for="pipeline in visiblePipelines" :key="pipeline.slug" class="appRow" :class="{ disabled }"
+          :aria-disabled="disabled || undefined" :tabindex="disabled ? -1 : undefined"
+          :to="disabled ? '' : { name: 'pipelineDetail', params: { pipelineSlug: pipeline.slug } }">
           <span class="appIcon"><img :src="pipelineCovers[pipeline.slug]" :alt="pipeline.name" loading="lazy" decoding="async" /></span>
           <span class="appText">
             <strong>{{ pipeline.name }}</strong>
             <span class="appDesc">{{ pipeline.summary }}</span>
           </span>
           <icon-chevron-right class="appChevron" :size="17" aria-hidden="true" />
-        </button>
+        </router-link>
       </div>
     </section>
 
@@ -96,37 +127,6 @@
 
 
     </template>
-    <el-dialog v-model="detailVisible" class="appDetailDialog" width="min(760px, calc(100vw - 32px))" alignCenter appendToBody :showClose="false">
-      <div v-if="detail" class="detailPanel">
-        <div class="detailHero" :class="{ image: detail.cover.endsWith('.png') }">
-          <video v-if="detail.cover.endsWith('.mp4')" :src="detail.cover" autoplay loop muted playsinline />
-          <img v-else :src="detail.cover" :alt="detail.name" />
-          <button class="detailClose" type="button" :aria-label="translate('关闭')" @click="detailVisible = false">
-            <icon-x :size="18" aria-hidden="true" />
-          </button>
-        </div>
-        <div class="detailBody">
-          <span class="detailBadge">{{ translate('创作流水线') }}</span>
-          <h2>{{ detail.name }}</h2>
-          <p class="detailSummary">{{ detail.summary }}</p>
-          <div v-if="detail.stages?.length" class="detailStages">
-            <h3>{{ translate('阶段') }} <em>{{ detail.stages.length }}</em></h3>
-            <ol>
-              <li v-for="(stage, index) in detail.stages" :key="stage.name">
-                <span class="stageIndex">{{ String(index + 1).padStart(2, '0') }}</span>
-                <div><strong>{{ stage.name }}</strong><p>{{ stage.detail }}</p></div>
-              </li>
-            </ol>
-          </div>
-          <div class="detailActions">
-            <el-button @click="detailVisible = false">{{ translate('返回') }}</el-button>
-            <el-button type="primary" :disabled="disabled" @click="startFromDetail">
-              {{ translate('开始创作') }}
-            </el-button>
-          </div>
-        </div>
-      </div>
-    </el-dialog>
     <el-dialog v-model="dialogVisible" :title="activePipeline ? `${translate('开始创作')} · ${activePipeline.name}` : translate('开始创作')" width="min(520px, calc(100vw - 32px))">
       <div class="startForm">
         <p v-if="activePipeline" class="startSummary">{{ activePipeline.summary }}</p>
@@ -146,7 +146,7 @@
 import { computed, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
-import { IconChevronLeft, IconChevronRight, IconPuzzle, IconX } from "@tabler/icons-vue";
+import { IconChevronLeft, IconChevronRight, IconPuzzle } from "@tabler/icons-vue";
 import http from "@/lib/http";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute } from "vue-router";
@@ -165,6 +165,10 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const caseRoute = computed(() => route.name === "marketCase");
+// ACT: 创作流水线也走下级路由，与案例详情共用一套详情版式，不再弹窗。
+const pipelineRoute = computed(() => route.name === "pipelineDetail");
+const detailRoute = computed(() => caseRoute.value || pipelineRoute.value);
+const currentPipeline = computed(() => pipelineCatalog.find(item => item.slug === route.params.pipelineSlug));
 const currentCase = computed(() => templateCatalog.find(item => item.id === route.params.caseId));
 const currentProjectCase = computed(() => [productPromoCase, projectCase].find(item => item.id === route.params.caseId));
 const detailCase = computed(() => currentCase.value ?? currentProjectCase.value);
@@ -289,26 +293,9 @@ async function loadSkills() {
   }
 }
 
-type Detail = {
-  kind: "pipeline";
-  name: string;
-  summary: string;
-  cover: string;
-  stages?: { name: string; detail: string }[];
-  pipeline?: Pipeline;
-};
-const detailVisible = ref(false);
-const detail = ref<Detail | null>(null);
-
-function openDetail({ pipeline }: { kind: "pipeline"; pipeline: Pipeline }) {
-  detail.value = { kind: "pipeline", name: pipeline.name, summary: pipeline.summary, cover: pipelineCovers[pipeline.slug] ?? "", stages: pipeline.stages, pipeline };
-  detailVisible.value = true;
-}
-
-function startFromDetail() {
-  const pipeline = detail.value?.pipeline;
+function startPipelineDetail() {
+  const pipeline = currentPipeline.value;
   if (!pipeline) return;
-  detailVisible.value = false;
   open(pipeline);
 }
 
@@ -417,15 +404,16 @@ watch(() => props.active, active => { if (active) void loadSkills(); }, { immedi
     color: inherit;
     font: inherit;
     text-align: start;
+    text-decoration: none;
     background: transparent;
     border: 0;
     border-radius: 12px;
     cursor: pointer;
     transition: background-color .15s ease;
 
-    &:hover:not(:disabled) { background: var(--color-panel-2); }
+    &:hover:not(.disabled) { background: var(--color-panel-2); }
     &:focus-visible { outline: 2px solid var(--color-border-2); outline-offset: 2px; }
-    &:disabled { cursor: wait; opacity: .55; }
+    &.disabled { cursor: wait; opacity: .55; pointer-events: none; }
 
     .appIcon {
       display: grid;
@@ -506,15 +494,6 @@ watch(() => props.active, active => { if (active) void loadSkills(); }, { immedi
 
 :global(html.dark) .appStorePanel { --storeIconBg: #1f1f1f; }
 
-:global(.appDetailDialog) {
-  border-radius: 18px;
-  overflow: hidden;
-}
-
-:global(.appDetailDialog .el-dialog__header) { display: none; }
-
-:global(.appDetailDialog .el-dialog__body) { padding: 0; }
-
 .caseDetail {
   display: grid;
   gap: 20px;
@@ -540,129 +519,24 @@ watch(() => props.active, active => { if (active) void loadSkills(); }, { immedi
   dd { margin-top: 3px; color: var(--el-text-color-secondary); line-height: 1.5; }
   .caseProvenance { grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--el-border-color-light); padding-top: 16px; }
 
+  // ACT: 流水线详情复用案例详情版式，阶段列表单独排。
+  .pipelineStages {
+    display: grid;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--el-border-color-light);
+
+    h2 { margin: 0; font-size: 16px; em { font-style: normal; color: var(--el-text-color-secondary); font-weight: 400; } }
+    ol { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+    li { display: flex; gap: 12px; align-items: flex-start; }
+    .stageIndex { flex: 0 0 auto; color: var(--el-color-primary); font-variant-numeric: tabular-nums; font-weight: 600; }
+    strong { display: block; font-weight: 600; }
+    p { margin-top: 4px; color: var(--el-text-color-secondary); line-height: 1.5; }
+  }
+
   @container (max-width: 640px) {
     .caseLayout, .caseProvenance { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   }
 }
 
-.detailPanel {
-  display: flex;
-  flex-direction: column;
-
-  .detailHero {
-    position: relative;
-    aspect-ratio: 16 / 7;
-    overflow: hidden;
-    background: #0d0d0d;
-
-    video, img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    &.image img { object-fit: cover; }
-
-    .detailClose {
-      position: absolute;
-      inset-block-start: 12px;
-      inset-inline-end: 12px;
-      display: grid;
-      place-items: center;
-      width: 30px;
-      height: 30px;
-      padding: 0;
-      color: #fff;
-      background: rgb(0 0 0 / 45%);
-      border: 0;
-      border-radius: 50%;
-      cursor: pointer;
-
-      &:hover { background: rgb(0 0 0 / 65%); }
-    }
-  }
-
-  .detailBody {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 20px 24px 22px;
-
-    .detailBadge {
-      align-self: flex-start;
-      padding: 2px 8px;
-      color: var(--color-text-3);
-      font-size: 11px;
-      background: var(--color-panel-2);
-      border-radius: 6px;
-    }
-
-    h2 {
-      margin: 0;
-      color: var(--color-text);
-      font-size: 21px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-
-    .detailSummary {
-      margin: 0;
-      color: var(--color-text-2);
-      font-size: 13.5px;
-      line-height: 1.7;
-    }
-
-    .detailStages {
-      margin-top: 6px;
-
-      h3 {
-        margin: 0 0 10px;
-        color: var(--color-text-2);
-        font-size: 13px;
-        font-weight: 600;
-
-        em { color: var(--color-text-3); font-style: normal; font-weight: 400; }
-      }
-
-      ol {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        margin: 0;
-        padding: 0;
-        max-height: 260px;
-        overflow-y: auto;
-        list-style: none;
-      }
-
-      li {
-        display: flex;
-        gap: 12px;
-        align-items: flex-start;
-        padding: 9px 10px;
-        border-radius: 10px;
-
-        &:hover { background: var(--color-panel-2); }
-
-        .stageIndex {
-          flex-shrink: 0;
-          width: 22px;
-          color: var(--color-text-3);
-          font-size: 12px;
-          font-variant-numeric: tabular-nums;
-        }
-
-        strong { display: block; color: var(--color-text); font-size: 13.5px; font-weight: 600; }
-        p { margin: 2px 0 0; color: var(--color-text-3); font-size: 12.5px; line-height: 1.6; }
-      }
-    }
-
-    .detailActions {
-      display: flex;
-      gap: 8px;
-      justify-content: flex-end;
-      margin-top: 12px;
-    }
-  }
-}
 </style>

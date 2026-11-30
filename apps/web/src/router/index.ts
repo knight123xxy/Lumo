@@ -33,6 +33,11 @@ const router = createRouter({
           component: () => import("@/pages/home/index.vue"),
         },
         {
+          path: "home/pipelines/:pipelineSlug",
+          name: "pipelineDetail",
+          component: () => import("@/pages/home/index.vue"),
+        },
+        {
           path: "canvas",
           redirect: "/workspace",
         },

@@ -138,7 +138,8 @@ const relocationPicker = ref<InstanceType<typeof workspacePicker>>();
 const workspaceStore = useWorkspaceStore();
 onMounted(() => { void loadAdvertisements(); });
 watch([() => route.query.section, () => route.name], ([section, name]) => {
-  if (name === "marketCase") return showSection("skills");
+  // ACT: 案例详情与流水线详情都属于应用市场内容区，保持在同一分区内导航。
+  if (name === "marketCase" || name === "pipelineDetail") return showSection("skills");
   if (route.path !== "/home") return;
   showSection(section === "assets" && currentUser.value?.role !== "user" ? "assets" : "skills");
 }, { immediate: true });
