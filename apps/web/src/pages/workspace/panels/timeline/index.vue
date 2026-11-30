@@ -192,6 +192,26 @@
           <el-tooltip :content="translate('适配视图')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :aria-label="translate('适配视图')" @click="fitTimeline"><icon-arrows-horizontal :size="16" /></el-button>
           </el-tooltip>
+          <el-popover trigger="click" placement="top-end" :width="176" popper-class="deskPanelPopper">
+            <template #reference>
+              <button class="toolButton ratioButton" type="button" :aria-label="translate('画幅比例')" :title="translate('画幅比例')">{{ ratioLabel }}</button>
+            </template>
+            <div class="panelList">
+              <button v-for="item in ratioOptions" :key="item.label" class="panelRow" type="button" :aria-pressed="item.label === ratioLabel" @click="onRatio(item.width, item.height)">
+                <span>{{ item.label }}</span><em v-if="item.label === ratioLabel" class="panelDot" aria-hidden="true" />
+              </button>
+            </div>
+          </el-popover>
+          <el-popover trigger="click" placement="top-end" :width="128" popper-class="deskPanelPopper">
+            <template #reference>
+              <button class="toolButton ratioButton" type="button" :aria-label="translate('帧率')" :title="translate('帧率')">{{ project.fps }}p</button>
+            </template>
+            <div class="panelList">
+              <button v-for="fps in fpsOptions" :key="fps" class="panelRow" type="button" :aria-pressed="fps === project.fps" @click="onFps(fps)">
+                <span>{{ fps }}</span><em v-if="fps === project.fps" class="panelDot" aria-hidden="true" />
+              </button>
+            </div>
+          </el-popover>
         </div>
 
         <div class="timelineScroll" ref="timelineScrollRef" @dragover.prevent @drop.prevent="onDrop">
@@ -952,6 +972,24 @@ async function clearHistory() {
   await timeline.flushSave().catch(() => {});
 }
 
+// 画幅预设与帧率：改工程设置，预览、导出、时码一起跟随。
+const ratioOptions = [
+  { label: "16:9", width: 1920, height: 1080 },
+  { label: "9:16", width: 1080, height: 1920 },
+  { label: "1:1", width: 1080, height: 1080 },
+  { label: "4:5", width: 1080, height: 1350 },
+  { label: "4:3", width: 1440, height: 1080 },
+];
+const fpsOptions = [24, 25, 30, 50, 60];
+const ratioLabel = computed(() => ratioOptions.find(item => item.width === project.value.width && item.height === project.value.height)?.label
+  ?? `${project.value.width}×${project.value.height}`);
+function onRatio(width: number, height: number) {
+  void timeline.setCanvasSize(width, height).catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+}
+function onFps(fps: number) {
+  void timeline.setFps(fps).catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+}
+
 // 同一轨道上紧贴在本片段左侧的片段，用于判断能否设置转场。
 const hasPrecedingClip = computed(() => {
   const clip = selectedClip.value;
@@ -1612,6 +1650,14 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
           color: var(--el-text-color-regular);
         }
 
+        .ratioButton {
+          width: auto;
+          min-width: 26px;
+          padding: 0 6px;
+          font-size: 12px;
+          font-variant-numeric: tabular-nums;
+        }
+
         .toolbarDivider { flex: 0 0 1px; height: 16px; margin: 0 6px; background: var(--el-border-color-lighter); }
         .toolbarTime { flex: 0 0 auto; color: var(--el-text-color-regular); font-size: 12px; font-variant-numeric: tabular-nums; }
         .toolbarSpacer { flex: 1; }
@@ -1685,6 +1731,8 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
 
   .menuTitle { margin: 2px 4px 6px; color: var(--el-text-color-secondary); font-size: 12px; }
   .menuDivider { margin: 8px 0; border-top: 1px solid var(--el-border-color-lighter); }
+
+  .panelList { display: flex; flex-direction: column; }
 
   .panelRow {
     display: flex;

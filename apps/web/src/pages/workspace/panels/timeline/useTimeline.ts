@@ -605,6 +605,19 @@ export function useTimeline(directory: string) {
     return clip?.linkedId ? findInTracks(clip.linkedId) : undefined;
   }
 
+  // 画幅与帧率属于工程级设置，改了之后预览、导出和时码一起跟随。
+  async function setCanvasSize(width: number, height: number) {
+    if (!ready.value || busy.value) return;
+    if (width === project.value.width && height === project.value.height) return;
+    await saveTimelineChange(() => ({ ...snapshot(project.value), width, height }), () => lifetime.signal.throwIfAborted(), "修改画幅");
+  }
+
+  async function setFps(fps: number) {
+    if (!ready.value || busy.value) return;
+    if (fps === project.value.fps) return;
+    await saveTimelineChange(() => ({ ...snapshot(project.value), fps }), () => lifetime.signal.throwIfAborted(), "修改帧率");
+  }
+
   // 转场：duration 为叠化时长，0 表示取消。仅视频片段、且紧邻前一片段时有意义。
   function setTransition(clipId: string, duration: number) {
     const found = findInTracks(clipId);
@@ -852,6 +865,8 @@ export function useTimeline(directory: string) {
     removeClip,
     detachAudio,
     setTransition,
+    setCanvasSize,
+    setFps,
     removeSelected,
     splitSelected,
     copySelected,
