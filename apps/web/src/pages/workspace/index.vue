@@ -41,6 +41,8 @@
     <productPromoEditor v-if="productPromoOpen && workspaceStore.project" :key="workspaceStore.project.directory"
       ref="productPromoEditorRef" :directory="workspaceStore.project.directory" :state="productPromoState"
       :run="runEditorProductPromo" :send="sendEditorProductPromo" @close="productPromoOpen = false" />
+    <lyricMvEditor v-if="lyricMvOpen && workspaceStore.project" :key="workspaceStore.project.directory"
+      :directory="workspaceStore.project.directory" @close="lyricMvOpen = false" />
     <sceneProject v-if="previs" :directory="previs.directory" :projectPath="previs.path" :script="previs.script" @close="previs = undefined" />
     <el-dialog v-model="previsInputVisible" :title="translate('白模预演')" width="min(620px, calc(100vw - 32px))">
       <el-input v-model="previsScript" type="textarea" :rows="6" :maxlength="6000" :aria-label="translate('单场剧本')" />
@@ -86,6 +88,7 @@ import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
 const documentPanel = defineAsyncComponent(() => import("./panels/document/index.vue"));
 const timelinePanel = defineAsyncComponent(() => import("./panels/timeline/index.vue"));
 const productPromoEditor = defineAsyncComponent(() => import("./components/productPromoEditor.vue"));
+const lyricMvEditor = defineAsyncComponent(() => import("./components/lyricMvEditor.vue"));
 
 const route = useRoute();
 const router = useRouter();
@@ -117,6 +120,7 @@ function runCanvasCommand(command: string) {
     case "previs": previsInputVisible.value = true; break;
     case "previsScene": void openScenePrevis(); break;
     case "shot": void prepareShotVideo(); break;
+    case "lyricMv": lyricMvOpen.value = true; break;
     case "help": helpVisible.value = true; break;
   }
 }
@@ -331,6 +335,7 @@ onScopeDispose(() => {
 });
 const productPromoCommands = ["openProductPromo", "runProductPromo", "sendProductPromoToTimeline"];
 const productPromoOpen = ref(false);
+const lyricMvOpen = ref(false);
 const productPromoState = shallowRef<ProductPromoState>({});
 const productPromoEditorRef = ref<InstanceType<typeof productPromoEditor>>();
 let productPromoLifetime = new AbortController();
@@ -599,6 +604,7 @@ const canvasMenu = computed(() => activePanel.value === "canvas" && workspaceSto
   hand: selectedTool.value === "hand",
   sendBlocked: !canvasPanelRef.value?.selectedVideoOutput || sendingVideo.value,
   previsBlocked: !!previs.value || !canvasPanelRef.value?.canvasListReady,
+  lyricMvBlocked: !!previs.value || settingsVisible.value,
   hasScene: !!selectedDramaScene.value,
   sceneBlocked: openingPrevis.value || !!previs.value || settingsVisible.value,
   hasShot: !!selectedDramaShot.value,
