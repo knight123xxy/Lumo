@@ -5,7 +5,7 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll" @scroll="backgroundScrollTop = $event.scrollTop">
       <div class="pageBody">
         <el-main class="pageContent">
-          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @manage="openSettingsPanel?.('pluginMarket')" />
+          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @startLyricMv="startLyricMv" @manage="openSettingsPanel?.('pluginMarket')" />
         </el-main>
       </div>
     </el-scrollbar>
@@ -127,14 +127,22 @@ async function createProductPromo({ target, title, sellingPoint, recording }: {
 }
 
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";
-async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination) {
+function startLyricMv(skillName?: string) {
+  const prompt = translate("我想做一支歌词 MV。请先提示我上传歌曲，歌词或 LRC 文件可选。收到歌曲后再开始分析。");
+  return createWorkspaceProject("canvas", "agent", skillName ? `/skill:${skillName} ${prompt}` : prompt);
+}
+
+async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, draftText?: string) {
   if (creating.value || opening.value) return;
   // ACT: 不再让用户先起名——默认「未命名」，进工作区后由 Agent 总结或用户在顶栏改名。
   creating.value = true;
   try {
-    await workspaceStore.createProject(mode, pageLifetime.signal);
+    const project = await workspaceStore.createProject(mode, pageLifetime.signal);
     await nextTick();
     await saveSettings();
+    if (draftText && !pageLifetime.signal.aborted && workspaceStore.project?.directory === project.directory) {
+      workspaceStore.pendingAgentDraft = { directory: project.directory, mode, text: draftText };
+    }
     await enterWorkspace(destination ?? (mode === "edit" ? "timeline" : "canvas"));
     return true;
   } catch (error) {

@@ -2,7 +2,21 @@
   <div class="appStorePanel">
     <article v-if="detailRoute" class="caseDetail">
       <router-link class="caseBack" to="/home"><icon-chevron-left :size="16" aria-hidden="true" />{{ translate('返回案例列表') }}</router-link>
-      <template v-if="detailCase">
+      <template v-if="lyricMvRoute">
+        <header class="caseHeader">
+          <h1>{{ translate('上传歌曲，做一支歌词 MV') }}</h1>
+          <p>{{ translate('从歌曲出发，在画布上制作可编辑的歌词 MV。') }}</p>
+        </header>
+        <section class="caseRequirements" :aria-label="translate('制作要求')">
+          <dl>
+            <div><dt>{{ translate('所需素材') }}</dt><dd>{{ translate('一首歌曲。歌词或 LRC 文件可选。') }}</dd></div>
+          </dl>
+          <div class="promoActions">
+            <el-button type="primary" :disabled="disabled" @click="emit('startLyricMv', lyricMvSkill?.name)">{{ translate('应用') }}</el-button>
+          </div>
+        </section>
+      </template>
+      <template v-else-if="detailCase">
         <header class="caseHeader">
           <h1>{{ detailCase.name }}</h1>
           <p>{{ detailCase.summary }}</p>
@@ -83,6 +97,17 @@
     </article>
     <template v-else>
     <p v-if="marketOffline" class="marketOffline">{{ translate('离线，展示随包内容') }}</p>
+    <section class="storeSection" aria-labelledby="videoCodingTitle">
+      <div class="sectionHeader"><h2 id="videoCodingTitle">Video Coding</h2></div>
+      <div class="caseGrid">
+        <router-link class="caseCard" :to="{ name: 'marketCase', params: { caseId: 'lyricMv' } }">
+          <div class="caseCardText">
+            <div class="caseCardHeading"><strong>{{ translate('上传歌曲，做一支歌词 MV') }}</strong></div>
+            <p>{{ translate('一首歌曲。歌词或 LRC 文件可选。') }}</p>
+          </div>
+        </router-link>
+      </div>
+    </section>
     <section v-for="group in caseGroups" :key="group.title" class="storeSection">
       <div class="sectionHeader"><h2>{{ translate(group.title) }}</h2></div>
       <div class="caseGrid">
@@ -178,6 +203,7 @@ const emit = defineEmits<{
   manage: [];
   openTemplate: [item: TemplateStructure, theme?: CaseThemeId];
   copyProjectCase: [];
+  startLyricMv: [skillName?: string];
   createProductPromo: [request: { target: "canvas" | "edit" | "example"; title: string; sellingPoint: string; recording?: File }];
 }>();
 
@@ -196,6 +222,7 @@ async function loadCatalog() {
 }
 
 const caseRoute = computed(() => route.name === "marketCase");
+const lyricMvRoute = computed(() => caseRoute.value && route.params.caseId === "lyricMv");
 // ACT: 创作流水线也走下级路由，与案例详情共用一套详情版式，不再弹窗。
 const pipelineRoute = computed(() => route.name === "pipelineDetail");
 const detailRoute = computed(() => caseRoute.value || pipelineRoute.value);
@@ -283,6 +310,7 @@ const expandedPipelines = ref(false);
 const visiblePipelines = computed(() => expandedPipelines.value ? pipelineCatalog : pipelineCatalog.slice(0, 6));
 
 const skills = ref<InstalledSkill[]>([]);
+const lyricMvSkill = computed(() => skills.value.find(skill => skill.enabled && skill.name === "lyricmv"));
 const loading = ref(false);
 const pending = ref<Set<string>>(new Set());
 const errorText = ref("");
