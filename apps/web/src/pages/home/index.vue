@@ -34,7 +34,10 @@ import type { HomeAdvertisement, HomeAdvertisements } from "@lumo/server/channel
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
 import { currentUser } from "@/stores/multiTenant";
 import http from "@/lib/http";
-import { requestProductPromo } from "@/lib/productPromo";
+import { emptyProductPromoInput, requestProductPromo } from "@/lib/productPromo";
+import useWorkspaceFiles from "@/lib/workspaceFiles";
+import { timelineProjectFile, uid } from "@/pages/workspace/panels/timeline/timelineModel";
+import type { TimelineProject } from "@/pages/workspace/panels/timeline/timelineTypes";
 import bg from "./bg.vue";
 import workspacePicker from "./workspacePicker.vue";
 import homeAdvertisementCarousel from "./homeAdvertisementCarousel.vue";
@@ -77,16 +80,45 @@ async function copyProjectCase() {
   } finally { creating.value = false; }
 }
 
-async function createProductPromo() {
+async function createProductPromo({ target, title, sellingPoint, recording }: {
+  target: "canvas" | "edit" | "example"; title: string; sellingPoint: string; recording?: File;
+}) {
   if (creating.value || opening.value) return;
   creating.value = true;
   const signal = pageLifetime.signal;
   try {
-    const { directory } = await http<{ directory: string }>({ method: "POST", url: "/api/workspaces/create", data: { name: productPromoCase.name }, signal });
-    const project = await workspaceStore.createProject("canvas", signal, directory);
-    await requestProductPromo(project.directory, "save", signal);
+    const mode = target === "edit" ? "edit" : "canvas";
+    const name = target === "example" ? productPromoCase.name : title || translate("产品动效宣传片");
+    const { directory } = await http<{ directory: string }>({ method: "POST", url: "/api/workspaces/create", data: { name }, signal });
+    const project = await workspaceStore.createProject(mode, signal, directory);
+    if (target === "example") {
+      await requestProductPromo(project.directory, "save", signal);
+    } else {
+      const files = useWorkspaceFiles(project.directory);
+      let operationPath = "";
+      if (recording) {
+        await files.mkdir("assets");
+        const id = uid("asset");
+        operationPath = `assets/${id}.${recording.name.split(".").at(-1)?.toLowerCase()}`;
+        await files.write(operationPath, recording, true, signal);
+        if (mode === "edit") {
+          const timeline = await files.readJson<TimelineProject>(timelineProjectFile, signal);
+          timeline.assets.push({ id, path: operationPath, name: recording.name, kind: "video", mimeType: recording.type || "application/octet-stream", size: recording.size });
+          await files.writeJson(timelineProjectFile, timeline);
+        }
+      }
+      await requestProductPromo(project.directory, "save", signal, { ...emptyProductPromoInput, title, subtitle: sellingPoint, operationPath });
+      const text = [
+        translate("我想从 Product Promo 案例制作软件产品宣传片。"),
+        title ? `${translate("产品名")}：${title}` : translate("产品名待补。"),
+        sellingPoint ? `${translate("核心卖点")}：${sellingPoint}` : translate("核心卖点待补，请先帮我提炼一句卖点。"),
+        operationPath ? `${translate("操作录屏")}：${operationPath}` : translate("操作录屏待补，请保留素材位。"),
+        mode === "edit" ? translate("请先帮我规划录屏选段，不要直接改时间线。") : translate("请先帮我规划片头预览。"),
+      ].join("\n");
+      workspaceStore.pendingAgentDraft = { directory: project.directory, mode, text };
+    }
     await saveSettings();
-    if (!signal.aborted) await router.push({ path: "/workspace", query: { panel: "canvas", productPromo: "1" } });
+    if (!signal.aborted) await router.push({ path: "/workspace", query: mode === "edit" ? { panel: "timeline" } : { panel: "canvas", productPromo: "1" } });
   } catch (error) {
     if (!signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("无法新建项目，请重试"));
   } finally {

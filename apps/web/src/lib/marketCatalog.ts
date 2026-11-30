@@ -3,8 +3,10 @@ import { productPromoCase, projectCase, templateCatalog } from "@lumo/server/tem
 import type { TemplateStructure, CaseThemeId } from "@lumo/server/templateCatalog";
 
 /** 与 server/lib/marketCatalog.ts 的 MarketCase 保持一致 */
-export type MarketCase = TemplateStructure & {
-  preview?: string;
+export type MarketCase = (TemplateStructure | (Omit<TemplateStructure, "id" | "cover"> & {
+  id: typeof projectCase.id | typeof productPromoCase.id;
+  preview: string;
+})) & {
   listed: boolean;
   minClientVersion?: string;
 };
