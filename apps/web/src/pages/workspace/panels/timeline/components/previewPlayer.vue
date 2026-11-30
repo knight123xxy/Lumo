@@ -25,13 +25,6 @@
         <component :is="playing ? IconPlayerPause : IconPlayerPlay" :size="18" />
       </el-button>
       <span class="timeIndicator">{{ timeLabel }}</span>
-      <el-segmented v-model="previewSpeed" class="speedSwitcher" size="small" :options="speedOptions" :aria-label="translate('预览倍速')" />
-      <el-button class="controlButton" text size="small" :aria-label="translate('缩小画面')" @click="zoom = Math.max(0.25, zoom - 0.25)">
-        <icon-zoom-out :size="16" />
-      </el-button>
-      <el-button class="controlButton" text size="small" :aria-label="translate('放大画面')" @click="zoom = Math.min(3, zoom + 0.25)">
-        <icon-zoom-in :size="16" />
-      </el-button>
     </div>
   </div>
 </template>
@@ -73,7 +66,6 @@ const videoRef = ref<HTMLVideoElement>();
 const src = ref("");
 const zoom = ref(1);
 const previewSpeed = ref(1);
-const speedOptions = [1, 2, 4].map(value => ({ label: `${value}×`, value }));
 const currentClip = computed(() => props.clip);
 const timeLabel = computed(() => formatTime(props.playhead, props.fps));
 const markTools = [{ id: "box", label: "框选", icon: IconSquareDashed }, { id: "brush", label: "画笔", icon: IconBrush }] as const;
@@ -215,9 +207,6 @@ function togglePlay() {
       font-variant-numeric: tabular-nums;
     }
 
-    .speedSwitcher {
-      margin-left: auto;
-    }
   }
 }
 </style>

@@ -108,8 +108,8 @@ function onMove(clipId: string, timelineStart: number) {
 .trackRow {
   display: flex;
   height: 72px;
-  background: repeating-linear-gradient(90deg, transparent 0, transparent 119px, var(--el-border-color-lighter) 119px, var(--el-border-color-lighter) 120px);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  background: repeating-linear-gradient(90deg, transparent 0, transparent 119px, rgb(255 255 255 / 5%) 119px, rgb(255 255 255 / 5%) 120px);
+  border-bottom: 1px solid var(--tl-border);
 
   &.hidden {
     opacity: 0.45;
@@ -121,8 +121,8 @@ function onMove(clipId: string, timelineStart: number) {
     align-items: center;
     gap: 2px;
     padding: 0 8px;
-    border-right: 1px solid var(--el-border-color-lighter);
-    background: var(--el-fill-color-light);
+    border-right: 1px solid var(--tl-border);
+    background: var(--tl-surface);
 
     .trackBadge {
       display: grid;
@@ -130,10 +130,10 @@ function onMove(clipId: string, timelineStart: number) {
       place-items: center;
       width: 18px;
       height: 18px;
-      color: var(--el-text-color-secondary);
+      color: var(--tl-text-2);
       font-size: 10px;
       font-weight: 600;
-      background: var(--el-fill-color);
+      background: rgb(255 255 255 / 10%);
       border-radius: var(--ui-radius-small);
     }
 
@@ -141,7 +141,7 @@ function onMove(clipId: string, timelineStart: number) {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    color: var(--el-text-color-disabled);
+    color: var(--tl-text-2);
     font-size: 10px;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -149,6 +149,7 @@ function onMove(clipId: string, timelineStart: number) {
 
   .trackName {
       flex: 1;
+      color: var(--tl-text);
       min-width: 0;
       overflow: hidden;
       font-size: 12px;
@@ -176,7 +177,7 @@ function onMove(clipId: string, timelineStart: number) {
     flex: 0 0 auto;
     min-width: 0;
     overflow: hidden;
-    background: var(--color-field);
+    background: var(--tl-lane);
   }
 }
 </style>

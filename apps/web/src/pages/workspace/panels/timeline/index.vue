@@ -175,18 +175,30 @@
           <el-tooltip :content="translate('删除（Delete）')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :disabled="!selectedClip" @click="timeline.removeSelected()"><icon-trash :size="16" /></el-button>
           </el-tooltip>
+          <span class="toolbarDivider" aria-hidden="true" />
+          <span class="toolbarTime">{{ formatTime(playhead) }}</span>
+          <span class="toolbarSpacer" />
+          <el-tooltip :content="translate('缩小时间线')" placement="top" :showArrow="false">
+            <el-button class="toolButton" text size="small" :disabled="pps <= minPps" :aria-label="translate('缩小时间线')" @click="zoomTimeline(-1)"><icon-zoom-out :size="16" /></el-button>
+          </el-tooltip>
+          <el-tooltip :content="translate('放大时间线')" placement="top" :showArrow="false">
+            <el-button class="toolButton" text size="small" :disabled="pps >= maxPps" :aria-label="translate('放大时间线')" @click="zoomTimeline(1)"><icon-zoom-in :size="16" /></el-button>
+          </el-tooltip>
+          <el-tooltip :content="translate('适配视图')" placement="top" :showArrow="false">
+            <el-button class="toolButton" text size="small" :aria-label="translate('适配视图')" @click="fitTimeline"><icon-arrows-horizontal :size="16" /></el-button>
+          </el-tooltip>
         </div>
 
         <div class="timelineScroll" ref="timelineScrollRef" @dragover.prevent @drop.prevent="onDrop">
           <div ref="timelineInnerRef" class="timelineInner" :style="{ width: `${trackGutter + contentWidth}px` }">
-            <timelineRuler :duration="duration" :pixels-per-second="pixelsPerSecond" :gutter="trackGutter" @seek="seek" />
+            <timelineRuler :duration="duration" :pixels-per-second="pps" :gutter="trackGutter" @seek="seek" />
             <trackRow
               v-for="track in tracks"
               :key="track.id"
               :track="track"
               :directory="directory"
               :selected-clip-id="selection?.clipId ?? null"
-              :pixels-per-second="pixelsPerSecond"
+              :pixels-per-second="pps"
               :content-width="contentWidth"
               @select-clip="timeline.select(track.id, $event)"
               @move-clip="onMoveClip"
@@ -244,6 +256,7 @@ import templateDialog from "./components/templateDialog.vue";
 import { caseThemes, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 import {
   IconArrowBackUp,
+  IconArrowsHorizontal,
   IconArrowForwardUp,
   IconChevronLeft,
   IconDownload,
@@ -805,8 +818,19 @@ const exportVisible = ref(false);
 const timelineScrollRef = ref<HTMLElement>();
 const timelineInnerRef = ref<HTMLElement>();
 
-const contentWidth = computed(() => Math.max(600, duration.value * pixelsPerSecond + 200));
-const playheadLeft = computed(() => trackGutter + playhead.value * pixelsPerSecond);
+// 时间线缩放：像素每秒在 16–160 之间，适配视图按可视宽度换算。
+const minPps = 16, maxPps = 160;
+const pps = ref(pixelsPerSecond);
+const contentWidth = computed(() => Math.max(600, duration.value * pps.value + 200));
+const playheadLeft = computed(() => trackGutter + playhead.value * pps.value);
+function zoomTimeline(direction: number) {
+  pps.value = Math.min(maxPps, Math.max(minPps, Math.round(pps.value * (direction > 0 ? 1.25 : 0.8))));
+}
+function fitTimeline() {
+  const width = timelineScrollRef.value?.clientWidth ?? 0;
+  if (!width || duration.value <= 0) return;
+  pps.value = Math.min(maxPps, Math.max(minPps, Math.round((width - trackGutter - 24) / duration.value)));
+}
 const canSilenceEdit = computed(() => !!selectedClip.value && (selectedClip.value.kind === "video" || selectedClip.value.kind === "audio"));
 
 const previewClip = computed<PreviewClip | null>(() => {
@@ -1501,16 +1525,40 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       min-height: 0;
       border-top: 1px solid var(--el-border-color-lighter);
 
+      // 剪辑区整体深色底，与轨道、标尺形成专业工具质感（品牌规范 §五）。
+      // 深色 chrome 不随明暗主题翻转，内部统一用这组局部变量。
+      --tl-text: #d8dade;
+      --tl-text-2: #8f939a;
+      --tl-border: #2c2c2e;
+      --tl-surface: #1a1a1a;
+      --tl-lane: #121212;
+      background: var(--color-dark);
+      border-top-color: var(--color-border);
+
       .toolbar {
         display: flex;
         align-items: center;
         gap: 2px;
-        flex: 0 0 36px;
+        flex: 0 0 34px;
         padding: 0 8px;
         overflow-x: auto;
-        border-bottom: 1px solid var(--el-border-color-lighter);
+        background: #1a1a1a;
+        border-bottom: 1px solid var(--color-border);
 
-        .toolButton { flex-shrink: 0; margin-left: 0; padding: 5px; }
+        .toolButton {
+          flex-shrink: 0;
+          width: 26px;
+          height: 26px;
+          margin-left: 0;
+          padding: 0;
+          color: var(--color-text-2);
+
+          &:hover { color: var(--color-text); background: rgb(255 255 255 / 8%); }
+        }
+
+        .toolbarDivider { flex: 0 0 1px; height: 16px; margin: 0 6px; background: var(--color-border); }
+        .toolbarTime { flex: 0 0 auto; color: var(--color-text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+        .toolbarSpacer { flex: 1; }
       }
 
       // 高度跟随轨道内容：轨道少时不撑满，避免下方留出整块空白。
@@ -1519,7 +1567,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         min-height: 0;
         max-height: 46vh;
         overflow: auto;
-        background: var(--el-bg-color);
+        background: var(--color-dark);
 
         .timelineInner {
           position: relative;
