@@ -33,6 +33,14 @@
         </template>
       </div>
 
+      <div v-if="clip.kind === 'video'" class="propertySection">
+        <div class="field">
+          <label>{{ translate("转场（与前一镜头叠化，秒）") }}</label>
+          <el-slider v-model="form.transition" :min="0" :max="2" :step="0.1" :disabled="!hasPreviousClip" @change="value => emit('updateTransition', value as number)" />
+          <p v-if="!hasPreviousClip" class="fieldHint">{{ translate("把这段拖到前一段右侧紧贴，才能设置转场") }}</p>
+        </div>
+      </div>
+
       <div v-if="clip.kind === 'video' || clip.kind === 'image'" class="propertySection">
         <div class="sectionTitle">{{ translate("调色") }}</div>
         <div class="field">
@@ -95,7 +103,7 @@ import { translate } from "@lumo/i18n/vue";
 import { IconLayoutSidebarRight } from "@tabler/icons-vue";
 import type { ClipFilter, ClipCrop, TimelineClip } from "../timelineTypes";
 
-const props = defineProps<{ clip: TimelineClip | null; busy: boolean }>();
+const props = defineProps<{ clip: TimelineClip | null; busy: boolean; hasPrevious?: boolean }>();
 const emit = defineEmits<{
   sendToCanvas: [];
   updateSpeed: [speed: number];
@@ -108,6 +116,7 @@ const emit = defineEmits<{
   removeClip: [clipId: string];
   split: [];
   generateSubtitles: [clipId: string];
+  updateTransition: [duration: number];
 }>();
 
 const speedPresets = [0.5, 1, 1.5, 2, 4];
@@ -124,6 +133,7 @@ const cropEdges = [
   { key: "bottom", label: "下" },
 ] as const;
 
+const hasPreviousClip = computed(() => props.hasPrevious === true);
 const form = reactive({
   speed: 1,
   volume: 1,
@@ -141,6 +151,7 @@ const form = reactive({
   text: "",
   inPoint: 0,
   outPoint: 0,
+  transition: 0,
 });
 
 watch(() => props.clip, sync, { immediate: true });
@@ -148,6 +159,7 @@ watch(() => props.clip, sync, { immediate: true });
 function sync() {
   const clip = props.clip;
   if (!clip) return;
+  form.transition = clip.transitionIn?.duration ?? 0;
   form.speed = clip.speed;
   form.volume = clip.volume;
   form.fadeIn = clip.fadeIn;

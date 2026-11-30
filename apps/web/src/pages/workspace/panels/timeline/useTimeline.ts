@@ -605,6 +605,15 @@ export function useTimeline(directory: string) {
     return clip?.linkedId ? findInTracks(clip.linkedId) : undefined;
   }
 
+  // 转场：duration 为叠化时长，0 表示取消。仅视频片段、且紧邻前一片段时有意义。
+  function setTransition(clipId: string, duration: number) {
+    const found = findInTracks(clipId);
+    if (!found || found.clip.kind !== "video") return;
+    commit("设置转场");
+    const seconds = Math.max(0, Math.min(2, Math.round(duration * 10) / 10));
+    applyToClip(clipId, { ...found.clip, transitionIn: seconds > 0 ? { type: "dissolve", duration: seconds } : undefined });
+  }
+
   function trimClip(clipId: string, timelineStart: number, timelineEnd: number) {
     const clip = findInTracks(clipId)?.clip;
     if (!clip) return;
@@ -842,6 +851,7 @@ export function useTimeline(directory: string) {
     addTextClip,
     removeClip,
     detachAudio,
+    setTransition,
     removeSelected,
     splitSelected,
     copySelected,

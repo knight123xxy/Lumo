@@ -7,6 +7,7 @@
         :ref="element => setUnderlayRef(layer.id, element as HTMLVideoElement | null)"
         class="previewVideo underlayVideo"
         :src="underlaySources[layer.id]"
+        :style="{ opacity: layer.opacity ?? 1 }"
         muted
         playsinline
         @loadedmetadata="syncUnderlay(layer)"
@@ -17,7 +18,7 @@
         class="previewVideo"
         :src="src"
         :volume="Math.min(1, currentClip.volume)"
-        :style="{ transform: `scale(${zoom})` }"
+        :style="{ transform: `scale(${zoom})`, opacity: currentClip.opacity ?? 1 }"
         @loadedmetadata="seekToPlayhead" @loadeddata="frameReady = true" @seeking="frameReady = false" @seeked="frameReady = true" @emptied="frameReady = false" @error="frameReady = false"
         @play="$emit('updatePlaying', true)"
         @pause="$emit('updatePlaying', false)"
@@ -57,6 +58,7 @@ export interface PreviewClip {
   timelineStart: number;
   speed: number;
   volume: number;
+  opacity?: number; // 叠化转场窗口内小于 1
 }
 
 const props = defineProps<{

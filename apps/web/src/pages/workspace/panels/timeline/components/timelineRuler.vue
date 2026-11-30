@@ -37,13 +37,13 @@ function seek(event: PointerEvent) {
   position: relative;
   display: flex;
   flex: 0 0 28px;
-  border-bottom: 1px solid var(--tl-border);
-  background: var(--tl-surface);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-light);
   cursor: text;
 
   .rulerGutter {
     flex: 0 0 auto;
-    border-right: 1px solid var(--tl-border);
+    border-right: 1px solid var(--el-border-color-lighter);
   }
 
   .tick {
@@ -51,17 +51,17 @@ function seek(event: PointerEvent) {
     top: 0;
     bottom: 0;
     width: 1px;
-    background: #3a3a3e;
+    background: var(--el-border-color);
 
     &.major {
-      background: #6f7378;
+      background: var(--el-text-color-secondary);
     }
 
     .tickLabel {
       position: absolute;
       top: 4px;
       left: 4px;
-      color: var(--tl-text-2);
+      color: var(--el-text-color-secondary);
       font-size: 11px;
       line-height: 1;
       white-space: nowrap;

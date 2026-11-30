@@ -108,8 +108,8 @@ function onMove(clipId: string, timelineStart: number) {
 .trackRow {
   display: flex;
   height: 72px;
-  background: repeating-linear-gradient(90deg, transparent 0, transparent 119px, rgb(255 255 255 / 5%) 119px, rgb(255 255 255 / 5%) 120px);
-  border-bottom: 1px solid var(--tl-border);
+  background: repeating-linear-gradient(90deg, transparent 0, transparent 119px, var(--el-border-color-lighter) 119px, var(--el-border-color-lighter) 120px);
+  border-bottom: 1px solid var(--el-border-color-lighter);
 
   &.hidden {
     opacity: 0.45;
@@ -126,8 +126,8 @@ function onMove(clipId: string, timelineStart: number) {
     align-items: center;
     gap: 2px;
     padding: 0 8px;
-    border-right: 1px solid var(--tl-border);
-    background: var(--tl-surface);
+    border-right: 1px solid var(--el-border-color-lighter);
+    background: var(--el-fill-color-light);
 
     .trackBadge {
       display: grid;
@@ -135,7 +135,7 @@ function onMove(clipId: string, timelineStart: number) {
       place-items: center;
       width: 18px;
       height: 18px;
-      color: var(--tl-text-2);
+      color: var(--el-text-color-secondary);
       font-size: 10px;
       font-weight: 600;
       background: rgb(255 255 255 / 10%);
@@ -146,7 +146,7 @@ function onMove(clipId: string, timelineStart: number) {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    color: var(--tl-text-2);
+    color: var(--el-text-color-secondary);
     font-size: 10px;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -154,7 +154,7 @@ function onMove(clipId: string, timelineStart: number) {
 
   .trackName {
       flex: 1;
-      color: var(--tl-text);
+      color: var(--el-text-color-primary);
       min-width: 0;
       overflow: hidden;
       font-size: 12px;
@@ -182,7 +182,7 @@ function onMove(clipId: string, timelineStart: number) {
     flex: 0 0 auto;
     min-width: 0;
     overflow: hidden;
-    background: var(--tl-lane);
+    background: var(--el-bg-color);
   }
 }
 </style>

@@ -21,6 +21,8 @@ interface InputSpec {
   clip: TimelineClip;
   kind: "video" | "image" | "audio";
   transparent?: boolean;
+  // 叠化转场需要 alpha 通道与淡入，但声音照常保留。
+  alpha?: boolean;
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -90,7 +92,7 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
 
   // 依次添加输入：先视频轨片段，再音频轨片段。
   const inputs: InputSpec[] = [];
-  for (const clip of videoClips) inputs.push({ clip, kind: clip.kind === "image" ? "image" : "video" });
+  for (const clip of videoClips) inputs.push({ clip, kind: clip.kind === "image" ? "image" : "video", alpha: !!clip.transitionIn });
   for (const track of project.tracks.filter(track => track.type === "effect" && trackVisible(track))) {
     for (const clip of track.clips) inputs.push({ clip, kind: "video", transparent: true });
   }
@@ -131,9 +133,14 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
       if (clip.filter.preset === "warm") filters.push("colorbalance=rs=.15:gs=.05:bs=-.15");
       else if (clip.filter.preset === "cold") filters.push("colorbalance=rs=-.15:gs=-.05:bs=.15");
       else if (clip.filter.preset === "mono") filters.push("hue=s=0");
-      filters.push(`scale=${width}:${height}:force_original_aspect_ratio=decrease`, `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2${input.transparent ? ":color=black@0" : ""}`, "setsar=1", input.transparent ? "format=yuva420p" : "format=yuv420p");
+      const alphaOutput = input.transparent || input.alpha;
+      filters.push(`scale=${width}:${height}:force_original_aspect_ratio=decrease`, `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2${alphaOutput ? ":color=black@0" : ""}`, "setsar=1", alphaOutput ? "format=yuva420p" : "format=yuv420p");
       if (input.transparent) filters.push(`trim=duration=${(clip.outPoint - clip.inPoint).toFixed(4)}`);
-      filters.push(`setpts=${speedShift}+${clip.timelineStart.toFixed(4)}/TB`);
+      // 转场片段提前 transition 秒开始，并在该窗口内从透明淡入。
+      const transition = clip.transitionIn;
+      const offset = transition ? Math.min(transition.duration, clip.timelineStart) : 0;
+      if (transition && offset > 0) filters.push(`fade=t=in:st=${(clip.timelineStart - offset).toFixed(4)}:d=${offset.toFixed(4)}:alpha=1`);
+      filters.push(`setpts=${speedShift}+${(clip.timelineStart - offset).toFixed(4)}/TB`);
       graph.push(`[${index}:v]${filters.join(",")}[${label}]`);
       videoLabels.push(label);
     } else {

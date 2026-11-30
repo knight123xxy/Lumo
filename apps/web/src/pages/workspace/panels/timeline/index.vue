@@ -131,10 +131,12 @@
           v-if="desk.rightTab === 'inspector'"
           class="propertyPane"
           :clip="selectedClip ?? null"
+          :hasPrevious="hasPrecedingClip"
           :busy="busy"
           @update-speed="timeline.setSpeed(selectedClip!.id, $event)"
           @update-volume="timeline.setVolume(selectedClip!.id, $event)"
           @update-fade="onUpdateFade"
+          @update-transition="onUpdateTransition"
           @update-filter="timeline.setFilter(selectedClip!.id, $event)"
           @update-crop="timeline.setCrop(selectedClip!.id, $event)"
           @send-to-canvas="sendSelectedToCanvas()"
@@ -304,7 +306,7 @@ import materialLibrary from "./components/materialLibrary.vue";
 import transcriptPanel from "./components/transcriptPanel.vue";
 import historyPanel from "./components/historyPanel.vue";
 import { type SilenceEditMode } from "./timelineSilence";
-import type { AssetItem, FilmImportDraft, ProjectStyle, TrackType } from "./timelineTypes";
+import type { AssetItem, FilmImportDraft, ProjectStyle, TimelineClip, TrackType } from "./timelineTypes";
 import {
   applyDeskPreset as applyDeskPresetLayout, deskDefaults, deskLimits, deskPanels, deskPresets,
   normalizeDeskState, type DeskPanel, type DeskPreset, type DeskState,
@@ -858,9 +860,24 @@ const canSilenceEdit = computed(() => !!selectedClip.value && (selectedClip.valu
 const previewLayers = computed<PreviewClip[]>(() => project.value.tracks
   .filter(track => track.type === "video" && !track.hidden)
   .flatMap(track => {
-    const clip = track.clips.find(item => item.kind === "video"
+    const layers: PreviewClip[] = [];
+    const toLayer = (clip: TimelineClip, opacity?: number): PreviewClip => ({
+      id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint,
+      timelineStart: clip.timelineStart, speed: clip.speed,
+      volume: track.muted ? 0 : clip.volume, opacity,
+    });
+    const current = track.clips.find(item => item.kind === "video"
       && playhead.value >= item.timelineStart && playhead.value <= item.timelineStart + item.timelineDuration);
-    return clip ? [{ id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint, timelineStart: clip.timelineStart, speed: clip.speed, volume: track.muted ? 0 : clip.volume }] : [];
+    if (current) layers.push(toLayer(current));
+    // 转场窗口内把下一段提前叠上来，按进度给不透明度。
+    for (const clip of track.clips) {
+      const transition = clip.transitionIn;
+      if (!transition || clip.kind !== "video") continue;
+      const from = clip.timelineStart - transition.duration;
+      if (playhead.value < from || playhead.value >= clip.timelineStart) continue;
+      layers.push(toLayer(clip, Math.max(0, Math.min(1, (playhead.value - from) / transition.duration))));
+    }
+    return layers;
   }));
 const previewClip = computed<PreviewClip | null>(() => previewLayers.value.at(-1) ?? null);
 const previewUnderlays = computed(() => previewLayers.value.slice(0, -1));
@@ -933,6 +950,20 @@ async function jumpHistory(stepId: string) {
 async function clearHistory() {
   timeline.clearHistory();
   await timeline.flushSave().catch(() => {});
+}
+
+// 同一轨道上紧贴在本片段左侧的片段，用于判断能否设置转场。
+const hasPrecedingClip = computed(() => {
+  const clip = selectedClip.value;
+  if (!clip) return false;
+  const track = project.value.tracks.find(item => item.clips.some(item => item.id === clip.id));
+  if (!track) return false;
+  return track.clips.some(item => item.id !== clip.id && Math.abs(item.timelineStart + item.timelineDuration - clip.timelineStart) < 0.02);
+});
+function onUpdateTransition(duration: number) {
+  if (!selectedClip.value) return;
+  timeline.setTransition(selectedClip.value.id, duration);
+  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
 }
 
 // 只有带声音、尚未分离的视频片段可以分离音频。
@@ -1559,15 +1590,8 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       min-height: 0;
       border-top: 1px solid var(--el-border-color-lighter);
 
-      // 剪辑区整体深色底，与轨道、标尺形成专业工具质感（品牌规范 §五）。
-      // 深色 chrome 不随明暗主题翻转，内部统一用这组局部变量。
-      --tl-text: #d8dade;
-      --tl-text-2: #8f939a;
-      --tl-border: #2c2c2e;
-      --tl-surface: #1a1a1a;
-      --tl-lane: #121212;
-      background: var(--color-dark);
-      border-top-color: var(--color-border);
+      // 剪辑区跟随界面浅色主题，只有播放头/选中用品牌色。
+      background: var(--el-bg-color);
 
       .toolbar {
         display: flex;
@@ -1576,8 +1600,8 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         flex: 0 0 34px;
         padding: 0 8px;
         overflow-x: auto;
-        background: #1a1a1a;
-        border-bottom: 1px solid var(--color-border);
+        background: var(--el-bg-color);
+        border-bottom: 1px solid var(--el-border-color-lighter);
 
         .toolButton {
           flex-shrink: 0;
@@ -1585,13 +1609,11 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
           height: 26px;
           margin-left: 0;
           padding: 0;
-          color: var(--color-text-2);
-
-          &:hover { color: var(--color-text); background: rgb(255 255 255 / 8%); }
+          color: var(--el-text-color-regular);
         }
 
-        .toolbarDivider { flex: 0 0 1px; height: 16px; margin: 0 6px; background: var(--color-border); }
-        .toolbarTime { flex: 0 0 auto; color: var(--color-text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+        .toolbarDivider { flex: 0 0 1px; height: 16px; margin: 0 6px; background: var(--el-border-color-lighter); }
+        .toolbarTime { flex: 0 0 auto; color: var(--el-text-color-regular); font-size: 12px; font-variant-numeric: tabular-nums; }
         .toolbarSpacer { flex: 1; }
       }
 
@@ -1601,7 +1623,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         min-height: 0;
         max-height: 46vh;
         overflow: auto;
-        background: var(--color-dark);
+        background: var(--el-bg-color);
 
         .timelineInner {
           position: relative;
