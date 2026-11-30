@@ -131,7 +131,7 @@ function startLyricMv() {
   return createWorkspaceProject("canvas", "agent", async (directory, signal) => {
     const prompt = translate("我想做一支歌词 MV。请先提示我上传歌曲，歌词或 LRC 文件可选。收到歌曲后再开始分析。");
     const skills = await http<{ name: string }[]>({ method: "GET", url: "/api/agent/skills", params: { directory }, signal, timeout: 3000 }).catch(() => []);
-    const skill = Array.isArray(skills) && skills.find(item => item?.name === "lyricmv");
+    const skill = Array.isArray(skills) && skills.find(item => item?.name === "workflow");
     return skill ? `/skill:${skill.name} ${prompt}` : prompt;
   });
 }
