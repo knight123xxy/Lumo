@@ -2,8 +2,8 @@
   "site": {
     "name": "Lumo",
     "lang": "zh-CN",
-    "title": "Lumo · 一句话，做完整部片",
-    "description": "Lumo 把分镜画布、Agent 和时间线放在同一个工作区。从想法到成片，不换工具。",
+    "title": "Lumo · 开源的 AI 视频工作台",
+    "description": "Lumo 是一款开源的 AI 视频工作台。在画布上做分镜、生成素材，再到时间线剪辑并导出成片。",
     "ogImage": "assets/og.svg",
     "canonical": "https://lumoai.pro/"
   },
@@ -67,10 +67,10 @@
   ],
   "hero": {
     "eyebrow": "画布 · Agent · 时间线，同一个工作区",
-    "titleLead": "一句话，",
-    "titleEm": "做完整部片",
-    "titleTail": "。",
-    "lede": "分镜、生成、精剪、导出，全在一个工作区里完成。你不用在三个软件之间来回倒素材。",
+    "titleLead": "开源的 ",
+    "titleEm": "AI 视频工作台",
+    "titleTail": "",
+    "lede": "在画布上做分镜、生成素材，再到时间线剪辑并导出成片。",
     "note": "开源 · Apache-2.0 · macOS 13+ 与 Windows 10+ · 不需要显卡",
     "agentPrompt": "帮我装一下 Lumo 桌面版（GitHub Releases 里下载），再用我的口播视频剪一条：去长停顿、加逐句字幕，出片前给我确认。",
     "agentTip": "支持 Claude Code、Codex、Cursor 等能执行命令的智能体",

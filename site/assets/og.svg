@@ -4,8 +4,8 @@
   <rect x="96" y="96" width="56" height="56" rx="16" fill="#5b5ef0"/>
   <circle cx="140" cy="112" r="9" fill="#ffa630"/>
   <text x="172" y="136" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="34" font-weight="600" fill="#0d0f14">Lumo</text>
-  <text x="96" y="330" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="88" font-weight="300" letter-spacing="-3" fill="#0d0f14">一句话，</text>
-  <text x="96" y="428" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="88" font-weight="300" letter-spacing="-3" fill="#5b5ef0">做完整部片</text>
+  <text x="96" y="330" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="88" font-weight="300" letter-spacing="-3" fill="#0d0f14">开源的</text>
+  <text x="96" y="428" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="88" font-weight="300" letter-spacing="-3" fill="#5b5ef0">AI 视频工作台</text>
   <text x="96" y="500" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="28" fill="#656b76">分镜、生成、精剪、导出，全在一个工作区完成。</text>
   <text x="96" y="560" font-family="-apple-system,Inter,PingFang SC,sans-serif" font-size="22" fill="#9aa0aa">开源 · Apache-2.0 · macOS 与 Windows</text>
   <rect x="1000" y="96" width="104" height="104" rx="28" fill="#5b5ef0" opacity="0.1"/>
