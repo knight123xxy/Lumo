@@ -3,6 +3,9 @@
     <div class="trackHeader">
       <span class="trackBadge" aria-hidden="true">{{ trackBadge }}</span>
       <span class="trackName">{{ track.name }}</span>
+      <span v-if="track.type === 'subtitle' || track.type === 'text'" class="trackHint"
+        :title="track.type === 'subtitle' ? translate('可切换字幕轨，导出为可开关的 MP4 字幕') : translate('烧录进画面，用于标题与下三分之一')">{{
+        track.type === 'subtitle' ? translate('可切换') : translate('烧录标题') }}</span>
       <el-button
         v-if="track.type !== 'subtitle' && track.type !== 'text'"
         class="trackAction quiet"
@@ -133,7 +136,17 @@ function onMove(clipId: string, timelineStart: number) {
       border-radius: 5px;
     }
 
-    .trackName {
+    .trackHint {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--el-text-color-disabled);
+    font-size: 10px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .trackName {
       flex: 1;
       min-width: 0;
       overflow: hidden;

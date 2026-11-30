@@ -69,6 +69,10 @@ export interface CanvasToolCall {
 
 export interface CanvasInfo {
   id: string;
+  studioSelection?: boolean;
+  embeddedTimeline?: boolean;
+  productPromo?: boolean;
+  automaticFilm?: boolean;
   tools: NodeToolInfo[];
 }
 

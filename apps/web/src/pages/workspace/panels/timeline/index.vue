@@ -1,21 +1,18 @@
 <template>
-  <section class="timelinePanel" aria-label="时间线剪辑" tabindex="0" @keydown="handleKeydown">
-    <header class="topBar">
-      <button class="backButton" type="button" :aria-label="translate('返回首页')" :title="translate('返回首页')" @click="router.push('/home')">
-        <icon-home :size="16" aria-hidden="true" />
-      </button>
+  <section class="timelinePanel" aria-label="时间线剪辑" :inert="savingAgentEdit" tabindex="0" @keydown="handleKeydown">
+    <header v-show="!openFilmUrl" class="topBar">
       <div class="projectName">
         <el-input v-model="project.name" class="nameInput" size="small" :aria-label="translate('项目名')" @change="timeline.flushSave()" />
       </div>
       <div class="topActions">
         <div class="actionGroup">
         <el-tooltip :content="translate('撤销')" placement="bottom" :showArrow="false">
-          <el-button class="barButton" text size="small" :disabled="!canUndo" :aria-label="translate('撤销')" @click="timeline.undo()">
+          <el-button class="barButton" text size="small" :disabled="!canUndo" :aria-label="translate('撤销')" @click="restoreTimelineHistory('undo')">
             <icon-arrow-back-up :size="17" />
           </el-button>
         </el-tooltip>
         <el-tooltip :content="translate('重做')" placement="bottom" :showArrow="false">
-          <el-button class="barButton" text size="small" :disabled="!canRedo" :aria-label="translate('重做')" @click="timeline.redo()">
+          <el-button class="barButton" text size="small" :disabled="!canRedo" :aria-label="translate('重做')" @click="restoreTimelineHistory('redo')">
             <icon-arrow-forward-up :size="17" />
           </el-button>
         </el-tooltip>
@@ -32,8 +29,45 @@
         </div>
         <span class="actionDivider" aria-hidden="true" />
         <div class="actionGroup">
-        <el-button size="small" :disabled="!timeline.ready.value || busy" @click="templateVisible = true">{{ translate('整集模板') }}</el-button>
-        <el-button size="small" :disabled="!timeline.ready.value || busy" @click="automaticFilmVisible = true">{{ translate('一键成片') }}</el-button>
+        <el-dropdown v-if="openFilmAvailable" trigger="click" placement="bottom-end" @command="onStudioCommand">
+          <button class="barButton" type="button" :aria-label="translate('剪辑编辑器')" :title="translate('剪辑编辑器')" :disabled="openFilmLoading">
+            <icon-movie :size="17" aria-hidden="true" />
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="open" :disabled="busy">{{ translate('打开剪辑编辑器') }}</el-dropdown-item>
+              <el-dropdown-item v-if="studioDraft" command="draft" :disabled="busy">{{ translate('发送成片草稿') }}</el-dropdown-item>
+              <el-dropdown-item v-if="studioSilenceOutput" command="silence" :disabled="busy">{{ translate('发送口播剪辑') }}</el-dropdown-item>
+              <el-dropdown-item v-if="selectedClip?.kind === 'effect'" command="effect" :disabled="busy">{{ translate('发送动效') }}</el-dropdown-item>
+              <el-dropdown-item command="undo" :disabled="!studioClipUndo">{{ translate('撤销片段修改') }}</el-dropdown-item>
+              <el-dropdown-item v-if="duration" command="legacy" :disabled="busy || !timeline.ready.value">{{ translate('复制旧时间线') }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-dropdown trigger="click" placement="bottom-end" @command="applyDeskPreset">
+          <button class="barButton" type="button" :aria-label="translate('布局预设')" :title="`${translate('布局预设')}：${translate(deskPresets[desk.preset].label)}`">
+            <icon-layout-grid :size="17" aria-hidden="true" />
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="(item, key) in deskPresets" :key="key" :command="key">
+                <span class="layoutItem" :class="{ checked: desk.preset === key }">{{ translate(item.label) }}</span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-dropdown trigger="click" placement="bottom-end" @command="toggleDeskPanel">
+          <button class="barButton" type="button" :aria-label="translate('面板')" :title="translate('面板')">
+            <icon-layout-sidebar-right :size="16" aria-hidden="true" />
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="panel in deskPanels" :key="panel.id" :command="panel.id" :disabled="!!panel.phase">
+                <span class="layoutItem" :class="{ checked: desk.panels[panel.id] }">{{ translate(panel.label) }}<em v-if="panel.phase">{{ translate('阶段') }}{{ panel.phase }}</em></span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <el-button class="exportButton" type="primary" size="small" :disabled="!duration || busy" @click="exportVisible = true">
           <icon-download :size="15" />
           {{ translate("导出") }}
@@ -42,38 +76,77 @@
       </div>
     </header>
 
-    <div class="timelineBody">
-      <div class="leftPane">
-        <div class="leftTabs" role="tablist" :aria-label="translate('剪辑面板')">
-          <button class="leftTab" :class="{ active: leftTab === 'assets' }" type="button" role="tab" @click="leftTab = 'assets'">{{ translate("素材") }}</button>
-          <button class="leftTab" :class="{ active: leftTab === 'effects' }" type="button" role="tab" @click="leftTab = 'effects'">{{ translate('效果') }}</button>
-          <button class="leftTab" :class="{ active: leftTab === 'styles' }" type="button" role="tab" @click="leftTab = 'styles'">{{ translate("风格") }}</button>
-        </div>
-        <assetLibrary v-show="leftTab === 'assets'" ref="assetLibraryRef" class="assetPane" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
-        <form v-show="leftTab === 'effects'" class="effectForm assetPane" @submit.prevent="addLowerThird">
-          <el-select v-model="effectId" :aria-label="translate('效果样式')" :disabled="busy">
-            <el-option v-for="effect in effects" :key="effect.id" :label="effect.name" :value="effect.id" />
-          </el-select>
-          <p v-if="activeEffect" class="effectSummary">{{ activeEffect.summary }}</p>
-          <el-input v-model="effectKicker" :aria-label="translate('栏目')" :placeholder="translate('栏目')" :maxlength="32" :disabled="busy" />
-          <el-input v-model="effectName" :aria-label="translate('标题')" :placeholder="translate('标题')" :maxlength="64" :disabled="busy" />
-          <el-button nativeType="submit" type="primary" :loading="busy" :disabled="!timeline.ready.value || !effectKicker.trim() || !effectName.trim()">{{ translate('添加到动效轨') }}</el-button>
-        </form>
-        <stylePanel v-show="leftTab === 'styles'" class="assetPane" :currentStyle="project.style" @apply-style="onApplyStyle" />
+    <p v-if="timeline.error.value && !openFilmUrl" class="timelineError" role="alert">{{ timeline.error.value }}</p>
+    <div v-show="!openFilmUrl" class="timelineBody" :class="{ timelineTall: tallTimeline, portraitPreview: desk.preset === 'portrait' }">
+      <div class="deskRow">
+        <section v-show="desk.panels.media" class="leftPane" :style="{ width: `${desk.leftWidth}px` }" :aria-label="translate('媒体与素材')">
+          <div class="paneTabs" role="tablist" :aria-label="translate('媒体与素材面板')">
+            <button class="paneTab" :class="{ active: desk.leftTab === 'media' }" type="button" role="tab" :aria-selected="desk.leftTab === 'media'" @click="desk.leftTab = 'media'">{{ translate('媒体池') }}</button>
+            <button class="paneTab" :class="{ active: desk.leftTab === 'library' }" type="button" role="tab" :aria-selected="desk.leftTab === 'library'" @click="desk.leftTab = 'library'">{{ translate('素材库') }}</button>
+            <button class="paneTab" :class="{ active: desk.leftTab === 'transcript' }" type="button" role="tab" :aria-selected="desk.leftTab === 'transcript'" @click="desk.leftTab = 'transcript'">{{ translate('文字稿') }}</button>
+          </div>
+          <assetLibrary v-show="desk.leftTab === 'media'" class="assetPane mediaPane" :directory="directory" :assets="assets" :busy="busy" @import-files="onImportFiles" @add-clip="onAddAsset" />
+
+          <materialLibrary v-show="desk.leftTab === 'library'" class="assetPane" :directory="directory" :effects="effects"
+            :currentStyle="project.style" :busy="busy" :timelineReady="timeline.ready.value" @preview="previewLibraryItem" />
+          <transcriptPanel v-show="desk.leftTab === 'transcript'" class="assetPane" :project="project" :playhead="playhead"
+            @seek="setPlayhead" @update-text="onTranscriptText" />
+        </section>
+        <div v-show="desk.panels.media && (desk.panels.preview || desk.panels.inspector)" class="paneSplitter" role="separator" aria-orientation="vertical" :aria-label="translate('调整媒体栏宽度')" @pointerdown="startDeskResize('left', $event)" />
+        <section v-show="desk.panels.preview" class="previewColumn" :aria-label="translate('预览')">
+          <div class="paneTabs">
+            <span class="paneTitle">{{ translate('预览') }}</span>
+            <em class="paneSource">{{ previewSourceLabel }}</em>
+            <template v-if="libraryPreview">
+              <el-button class="previewAction" size="small" type="primary" :loading="busy" :disabled="libraryPreview.renderable === false" @click="applyPreviewedItem">{{ translate('套用') }}</el-button>
+              <button class="previewClose" type="button" :aria-label="translate('关闭素材预览')" @click="libraryPreview = undefined"><icon-x :size="13" /></button>
+            </template>
+          </div>
+          <div v-if="libraryPreview" class="libraryPreview">
+            <p class="libraryPreviewName">{{ libraryPreview.name }}</p>
+            <p class="libraryPreviewSummary">{{ libraryPreview.summary }}</p>
+            <p class="libraryPreviewHint">{{ translate(libraryPreview.renderable === false ? '该条目来自归档块，尚未接入渲染，暂不可套用。' : libraryPreview.kind === 'style' ? '套用后写入项目风格，导出时按该风格生成。' : '套用后在播放头位置生成动效片段，可再调整文案。') }}</p>
+          </div>
+          <div v-show="!libraryPreview" class="previewFrame">
+            <previewPlayer
+              class="previewPane"
+              :directory="directory"
+              :clip="previewClip"
+              :effects="previewEffects"
+              :aspect="project.width / project.height"
+              :playhead="playhead"
+              :playing="playing"
+              @update-playhead="setPlayhead"
+              @update-playing="setPlaying" />
+          </div>
+        </section>
+        <div v-show="desk.panels.preview && desk.panels.inspector" class="paneSplitter" role="separator" aria-orientation="vertical" :aria-label="translate('调整检查器宽度')" @pointerdown="startDeskResize('right', $event)" />
+        <section v-show="desk.panels.inspector" class="rightPane" :style="{ width: `${desk.rightWidth}px` }" :aria-label="translate('检查器')">
+          <div class="paneTabs" role="tablist" :aria-label="translate('检查器面板')">
+            <button class="paneTab" :class="{ active: desk.rightTab === 'inspector' }" type="button" role="tab" :aria-selected="desk.rightTab === 'inspector'" @click="desk.rightTab = 'inspector'">{{ translate('检查器') }}</button>
+            <button class="paneTab" :class="{ active: desk.rightTab === 'history' }" type="button" role="tab" :aria-selected="desk.rightTab === 'history'" @click="desk.rightTab = 'history'">{{ translate('撤销历史') }}</button>
+          </div>
+        <historyPanel v-if="desk.rightTab === 'history'" :steps="timelineHistory" @jump="jumpHistory" @clear="clearHistory" />
+        <propertyPanel
+          v-if="desk.rightTab === 'inspector'"
+          class="propertyPane"
+          :clip="selectedClip ?? null"
+          :busy="busy"
+          @update-speed="timeline.setSpeed(selectedClip!.id, $event)"
+          @update-volume="timeline.setVolume(selectedClip!.id, $event)"
+          @update-fade="onUpdateFade"
+          @update-filter="timeline.setFilter(selectedClip!.id, $event)"
+          @update-crop="timeline.setCrop(selectedClip!.id, $event)"
+          @send-to-canvas="sendSelectedToCanvas()"
+          @update-text="onUpdateText"
+          @update-range="onUpdateRange"
+          @remove-clip="timeline.removeClip($event)"
+          @split="timeline.splitSelected()"
+          @generate-subtitles="onGenerateSubtitles" />
+        </section>
       </div>
 
-      <div class="centerPane">
-        <previewPlayer
-          class="previewPane"
-          :directory="directory"
-          :clip="previewClip"
-          :effects="previewEffects"
-          :aspect="project.width / project.height"
-          :playhead="playhead"
-          :playing="playing"
-          @update-playhead="setPlayhead"
-          @update-playing="setPlaying" />
-
+      <div v-show="desk.panels.timeline" class="timelineArea">
         <div class="toolbar" role="toolbar" aria-label="剪辑工具">
           <el-tooltip :content="translate('选择')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" @click="timeline.clearSelection()"><icon-pointer :size="16" /></el-button>
@@ -82,7 +155,7 @@
             <el-button class="toolButton" text size="small" :disabled="!selectedClip" @click="timeline.splitSelected()"><icon-scissors :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('变速')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" @click="propertyVisible = true"><icon-gauge :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" @click="desk.panels.inspector = true"><icon-gauge :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('剪沉默')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :disabled="!canSilenceEdit" @click="onSilenceEdit('tighten')"><icon-eraser :size="16" /></el-button>
@@ -94,10 +167,10 @@
             <el-button class="toolButton" text size="small" :disabled="!selectedClip || (selectedClip.kind !== 'video' && selectedClip.kind !== 'audio')" @click="onGenerateSubtitles"><icon-subtitles :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('调色')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" @click="propertyVisible = true"><icon-palette :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" @click="desk.panels.inspector = true"><icon-palette :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('配音')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" @click="propertyVisible = true"><icon-microphone :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" @click="desk.panels.inspector = true"><icon-microphone :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('删除（Delete）')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :disabled="!selectedClip" @click="timeline.removeSelected()"><icon-trash :size="16" /></el-button>
@@ -129,50 +202,44 @@
           </div>
         </div>
       </div>
-
-      <propertyPanel
-        v-if="propertyVisible"
-        class="propertyPane"
-        :clip="selectedClip ?? null"
-        :busy="busy"
-        @update-speed="timeline.setSpeed(selectedClip!.id, $event)"
-        @update-volume="timeline.setVolume(selectedClip!.id, $event)"
-        @update-fade="onUpdateFade"
-        @update-filter="timeline.setFilter(selectedClip!.id, $event)"
-        @update-crop="timeline.setCrop(selectedClip!.id, $event)"
-        @send-to-canvas="sendSelectedToCanvas()"
-        @update-text="timeline.setText(selectedClip!.id, $event)"
-        @update-range="onUpdateRange"
-        @remove-clip="timeline.removeClip($event)"
-        @split="timeline.splitSelected()"
-        @generate-subtitles="onGenerateSubtitles" />
-      <el-button v-else class="propertyToggle" text size="small" :aria-label="translate('显示属性面板')" @click="propertyVisible = true"><icon-chevron-left :size="16" /></el-button>
     </div>
 
-    <div v-if="!hasContent && leftTab !== 'effects'" class="emptyOverlay">
-      <div class="emptyCard">
-        <p class="emptyTitle">{{ translate("导入素材开始剪辑") }}</p>
-        <p class="emptyTip">{{ translate("上传视频、音频、图片或字幕，拖到时间线即可编排。") }}</p>
-        <div class="emptyActions">
-          <el-button type="primary" @click="openAssetPicker">{{ translate("导入素材") }}</el-button>
-          <el-button :disabled="!timeline.ready.value || busy" @click="automaticFilmVisible = true">{{ translate("一键成片") }}</el-button>
-          <el-button :disabled="!timeline.ready.value || busy" @click="templateVisible = true">{{ translate("整集模板") }}</el-button>
-        </div>
-        <p class="emptyHint">{{ translate("也可以在画布生成素材后「发送到剪辑」，或让 Agent 直接安排。") }}</p>
+    <section v-if="openFilmUrl" class="embeddedEditor" :aria-label="translate('剪辑工作区')">
+      <div class="studioTransfer">
+        <el-button v-if="studioDraft" size="small" :disabled="openFilmLoading" @click="requestStudio('importDraft', { draft: studioDraft })">{{ translate('加入成片草稿') }}</el-button>
+        <el-button text size="small" @click="showLegacyTimeline">{{ translate('旧版时间线') }}</el-button>
+        <el-button v-if="studioClipUndo" size="small" @click="undoStudioClipEdit">{{ translate('撤销片段修改') }}</el-button>
+        <span v-if="!studioEditorReady" role="status">{{ translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
+        <el-button v-if="studioEditorSlow" text size="small" :disabled="openFilmLoading" @click="openStudio()">{{ translate('重新加载剪辑编辑器') }}</el-button>
+        <el-button :loading="openFilmLoading && !studioClipId" :disabled="openFilmLoading" @click="requestStudio('listVideos')">{{ translate('读取剪辑视频片段') }}</el-button>
+        <el-select v-if="studioClips.length" v-model="studioClipId" :disabled="openFilmLoading" :placeholder="translate('选择视频片段')" style="width: 260px">
+          <el-option v-for="clip in studioClips" :key="clip.id" :value="clip.id" :label="`${clip.name} · ${clip.at} s`" />
+        </el-select>
+        <el-button v-if="studioSelectedId || studioClips.length" :disabled="!(studioClipId || studioSelectedId) || openFilmLoading" @click="requestStudio('copyVideo', { clipId: studioClipId || studioSelectedId })">{{ translate('发送原素材到画布') }}</el-button>
+        <el-button v-if="studioSelectedId || studioClips.length" :disabled="!(studioClipId || studioSelectedId) || openFilmLoading" @click="requestStudio('renderVideo', { clipId: studioClipId || studioSelectedId })">{{ translate('渲染片段并发送到画布') }}</el-button>
+        <el-button v-if="studioSelectedIds.length || studioRange || studioRegion" :loading="capturingRegion" @click="referStudioSelection()">{{ translate('将选区加入 Agent 草稿') }}</el-button>
+        <el-button v-if="studioRegion" @click="referStudioSelection(false)">{{ translate('仅将选区信息加入 Agent 草稿') }}</el-button>
+        <span v-if="studioRegion">{{ translate('已框选画面') }} · {{ studioRegion.time.toFixed(2) }} s</span>
+        <el-button v-if="studioRange" :disabled="openFilmLoading" @click="renderStudioRange">{{ translate('渲染选区并发送到画布') }}</el-button>
+        <span v-if="studioRange">{{ translate('选中时间范围') }} {{ studioRange.start.toFixed(2) }}–{{ studioRange.end.toFixed(2) }} s</span>
       </div>
-    </div>
-
-    <templateDialog v-model="templateVisible" :directory="directory" :assets="assets" :busy="busy" :importFiles="timeline.importFiles" @generated="onTemplateGenerated" />
-    <automaticFilmDialog v-model="automaticFilmVisible" :directory="directory" :assets="assets" :busy="busy" :importFiles="timeline.importFiles" :createFilm="timeline.createAutomaticFilm" :currentStyle="project.style" @generated="onFilmGenerated" />
-    <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" :automaticFilm="isAutomaticFilm" />
+      <iframe :key="`${openFilmUrl}:${studioFrameRevision}`" ref="studioFrame" :src="openFilmUrl" :title="translate('时间线编辑器')" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer" class="editorFrame" />
+    </section>
+    <templateDialog v-if="marketTemplate" v-model="marketTemplateVisible" :directory="directory" :assets="assets" :busy="busy"
+      :initialTemplate="marketTemplate" :initialTheme="marketTheme" :importFiles="timeline.importFiles" :saveVideo="timeline.appendCanvasVideo" @closed="marketTemplate = undefined" />
+    <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref, watch } from "vue";
-import { ElButton, ElInput, ElMessage, ElOption, ElSelect, ElTooltip } from "element-plus";
+import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, ref, watch } from "vue";
+import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import http from "@/lib/http";
+import useWorkspaceFiles from "@/lib/workspaceFiles";
+import { exportTimeline } from "./timelineExport";
+import templateDialog from "./components/templateDialog.vue";
+import { caseThemes, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 import {
   IconArrowBackUp,
   IconArrowForwardUp,
@@ -190,12 +257,16 @@ import {
   IconSubtitles,
   IconTrash,
   IconHome,
+  IconX,
+  IconMovie,
 } from "@tabler/icons-vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import { styleGroups } from "./videoStyles";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { modelChoices } from "@/stores/settings";
+import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { useTimeline } from "./useTimeline";
-import { pixelsPerSecond, timelineAssetMime, trackGutter } from "./timelineModel";
+import { formatTime, pixelsPerSecond, timelineAssetMime, trackGutter } from "./timelineModel";
 import { buildStyleConstraint } from "./stylePrompt";
 import assetLibrary from "./components/assetLibrary.vue";
 import previewPlayer, { type PreviewClip } from "./components/previewPlayer.vue";
@@ -203,18 +274,403 @@ import trackRow from "./components/trackRow.vue";
 import timelineRuler from "./components/timelineRuler.vue";
 import propertyPanel from "./components/propertyPanel.vue";
 import exportDialog from "./components/exportDialog.vue";
-import automaticFilmDialog from "./components/automaticFilmDialog.vue";
-import templateDialog from "./components/templateDialog.vue";
-import stylePanel from "./components/stylePanel.vue";
+import materialLibrary from "./components/materialLibrary.vue";
+import transcriptPanel from "./components/transcriptPanel.vue";
+import historyPanel from "./components/historyPanel.vue";
 import { type SilenceEditMode } from "./timelineSilence";
-import type { AssetItem, ProjectStyle, TrackType } from "./timelineTypes";
+import type { AssetItem, FilmImportDraft, ProjectStyle, TrackType } from "./timelineTypes";
+import {
+  applyDeskPreset as applyDeskPresetLayout, deskDefaults, deskLimits, deskPanels, deskPresets,
+  normalizeDeskState, type DeskPanel, type DeskPreset, type DeskState,
+} from "./editingDesk";
 
-const props = defineProps<{ directory: string; openAutomaticFilm?: boolean }>();
-const emit = defineEmits<{ automaticFilmOpened: []; sendToCanvas: [] }>();
+type StudioClipTransfer = { inPoint: number; outPoint: number; speed: number; volume: number; fadeIn?: number; fadeOut?: number };
+type StudioVideo = { path: string; name: string; mimeType: string };
+type StudioClip = { id: string; name: string; at: number };
+type StudioClipField = "volume" | "speed" | "time" | "disabled";
+type StudioClipValue = boolean | number | [number, number] | null;
+type StudioClipEdit = { clipId: string; field: StudioClipField; value: StudioClipValue; previousValue: StudioClipValue };
+type OpenFilmMessage = { requestId: string; regionPng?: string; clipEdit?: StudioClipEdit; url?: string; error?: string; clips?: StudioClip[]; video?: StudioVideo };
+type StudioAction = "open" | "listVideos" | "copyVideo" | "renderVideo" | "renderRange" | "importDraft" | "importLegacy" | "setClipProperty" | "captureRegion";
+
+const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string }>();
+const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
 
 const workspaceStore = useWorkspaceStore();
 const router = useRouter();
+const studioHost = window as Window & {
+  lumoRequestOpenFilm?: (message: { directory: string; requestId: string; action: StudioAction; videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: FilmImportDraft; overlayAt?: number; projectId?: string; field?: StudioClipField; value?: StudioClipValue; expectedValue?: StudioClipValue; region?: StudioRegion; range?: StudioTimeRange }) => void;
+};
+const openFilmAvailable = computed(() => props.openFilmAvailable === true && Boolean(studioHost.lumoRequestOpenFilm));
+const openFilmLoading = ref(false);
+const preparingLegacyImport = ref(false);
+let legacyImportAttempt: symbol | undefined;
+const openFilmUrl = ref("");
+const studioFrameRevision = ref(0);
+const studioEditorReady = ref(false);
+const studioEditorSlow = ref(false);
+let studioEditorTimer: ReturnType<typeof setTimeout> | undefined;
+const studioClips = ref<StudioClip[]>([]);
+const studioClipId = ref("");
+const studioFrame = ref<HTMLIFrameElement>();
+const studioSelectedIds = ref<string[]>([]);
+type StudioClipTiming = { id: string; start: number; end: number; sourceIn: number; speed: number; disabled?: boolean };
+const studioClipTimings = ref<StudioClipTiming[]>([]);
+const studioSelectedId = computed(() => studioSelectedIds.value.length === 1 ? studioSelectedIds.value[0] ?? "" : "");
+type StudioTimeRange = { start: number; end: number };
+const studioRange = ref<StudioTimeRange>();
+type StudioRegion = { time: number; box: { x: number; y: number; w: number; h: number }; stage: { w: number; h: number }; clipIds: string[] };
+const studioRegion = ref<StudioRegion>();
+const capturingRegion = ref(false);
+function readStudioClipIds(ids: unknown) {
+  return Array.isArray(ids) ? ids.slice(0, 32).filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 128) : [];
+}
+function receiveStudioSelection(event: MessageEvent) {
+  if (!openFilmUrl.value || !studioFrame.value || event.source !== studioFrame.value.contentWindow) return;
+  const url = new URL(openFilmUrl.value);
+  const selection = event.data;
+  if (event.origin !== url.origin || typeof selection?.projectId !== "string"
+    || `/projects/${encodeURIComponent(selection.projectId)}` !== url.searchParams.get("to")) return;
+  if (selection.type === "lumoStudioRegion") {
+    const { time, box, stage } = selection;
+    if (!box || !stage || ![time, box.x, box.y, box.w, box.h, stage.w, stage.h].every(Number.isFinite)
+      || time < 0 || box.x < 0 || box.y < 0 || box.w <= 0 || box.h <= 0 || stage.w <= 0 || stage.h <= 0
+      || box.x + box.w > stage.w + 1 || box.y + box.h > stage.h + 1) return;
+    studioRegion.value = { time, box: { x: box.x, y: box.y, w: box.w, h: box.h }, stage: { w: stage.w, h: stage.h },
+      clipIds: readStudioClipIds(selection.clipIds) };
+    return;
+  }
+  if (selection.type !== "lumoStudioSelection") return;
+  studioEditorReady.value = true;
+  clearTimeout(studioEditorTimer);
+  const previousId = studioSelectedId.value;
+  studioSelectedIds.value = readStudioClipIds(selection.clipIds);
+  const timings: unknown = selection.clips;
+  studioClipTimings.value = Array.isArray(timings) ? timings.slice(0, 32).flatMap(clip => {
+    if (!clip || !studioSelectedIds.value.includes(clip.id)) return [];
+    const { id, start, end, sourceIn, speed } = clip;
+    if (![start, end, sourceIn, speed].every(Number.isFinite) || start < 0 || end <= start || sourceIn < 0 || speed <= 0) return [];
+    return [{ id, start, end, sourceIn, speed, ...(typeof clip.disabled === "boolean" ? { disabled: clip.disabled } : {}) }];
+  }) : [];
+  const selectedId = studioSelectedId.value;
+  if (selectedId !== previousId) studioClipId.value = studioClips.value.some(clip => clip.id === selectedId) ? selectedId : "";
+  const range = selection.range;
+  studioRange.value = range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.start >= 0 && range.end > range.start
+    ? { start: range.start, end: range.end } : undefined;
+}
+const studioEditSelection = ref<{ projectId: string; clipIds: string[] }>();
+const studioClipUndo = ref<(StudioClipEdit & { projectId: string })>();
+function studioEditAvailable() {
+  return Boolean(studioEditSelection.value?.clipIds.length);
+}
+type StudioHostRequest = Parameters<NonNullable<typeof studioHost.lumoRequestOpenFilm>>[0];
+const pendingStudioResponses = new Set<() => void>();
+function awaitStudioResponse(request: Omit<StudioHostRequest, "directory" | "requestId">, timeout: number) {
+  const send = studioHost.lumoRequestOpenFilm;
+  if (!openFilmAvailable.value || !send || workspaceStore.project?.directory !== props.directory) throw new Error("剪辑项目已切换");
+  const directory = props.directory;
+  const requestId = crypto.randomUUID();
+  return new Promise<OpenFilmMessage>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      window.removeEventListener("lumo:open-film-studio", receive);
+      pendingStudioResponses.delete(cancel);
+    };
+    const cancel = () => { cleanup(); reject(new Error("剪辑项目已切换")); };
+    function receive(event: Event) {
+      const result = (event as CustomEvent<OpenFilmMessage>).detail;
+      if (result?.requestId !== requestId) return;
+      if (workspaceStore.project?.directory !== directory || props.directory !== directory) return cancel();
+      cleanup();
+      resolve(result);
+    }
+    const timer = setTimeout(() => { cleanup(); reject(new Error("剪辑编辑器请求超时")); }, timeout);
+    pendingStudioResponses.add(cancel);
+    window.addEventListener("lumo:open-film-studio", receive);
+    try { send({ ...request, directory, requestId }); }
+    catch (error) { cleanup(); reject(error); }
+  });
+}
+async function sendStudioClipEdit(projectId: string, clipId: string, field: StudioClipField, value: StudioClipValue, expectedValue?: StudioClipValue): Promise<StudioClipEdit> {
+  const response = await awaitStudioResponse({ action: "setClipProperty", projectId, clipId, field, value, expectedValue }, 50_000);
+  if (!response.clipEdit) throw new Error(response.error ?? "剪辑片段修改失败");
+  const editorRoute = openFilmUrl.value && new URL(openFilmUrl.value).searchParams.get("to");
+  if (editorRoute === `/projects/${encodeURIComponent(projectId)}`) studioFrameRevision.value++;
+  return response.clipEdit;
+}
+async function setStudioClipProperty(field: StudioClipField, args: Record<string, unknown>, signal?: AbortSignal) {
+  const selection = studioEditSelection.value;
+  const { projectId, clipId } = args;
+  if (!selection || projectId !== selection.projectId || typeof clipId !== "string" || !selection.clipIds.includes(clipId)) throw new Error("请先引用要修改的剪辑片段");
+  let value: StudioClipValue;
+  let label: string;
+  let title: string;
+  if (field === "disabled") {
+    if (typeof args.disabled !== "boolean") throw new Error("剪辑片段停用状态无效");
+    value = args.disabled;
+    label = value ? translate("停用片段") : translate("恢复片段");
+    title = translate("确认修改剪辑片段状态");
+  } else if (field === "time") {
+    const { start, end } = args;
+    if (typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Error("剪辑裁切范围无效");
+    value = [start, end];
+    label = `${start}–${end} s`;
+    title = translate("确认裁切剪辑视频片段（源素材时间）");
+  } else {
+    const scalar = args[field];
+    if (typeof scalar !== "number" || !Number.isFinite(scalar) || (field === "volume" ? scalar < 0 || scalar > 2 : scalar < 0.1 || scalar > 16)) throw new Error("剪辑片段参数无效");
+    value = scalar;
+    label = field === "volume" ? `${Math.round(value * 100)}%` : `${value}×`;
+    title = field === "volume" ? translate("确认修改剪辑片段音量") : translate("确认修改剪辑片段倍速");
+  }
+  signal?.throwIfAborted();
+  await ElMessageBox.confirm(`${clipId} · ${label}`, title);
+  signal?.throwIfAborted();
+  if (selection !== studioEditSelection.value) throw new Error("剪辑选区已切换");
+  const result = await sendStudioClipEdit(selection.projectId, clipId, field, value);
+  if (workspaceStore.project?.directory === props.directory) studioClipUndo.value = { ...result, projectId: selection.projectId };
+  return result;
+}
+async function undoStudioClipEdit() {
+  const edit = studioClipUndo.value;
+  if (!edit) return;
+  try {
+    await sendStudioClipEdit(edit.projectId, edit.clipId, edit.field, edit.previousValue, edit.value);
+    if (studioClipUndo.value === edit) studioClipUndo.value = undefined;
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : translate("撤销剪辑片段修改失败")); }
+}
+let regionCaptureAttempt = 0;
+watch([openFilmUrl, studioFrameRevision], ([url]) => {
+  clearTimeout(studioEditorTimer);
+  studioEditorReady.value = false;
+  studioEditorSlow.value = false;
+  if (url) studioEditorTimer = setTimeout(() => { studioEditorSlow.value = true; }, 15_000);
+  regionCaptureAttempt++;
+  capturingRegion.value = false;
+  studioClips.value = [];
+  studioClipId.value = "";
+  studioSelectedIds.value = [];
+  studioClipTimings.value = [];
+  studioRange.value = undefined;
+  studioRegion.value = undefined;
+  // 片段列表属于当前弹层，已发出的画布回传可在关闭后继续完成。
+  if (openFilmRequest?.action === "listVideos") {
+    openFilmRequest = undefined;
+    clearTimeout(openFilmTimer);
+    openFilmLoading.value = false;
+  }
+}, { flush: "sync" });
+async function referStudioSelection(withImage = true) {
+  const studioUrl = openFilmUrl.value;
+  if (!studioUrl || (withImage && capturingRegion.value) || workspaceStore.project?.directory !== props.directory) return;
+  const projectPath = new URL(openFilmUrl.value).searchParams.get("to");
+  if (!projectPath?.startsWith("/projects/")) return;
+  const clips = studioSelectedIds.value;
+  const range = studioRange.value;
+  const region = studioRegion.value;
+  if (!clips.length && !range && !region) return;
+  const context = {
+    projectId: decodeURIComponent(projectPath.slice("/projects/".length)),
+    clipIds: clips,
+    clipTimings: studioClipTimings.value,
+    ...(range ? { range } : {}),
+    ...(region ? { region } : {}),
+  };
+  const attempt = ++regionCaptureAttempt;
+  const text = `${translate("剪辑选区")}\n${JSON.stringify(context)}`;
+  const images: File[] = [];
+  if (region && withImage) {
+    capturingRegion.value = true;
+    try {
+      const response = await awaitStudioResponse({ action: "captureRegion", projectId: context.projectId, region }, 75_000);
+      if (!response.regionPng) throw new Error(response.error ?? translate("剪辑截图失败"));
+      const bytes = Uint8Array.from(atob(response.regionPng), character => character.charCodeAt(0));
+      images.push(new File([bytes], "Studio-region.png", { type: "image/png" }));
+    } catch {
+      if (attempt === regionCaptureAttempt && openFilmUrl.value === studioUrl && workspaceStore.project?.directory === props.directory) {
+        ElMessage.warning(translate("剪辑截图失败，已保留选区信息"));
+      }
+    } finally {
+      if (attempt === regionCaptureAttempt) capturingRegion.value = false;
+    }
+  }
+  if (attempt !== regionCaptureAttempt || openFilmUrl.value !== studioUrl || workspaceStore.project?.directory !== props.directory) return;
+  capturingRegion.value = false;
+  studioEditSelection.value = { projectId: context.projectId, clipIds: [...clips] };
+  const pending = workspaceStore.pendingAgentDraft;
+  workspaceStore.pendingAgentDraft = pending?.directory === props.directory && pending.mode === "edit"
+    ? { directory: props.directory, mode: "edit", text: `${pending.text}\n\n${text}`, images: [...(pending.images ?? []), ...images] }
+    : { directory: props.directory, mode: "edit", text, images };
+}
+let openFilmTimer: ReturnType<typeof setTimeout> | undefined;
+let openFilmRequest: { id: string; action: StudioAction; directory: string; draftId?: string; canvasKey?: string; initialOpen?: boolean; stayOnLegacyTimeline?: boolean } | undefined;
+function resetStudioWorkspace() {
+  legacyImportAttempt = undefined;
+  preparingLegacyImport.value = false;
+  openFilmRequest = undefined;
+  clearTimeout(openFilmTimer);
+  openFilmLoading.value = false;
+  openFilmUrl.value = "";
+  studioClips.value = [];
+  studioClipId.value = "";
+  studioSelectedIds.value = [];
+  studioClipTimings.value = [];
+  studioRange.value = undefined;
+  studioRegion.value = undefined;
+  studioEditSelection.value = undefined;
+  studioClipUndo.value = undefined;
+  for (const cancel of pendingStudioResponses) cancel();
+}
+watch(() => workspaceStore.project?.directory, resetStudioWorkspace, { flush: "sync" });
+function receiveOpenFilm(event: Event) {
+  const result = (event as CustomEvent<OpenFilmMessage>).detail;
+  const request = openFilmRequest;
+  if (!request || result?.requestId !== request.id) return;
+  if (request.directory !== props.directory || request.directory !== workspaceStore.project?.directory) {
+    resetStudioWorkspace();
+    return;
+  }
+  openFilmRequest = undefined;
+  clearTimeout(openFilmTimer);
+  openFilmLoading.value = false;
+  if (result.url) {
+    if (request.draftId) void timeline.acknowledgeFilmImport(request.draftId).catch(error => {
+      ElMessage.error(error instanceof Error ? error.message : translate("保存成片导入状态失败"));
+    });
+    // 返回旧版时间线后仍确认已完成的导入，但保留用户选中的视图。
+    if (request.stayOnLegacyTimeline) return;
+    // 同一工程写入后仍返回原地址，重载内嵌视图以读取已保存的时间线。
+    if (openFilmUrl.value === result.url) studioFrameRevision.value++;
+    openFilmUrl.value = result.url;
+  } else if (result.clips) {
+    studioClips.value = result.clips;
+    const preferredId = studioClipId.value || studioSelectedId.value;
+    studioClipId.value = result.clips.some(clip => clip.id === preferredId) ? preferredId : "";
+    if (!result.clips.length) ElMessage.info(translate("剪辑时间线没有可发送的视频"));
+  } else if (result.video) {
+    emit("sendToCanvas", result.video, request.directory, request.canvasKey);
+  } else ElMessage.error(result.error ?? translate("剪辑编辑器请求失败"));
+}
+function releaseInitialStudioOpen() {
+  // 自动打开空剪辑器时，优先处理用户主动发送的素材。
+  if (!openFilmRequest?.initialOpen) return;
+  openFilmRequest = undefined;
+  clearTimeout(openFilmTimer);
+  openFilmLoading.value = false;
+}
+function openStudio(videoPath?: string) {
+  if (videoPath) releaseInitialStudioOpen();
+  if (!requestStudio("open", { videoPath })) return false;
+  legacyTimelineSelected.value = false;
+  return true;
+}
+async function sendProjectVideo(video: StudioVideo) {
+  if (!openFilmAvailable.value) {
+    await timeline.appendCanvasVideo(video);
+    return { timeline: "embedded" as const };
+  }
+  releaseInitialStudioOpen();
+  if (openFilmLoading.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
+  openFilmLoading.value = true;
+  try {
+    const result = await awaitStudioResponse({ action: "open", videoPath: video.path }, 150_000);
+    if (!result.url) throw new Error(result.error || translate("发送到剪辑失败"));
+    legacyTimelineSelected.value = false;
+    if (openFilmUrl.value === result.url) studioFrameRevision.value++;
+    openFilmUrl.value = result.url;
+    return { timeline: "openFilm" as const };
+  } finally {
+    openFilmLoading.value = false;
+  }
+}
+async function importStudioLegacy() {
+  const directory = props.directory;
+  if (legacyImportAttempt || !timeline.ready.value || busy.value || openFilmLoading.value || workspaceStore.project?.directory !== directory) return;
+  const attempt = Symbol();
+  legacyImportAttempt = attempt;
+  preparingLegacyImport.value = true;
+  const isCurrent = () => legacyImportAttempt === attempt && props.directory === directory && workspaceStore.project?.directory === directory;
+  try {
+    const confirmed = await ElMessageBox.confirm(translate("先保存当前旧时间线，再复制到空白剪辑工程。原工程仍可在旧剪辑器中打开。"), translate("复制旧时间线到剪辑编辑器")).then(() => true, () => false);
+    if (!confirmed || !isCurrent() || busy.value || openFilmLoading.value) return;
+    await timeline.flushSave();
+    if (isCurrent() && !busy.value) requestStudio("importLegacy");
+  } catch (error) {
+    if (isCurrent()) ElMessage.error(error instanceof Error ? error.message : translate("保存旧时间线失败"));
+  } finally {
+    if (legacyImportAttempt === attempt) {
+      legacyImportAttempt = undefined;
+      preparingLegacyImport.value = false;
+    }
+  }
+}
+function renderStudioRange() {
+  const range = studioRange.value;
+  if (!openFilmUrl.value || !range) return;
+  const route = new URL(openFilmUrl.value).searchParams.get("to");
+  if (!route?.startsWith("/projects/")) return;
+  requestStudio("renderRange", { projectId: decodeURIComponent(route.slice("/projects/".length)), range: { ...range } });
+}
+function requestStudio(action: StudioAction, options: { videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: FilmImportDraft; overlayAt?: number; projectId?: string; range?: StudioTimeRange } = {}) {
+  const directory = props.directory;
+  if (!openFilmAvailable.value || openFilmLoading.value || !directory || workspaceStore.project?.directory !== directory) return false;
+  if (action === "listVideos" || action === "copyVideo" || action === "renderVideo") {
+    const route = openFilmUrl.value && new URL(openFilmUrl.value).searchParams.get("to");
+    if (!route?.startsWith("/projects/")) return;
+    options.projectId = decodeURIComponent(route.slice("/projects/".length));
+  }
+  const returnsVideo = action === "copyVideo" || action === "renderVideo" || action === "renderRange";
+  const canvasKey = returnsVideo ? props.canvasKey : undefined;
+  if (returnsVideo && !canvasKey) {
+    ElMessage.error(translate("画布尚未就绪"));
+    return;
+  }
+  const requestId = crypto.randomUUID();
+  openFilmRequest = { id: requestId, action, directory, draftId: options.draft?.id, canvasKey, initialOpen: action === "open" && !options.videoPath && !openFilmUrl.value };
+  openFilmLoading.value = true;
+  openFilmTimer = setTimeout(() => {
+    openFilmRequest = undefined;
+    openFilmLoading.value = false;
+    ElMessage.error(translate("剪辑编辑器请求超时"));
+  }, options.draft || action === "importLegacy" ? 450_000 : (action === "renderVideo" || action === "renderRange") ? 210_000 : options.videoPath ? 150_000 : 50_000);
+  try {
+    studioHost.lumoRequestOpenFilm?.({ directory, requestId, action, ...options });
+    return true;
+  } catch (error) {
+    if (openFilmRequest?.id !== requestId) return false;
+    openFilmRequest = undefined;
+    clearTimeout(openFilmTimer);
+    openFilmLoading.value = false;
+    ElMessage.error(error instanceof Error ? error.message : translate("剪辑编辑器请求失败"));
+    return false;
+  }
+}
+onMounted(() => {
+  window.addEventListener("lumo:open-film-studio", receiveOpenFilm);
+  window.addEventListener("message", receiveStudioSelection);
+});
+onScopeDispose(() => {
+  clearTimeout(studioEditorTimer);
+  resetStudioWorkspace();
+  window.removeEventListener("lumo:open-film-studio", receiveOpenFilm);
+  window.removeEventListener("message", receiveStudioSelection);
+});
 const timeline = useTimeline(props.directory);
+const route = useRoute();
+const marketTemplate = ref<TemplateStructure["id"]>();
+const marketTemplateVisible = ref(false);
+const marketTheme = ref<CaseThemeId>();
+watch([() => route.query.template, timeline.ready], ([template, ready]) => {
+  if (!ready || route.path !== "/workspace" || workspaceStore.project?.directory !== props.directory) return;
+  const item = templateCatalog.find(item => item.id === template);
+  if (!item) return;
+  marketTemplate.value = item.id;
+  marketTheme.value = caseThemes.find(theme => theme.id === route.query.theme)?.id;
+  marketTemplateVisible.value = true;
+  const { template: _template, theme: _theme, ...query } = route.query;
+  void router.replace({ query });
+}, { immediate: true });
+const studioDraft = computed(() => timeline.project.value.pendingFilmImports?.[0]);
 const {
   project,
   tracks,
@@ -230,35 +686,91 @@ const {
   canRedo,
 } = timeline;
 
-const propertyVisible = ref(true);
+const studioSilenceOutput = computed(() => {
+  const clip = selectedClip.value;
+  if (!clip || (clip.kind !== "video" && clip.kind !== "audio")) return "";
+  // 已保存的口播成品使用固定文件名格式，兼容此前写入的时间线。
+  const output = /^assets\/timeline\/(?:tighten|speedUp)-[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\.(mp4|mp3)$/i.exec(clip.source);
+  return output?.[1]?.toLowerCase() === (clip.kind === "video" ? "mp4" : "mp3") ? clip.source : "";
+});
+
+function sendStudioEffect() {
+  const clip = selectedClip.value;
+  if (clip?.kind !== "effect") return;
+  const { source, timelineStart, inPoint, outPoint, speed } = clip;
+  requestStudio("open", { videoPath: source, overlayAt: timelineStart, clipTiming: { inPoint, outPoint, speed, volume: 0 } });
+}
+
+function sendStudioSilence() {
+  const clip = selectedClip.value;
+  const track = tracks.value.find(item => item.id === selection.value?.trackId);
+  if (!clip || !track || !studioSilenceOutput.value) return;
+  const { inPoint, outPoint, speed } = clip;
+  const clipTiming: StudioClipTransfer = { inPoint, outPoint, speed, volume: track.muted ? 0 : clip.volume };
+  if (clip.kind === "audio") {
+    clipTiming.fadeIn = clip.fadeIn;
+    clipTiming.fadeOut = clip.fadeOut;
+  }
+  requestStudio("open", { videoPath: studioSilenceOutput.value, clipTiming });
+}
+
+// 剪辑台布局：预设只在七个面板间重排，随项目保存到 editingDesk.json。
+const deskFile = "editingDesk.json";
+const desk = ref<DeskState>({ ...deskDefaults, panels: { ...deskDefaults.panels } });
+const tallTimeline = computed(() => desk.value.preset === "finecut" || desk.value.preset === "nle");
+const previewSourceLabel = computed(() => libraryPreview.value?.name ?? (() => {
+  const clip = selectedClip.value;
+  if (!clip) return project.value.name;
+  return clip.text || clip.source.split(/[\\/]/).at(-1) || project.value.name;
+})());
+let deskSaveTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleDeskSave() {
+  clearTimeout(deskSaveTimer);
+  deskSaveTimer = setTimeout(() => {
+    void useWorkspaceFiles(props.directory).writeJson(deskFile, desk.value).catch(() => console.warn("剪辑台布局保存失败"));
+  }, 300);
+}
+async function loadDeskLayout() {
+  try {
+    desk.value = normalizeDeskState(await useWorkspaceFiles(props.directory).readJson(deskFile));
+  } catch {
+    // 首次打开或文件损坏时使用默认布局。
+  }
+}
+function applyDeskPreset(preset: string) {
+  desk.value = applyDeskPresetLayout(desk.value, preset as DeskPreset);
+  scheduleDeskSave();
+}
+function toggleDeskPanel(id: string) {
+  const panel = deskPanels.find(item => item.id === id);
+  if (!panel || panel.phase) return;
+  desk.value = { ...desk.value, panels: { ...desk.value.panels, [panel.id]: !desk.value.panels[panel.id] } };
+  scheduleDeskSave();
+}
+function startDeskResize(side: "left" | "right", event: PointerEvent) {
+  event.preventDefault();
+  const startX = event.clientX;
+  const start = side === "left" ? desk.value.leftWidth : desk.value.rightWidth;
+  const [min, max] = side === "left" ? [deskLimits.leftMin, deskLimits.leftMax] : [deskLimits.rightMin, deskLimits.rightMax];
+  const move = (moveEvent: PointerEvent) => {
+    const delta = side === "left" ? moveEvent.clientX - startX : startX - moveEvent.clientX;
+    const next = Math.min(max, Math.max(min, Math.round(start + delta)));
+    desk.value = side === "left" ? { ...desk.value, leftWidth: next } : { ...desk.value, rightWidth: next };
+  };
+  const finish = () => {
+    window.removeEventListener("pointermove", move);
+    scheduleDeskSave();
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", finish, { once: true });
+}
+watch(() => props.directory, () => { void loadDeskLayout(); });
 const exportVisible = ref(false);
-const automaticFilmVisible = ref(false);
-const templateVisible = ref(false);
-const isAutomaticFilm = ref(false);
-watch([() => props.openAutomaticFilm, timeline.ready], ([open, ready]) => {
-  if (!open || !ready) return;
-  automaticFilmVisible.value = true;
-  emit("automaticFilmOpened");
-}, { immediate: true });
-
-function onTemplateGenerated(video: { path: string; name: string; mimeType: string }) {
-  void timeline.appendCanvasVideo(video)
-    .then(() => ElMessage.success(translate("模板成片已加入时间线")))
-    .catch(error => ElMessage.error(error instanceof Error ? error.message : translate("加入时间线失败")));
-}
-
-function onFilmGenerated() {
-  isAutomaticFilm.value = true;
-  exportVisible.value = true;
-}
-const leftTab = ref<"assets" | "styles" | "effects">("assets");
-const assetLibraryRef = ref<InstanceType<typeof assetLibrary>>();
 const timelineScrollRef = ref<HTMLElement>();
 const timelineInnerRef = ref<HTMLElement>();
 
 const contentWidth = computed(() => Math.max(600, duration.value * pixelsPerSecond + 200));
 const playheadLeft = computed(() => trackGutter + playhead.value * pixelsPerSecond);
-const hasContent = computed(() => assets.value.length > 0 || tracks.value.some(track => track.clips.length > 0));
 const canSilenceEdit = computed(() => !!selectedClip.value && (selectedClip.value.kind === "video" || selectedClip.value.kind === "audio"));
 
 const previewClip = computed<PreviewClip | null>(() => {
@@ -266,30 +778,58 @@ const previewClip = computed<PreviewClip | null>(() => {
   if (!track) return null;
   const clip = track.clips.find(item => item.kind === "video" && playhead.value >= item.timelineStart && playhead.value <= item.timelineStart + item.timelineDuration);
   if (!clip) return null;
-  return { id: clip.id, source: clip.source, inPoint: clip.inPoint, timelineStart: clip.timelineStart, speed: clip.speed };
+  return { id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint, timelineStart: clip.timelineStart, speed: clip.speed, volume: track.muted ? 0 : clip.volume };
 });
 
 const previewEffects = computed(() => tracks.value.filter(track => track.type === "effect" && !track.hidden)
   .flatMap(track => track.clips).filter(clip => playhead.value >= clip.timelineStart && playhead.value < clip.timelineStart + clip.timelineDuration));
+// 素材库选中项在预览栏显示；套用后再写回时间线或项目风格。
+type LibraryPreview = { kind: "effect" | "style"; id: string; name: string; summary: string; seconds?: number; renderable?: boolean };
+const libraryPreview = ref<LibraryPreview>();
+const libraryKicker = ref("栏目");
+const libraryName = ref("标题文案");
+function previewLibraryItem(item: LibraryPreview) {
+  libraryPreview.value = item;
+  if (item.kind === "effect") libraryName.value = item.name;
+}
+function applyPreviewedItem() {
+  const item = libraryPreview.value;
+  if (!item) return;
+  if (item.kind === "style") {
+    const style = styleGroups.flatMap(group => group.styles.map(entry => ({ ...entry, group: group.name })))
+      .find(entry => entry.slug === item.id) as ProjectStyle | undefined;
+    if (style) onApplyStyle(style);
+    libraryPreview.value = undefined;
+    return;
+  }
+  void applyLibraryEffect({ effectId: item.id, kicker: libraryKicker.value.trim(), name: libraryName.value.trim() });
+}
+
 type EffectOption = { id: string; name: string; category: string; summary: string; seconds: number };
 const effects = ref<EffectOption[]>([]);
-const effectId = ref("lt-kicker-name");
-const activeEffect = computed(() => effects.value.find(effect => effect.id === effectId.value));
-const effectKicker = ref("");
-const effectName = ref("");
+
 
 async function loadEffects() {
   try {
     const list = await http<EffectOption[]>({ method: "GET", url: "/api/effect/render" });
     effects.value = list;
-    if (list.length && !list.some(effect => effect.id === effectId.value)) effectId.value = list[0]!.id;
   } catch { /* 目录读不到时保留默认两项，添加仍可用 */ }
 }
 
-async function addLowerThird() {
-  if (!effectKicker.value.trim() || !effectName.value.trim()) return;
-  try { await timeline.addLowerThird(effectId.value, effectKicker.value.trim(), effectName.value.trim()); }
+async function applyLibraryEffect(payload: { effectId: string; kicker: string; name: string }) {
+  try { await timeline.addLowerThird(payload.effectId, payload.kicker, payload.name); }
   catch (error) { ElMessage.error(error instanceof Error ? error.message : translate("动效生成失败")); }
+}
+
+function onStudioCommand(command: string) {
+  switch (command) {
+    case "open": openStudio(); break;
+    case "draft": requestStudio("importDraft", { draft: studioDraft.value }); break;
+    case "silence": sendStudioSilence(); break;
+    case "effect": sendStudioEffect(); break;
+    case "undo": void undoStudioClipEdit(); break;
+    case "legacy": void importStudioLegacy(); break;
+  }
 }
 
 function onImportFiles(files: File[]) {
@@ -298,6 +838,28 @@ function onImportFiles(files: File[]) {
 
 function onAddAsset(asset: AssetItem) {
   timeline.addClip(asset, asset.kind === "audio" ? "audio" : "video");
+}
+
+// ACT: 字幕和文字的修改要立即落盘，避免重开时间线后丢失逐条编辑。
+const timelineHistory = computed(() => timeline.history.value.map(step => ({ id: step.id, label: step.label, at: step.at })));
+async function jumpHistory(stepId: string) {
+  timeline.jumpToHistory(stepId);
+  await timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+}
+async function clearHistory() {
+  timeline.clearHistory();
+  await timeline.flushSave().catch(() => {});
+}
+
+function onTranscriptText(clipId: string, text: string) {
+  timeline.setText(clipId, text);
+  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+}
+
+function onUpdateText(text: string) {
+  if (!selectedClip.value) return;
+  timeline.setText(selectedClip.value.id, text);
+  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
 }
 
 function onApplyStyle(style: ProjectStyle) {
@@ -309,8 +871,7 @@ function onApplyStyle(style: ProjectStyle) {
 function regenerateWithStyle() {
   const style = project.value.style;
   if (!style) return;
-  // ACT: 模型沿用「节点回退首个可用模型」的约定，选第一个语言模型；无可用模型时留空，由 Agent 提示选择。
-  const model = modelChoices.value[0]?.value ?? "";
+  const model = getDefaultModelKey("text", modelChoices.value);
   workspaceStore.pendingAgentMessage = {
     directory: props.directory,
     prompt: `请按以下风格约束重新生成：\n\n${buildStyleConstraint(style)}`,
@@ -319,10 +880,6 @@ function regenerateWithStyle() {
   };
 }
 
-function openAssetPicker() {
-  leftTab.value = "assets";
-  assetLibraryRef.value?.openPicker();
-}
 
 function setPlayhead(value: number) {
   playhead.value = value;
@@ -349,7 +906,7 @@ function onDrop(event: DragEvent) {
 
 function editText(clipId: string) {
   timeline.select("", clipId);
-  propertyVisible.value = true;
+  desk.value = { ...desk.value, panels: { ...desk.value.panels, inspector: true } };
 }
 
 function onMoveClip(clipId: string, timelineStart: number) {
@@ -373,13 +930,30 @@ function onGenerateSubtitles() {
 }
 
 function onSilenceEdit(mode: SilenceEditMode) {
+  const directory = props.directory;
+  const isCurrent = () => props.directory === directory && workspaceStore.project?.directory === directory;
   void timeline.silenceEdit(mode)
-    .then(result => { if (result.silenceCount) ElMessage.success(translate("口播剪辑完成")); else ElMessage.info(translate("未检测到静音")); })
-    .catch(error => ElMessage.error(error instanceof Error ? error.message : translate("口播剪辑失败")));
+    .then(result => {
+      if (!isCurrent()) return;
+      if (!result.silenceCount) {
+        ElMessage.info(translate("未检测到静音"));
+        return;
+      }
+      ElMessage.success(translate("口播剪辑完成"));
+    })
+    .catch(error => {
+      if (isCurrent()) ElMessage.error(error instanceof Error ? error.message : translate("口播剪辑失败"));
+    });
 }
 
 function isEditableTarget(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+}
+
+function restoreTimelineHistory(action: "undo" | "redo") {
+  if (savingAgentEdit.value || !(action === "undo" ? canUndo.value : canRedo.value)) return;
+  timeline[action]();
+  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -397,12 +971,12 @@ function handleKeydown(event: KeyboardEvent) {
   }
   if (command && !event.shiftKey && event.key.toLowerCase() === "z") {
     event.preventDefault();
-    timeline.undo();
+    restoreTimelineHistory("undo");
     return;
   }
   if (command && event.shiftKey && event.key.toLowerCase() === "z") {
     event.preventDefault();
-    timeline.redo();
+    restoreTimelineHistory("redo");
     return;
   }
   if (event.shiftKey && event.key.toLowerCase() === "s") {
@@ -430,8 +1004,156 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-onMounted(() => { void timeline.load(); void loadEffects(); });
+const timelineActive = ref(false);
+const legacyTimelineSelected = ref(false);
+function showLegacyTimeline() {
+  if (openFilmRequest) openFilmRequest.stayOnLegacyTimeline = true;
+  legacyTimelineSelected.value = true;
+  openFilmUrl.value = "";
+  studioEditSelection.value = undefined;
+}
+let timelineOperations = new AbortController();
+onActivated(() => { timelineActive.value = true; });
+onDeactivated(() => {
+  timelineActive.value = false;
+  timelineOperations.abort();
+  timelineOperations = new AbortController();
+});
+onScopeDispose(() => timelineOperations.abort());
+watch([timelineActive, openFilmAvailable, timeline.ready], ([active, available, ready]) => {
+  if (!active || !available || !ready || openFilmUrl.value || legacyTimelineSelected.value || openFilmLoading.value) return;
+  // 旧工程先显示已有素材和轨道，用户可使用原有入口打开内嵌编辑器或迁移。
+  if (marketTemplateVisible.value || route.query.template || timeline.error.value || studioDraft.value || assets.value.length || tracks.value.some(track => track.clips.length)) return;
+  openStudio();
+}, { flush: "post" });
+onMounted(() => { void loadDeskLayout(); void timeline.load(); void loadEffects(); });
 onScopeDispose(() => timeline.dispose());
+
+const savingAgentEdit = ref(false);
+function embeddedTimelineAvailable() {
+  return timelineActive.value && timeline.ready.value && !timeline.error.value && !openFilmUrl.value && !openFilmLoading.value;
+}
+
+async function callEmbeddedTimeline(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
+  const directory = props.directory;
+  const operationSignal = signal ? AbortSignal.any([signal, timelineOperations.signal]) : timelineOperations.signal;
+  const checkContext = () => {
+    operationSignal.throwIfAborted();
+    if (!embeddedTimelineAvailable() || directory !== props.directory || directory !== workspaceStore.project?.directory) {
+      throw new Error("请在当前项目打开内置时间线");
+    }
+  };
+  checkContext();
+  if (request.name === "readTimeline") {
+    const { offset = 0 } = request.args;
+    if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) throw new Error("时间线分页位置无效");
+    const clips = tracks.value.flatMap(track => track.clips.map(clip => ({
+      id: clip.id, kind: clip.kind, source: clip.source, trackId: track.id, trackName: track.name,
+      trackHidden: track.hidden, trackMuted: track.muted, timelineStart: clip.timelineStart,
+      timelineEnd: clip.timelineStart + clip.timelineDuration, inPoint: clip.inPoint, outPoint: clip.outPoint,
+      speed: clip.speed, volume: clip.volume,
+    }))).sort((a, b) => a.timelineStart - b.timelineStart);
+    const pageSize = 40;
+    return { duration: duration.value, playhead: playhead.value,
+      selectedClip: clips.find(clip => clip.id === selection.value?.clipId) ?? null,
+      clips: clips.slice(offset, offset + pageSize), nextOffset: offset + pageSize < clips.length ? offset + pageSize : null };
+  }
+
+  if (busy.value || savingAgentEdit.value) throw new Error("剪辑工程正在处理，请稍后重试");
+  if (request.name === "exportTimelineMp4") {
+    const snapshot = JSON.stringify(project.value);
+    const confirmed = await ElMessageBox.confirm(translate("导出 MP4"), translate("确认导出当前时间线")).then(() => true, () => false);
+    if (!confirmed) return { status: "cancelled" };
+    checkContext();
+    if (busy.value || savingAgentEdit.value || snapshot !== JSON.stringify(project.value)) throw new Error("剪辑状态已变化，请重新读取时间线");
+    savingAgentEdit.value = true;
+    try {
+      await timeline.flushSave();
+      checkContext();
+      const saved = JSON.parse(snapshot) as typeof project.value;
+      const files = useWorkspaceFiles(directory);
+      await files.mkdir("exports").catch(() => {});
+      const base = `exports/口播快剪-${crypto.randomUUID()}`;
+      const outputPath = `${base}.mp4`;
+      const credits = await exportTimeline(saved, { directory, outputPath, width: saved.width, height: saved.height,
+        videoBitrate: "8M", embedSubtitles: true, signal: operationSignal });
+      if (saved.style) await files.writeJson(`${base}.style.json`, saved.style, true);
+      if (credits.length) await files.writeJson(`${base}.credits.json`, credits, true);
+      workspaceStore.updateProjectMetadata(directory, { status: "exported" });
+      return { status: "exported", outputPath };
+    } finally { savingAgentEdit.value = false; }
+  }
+  const { clipId, start, end, volume, mode } = request.args;
+  const expected = tracks.value.flatMap(track => track.clips).find(clip => clip.id === clipId);
+  if (!expected || (expected.kind !== "video" && expected.kind !== "audio")) throw new Error("请先读取并指定视频或音频片段");
+  const selected = selection.value;
+  const name = assets.value.find(asset => asset.path === expected.source)?.name || expected.source.split(/[\\/]/).at(-1) || expected.id;
+  if (request.name === "tightenTimelineSpeech" || request.name === "subtitleTimelineSpeech" || request.name === "subtitleTimelineFromScript") {
+    const tightening = request.name === "tightenTimelineSpeech";
+    const script = request.name === "subtitleTimelineFromScript" ? request.args.script : undefined;
+    const validateClip = () => {
+      checkContext();
+      if (selection.value !== selected || !tracks.value.some(track => track.clips.includes(expected))) {
+        throw new Error("剪辑状态已变化，请重新读取时间线");
+      }
+      const end = expected.timelineStart + expected.timelineDuration;
+      if (tracks.value.some(track => track.type === "subtitle" && track.clips.some(clip =>
+        clip.timelineStart < end && clip.timelineStart + clip.timelineDuration > expected.timelineStart))) {
+        throw new Error("片段区间已有字幕，请先手动处理字幕");
+      }
+      if (tightening && (expected.inPoint !== 0 || expected.speed !== 1 || Math.abs(expected.outPoint - expected.sourceDuration) > 0.001)) {
+        throw new Error("请先选择未裁切且未变速的口播片段");
+      }
+    };
+    if (tightening && mode !== "tighten" && mode !== "speedUp") throw new Error("口播处理模式无效");
+    validateClip();
+    const title = tightening ? translate(mode === "speedUp" ? "加速停顿" : "剪沉默") : translate(request.name === "subtitleTimelineFromScript" ? "按文稿生成字幕" : "识别字幕");
+    if (request.name === "subtitleTimelineFromScript" && (typeof script !== "string" || !script.trim() || script.length > 5000)) throw new Error("文稿长度需为 1–5000 字");
+    const confirmed = await ElMessageBox.confirm(request.name === "subtitleTimelineFromScript" ? `${
+      `${name}\n\n${String(script).trim().slice(0, 120)}${String(script).trim().length > 120 ? "…" : ""}`}` : name, title).then(() => true, () => false);
+    if (!confirmed) return { status: "cancelled", clipId: expected.id };
+    validateClip();
+    if (busy.value || savingAgentEdit.value) throw new Error("剪辑工程正在处理，请稍后重试");
+    savingAgentEdit.value = true;
+    try {
+      const result = tightening && (mode === "tighten" || mode === "speedUp")
+        ? await timeline.silenceEdit(mode, expected.id, operationSignal, validateClip)
+        : request.name === "subtitleTimelineFromScript"
+          ? await timeline.subtitleFromScript(expected.id, String(script), operationSignal, validateClip)
+          : await timeline.generateSubtitles(expected.id, operationSignal, validateClip);
+      return { status: "silenceCount" in result && !result.silenceCount ? "unchanged" : "saved", clipId: expected.id, ...result };
+    } finally { savingAgentEdit.value = false; }
+  }
+  let edit: { start: number; end: number } | { volume: number };
+  let title: string;
+  let label: string;
+  if (request.name === "trimTimelineClip") {
+    if (typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end)
+      || start < expected.inPoint || end > expected.outPoint || end <= start) throw new Error("保留范围必须位于片段的当前源入点与出点之间");
+    edit = { start, end };
+    title = translate("确认裁切剪辑视频片段（源素材时间）");
+    label = `${start}–${end} s`;
+  } else if (request.name === "setTimelineClipVolume") {
+    if (typeof volume !== "number" || !Number.isFinite(volume) || volume < 0 || volume > 2) throw new Error("剪辑片段音量无效");
+    edit = { volume };
+    title = translate("确认修改剪辑片段音量");
+    label = `${Math.round(volume * 100)}%`;
+  } else throw new Error("内置时间线操作不存在");
+  const trackName = tracks.value.find(track => track.clips.includes(expected))?.name;
+  const confirmed = await ElMessageBox.confirm(`${trackName ?? ""} · ${name} · ${expected.timelineStart} s → ${label}`, title).then(() => true, () => false);
+  if (!confirmed) return { status: "cancelled", clipId: expected.id };
+  checkContext();
+  if (busy.value || savingAgentEdit.value) throw new Error("剪辑工程正在处理，请稍后重试");
+  savingAgentEdit.value = true;
+  try {
+    const clip = await timeline.saveAgentClipEdit(expected.id, expected, edit, () => {
+      checkContext();
+      if (busy.value || selection.value !== selected) throw new Error("剪辑状态已变化，请重新读取时间线");
+    });
+    return { status: "saved", clipId: clip.id, inPoint: clip.inPoint, outPoint: clip.outPoint,
+      timelineStart: clip.timelineStart, timelineEnd: clip.timelineStart + clip.timelineDuration, volume: clip.volume };
+  } finally { savingAgentEdit.value = false; }
+}
 
 // 剪辑→画布：把选中的视频片段交给画布建节点，不切换面板。
 function getSelectedVideo() {
@@ -444,7 +1166,17 @@ function getSelectedVideo() {
 function sendSelectedToCanvas() {
   emit("sendToCanvas");
 }
-defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo });
+// 标注入口：把当前选区描述写回输入栏，Agent 据此定位片段或区间。
+function annotateSelection(kind: "region" | "range" | "sentence") {
+  const clip = selectedClip.value;
+  const stamp = formatTime(playhead.value);
+  if (kind === "sentence") return clip?.text ? `【文字稿句子 · ${stamp}】${clip.text}` : `【文字稿句子 · ${stamp}】`;
+  if (kind === "region") return clip ? `【画面区域 · ${stamp} · 片段 ${clip.id.slice(-6)}】` : `【画面区域 · ${stamp}】`;
+  const end = Math.min(duration.value, playhead.value + 3);
+  return `【时间线区间 · ${stamp}–${formatTime(end)}】`;
+}
+
+defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, sendProjectVideo, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline, annotateSelection });
 </script>
 
 <style scoped lang="scss">
@@ -457,35 +1189,51 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding-top: 52px;
   overflow: hidden;
+  container: timelineWorkspace / inline-size;
   background: var(--el-bg-color);
 
+  .timelineError {
+    margin: 0;
+    padding: 8px 14px;
+    color: var(--el-color-danger);
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  .embeddedEditor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--el-bg-color);
+
+    .studioTransfer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--el-border-color-lighter);
+    }
+
+    .editorFrame {
+      display: block;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      border: 0;
+    }
+  }
+
   .topBar {
+    position: relative;
+    z-index: 7;
     display: flex;
     align-items: center;
     gap: 12px;
-    flex: 0 0 calc(48px + var(--titlebarInset, 0px));
-    // 桌面端 macOS 隐藏标题栏时，顶栏为红绿灯按钮让出空间。
-    padding: var(--titlebarInset, 0px) 14px 0;
+    flex: 0 0 44px;
+    padding: 0 14px;
     border-bottom: 1px solid var(--el-border-color-lighter);
-
-    .backButton {
-      display: grid;
-      flex-shrink: 0;
-      place-items: center;
-      width: 28px;
-      height: 28px;
-      color: var(--el-text-color-regular);
-      background: transparent;
-      border: 0;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: background-color .15s ease, color .15s ease;
-
-      &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
-      &:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--color-border-2); }
-    }
 
     .projectName {
       flex: 1;
@@ -516,6 +1264,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       align-items: center;
       gap: 10px;
 
+
       .actionGroup {
         display: flex;
         gap: 2px;
@@ -544,51 +1293,152 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   .timelineBody {
     display: flex;
     flex: 1;
+    flex-direction: column;
     min-height: 0;
 
-    .leftPane {
+    .deskRow {
       display: flex;
-      flex-direction: column;
-      flex: 0 0 240px;
+      flex: 1;
+      min-height: 0;
       min-width: 0;
+    }
 
-      .leftTabs {
-        display: flex;
-        flex: 0 0 32px;
-        border-bottom: 1px solid var(--el-border-color-lighter);
+    .paneTabs {
+      display: flex;
+      flex: 0 0 34px;
+      gap: 2px;
+      align-items: center;
+      min-width: 0;
+      padding: 0 6px;
+      background: var(--el-bg-color);
+      border-bottom: 1px solid var(--el-border-color-lighter);
 
-        .leftTab {
-          flex: 1;
-          border: 0;
-          background: transparent;
-          color: var(--el-text-color-secondary);
-          font-size: 12px;
-          cursor: pointer;
+      .paneTab {
+        flex: 0 1 auto;
+        min-width: 0;
+        height: 24px;
+        padding: 0 8px;
+        overflow: hidden;
+        color: var(--el-text-color-secondary);
+        font: inherit;
+        font-size: 12px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        background: transparent;
+        border: 0;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: color .15s ease, background-color .15s ease;
 
-          &.active {
-            color: var(--el-color-primary);
-            box-shadow: inset 0 -2px 0 var(--el-color-primary);
-          }
-        }
+        &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+        &.active { color: var(--el-text-color-primary); font-weight: 600; background: var(--el-fill-color); }
+        &:disabled { cursor: not-allowed; opacity: .45; }
+        em { margin-left: 4px; padding: 0 4px; color: var(--el-text-color-placeholder); font-size: 10px; font-style: normal; background: var(--el-fill-color-dark); border-radius: 4px; }
       }
 
-      .assetPane {
-        flex: 1;
-        min-width: 0;
-        min-height: 0;
+      .paneTitle { padding: 0 4px 0 8px; color: var(--el-text-color-secondary); font-size: 12px; }
+      .paneSource { flex: 1; min-width: 0; padding-right: 8px; overflow: hidden; color: var(--el-text-color-placeholder); font-size: 11.5px; font-style: normal; text-align: end; white-space: nowrap; text-overflow: ellipsis; }
+    }
+
+    .leftPane, .rightPane {
+      display: flex;
+      flex-direction: column;
+      flex: 0 0 auto;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .leftPane { max-width: 46%; }
+    .rightPane { max-width: 46%; }
+
+    .assetPane { flex: 1; min-width: 0; min-height: 0; }
+    .mediaPane { border-inline-end: 0; }
+
+    .libraryPane {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      overflow: auto;
+    }
+
+    .paneEmpty { margin: 0; padding: 14px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+
+    .paneSplitter {
+      position: relative;
+      flex: 0 0 6px;
+      cursor: col-resize;
+      background: transparent;
+      border-inline-start: 1px solid var(--el-border-color-lighter);
+      touch-action: none;
+
+      &:after {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: -2px;
+        width: 4px;
+        border-radius: 2px;
+        transition: background-color .15s ease;
+      }
+
+      &:hover:after, &:focus-visible:after { background: var(--el-color-primary-light-5); }
+      &:focus-visible { outline: none; }
+    }
+
+    .previewAction { flex: 0 0 auto; height: 22px; margin: 0 2px 0 0; padding: 0 8px; }
+    .previewClose { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; color: var(--el-text-color-secondary); background: transparent; border: 0; border-radius: 5px; cursor: pointer; &:hover { background: var(--el-fill-color-light); } }
+
+    .libraryPreview {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 8px;
+      justify-content: center;
+      min-height: 0;
+      padding: 24px;
+      background: linear-gradient(160deg, var(--el-fill-color-light), var(--el-bg-color));
+
+      .libraryPreviewName { margin: 0; color: var(--el-text-color-primary); font-size: 17px; font-weight: 700; }
+      .libraryPreviewSummary { margin: 0; color: var(--el-text-color-regular); font-size: 12.5px; line-height: 1.65; }
+      .libraryPreviewHint { margin: 0; color: var(--el-text-color-placeholder); font-size: 11.5px; line-height: 1.6; }
+    }
+
+    .previewColumn {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+
+      .previewFrame { display: flex; flex: 1; min-height: 0; min-width: 0; }
+      .previewPane { flex: 1; min-height: 0; }
+    }
+
+    &.portraitPreview .previewFrame {
+      align-items: center;
+      justify-content: center;
+
+      .previewPane {
+        flex: 0 1 auto;
+        height: 100%;
+        aspect-ratio: 9 / 16;
+        max-width: 100%;
+        border: 1px solid var(--el-border-color-lighter);
+        border-radius: 8px;
+        overflow: hidden;
       }
     }
 
-    .centerPane {
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-width: 0;
+    .propertyPane { flex: 1; min-width: 0; min-height: 0; }
 
-      .previewPane {
-        flex: 1;
-        min-height: 180px;
-      }
+    .timelineArea {
+      display: flex;
+      flex: 0 0 auto;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      border-top: 1px solid var(--el-border-color-lighter);
 
       .toolbar {
         display: flex;
@@ -596,20 +1446,18 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         gap: 2px;
         flex: 0 0 36px;
         padding: 0 8px;
-        border-top: 1px solid var(--el-border-color-lighter);
+        overflow-x: auto;
         border-bottom: 1px solid var(--el-border-color-lighter);
 
-        .toolButton {
-          margin-left: 0;
-          padding: 5px;
-        }
+        .toolButton { flex-shrink: 0; margin-left: 0; padding: 5px; }
       }
 
       .timelineScroll {
         flex: 0 0 300px;
         min-height: 0;
         overflow: auto;
-        background: var(--color-dark);
+        // 轨道不足一屏时留面板底色，避免底部出现整块黑区。
+        background: var(--el-bg-color);
 
         .timelineInner {
           position: relative;
@@ -639,60 +1487,37 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       }
     }
 
-    .propertyPane {
-      flex: 0 0 260px;
-      min-width: 0;
-    }
-
-    .propertyToggle {
-      position: absolute;
-      top: 50%;
-      right: 0;
-      z-index: 3;
-      margin-left: 0;
-    }
+    &.timelineTall .timelineArea .timelineScroll { flex-basis: 56vh; }
   }
 
-  .emptyOverlay {
-    position: absolute;
-    inset: 0;
-    z-index: 6;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: color-mix(in srgb, var(--el-bg-color) 72%, transparent);
-    backdrop-filter: blur(2px);
+  @container timelineWorkspace (max-width: 760px) {
+    .topBar .projectName { min-width: 96px; }
+    .topBar .topActions { min-width: 0; overflow-x: auto; }
+    .topBar .topActions .actionGroup { flex-shrink: 0; }
 
-    .emptyCard {
-      padding: 28px 34px;
-      border: 1px dashed var(--el-border-color);
-      border-radius: 12px;
-      text-align: center;
-
-      .emptyTitle {
-        margin: 0 0 6px;
-        font-size: 16px;
-        font-weight: 600;
+    .timelineBody {
+      .deskRow {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+        overflow-y: auto;
       }
-    .emptyActions {
-      display: flex;
-      justify-content: center;
-      gap: 8px;
-      margin-top: 12px;
-    }
 
-    .emptyHint {
-      margin: 10px 0 0;
-      color: var(--el-text-color-secondary);
-      font-size: 12px;
-    }
-
-      .emptyTip {
-        margin: 0 0 16px;
-        color: var(--el-text-color-secondary);
-        font-size: 13px;
-      }
+      .previewColumn { grid-column: 1 / -1; grid-row: 1; min-height: min(32dvh, 280px); }
+      .paneSplitter { display: none; }
+      .leftPane, .rightPane { width: auto !important; max-width: none; height: min(26dvh, 220px); }
+      .timelineArea .timelineScroll { flex-basis: min(30dvh, 240px); }
+      &.timelineTall .timelineArea .timelineScroll { flex-basis: min(46dvh, 360px); }
     }
   }
+}
+
+:global(.layoutItem) {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+
+  &.checked::before { content: "✓"; color: var(--el-color-primary); font-size: 12px; }
+  em { margin-left: 4px; color: var(--el-text-color-secondary); font-size: 11px; font-style: normal; }
 }
 </style>
