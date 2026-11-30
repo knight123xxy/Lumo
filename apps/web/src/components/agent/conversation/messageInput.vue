@@ -25,11 +25,6 @@
       @keydown.up.prevent="setSenderHeight((sender?.chatElement.rollBox.clientHeight ?? 44) + 16)"
       @keydown.down.prevent="setSenderHeight((sender?.chatElement.rollBox.clientHeight ?? 44) - 16)" />
     <attachmentList v-if="draftAttachments.length" class="draftAttachments" :attachments="draftAttachments" :directory="directory" removable restorable :disabled="locked" @remove="draftAttachments.splice($event, 1)" @restore="restoreTextAttachment" />
-    <recipeRail v-if="active && !editingId" class="draftRail" :mode="composerMode" :styleId="composerStyle" :directory="directory"
-      :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
-      @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
-      @skill="insertSkill" @annotate="startAnnotate"
-      @manageStyle="emit('manageStyle')" @browseSkills="emit('browseSkills')" />
     <div class="senderInput" @pointerdown.capture="armVoiceInput" @contextmenu="voiceActive && $event.preventDefault()" @dragstart="voiceActive && $event.preventDefault()">
       <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown"></div>
       <div v-if="voiceActive" class="voiceOverlay" role="status" aria-live="polite">
@@ -43,6 +38,13 @@
     <teleport v-for="target in draftMentionTargets" :key="target.key" :to="target.element"><mentionThumbnail v-bind="mentionThumbnailProps(target.mention)" :directory="directory"><icon-photo :size="14" /></mentionThumbnail></teleport>
     <mentionContent ref="draftMentionPreview" :mentions="draftMentions" :directory="directory" removable @remove="removeDraftMention" />
     <div class="senderActions">
+      <recipeRail v-if="active && !editingId" part="start" class="railStart" :mode="composerMode" :styleId="composerStyle" :directory="directory"
+        :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
+        @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
+        @skill="insertSkill" @annotate="startAnnotate"
+        @manageStyle="emit('manageStyle')" @browseSkills="emit('browseSkills')" />
+      <modelPopover v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" :active="active" :showReasoning="false" :disabled="disabled || running || submitting || voiceActive" />
+      <div class="senderRight">
       <div class="addMenuWrap">
         <el-button text circle :disabled="locked || running" :aria-label="translate('添加内容')" :title="translate('添加内容')" :aria-expanded="plusOpen" aria-haspopup="menu" @mousedown.prevent @click="plusOpen = !plusOpen"><icon-plus :size="18" /></el-button>
         <div v-if="plusOpen" class="addMenu" role="menu" :aria-label="translate('添加内容')">
@@ -73,11 +75,16 @@
       <input ref="attachmentInput" type="file" :accept="attachmentAccept" multiple hidden :disabled="locked || running" @change="selectAttachments" />
       <mentionMenu ref="mentionMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="mentionQuery" :editor="senderElement" :currentCanvasId="createCanvasContext?.()?.id" @open="captureMentionPosition" @select="insertMentions" @dismiss="mentionQuery = undefined" />
       <skillMenu ref="skillMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="skillQuery" :editor="senderElement" @select="selectSkill" @dismiss="skillQuery = undefined" />
-      <contextUsagePopover v-model:visible="contextMenuVisible" :usage="contextUsage" :stats="stats" :contextWindow="contextWindow" :disabled="voiceActive" />
+      <contextUsagePopover v-if="contextUsage?.tokens != null" v-model:visible="contextMenuVisible" :usage="contextUsage" :stats="stats" :contextWindow="contextWindow" :disabled="voiceActive" />
+      <recipeRail v-if="active && !editingId" part="end" class="railEnd" :mode="composerMode" :styleId="composerStyle" :directory="directory"
+        :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
+        @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
+        @skill="insertSkill" @annotate="startAnnotate"
+        @manageStyle="emit('manageStyle')" @browseSkills="emit('browseSkills')" />
       <el-button class="voiceButton" :class="{ voiceActive }" text circle :disabled="!voiceSupported || (!voiceActive && locked)" :aria-label="voiceButtonLabel" :aria-pressed="voiceActive" :title="voiceButtonLabel" @click="voiceActive ? cancelVoiceInput() : startVoiceInput()"><icon-microphone :size="18" /></el-button>
       <el-button v-if="running" class="stopButton" text circle :disabled="stopping" aria-label="停止生成" title="停止生成" @click="emit('stop')"><icon-player-stop-filled :size="14" /></el-button>
-      <modelPopover v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" :active="active" :showReasoning="false" :disabled="disabled || running || submitting || voiceActive" />
       <el-button class="sendButton" type="primary" circle :disabled="locked || (running && !!editingId)" :aria-label="sendLabel" :title="sendTitle" @click="submitDraft()"><icon-arrow-up :size="16" /></el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -804,36 +811,36 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 
     .senderActions {
       display: flex;
-      justify-content: flex-end;
+      justify-content: space-between;
       align-items: center;
-      gap: 4px;
-      padding: 2px 8px 6px;
+      gap: 2px;
+      padding: 2px 6px 6px;
 
       > .el-button {
         margin-left: 0;
       }
 
+      .senderRight {
+        display: flex;
+        flex: 0 1 auto;
+        align-items: center;
+        gap: 2px;
+        min-width: 0;
+        margin-inline-start: auto;
+      }
+
       .modelPopover {
         flex: 0 1 auto;
         min-width: 0;
-        margin-inline-start: auto;
 
         .modelButton {
           height: auto;
           min-height: 28px;
           padding-block: 4px;
 
+          // 与 ChatCut 一致：模型只显示图标与箭头，名称在弹层内可见，避免窄栏挤爆整行。
           .modelName {
-            overflow: visible;
-            text-align: end;
-            font-size: 12px;
-
-            .labelText {
-              overflow: visible;
-              overflow-wrap: anywhere;
-              white-space: normal;
-              line-height: 1.3;
-            }
+            display: none;
           }
         }
       }
@@ -872,12 +879,19 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         color: var(--el-text-color-regular);
       }
 
+      // 与 ChatCut 一致：发送为橙红圆形，是这一行唯一的实心主按钮。
       .sendButton {
         width: 34px;
         height: 34px;
         flex-shrink: 0;
         margin: 0;
+        color: #fff;
+        background: #e8825f;
         border: none;
+        box-shadow: none;
+
+        &:hover:not(.is-disabled) { background: #dd7350; }
+        &.is-disabled { color: #fff; background: #f0bda9; }
       }
     }
   }

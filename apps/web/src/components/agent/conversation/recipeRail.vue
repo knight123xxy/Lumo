@@ -1,25 +1,25 @@
 <template>
   <div class="recipeRail" :aria-label="translate('创作设置')">
-    <el-dropdown trigger="click" placement="top-start" @command="onMode">
-      <button class="modeButton" type="button" :aria-label="translate('创作模式')" :title="translate('创作模式')">
-        <component :is="modeIcon" :size="14" aria-hidden="true" />
-        <span>{{ translate(modeLabel) }}</span>
-        <icon-chevron-down :size="12" aria-hidden="true" />
-      </button>
-      <template #dropdown>
-        <el-dropdown-menu>
-          <el-dropdown-item v-for="item in modes" :key="item.id" :command="item.id">
-            <span class="railItem" :class="{ checked: mode === item.id }">{{ translate(item.label) }}<em>{{ translate(item.hint) }}</em></span>
-          </el-dropdown-item>
-        </el-dropdown-menu>
-      </template>
-    </el-dropdown>
-
-    <el-popover trigger="click" placement="top-start" :width="272" popper-class="railPopper">
+    <el-popover v-if="part !== 'end'" trigger="click" placement="top-start" :width="248" popper-class="railPopper">
       <template #reference>
-        <button class="railButton" type="button" :aria-label="translate('设计风格')" :title="translate('设计风格')">
-          <span class="swatch" :style="{ background: activeSwatch }" aria-hidden="true" />
-          <span class="railLabel">{{ activeStyleName }}</span>
+        <button class="railButton" type="button" :aria-label="translate('创作模式')" :title="translate(`创作模式：${translate(modeLabel)}`)">
+          <component :is="modeIcon" :size="17" aria-hidden="true" />
+          <icon-chevron-down :size="12" class="railCaret" aria-hidden="true" />
+        </button>
+      </template>
+      <div class="railMenu">
+        <div class="menuHead"><span>{{ translate('创作模式') }}</span></div>
+        <button v-for="item in modes" :key="item.id" class="railRow" type="button" :class="{ on: mode === item.id }" @click="onMode(item.id)">
+          <component :is="item.icon" :size="15" aria-hidden="true" />
+          <span class="railText"><b>{{ translate(item.label) }}</b><em>{{ translate(item.hint) }}</em></span>
+        </button>
+      </div>
+    </el-popover>
+
+    <el-popover v-if="part !== 'start'" trigger="click" placement="top-start" :width="268" popper-class="railPopper">
+      <template #reference>
+        <button class="railButton" type="button" :aria-label="translate('设计风格')" :title="translate(`设计风格：${activeStyleName}`)">
+          <span class="styleDot" :style="{ background: activeSwatch }" aria-hidden="true" />
         </button>
       </template>
       <div class="railMenu">
@@ -27,47 +27,45 @@
           <span>{{ translate('设计风格') }}</span>
           <button class="menuAction" type="button" @click="emit('manageStyle')">{{ translate('新建') }}</button>
         </div>
-        <button v-for="item in styleChoices" :key="item.slug" class="styleRow" type="button" :class="{ on: item.slug === styleId }" @click="onStyle(item.slug)">
+        <button v-for="item in styleChoices" :key="item.slug" class="railRow" type="button" :class="{ on: item.slug === styleId }" @click="onStyle(item.slug)">
           <span class="styleChip" :style="{ background: item.swatch }" aria-hidden="true" />
-          <span class="styleText"><b>{{ item.name }}</b><em>{{ item.summary }}</em></span>
+          <span class="railText"><b>{{ item.name }}</b><em>{{ item.summary }}</em></span>
         </button>
         <div class="menuFoot"><button class="menuAction" type="button" @click="emit('manageStyle')">{{ translate('浏览全部风格') }}</button></div>
       </div>
     </el-popover>
 
-    <el-popover trigger="click" placement="top-start" :width="272" popper-class="railPopper" @show="loadSkills">
+    <el-popover v-if="part !== 'start'" trigger="click" placement="top-start" :width="268" popper-class="railPopper" @show="loadSkills">
       <template #reference>
         <button class="railButton" type="button" :aria-label="translate('使用技能')" :title="translate('使用技能')">
-          <icon-sparkles :size="15" aria-hidden="true" />
-          <span class="railLabel">{{ translate('技能') }}</span>
+          <icon-book :size="17" aria-hidden="true" />
         </button>
       </template>
       <div class="railMenu">
         <div class="menuHead"><span>{{ translate('技能') }}</span><em>{{ translate('点击插入') }}</em></div>
-        <label class="skillSearch">
+        <label class="railSearch">
           <icon-search :size="13" aria-hidden="true" />
           <input v-model="skillQuery" type="search" :placeholder="translate('搜索技能')" :aria-label="translate('搜索技能')" />
         </label>
-        <button v-for="item in filteredSkills" :key="item.name" class="skillRow" type="button" @click="onSkill(item.name)">
-          <icon-sparkles :size="14" aria-hidden="true" />
-          <span class="skillText"><b>{{ item.displayName || item.name }}</b><em>{{ item.description }}</em></span>
+        <button v-for="item in filteredSkills" :key="item.name" class="railRow" type="button" @click="onSkill(item.name)">
+          <icon-book :size="15" aria-hidden="true" />
+          <span class="railText"><b>{{ item.displayName || item.name }}</b><em>{{ item.description }}</em></span>
         </button>
-        <p v-if="!filteredSkills.length" class="skillEmpty">{{ translate(skillsLoading ? '正在加载技能…' : skills.length ? '没有匹配的技能' : '暂无可用技能') }}</p>
+        <p v-if="!filteredSkills.length" class="railEmpty">{{ translate(skillsLoading ? '正在加载技能…' : skills.length ? '没有匹配的技能' : '暂无可用技能') }}</p>
         <div class="menuFoot"><button class="menuAction" type="button" @click="emit('browseSkills')">{{ translate('浏览全部 Skill') }}</button></div>
       </div>
     </el-popover>
 
-    <el-popover trigger="click" placement="top-start" :width="184" popper-class="railPopper">
+    <el-popover v-if="part !== 'start'" trigger="click" placement="top-start" :width="184" popper-class="railPopper">
       <template #reference>
-        <button class="railButton" type="button" :disabled="!annotatable" :aria-label="translate('标注')" :title="translate('标注')">
-          <icon-crop :size="15" aria-hidden="true" />
-          <span class="railLabel">{{ translate('标注') }}</span>
+        <button class="railButton annotate" type="button" :disabled="!annotatable" :aria-label="translate('标注')" :title="translate('标注选区')">
+          <icon-crop :size="17" aria-hidden="true" />
         </button>
       </template>
       <div class="railMenu">
-        <button class="annotateRow" type="button" :disabled="!canRegion" @click="onAnnotate('region')">{{ translate('选画面区域') }}</button>
-        <button class="annotateRow" type="button" :disabled="!canRange" @click="onAnnotate('range')">{{ translate('选时间线区间') }}</button>
-        <button class="annotateRow" type="button" :disabled="!canSentence" @click="onAnnotate('sentence')">{{ translate('选文字稿句子') }}</button>
+        <button class="railRow" type="button" :disabled="!canRegion" @click="onAnnotate('region')"><span class="railText"><b>{{ translate('选画面区域') }}</b></span></button>
+        <button class="railRow" type="button" :disabled="!canRange" @click="onAnnotate('range')"><span class="railText"><b>{{ translate('选时间线区间') }}</b></span></button>
+        <button class="railRow" type="button" :disabled="!canSentence" @click="onAnnotate('sentence')"><span class="railText"><b>{{ translate('选文字稿句子') }}</b></span></button>
       </div>
     </el-popover>
   </div>
@@ -76,14 +74,14 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import axios from "axios";
-import { ElDropdown, ElDropdownItem, ElDropdownMenu, ElPopover } from "element-plus";
+import { ElPopover } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
-import { IconChevronDown, IconCrop, IconMovie, IconPhoto, IconSearch, IconSparkles } from "@tabler/icons-vue";
+import { IconBook, IconChevronDown, IconCrop, IconMovie, IconPhoto, IconSearch, IconSparkles } from "@tabler/icons-vue";
 import { styleGroups } from "@/pages/workspace/panels/timeline/videoStyles";
 
 export type ComposerMode = "agent" | "image" | "video";
 const props = defineProps<{
-  mode: ComposerMode; styleId?: string; directory?: string;
+  mode: ComposerMode; styleId?: string; directory?: string; part?: "start" | "end";
   canRegion: boolean; canRange: boolean; canSentence: boolean;
 }>();
 const emit = defineEmits<{
@@ -92,17 +90,16 @@ const emit = defineEmits<{
   manageStyle: []; browseSkills: [];
 }>();
 
-const modes: { id: ComposerMode; label: string; hint: string }[] = [
-  { id: "agent", label: "Agent", hint: "对话里改片" },
-  { id: "image", label: "图片生成", hint: "出图再入轨" },
-  { id: "video", label: "视频生成", hint: "出片再入轨" },
-];
-const modeLabel = computed(() => modes.find(item => item.id === props.mode)?.label ?? "Agent");
-const modeIcon = computed(() => props.mode === "image" ? IconPhoto : props.mode === "video" ? IconMovie : IconSparkles);
+const modes = computed(() => [
+  { id: "agent" as const, label: "Agent", hint: "对话里改片", icon: IconSparkles },
+  { id: "image" as const, label: "图片生成", hint: "出图再入轨", icon: IconPhoto },
+  { id: "video" as const, label: "视频生成", hint: "出片再入轨", icon: IconMovie },
+]);
+const modeLabel = computed(() => modes.value.find(item => item.id === props.mode)?.label ?? "Agent");
+const modeIcon = computed(() => modes.value.find(item => item.id === props.mode)?.icon ?? IconSparkles);
 const skillQuery = ref("");
 const skills = ref<{ name: string; displayName: string; description: string }[]>([]);
 const skillsLoading = ref(false);
-const annotatable = computed(() => props.canRegion || props.canRange || props.canSentence);
 
 // 六种首批配色主题，按风格分组的首项取色，够区分即可。
 const styleChoices = computed(() => {
@@ -112,11 +109,12 @@ const styleChoices = computed(() => {
   })));
 });
 const activeStyleName = computed(() => styleChoices.value.find(item => item.slug === props.styleId)?.name ?? translate("精选"));
-const activeSwatch = computed(() => styleChoices.value.find(item => item.slug === props.styleId)?.swatch ?? "var(--el-color-primary)");
+const activeSwatch = computed(() => styleChoices.value.find(item => item.slug === props.styleId)?.swatch ?? "conic-gradient(#e0793f 0 34%, #1f1f1f 34% 100%)");
 const filteredSkills = computed(() => {
   const keyword = skillQuery.value.trim().toLowerCase();
   return skills.value.filter(item => !keyword || `skill:${item.name} ${item.displayName} ${item.description}`.toLowerCase().includes(keyword)).slice(0, 8);
 });
+const annotatable = computed(() => props.canRegion || props.canRange || props.canSentence);
 
 // 与 skillMenu 共用 /api/agent/skills，只在这里取一次。
 async function loadSkills() {
@@ -130,63 +128,58 @@ async function loadSkills() {
   } catch { skills.value = []; } finally { skillsLoading.value = false; }
 }
 
-function onMode(command: string) { emit("update:mode", command as ComposerMode); }
+function onMode(command: ComposerMode) { emit("update:mode", command); }
 function onStyle(command: string) { emit("update:styleId", command); }
 function onSkill(command: string) { skillQuery.value = ""; emit("skill", command); }
-function onAnnotate(command: string) { emit("annotate", command as "region" | "range" | "sentence"); }
+function onAnnotate(command: "region" | "range" | "sentence") { emit("annotate", command); }
 </script>
 
 <style scoped lang="scss">
 .recipeRail {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex: 0 0 auto;
+  gap: 2px;
   align-items: center;
-  padding: 0 0 6px;
 
-  .modeButton,
   .railButton {
     display: inline-flex;
-    flex: 0 0 auto;
-    gap: 5px;
+    gap: 1px;
     align-items: center;
-    height: 26px;
-    padding: 0 8px;
+    height: 30px;
+    padding: 0 5px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 12px;
     background: transparent;
-    border: 1px solid var(--el-border-color-lighter);
+    border: 0;
     border-radius: 8px;
     cursor: pointer;
 
     &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
-    &:disabled { opacity: .45; cursor: not-allowed; }
+    &:disabled { opacity: .38; cursor: not-allowed; }
+    &.annotate { color: var(--el-color-primary); }
   }
 
-  .modeButton { color: var(--el-color-primary); border-color: var(--el-color-primary-light-7); background: var(--el-color-primary-light-9); }
-  .swatch { width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%); }
+  .railCaret { color: var(--el-text-color-placeholder); }
+  .styleDot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+  }
 }
 
-:global(.railItem) {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 1px;
+:global(.railPopper) {
+  padding: 4px !important;
+  border-radius: 12px !important;
 
-  em { color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; }
-  &.checked::before { content: "✓"; margin-inline-end: 4px; color: var(--el-color-primary); }
-}
-
-:global(.railMenu) {
-  width: 268px;
-  max-height: 340px;
-  overflow-y: auto;
+  .railMenu { display: flex; flex-direction: column; }
 
   .menuHead {
     display: flex;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
-    padding: 2px 10px 6px;
+    padding: 4px 8px 6px;
     color: var(--el-text-color-secondary);
     font-size: 11.5px;
 
@@ -195,34 +188,36 @@ function onAnnotate(command: string) { emit("annotate", command as "region" | "r
 
   .menuAction { color: var(--el-color-primary); font: inherit; font-size: 11.5px; background: transparent; border: 0; cursor: pointer; }
 
-  .styleRow, .skillRow {
+  .railRow {
     display: flex;
     gap: 8px;
     align-items: flex-start;
     width: 100%;
-    padding: 6px 10px;
+    padding: 6px 8px;
     color: var(--el-text-color-regular);
     font: inherit;
     font-size: 12px;
     text-align: start;
     background: transparent;
     border: 0;
+    border-radius: 8px;
     cursor: pointer;
 
-    &:hover { background: var(--el-fill-color-light); }
+    &:hover:not(:disabled) { background: var(--el-fill-color-light); }
     &.on { background: var(--el-fill-color); }
+    &:disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
   }
 
   .styleChip { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 2px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%); }
-  .styleText, .skillText { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-  .styleText b, .skillText b { color: var(--el-text-color-primary); font-size: 12px; font-weight: 600; }
-  .styleText em, .skillText em { display: -webkit-box; overflow: hidden; color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .railText { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .railText b { color: inherit; font-size: 12px; font-weight: 600; }
+  .railText em { display: -webkit-box; overflow: hidden; color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
-  .skillSearch {
+  .railSearch {
     display: flex;
     gap: 5px;
     align-items: center;
-    margin: 0 10px 6px;
+    margin: 0 8px 6px;
     padding: 3px 7px;
     color: var(--el-text-color-placeholder);
     background: var(--el-fill-color-light);
@@ -231,23 +226,7 @@ function onAnnotate(command: string) { emit("annotate", command as "region" | "r
     input { flex: 1; min-width: 0; color: var(--el-text-color-primary); font: inherit; font-size: 12px; background: transparent; border: 0; outline: none; }
   }
 
-  .annotateRow {
-    display: block;
-    width: 100%;
-    padding: 7px 10px;
-    color: var(--el-text-color-regular);
-    font: inherit;
-    font-size: 12px;
-    text-align: start;
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-
-    &:hover:not(:disabled) { background: var(--el-fill-color-light); }
-    &:disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
-  }
-
-  .skillEmpty { margin: 6px 10px; color: var(--el-text-color-placeholder); font-size: 11.5px; }
-  .menuFoot { padding: 4px 10px 2px; border-top: 1px solid var(--el-border-color-lighter); }
+  .railEmpty { margin: 6px 8px; color: var(--el-text-color-placeholder); font-size: 11.5px; }
+  .menuFoot { padding: 4px 8px 2px; border-top: 1px solid var(--el-border-color-lighter); }
 }
 </style>
