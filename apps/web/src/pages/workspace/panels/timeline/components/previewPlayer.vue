@@ -2,6 +2,16 @@
   <div class="previewPlayer">
     <div class="previewStage" :style="{ '--previewZoom': zoom }">
       <video
+        v-for="layer in underlayList"
+        :key="layer.id"
+        :ref="element => setUnderlayRef(layer.id, element as HTMLVideoElement | null)"
+        class="previewVideo underlayVideo"
+        :src="underlaySources[layer.id]"
+        muted
+        playsinline
+        @loadedmetadata="syncUnderlay(layer)"
+        @error="frameReady = false" />
+      <video
         v-if="currentClip"
         ref="videoRef"
         class="previewVideo"
@@ -12,7 +22,7 @@
         @timeupdate="onTimeUpdate"
         @play="$emit('updatePlaying', true)"
         @pause="$emit('updatePlaying', false)"
-        @ended="$emit('updatePlaying', false)" />
+        @ended="stopAtLayerEnd" />
       <effectPreview v-for="effect in effects" :key="effect.id" :clip="effect" :directory="directory" :playhead="playhead" :playing="playing" :previewSpeed="previewSpeed" :zoom="zoom" :aspect="aspect" />
       <div class="markTools">
         <button v-for="entry in markTools" :key="entry.id" type="button" :disabled="!canCapture" :aria-label="translate(entry.label)" :title="translate(entry.label)" @click="startAnnotation(entry.id)"><component :is="entry.icon" :size="16" /></button>
@@ -53,16 +63,45 @@ export interface PreviewClip {
 const props = defineProps<{
   directory: string;
   clip: PreviewClip | null;
+  underlays?: PreviewClip[];
   effects: TimelineClip[];
   aspect: number;
   playhead: number;
   playing: boolean;
   fps: number;
+  duration: number;
 }>();
 
 const emit = defineEmits<{ updatePlayhead: [seconds: number]; updatePlaying: [playing: boolean]; annotation: [text: string, image: File] }>();
 
 const videoRef = ref<HTMLVideoElement>();
+// 下层视频轨：按轨道顺序叠在主视频之下，只出画面不出声音。
+const underlayList = computed(() => props.underlays ?? []);
+const underlaySources = ref<Record<string, string>>({});
+const underlayElements = new Map<string, HTMLVideoElement>();
+function setUnderlayRef(id: string, element: HTMLVideoElement | null) {
+  if (element) underlayElements.set(id, element);
+  else underlayElements.delete(id);
+}
+function underlaySourceTime(layer: PreviewClip) {
+  return layer.inPoint + Math.max(0, props.playhead - layer.timelineStart) * layer.speed;
+}
+function syncUnderlay(layer: PreviewClip) {
+  const element = underlayElements.get(layer.id);
+  const target = underlaySourceTime(layer);
+  if (element && Number.isFinite(target) && Math.abs(element.currentTime - target) > 0.05) element.currentTime = target;
+}
+watch([() => underlayList.value.map(layer => `${layer.id}:${layer.source}`).join("|"), () => props.directory], (_, __, cleanup) => {
+  const handles = underlayList.value.map(layer => {
+    const handle = useWorkspaceFiles(props.directory).acquireUrl(layer.source);
+    void handle.url.then(url => { underlaySources.value = { ...underlaySources.value, [layer.id]: url }; }).catch(() => {});
+    return handle;
+  });
+  const keep = new Set(underlayList.value.map(layer => layer.id));
+  underlaySources.value = Object.fromEntries(Object.entries(underlaySources.value).filter(([id]) => keep.has(id)));
+  cleanup(() => handles.forEach(handle => handle.release()));
+}, { immediate: true });
+watch([() => props.playhead, () => props.playing], () => { if (!props.playing) underlayList.value.forEach(syncUnderlay); }, { immediate: true });
 const src = ref("");
 const zoom = ref(1);
 const previewSpeed = ref(1);
@@ -70,6 +109,8 @@ const currentClip = computed(() => props.clip);
 const timeLabel = computed(() => formatTime(props.playhead, props.fps));
 const markTools = [{ id: "box", label: "框选", icon: IconSquareDashed }, { id: "brush", label: "画笔", icon: IconBrush }] as const;
 const frameReady = ref(false);
+// 记录已经完成播放头定位的片段，避免未定位的新元素回写时间。
+const syncedClipId = ref<string>();
 const snapshot = shallowRef<{ frame: HTMLCanvasElement; tool: "box" | "brush"; time: number; sourceTime: number; clipId: string; fps: number }>();
 const canCapture = computed(() => !!props.clip && !!src.value && frameReady.value && !props.effects.length && !snapshot.value);
 function cancelAnnotation() { snapshot.value = undefined; }
@@ -103,6 +144,7 @@ defineExpose({ canCapture, startAnnotation, cancelAnnotation });
 watch([() => props.clip?.source, () => props.directory], ([source, directory], _, cleanup) => {
   src.value = "";
   frameReady.value = false;
+  syncedClipId.value = undefined;
   if (!source) return;
   const handle = useWorkspaceFiles(directory).acquireUrl(source);
   let active = true;
@@ -132,10 +174,25 @@ watch([() => props.playhead, () => currentClip.value?.inPoint], () => {
   if (Math.abs(video.currentTime - sourceTime) > 0.05) video.currentTime = sourceTime;
 });
 
+// ACT: 预览以最上层片段为播放时钟。上层片段播完时停在片段末尾，不自动续播下层；
+// 多轨的跨层连续播放需要改成独立时钟驱动，留待后续处理。
+function stopAtLayerEnd() {
+  const clip = props.clip;
+  emit("updatePlaying", false);
+  // PreviewClip 没有时长字段，用出入点与倍速折算。
+  if (clip) emit("updatePlayhead", clip.timelineStart + (clip.outPoint - clip.inPoint) / clip.speed);
+}
+
+// 播放中落到空档（所有视频轨都没有片段）就停止，避免空转。
+watch([() => props.clip, () => props.underlays?.length, () => props.playing], ([clip, underlays, playing]) => {
+  if (playing && !clip && !underlays) emit("updatePlaying", false);
+});
+
 function seekToPlayhead() {
   const video = videoRef.value;
   const clip = currentClip.value;
   if (!video || !clip) return;
+  syncedClipId.value = clip.id;
   const sourceTime = clip.inPoint + Math.max(0, props.playhead - clip.timelineStart) * clip.speed;
   video.currentTime = sourceTime;
 }
@@ -144,6 +201,8 @@ function onTimeUpdate() {
   const video = videoRef.value;
   const clip = currentClip.value;
   if (!video || !clip || !props.playing) return;
+  // 片段切换后新元素要先定位到播放头，否则会把播放头拉回 0。
+  if (syncedClipId.value !== clip.id) return;
   const sourceTime = Math.min(video.currentTime, clip.outPoint);
   if (video.currentTime >= clip.outPoint) video.pause();
   emit("updatePlayhead", clip.timelineStart + (sourceTime - clip.inPoint) / clip.speed);
@@ -173,11 +232,16 @@ function togglePlay() {
     justify-content: center;
     overflow: hidden;
 
-    .previewVideo {
+    .underlayVideo { position: absolute; inset: 0; z-index: 0; }
+
+  .previewVideo {
       max-width: 100%;
       max-height: 100%;
       transition: transform 120ms ease;
     }
+
+    // 主视频永远压在下层轨道之上。
+    .previewStage > .previewVideo:not(.underlayVideo) { position: relative; z-index: 1; }
 
     .markTools { position: absolute; top: 9px; right: 9px; display: flex; gap: 2px; padding: 3px; background: rgb(10 10 10 / 86%); border-radius: 7px;
       button { display: grid; place-items: center; width: 28px; height: 28px; background: transparent; color: #fff; border-radius: var(--ui-radius-small); cursor: pointer; &:hover:not(:disabled) { background: rgb(255 255 255 / 18%); } &:disabled { opacity: .35; cursor: default; } }

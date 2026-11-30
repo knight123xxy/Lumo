@@ -63,13 +63,17 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
   const duration = projectDuration(project);
   if (!Number.isFinite(duration) || duration <= 0) throw new Error(translate("时间线为空，请先添加片段"));
   const fps = project.fps || 30;
-  const videoTrack = project.tracks.find(track => track.type === "video");
+  // 多条视频轨按轨道顺序叠加：数组靠后的轨道盖在靠前的之上。
+  const videoTracks = project.tracks.filter(track => track.type === "video" && trackVisible(track));
+  const videoTrack = videoTracks[0];
   const audioTrack = project.tracks.find(track => track.type === "audio");
   const subtitleTrack = project.tracks.find(track => track.type === "subtitle");
   const textTrack = project.tracks.find(track => track.type === "text");
-  const videoClips = videoTrack && trackVisible(videoTrack) ? [...videoTrack.clips].sort((a, b) => a.timelineStart - b.timelineStart) : [];
+  const videoClips = videoTracks.flatMap(track => [...track.clips].sort((a, b) => a.timelineStart - b.timelineStart));
   const audioClips = audioTrack && trackVisible(audioTrack) && !audioTrack.muted ? [...audioTrack.clips].sort((a, b) => a.timelineStart - b.timelineStart) : [];
-  const includeVideoAudio = !!videoTrack && trackVisible(videoTrack) && !videoTrack.muted;
+  // 任一条视频轨未被静音，就带入视频原声；静音轨道的声音单独排除。
+  const mutedVideoClipIds = new Set(videoTracks.filter(track => track.muted).flatMap(track => track.clips.map(clip => clip.id)));
+  const includeVideoAudio = videoTracks.some(track => !track.muted);
   const subtitleClips = subtitleTrack && trackVisible(subtitleTrack) ? subtitleTrack.clips : [];
   const textClips = textTrack && trackVisible(textTrack) ? textTrack.clips : [];
   if (!videoClips.length) throw new Error(translate("请先在视频轨添加至少一个片段"));
@@ -160,7 +164,7 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
   // 视频片段的原始音频（若有）。
   if (includeVideoAudio) {
     inputs.forEach((input, index) => {
-      if (input.transparent || input.kind !== "video" || !audioSources.has(input.clip.source)) return;
+      if (input.transparent || input.kind !== "video" || !audioSources.has(input.clip.source) || mutedVideoClipIds.has(input.clip.id)) return;
       const clip = input.clip;
       const trim = clip.outPoint - clip.inPoint;
       const filters = [

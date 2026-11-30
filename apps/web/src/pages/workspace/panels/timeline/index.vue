@@ -106,10 +106,12 @@
             <p class="libraryPreviewHint">{{ translate(libraryPreview.renderable === false ? '该条目来自归档块，尚未接入渲染，暂不可套用。' : libraryPreview.kind === 'style' ? '套用后写入项目风格，导出时按该风格生成。' : '套用后在播放头位置生成动效片段，可再调整文案。') }}</p>
           </div>
           <div v-show="!libraryPreview" class="previewFrame">
-            <previewPlayer ref="previewRef" :fps="project.fps" @annotation="(text, file) => appendDraft(text, [file])"
+            <previewPlayer ref="previewRef" :fps="project.fps"
+              :duration="duration" @annotation="(text, file) => appendDraft(text, [file])"
               class="previewPane"
               :directory="directory"
               :clip="previewClip"
+              :underlays="previewUnderlays"
               :effects="previewEffects"
               :aspect="project.width / project.height"
               :playhead="playhead"
@@ -848,13 +850,16 @@ function fitTimeline() {
 }
 const canSilenceEdit = computed(() => !!selectedClip.value && (selectedClip.value.kind === "video" || selectedClip.value.kind === "audio"));
 
-const previewClip = computed<PreviewClip | null>(() => {
-  const track = project.value.tracks.find(item => item.type === "video" && !item.hidden);
-  if (!track) return null;
-  const clip = track.clips.find(item => item.kind === "video" && playhead.value >= item.timelineStart && playhead.value <= item.timelineStart + item.timelineDuration);
-  if (!clip) return null;
-  return { id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint, timelineStart: clip.timelineStart, speed: clip.speed, volume: track.muted ? 0 : clip.volume };
-});
+// 逐层取当前播放头命中的视频片段：数组顺序即叠放顺序，末尾在最上层。
+const previewLayers = computed<PreviewClip[]>(() => project.value.tracks
+  .filter(track => track.type === "video" && !track.hidden)
+  .flatMap(track => {
+    const clip = track.clips.find(item => item.kind === "video"
+      && playhead.value >= item.timelineStart && playhead.value <= item.timelineStart + item.timelineDuration);
+    return clip ? [{ id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint, timelineStart: clip.timelineStart, speed: clip.speed, volume: track.muted ? 0 : clip.volume }] : [];
+  }));
+const previewClip = computed<PreviewClip | null>(() => previewLayers.value.at(-1) ?? null);
+const previewUnderlays = computed(() => previewLayers.value.slice(0, -1));
 
 const previewEffects = computed(() => tracks.value.filter(track => track.type === "effect" && !track.hidden)
   .flatMap(track => track.clips).filter(clip => playhead.value >= clip.timelineStart && playhead.value < clip.timelineStart + clip.timelineDuration));
