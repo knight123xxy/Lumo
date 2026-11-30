@@ -117,7 +117,12 @@ function onMove(clipId: string, timelineStart: number) {
 
   .trackHeader {
     display: flex;
+    // 固定吃满左侧轨道头宽度，内容超出时省略，避免每行被内容撑出不同宽度。
     flex: 0 0 132px;
+    width: 132px;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
     align-items: center;
     gap: 2px;
     padding: 0 8px;
