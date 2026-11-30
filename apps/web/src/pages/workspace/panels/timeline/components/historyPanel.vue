@@ -106,7 +106,7 @@ function timeLabel(at: number) {
     text-align: start;
     background: transparent;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--ui-radius);
     cursor: pointer;
 
     &:hover { background: var(--el-fill-color-light); color: var(--el-text-color-primary); }

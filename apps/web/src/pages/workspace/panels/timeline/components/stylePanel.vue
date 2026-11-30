@@ -115,7 +115,7 @@ function apply() {
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
-      color: var(--el-color-primary);
+      color: var(--color-accent);
       font-size: 11px;
     }
   }
@@ -160,7 +160,7 @@ function apply() {
       }
 
       .appliedMark {
-        color: var(--el-color-primary);
+        color: var(--color-accent);
         font-size: 10px;
       }
 

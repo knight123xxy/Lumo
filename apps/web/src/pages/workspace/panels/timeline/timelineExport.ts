@@ -21,6 +21,8 @@ interface InputSpec {
   clip: TimelineClip;
   kind: "video" | "image" | "audio";
   transparent?: boolean;
+  // 叠化转场需要 alpha 通道与淡入，但声音照常保留。
+  alpha?: boolean;
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -63,13 +65,17 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
   const duration = projectDuration(project);
   if (!Number.isFinite(duration) || duration <= 0) throw new Error(translate("时间线为空，请先添加片段"));
   const fps = project.fps || 30;
-  const videoTrack = project.tracks.find(track => track.type === "video");
+  // 多条视频轨按轨道顺序叠加：数组靠后的轨道盖在靠前的之上。
+  const videoTracks = project.tracks.filter(track => track.type === "video" && trackVisible(track));
+  const videoTrack = videoTracks[0];
   const audioTrack = project.tracks.find(track => track.type === "audio");
   const subtitleTrack = project.tracks.find(track => track.type === "subtitle");
   const textTrack = project.tracks.find(track => track.type === "text");
-  const videoClips = videoTrack && trackVisible(videoTrack) ? [...videoTrack.clips].sort((a, b) => a.timelineStart - b.timelineStart) : [];
+  const videoClips = videoTracks.flatMap(track => [...track.clips].sort((a, b) => a.timelineStart - b.timelineStart));
   const audioClips = audioTrack && trackVisible(audioTrack) && !audioTrack.muted ? [...audioTrack.clips].sort((a, b) => a.timelineStart - b.timelineStart) : [];
-  const includeVideoAudio = !!videoTrack && trackVisible(videoTrack) && !videoTrack.muted;
+  // 任一条视频轨未被静音，就带入视频原声；静音轨道的声音单独排除。
+  const mutedVideoClipIds = new Set(videoTracks.filter(track => track.muted).flatMap(track => track.clips.map(clip => clip.id)));
+  const includeVideoAudio = videoTracks.some(track => !track.muted);
   const subtitleClips = subtitleTrack && trackVisible(subtitleTrack) ? subtitleTrack.clips : [];
   const textClips = textTrack && trackVisible(textTrack) ? textTrack.clips : [];
   if (!videoClips.length) throw new Error(translate("请先在视频轨添加至少一个片段"));
@@ -86,7 +92,7 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
 
   // 依次添加输入：先视频轨片段，再音频轨片段。
   const inputs: InputSpec[] = [];
-  for (const clip of videoClips) inputs.push({ clip, kind: clip.kind === "image" ? "image" : "video" });
+  for (const clip of videoClips) inputs.push({ clip, kind: clip.kind === "image" ? "image" : "video", alpha: !!clip.transitionIn });
   for (const track of project.tracks.filter(track => track.type === "effect" && trackVisible(track))) {
     for (const clip of track.clips) inputs.push({ clip, kind: "video", transparent: true });
   }
@@ -104,7 +110,7 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
   }
 
   const graph: string[] = [];
-  const videoLabels: string[] = [];
+  const videoLabels: { label: string; x: string; y: string }[] = [];
   const audioLabels: string[] = [];
 
   // 背景板：时长对齐时间线总长，片段间的空隙显示为黑场。
@@ -127,11 +133,29 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
       if (clip.filter.preset === "warm") filters.push("colorbalance=rs=.15:gs=.05:bs=-.15");
       else if (clip.filter.preset === "cold") filters.push("colorbalance=rs=-.15:gs=-.05:bs=.15");
       else if (clip.filter.preset === "mono") filters.push("hue=s=0");
-      filters.push(`scale=${width}:${height}:force_original_aspect_ratio=decrease`, `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2${input.transparent ? ":color=black@0" : ""}`, "setsar=1", input.transparent ? "format=yuva420p" : "format=yuv420p");
+      const alphaOutput = input.transparent || input.alpha;
+      // 画中画：按片段缩放算目标尺寸，位置在 overlay 时按归一化中心换算。
+      const transform = clip.transform;
+      const scaleFactor = transform && transform.scale < 1 ? transform.scale : 1;
+      const targetWidth = Math.max(2, Math.round((width * scaleFactor) / 2) * 2);
+      const targetHeight = Math.max(2, Math.round((height * scaleFactor) / 2) * 2);
+      filters.push(`scale=${targetWidth}:${targetHeight}:force_original_aspect_ratio=decrease`, `pad=${targetWidth}:${targetHeight}:(ow-iw)/2:(oh-ih)/2${alphaOutput ? ":color=black@0" : ""}`, "setsar=1", alphaOutput ? "format=yuva420p" : "format=yuv420p");
       if (input.transparent) filters.push(`trim=duration=${(clip.outPoint - clip.inPoint).toFixed(4)}`);
-      filters.push(`setpts=${speedShift}+${clip.timelineStart.toFixed(4)}/TB`);
+      // 转场片段提前 transition 秒开始，并在该窗口内从透明淡入。
+      // fade 必须放在 setpts 之后，st 才是时间线时间；放前面会按源素材时间计算，
+      // 且 alpha fade 会让 st 之前的整段变透明（第二段会整段消失）。
+      const transition = clip.transitionIn;
+      const offset = transition ? Math.min(transition.duration, clip.timelineStart) : 0;
+      filters.push(`setpts=${speedShift}+${(clip.timelineStart - offset).toFixed(4)}/TB`);
+      if (transition && offset > 0) filters.push(`fade=t=in:st=${(clip.timelineStart - offset).toFixed(4)}:d=${offset.toFixed(4)}:alpha=1`);
       graph.push(`[${index}:v]${filters.join(",")}[${label}]`);
-      videoLabels.push(label);
+      const centerX = transform?.x ?? 0.5;
+      const centerY = transform?.y ?? 0.5;
+      videoLabels.push({
+        label,
+        x: String(Math.round(centerX * width - targetWidth / 2)),
+        y: String(Math.round(centerY * height - targetHeight / 2)),
+      });
     } else {
       const label = `a${index}`;
       const trim = clip.outPoint - clip.inPoint;
@@ -153,14 +177,15 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
   let background = "bg0";
   for (let index = 0; index < videoLabels.length; index++) {
     const next = `bg${index + 1}`;
-    graph.push(`[${background}][${videoLabels[index]}]overlay=0:0:eof_action=pass:repeatlast=0[${next}]`);
+    const entry = videoLabels[index]!;
+    graph.push(`[${background}][${entry.label}]overlay=${entry.x}:${entry.y}:eof_action=pass:repeatlast=0[${next}]`);
     background = next;
   }
 
   // 视频片段的原始音频（若有）。
   if (includeVideoAudio) {
     inputs.forEach((input, index) => {
-      if (input.transparent || input.kind !== "video" || !audioSources.has(input.clip.source)) return;
+      if (input.transparent || input.kind !== "video" || !audioSources.has(input.clip.source) || mutedVideoClipIds.has(input.clip.id) || input.clip.detachedAudio) return;
       const clip = input.clip;
       const trim = clip.outPoint - clip.inPoint;
       const filters = [

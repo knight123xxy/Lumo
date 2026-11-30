@@ -504,14 +504,15 @@ async function addShotVideoNode(directory: string, canvasPath: string, nodeId: s
 
 async function addTemplateVideo(directory: string, canvasPath: string, video: { path: string; name: string; mimeType: string }) {
   if (project.value?.directory !== directory || canvasId.value !== canvasPath || !canvasReady.value) throw new Error(translate("画布已切换，请重试"));
-  const type = "remote-videoNode";
-  if (!availableNodes.value.some(item => item.type === type)) throw new Error(translate("请先启用视频节点"));
+  const image = video.mimeType.startsWith("image/");
+  const type = image ? "remote-imageNode" : "remote-videoNode";
+  if (!availableNodes.value.some(item => item.type === type)) throw new Error(translate(image ? "请先启用图片节点" : "请先启用视频节点"));
   const position = pastePosition();
   if (!position) throw new Error(translate("画布尚未就绪"));
   const id = crypto.randomUUID();
   await canvasHistory.batch(async () => {
     flow.removeSelectedElements();
-    addNodes({ id, type, position, data: { label: video.name, outputs: { video: { dataType: "VIDEO", value: { url: video.path, mimeType: video.mimeType } } } } });
+    addNodes({ id, type, position, data: { label: video.name, outputs: { [image ? "image" : "video"]: { dataType: image ? "IMAGE" : "VIDEO", value: { url: video.path, mimeType: video.mimeType } } } } });
     await nextTick();
     const node = flow.findNode(id);
     if (node) flow.addSelectedNodes([node]);

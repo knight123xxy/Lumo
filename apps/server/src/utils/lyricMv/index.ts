@@ -1,0 +1,377 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { basename, extname } from "node:path";
+import { mkdir, readFile, rename, stat, unlink, writeAtomic } from "@lumo/file";
+import { renderLyricPreview, type LyricStyle } from "./render";
+import { z } from "zod";
+import type { Request, Response } from "express";
+import { success } from "@/lib/responseFormat";
+import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
+import { assertAppRequest } from "@/utils/mcp/control";
+import { resolveWorkspace } from "@/utils/workspace";
+import { resolveWorkspacePath } from "@/utils/workspace/files";
+
+const versionFields = z.strictObject({ directory: z.string().min(1).max(4096), versionId: z.uuid() });
+export const getVersionFields = versionFields.shape;
+const versionPath = (versionId: string) => `lyricMv/version-${versionId}.json`;
+
+function buildScenes(cues: { startMs: number; endMs: number; text: string }[], startMs: number, endMs: number) {
+  const scenes: { id: string; startMs: number; endMs: number; sourceStartMs: number; sourceEndMs: number; text: string }[] = [];
+  function append(from: number, to: number, text: string) {
+    scenes.push({ id: `scene-${from}`, startMs: from - startMs, endMs: to - startMs, sourceStartMs: from, sourceEndMs: to, text });
+  }
+  let cursor = startMs;
+  for (const cue of cues) {
+    const from = Math.max(cursor, cue.startMs);
+    const to = Math.min(endMs, cue.endMs);
+    if (from >= to) continue;
+    if (cursor < from) append(cursor, from, "");
+    append(from, to, cue.text);
+    cursor = to;
+  }
+  if (cursor < endMs) append(cursor, endMs, "");
+  return scenes;
+}
+
+const timeRange = z.strictObject({ startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() });
+const manualLyrics = z.array(timeRange.extend({ text: z.string().trim().min(1).max(2000) })).min(1).max(200);
+const savedVersion = z.object({
+  timedLyrics: manualLyrics.optional(),
+  versionId: z.uuid(), audioPath: z.string().min(1), lrcPath: z.string().optional(),
+  output: z.string(), projectPath: z.string(), range: timeRange, selection: timeRange,
+  durationMs: z.number().int().positive(), style: z.enum(["pixel", "paper", "editorial", "neon"]),
+  treatment: z.number().int().min(0).max(3), parentVersionId: z.uuid().optional(),
+  kind: z.enum(["preview", "export"]).optional(),
+  scenes: z.array(timeRange.extend({ id: z.string(), sourceStartMs: z.number().int().nonnegative(), sourceEndMs: z.number().int().positive(), text: z.string() })).min(1),
+});
+type Version = z.infer<typeof savedVersion>;
+
+async function readVersion(workspace: string, versionId: string) {
+  const manifest = await resolveWorkspacePath(workspace, versionPath(versionId));
+  const info = await stat(manifest.path);
+  if (!info.isFile() || info.size > 2 * 1024 * 1024) {
+    throw Object.assign(new Error("歌词 MV 版本记录无效"), { status: 422 });
+  }
+  const version = savedVersion.parse(JSON.parse(await readFile(manifest.path, "utf8")));
+  if (version.versionId !== versionId || version.projectPath !== versionPath(versionId)) {
+    throw Object.assign(new Error("歌词 MV 版本记录无效"), { status: 422 });
+  }
+  return version;
+}
+
+export async function getVersion(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, versionId } = versionFields.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  res.set("Cache-Control", "no-store").json(success(await readVersion(workspace, versionId)));
+}
+
+const editSceneSchema = versionFields.extend({ sceneId: z.string().min(1).max(128), text: z.string().max(2000) });
+export const editSceneFields = editSceneSchema.shape;
+export const editSongSceneSchema = editSceneSchema.omit({ directory: true });
+export const songVersionSchema = versionFields.omit({ directory: true });
+
+export async function editScene(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, versionId, sceneId, text } = editSceneSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  await respondWithVersion(res, signal => renderSongSceneEdit(workspace, { versionId, sceneId, text }, signal));
+}
+
+export async function renderSongSceneEdit(workspace: string, { versionId, sceneId, text }: z.infer<typeof editSongSceneSchema>, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const source = await readVersion(workspace, versionId);
+  if (!source.scenes.some(scene => scene.id === sceneId)) {
+    throw Object.assign(new Error("歌词场景不存在"), { status: 404 });
+  }
+  const scenes = source.scenes.map(scene => scene.id === sceneId ? { ...scene, text } : scene);
+  return publishVersion(workspace, { ...source, parentVersionId: versionId, scenes }, source.kind ?? "preview", signal);
+}
+
+export const exportFields = versionFields.shape;
+
+export async function exportSelection(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, versionId } = versionFields.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  await respondWithVersion(res, signal => renderSongExport(workspace, versionId, signal));
+}
+
+export async function renderSongExport(workspace: string, versionId: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const source = await readVersion(workspace, versionId);
+  const { range, selection, scenes } = source;
+  const analysis = await analyzeSong(workspace, { audioPath: source.audioPath, lrcPath: source.lrcPath, timedLyrics: source.timedLyrics, range: selection }, signal);
+  const tail = buildScenes(analysis.cues, range.endMs, selection.endMs).map(scene => ({
+    ...scene, startMs: scene.sourceStartMs - selection.startMs, endMs: scene.sourceEndMs - selection.startMs,
+  }));
+  return publishVersion(workspace, {
+    ...source, range: selection, durationMs: selection.endMs - selection.startMs, parentVersionId: versionId,
+    scenes: [...scenes, ...tail],
+  }, "export", signal);
+}
+
+export async function preview(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = previewSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  await respondWithVersion(res, signal => renderSongPreview(workspace, input, signal));
+}
+
+export async function renderSongPreview(workspace: string, input: z.infer<typeof previewSongSchema>, signal?: AbortSignal) {
+  const analysis = await analyzeSong(workspace, input, signal);
+  const startMs = analysis.range.startMs;
+  const endMs = Math.min(analysis.range.endMs, startMs + 12_000);
+  return publishVersion(workspace, {
+    audioPath: analysis.audioPath, lrcPath: analysis.lrcPath, timedLyrics: input.timedLyrics,
+    range: { startMs, endMs }, selection: analysis.range, durationMs: endMs - startMs,
+    style: input.style, treatment: input.treatment, scenes: buildScenes(analysis.cues, startMs, endMs),
+  }, "preview", signal);
+}
+
+async function respondWithVersion(res: Response, render: (signal: AbortSignal) => Promise<Version>) {
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const version = await render(controller.signal);
+    if (!res.destroyed) res.set("Cache-Control", "no-store").json(success(version));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+async function publishVersion(workspace: string, input: Omit<Version, "versionId" | "output" | "projectPath">, kind: "preview" | "export", cancel?: AbortSignal): Promise<Version> {
+  let pending: string | undefined;
+  try {
+    const { startMs, endMs } = input.range;
+    if (endMs <= startMs || (kind === "preview" && endMs - startMs > 12_000)) {
+      throw Object.assign(new Error("歌词 MV 渲染区间无效"), { status: 422 });
+    }
+    const deadline = AbortSignal.timeout(kind === "preview" ? 90_000 : 600_000);
+    const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline;
+    signal.throwIfAborted();
+    const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
+    const audio = await resolveWorkspacePath(workspace, input.audioPath);
+    const folder = await resolveWorkspacePath(workspace, "lyricMv", true);
+    await mkdir(folder.path, { recursive: true });
+    const imageFolder = await resolveWorkspacePath(workspace, "lyricMv/sceneImages");
+    await mkdir(imageFolder.path, { recursive: true });
+    const versionId = crypto.randomUUID();
+    const output = `lyricMv/${kind}-${versionId}.mp4`;
+    const target = await resolveWorkspacePath(workspace, output);
+    pending = (await resolveWorkspacePath(workspace, `lyricMv/pending-${versionId}.mp4`)).path;
+    await renderLyricPreview({ executable: ffmpeg, audio: audio.path, output: pending, startMs, endMs,
+      style: input.style, treatment: input.treatment,
+      cues: input.scenes.map(scene => ({ startMs: scene.sourceStartMs, endMs: scene.sourceEndMs, text: scene.text })), signal,
+      async sceneImage(key, capture) {
+        const digest = createHash("sha256").update(key).digest("hex");
+        const { path } = await resolveWorkspacePath(workspace, `lyricMv/sceneImages/${digest}.png`);
+        const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+        });
+        if (info?.isFile() && info.size >= 8 && info.size <= 10 * 1024 * 1024) {
+          const bytes = await readFile(path);
+          if (bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return bytes;
+        }
+        const image = await capture();
+        signal.throwIfAborted();
+        await writeAtomic(path, image);
+        return image;
+      },
+    });
+    signal.throwIfAborted();
+    const projectPath = versionPath(versionId);
+    const manifest = await resolveWorkspacePath(workspace, projectPath);
+    const version = { ...input, kind, versionId, output, projectPath };
+    await rename(pending, target.path);
+    pending = undefined;
+    await writeAtomic(manifest.path, JSON.stringify(version, null, 2));
+    return version;
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === "TimeoutError") {
+      throw Object.assign(new Error("歌词 MV 预览渲染超时", { cause }), { status: 504 });
+    }
+    throw cause;
+  } finally {
+    if (pending) {
+      const path = await resolveWorkspacePath(workspace, `lyricMv/${basename(pending)}`).catch(() => undefined);
+      if (path?.path === pending) await unlink(pending).catch(() => {});
+    }
+  }
+}
+
+const analyzeSchema = z.strictObject({
+  directory: z.string().min(1).max(4096),
+  audioPath: z.string().min(1).max(1024),
+  lrcPath: z.string().min(1).max(1024).optional(),
+  timedLyrics: manualLyrics.optional(),
+  range: z.strictObject({ startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() }).optional(),
+});
+export const analyzeFields = analyzeSchema.shape;
+const audioExtensions = new Set([".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".webm", ".mp4"]);
+const execute = promisify(execFile);
+
+function parseLyrics(source: string, durationMs: number) {
+  const offsets = [...source.matchAll(/^\s*\[offset:([+-]?\d+)\]\s*$/gim)];
+  const offsetMs = Number(offsets.at(-1)?.[1] ?? 0);
+  if (!Number.isSafeInteger(offsetMs)) throw Object.assign(new Error("LRC 时间偏移无效"), { status: 422 });
+  const rows = new Map<number, Set<string>>();
+  for (const line of source.split(/\r?\n/)) {
+    const stamps = /^\s*((?:\[\d{1,8}:[0-5]\d(?:[.:]\d{1,3})?\])+)(.*)$/.exec(line);
+    if (!stamps) continue;
+    const text = stamps[2].trim();
+    for (const [, min, sec, part] of stamps[1].matchAll(/\[(\d+):(\d+)(?:[.:](\d+))?\]/g)) {
+      const startMs = Math.max(0, Number(min) * 60_000 + Number(sec) * 1000 + Number((part ?? "").padEnd(3, "0")) + offsetMs);
+      if (startMs >= durationMs) continue;
+      const lines = rows.get(startMs) ?? new Set<string>();
+      if (text) lines.add(text);
+      rows.set(startMs, lines);
+    }
+  }
+  const starts = [...rows.keys()].sort((a, b) => a - b);
+  const cues = starts.flatMap((startMs, index) => {
+    const text = [...rows.get(startMs)!].join("\n");
+    return text ? [{ startMs, endMs: starts[index + 1] ?? durationMs, text }] : [];
+  });
+  if (!cues.length) throw Object.assign(new Error("LRC 没有可用的带时间歌词，请检查时间戳与偏移"), { status: 422 });
+  return { offsetMs, cues };
+}
+
+// 用 ffmpeg 的 volumedetect 逐段测平均音量，挑最响的连续窗口作为高潮选段。
+// ACT: 按 2 秒粒度采样，够用且比整曲解码快；对慢歌副歌定位已经足够准确。
+async function detectChorusRange(ffmpeg: string, audioPath: string, durationMs: number, windowMs: number, signal: AbortSignal) {
+  const stepMs = 2_000;
+  const levels: { startMs: number; db: number }[] = [];
+  for (let startMs = 0; startMs + stepMs <= durationMs; startMs += stepMs) {
+    signal.throwIfAborted();
+    try {
+      const { stderr } = await execute(ffmpeg, [
+        "-v", "info", "-nostdin", "-ss", String(startMs / 1000), "-t", String(stepMs / 1000),
+        "-i", audioPath, "-af", "volumedetect", "-f", "null", "-",
+      ], { signal, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
+      const mean = /mean_volume:\s*(-?[\d.]+) dB/.exec(String(stderr))?.[1];
+      levels.push({ startMs, db: mean === undefined ? -99 : Number(mean) });
+    } catch {
+      // 单段失败不中断整体分析，按静音处理。
+      levels.push({ startMs, db: -99 });
+    }
+  }
+  if (!levels.length) return undefined;
+  const span = Math.max(1, Math.ceil(windowMs / stepMs));
+  let best = { startMs: 0, score: Number.NEGATIVE_INFINITY };
+  for (let index = 0; index + span <= levels.length; index++) {
+    const slice = levels.slice(index, index + span);
+    const score = slice.reduce((sum, item) => sum + item.db, 0) / slice.length;
+    if (score > best.score) best = { startMs: slice[0]!.startMs, score };
+  }
+  return { startMs: best.startMs, endMs: Math.min(best.startMs + windowMs, durationMs) };
+}
+
+export const analyzeSongSchema = analyzeSchema.omit({ directory: true });
+
+export async function analyzeSong(workspace: string, input: z.infer<typeof analyzeSongSchema>, cancel?: AbortSignal) {
+  cancel?.throwIfAborted();
+  const audio = await resolveWorkspacePath(workspace, input.audioPath);
+  const info = await stat(audio.path);
+  if (!audioExtensions.has(extname(audio.path).toLowerCase()) || !info.isFile() || !info.size) {
+    throw Object.assign(new Error("请选择项目内有效的歌曲文件"), { status: 400 });
+  }
+  const deadline = AbortSignal.timeout(15_000);
+  const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline;
+  const { ffprobe, ffmpeg } = await prepareWorkspaceFfmpeg(signal);
+  const probe = await execute(ffprobe, [
+    "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0", "-show_entries", "stream=codec_type,duration:format=duration", "-of", "json", audio.path,
+  ], { signal, windowsHide: true, maxBuffer: 64 * 1024 }).catch(cause => {
+    throw Object.assign(new Error(signal.aborted ? "歌曲探测超时" : "无法读取歌曲音轨", { cause }), { status: signal.aborted ? 504 : 422 });
+  });
+  const media = JSON.parse(probe.stdout);
+  const stream = media.streams?.[0];
+  const durationMs = Math.floor(Number(stream?.duration && stream.duration !== "N/A" ? stream.duration : media.format?.duration) * 1000);
+  if (stream?.codec_type !== "audio" || !Number.isSafeInteger(durationMs) || durationMs <= 0) {
+    throw Object.assign(new Error("歌曲没有可用的音轨或时长"), { status: 422 });
+  }
+  let lyrics: ReturnType<typeof parseLyrics> | undefined;
+  if (input.lrcPath && input.timedLyrics) {
+    throw Object.assign(new Error("LRC 和手动歌词时间码请选择一种"), { status: 400 });
+  }
+  if (input.timedLyrics) {
+    const cues = [...input.timedLyrics].sort((a, b) => a.startMs - b.startMs);
+    if (cues.some((cue, index) => cue.endMs <= cue.startMs || cue.endMs > durationMs
+      || (index > 0 && cue.startMs < cues[index - 1].endMs))) {
+      throw Object.assign(new Error("歌词时间码必须位于歌曲内且不能重叠"), { status: 400 });
+    }
+    lyrics = { offsetMs: 0, cues };
+  } else if (input.lrcPath) {
+    const lrc = await resolveWorkspacePath(workspace, input.lrcPath);
+    const metadata = await stat(lrc.path);
+    if (extname(lrc.path).toLowerCase() !== ".lrc" || !metadata.isFile() || metadata.size > 256 * 1024) {
+      throw Object.assign(new Error("请选择不超过 256 KB 的项目内 LRC 文件"), { status: 400 });
+    }
+    lyrics = parseLyrics(await readFile(lrc.path, "utf8"), durationMs);
+  }
+  // 未指定选段时优先按音量找高潮段；失败才回退到「第一条歌词起」。
+  const chorus = input.range ? undefined : await detectChorusRange(ffmpeg, audio.path, durationMs, 12_000, signal).catch(() => undefined);
+  const startMs = chorus?.startMs ?? lyrics?.cues.find(cue => cue.startMs + 12_000 <= durationMs)?.startMs ?? 0;
+  const range = input.range ?? { startMs, endMs: chorus?.endMs ?? Math.min(startMs + 12_000, durationMs) };
+  if (range.startMs >= range.endMs || range.endMs > durationMs) {
+    throw Object.assign(new Error("选段必须在歌曲时长内，结束时间须晚于开始时间"), { status: 400 });
+  }
+  return {
+    audioPath: input.audioPath, lrcPath: input.lrcPath, durationMs, range,
+    rangeSource: input.range ? "custom" : "suggested",
+    lyricsStatus: lyrics ? "timed" : "missing",
+    offsetMs: lyrics?.offsetMs ?? 0, cues: lyrics?.cues ?? [],
+  };
+}
+
+export async function analyze(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = analyzeSchema.parse(req.body);
+  const result = await analyzeSong(await resolveWorkspace(req, directory), input);
+  res.set("Cache-Control", "no-store").json(success(result));
+}
+
+const styles = {
+  pixel: { name: "像素街机", treatments: ["像素逐字点亮", "街机字幕条滑入", "像素方块拼字", "像素残影逐行展开"] },
+  paper: { name: "纸偶剧场", treatments: ["纸片从两侧合拢", "翻页揭示歌词", "剪纸幕布升起", "卡片叠放露出文字"] },
+  editorial: { name: "杂志排印", treatments: ["粗体关键词先出现", "文字沿版心逐行展开", "双栏文字错拍进场", "边注先浮现再落主标题"] },
+  neon: { name: "霓虹光轨", treatments: ["光线描出字形", "光束横扫揭开歌词", "轮廓字逐层叠亮", "发光文字沿纵深推进"] },
+};
+const styleIds = ["pixel", "paper", "editorial", "neon"] as const satisfies readonly LyricStyle[];
+const previewSchema = analyzeSchema.extend({
+  range: analyzeSchema.shape.range.unwrap(),
+  style: z.enum(styleIds),
+  treatment: z.number().int().min(0).max(3),
+});
+export const previewFields = previewSchema.shape;
+export const previewSongSchema = previewSchema.omit({ directory: true });
+const proposeSchema = analyzeSchema.extend({
+  range: analyzeSchema.shape.range.unwrap(),
+  style: z.enum(styleIds).optional(),
+  round: z.number().int().min(0).max(1_000_000).default(0),
+});
+export const proposeFields = proposeSchema.shape;
+
+export const proposeSongSchema = proposeSchema.omit({ directory: true });
+
+export async function proposeSong(workspace: string, input: z.infer<typeof proposeSongSchema>, signal?: AbortSignal) {
+  const analysis = await analyzeSong(workspace, input, signal);
+  const { range } = analysis;
+  const cue = analysis.cues.find(item => item.startMs < range.endMs && item.endMs > range.startMs);
+  const example = cue ? { startMs: Math.max(cue.startMs, range.startMs), endMs: Math.min(cue.endMs, range.endMs), text: cue.text } : range;
+  const plans = (input.style ? styleIds.map(() => input.style!) : styleIds).map((style, index) => {
+    const direction = styles[style];
+    const treatment = (input.round + (input.style ? index : 0)) % direction.treatments.length;
+    return { id: `${style}-${treatment}`, style, name: direction.name, treatment, description: direction.treatments[treatment], example };
+  });
+  return { ...analysis, plans };
+}
+
+export async function propose(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = proposeSchema.parse(req.body);
+  const result = await proposeSong(await resolveWorkspace(req, directory), input);
+  res.set("Cache-Control", "no-store").json(success(result));
+}

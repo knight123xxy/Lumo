@@ -179,7 +179,7 @@ defineExpose({ loadFavorites });
     color: var(--el-text-color-placeholder);
     background: var(--el-fill-color-light);
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
     transition: border-color .15s ease, background-color .15s ease;
 
     &:focus-within { background: var(--el-bg-color); border-color: var(--el-color-primary-light-5); }
@@ -209,7 +209,7 @@ defineExpose({ loadFavorites });
     color: var(--el-text-color-secondary);
     background: transparent;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
     cursor: pointer;
 
     &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
@@ -238,7 +238,7 @@ defineExpose({ loadFavorites });
       white-space: nowrap;
       background: var(--el-fill-color-light);
       border: 0;
-      border-radius: 999px;
+      border-radius: var(--ui-radius-large);
       cursor: pointer;
       transition: color .15s ease, background-color .15s ease;
 
@@ -266,7 +266,7 @@ defineExpose({ loadFavorites });
     min-width: 0;
     cursor: pointer;
 
-    &.selected .libThumb { border-color: var(--el-color-primary); box-shadow: 0 0 0 2px var(--el-color-primary-light-7); }
+    &.selected .libThumb { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--el-color-primary-light-7); }
     &.pending .libThumb { opacity: .55; }
     &.pending .libName { color: var(--el-text-color-placeholder); }
   }
@@ -282,7 +282,7 @@ defineExpose({ loadFavorites });
     color: var(--el-text-color-placeholder);
     background: linear-gradient(160deg, var(--el-fill-color-light), var(--el-fill-color));
     border: 1px solid var(--el-border-color-lighter);
-    border-radius: 9px;
+    border-radius: var(--ui-radius);
     cursor: pointer;
     transition: border-color .15s ease, transform .15s ease;
 
@@ -304,12 +304,16 @@ defineExpose({ loadFavorites });
       .toneBar:nth-child(2) { width: 88%; opacity: .55; }
       .toneBar:nth-child(3) { width: 46%; opacity: .3; }
 
-      &.tone-title { color: #2f6fd0; background: linear-gradient(150deg, #eef4ff, #dbe7ff); }
-      &.tone-data { color: #12805c; background: linear-gradient(150deg, #e9f8f1, #d3efe2); }
-      &.tone-quote { color: #b06a2c; background: linear-gradient(150deg, #fdf2e6, #f6e2cb); }
-      &.tone-caption { color: #7a4bc2; background: linear-gradient(150deg, #f4eeff, #e6dbff); }
-      &.tone-style { color: #444a55; background: linear-gradient(150deg, #f2f3f5, #e3e5e9); }
-      &.tone-plain { color: #6b7280; background: linear-gradient(150deg, #f5f6f7, #e8eaed); }
+      // 占位只用主题中性色与文字色区分，不引入额外色相。
+      color: var(--el-text-color-placeholder);
+      background: var(--el-fill-color-light);
+
+      &.tone-title { background: var(--el-fill-color); }
+      &.tone-data { background: var(--el-fill-color); }
+      &.tone-quote { background: var(--el-fill-color-lighter); }
+      &.tone-caption { background: var(--el-fill-color-lighter); }
+      &.tone-style { background: var(--el-fill-color-light); }
+      &.tone-plain { background: var(--el-fill-color-lighter); }
     }
 
     .libDuration {
@@ -321,7 +325,7 @@ defineExpose({ loadFavorites });
       font-size: 10px;
       font-variant-numeric: tabular-nums;
       background: rgb(0 0 0 / 52%);
-      border-radius: 4px;
+      border-radius: var(--ui-radius-small);
     }
 
     .libAppliedBadge {
@@ -332,7 +336,7 @@ defineExpose({ loadFavorites });
       color: #fff;
       font-size: 10px;
       background: var(--el-color-primary);
-      border-radius: 4px;
+      border-radius: var(--ui-radius-small);
     }
 
     .libStar {
@@ -347,7 +351,7 @@ defineExpose({ loadFavorites });
       color: rgb(255 255 255 / 90%);
       background: rgb(0 0 0 / 28%);
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--ui-radius-small);
       opacity: 0;
       cursor: pointer;
       transition: opacity .15s ease, background-color .15s ease;
@@ -370,7 +374,7 @@ defineExpose({ loadFavorites });
     text-overflow: ellipsis;
   }
 
-  .libCard.selected .libName { color: var(--el-color-primary); font-weight: 600; }
+  .libCard.selected .libName { color: var(--color-accent); font-weight: 600; }
 
   .libEmpty {
     grid-column: 1 / -1;

@@ -2,7 +2,8 @@ import { defaultCrop, defaultFilter, speedRange, trackDefaults, type ClipKind, t
 
 export const timelineProjectFile = "timeline.json";
 export const pixelsPerSecond = 48;
-export const trackGutter = 132;
+// 轨道头宽度：要容纳「视频轨 V1」+ 提示 + 两个按钮，132 会把名称截断。
+export const trackGutter = 168;
 export const timelineAssetMime = "application/x-timeline-asset";
 
 export function uid(prefix: string) {

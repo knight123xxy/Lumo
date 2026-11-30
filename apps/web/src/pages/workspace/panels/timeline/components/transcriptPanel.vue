@@ -1,21 +1,73 @@
 <template>
   <div class="transcriptPanel" :aria-label="translate('文字稿')">
     <div class="transcriptToolbar">
-      <el-segmented v-model="scope" size="small" :options="scopeOptions" :aria-label="translate('文字稿范围')" />
-      <el-button class="toolButton" text size="small" :disabled="!clips.length" :aria-label="translate('按停顿合并')"
-        :title="translate('按停顿合并相邻句子')" @click="mergeByPause">{{ translate('停顿') }}</el-button>
-    </div>
-    <div v-if="!clips.length" class="transcriptEmpty">
-      <p>{{ translate('当前没有可编辑的文字稿。') }}</p>
-      <p class="transcriptHint">{{ translate('先在时间线选中视频或音频，用「识别字幕」或「按文稿生成字幕」，句子会出现在这里。') }}</p>
-    </div>
-    <div v-else class="transcriptList" role="list">
-      <article v-for="clip in clips" :key="clip.id" class="transcriptRow" :class="{ active: clip.id === activeId }" role="listitem">
-        <button class="transcriptTime" type="button" :aria-label="translate('跳到此句')" :title="translate('跳到此句')" @click="jump(clip)">
-          {{ formatTime(clip.timelineStart) }}
+      <el-popover trigger="click" placement="bottom-start" :width="260" popper-class="pausePopper">
+        <template #reference>
+          <button class="toolChip" type="button" :aria-label="translate('停顿')" :title="translate('停顿')" :disabled="!sentences.length">
+            <icon-clock :size="14" aria-hidden="true" />
+            <span>{{ translate('停顿') }}</span>
+          </button>
+        </template>
+        <div class="pausePanel">
+          <span class="pauseTitle">{{ translate('停顿时长') }}</span>
+          <div class="pauseValue">
+            <el-slider v-model="pauseSeconds" :min="0" :max="1.2" :step="0.05" :showTooltip="false" />
+            <em>{{ pauseSeconds.toFixed(2) }}s</em>
+          </div>
+          <p class="pauseHint">{{ translate('设置整段口播的停顿时长。较长的停顿压缩到这个长度，较短的从原始录音恢复。') }}</p>
+          <el-button type="primary" class="pauseApply" :loading="busy" :disabled="!sentences.length" @click="applyPause">{{ translate('应用') }}</el-button>
+        </div>
+      </el-popover>
+
+      <el-dropdown trigger="click" placement="bottom-start" @command="viewMode = $event">
+        <button class="toolChip" type="button" :aria-label="translate('视图')" :title="translate('视图')">
+          <span>{{ translate(viewMode === 'paragraph' ? '段落视图' : '片段视图') }}</span>
+          <icon-chevron-down :size="12" aria-hidden="true" />
         </button>
-        <el-input v-model="clip.text" class="transcriptText" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }"
-          :aria-label="translate('句子内容')" @change="writeBack(clip)" @focus="activeId = clip.id" />
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="paragraph"><span class="viewItem" :class="{ on: viewMode === 'paragraph' }">{{ translate('段落视图') }}</span></el-dropdown-item>
+            <el-dropdown-item command="fragment"><span class="viewItem" :class="{ on: viewMode === 'fragment' }">{{ translate('片段视图') }}</span></el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+
+      <span class="toolbarSpacer" />
+
+      <el-dropdown trigger="click" placement="bottom-end" @command="trackId = $event">
+        <button class="toolChip" type="button" :aria-label="translate('选择轨道')" :title="translate('选择轨道')">
+          <span>{{ trackLabel }}</span>
+          <icon-chevron-down :size="12" aria-hidden="true" />
+        </button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-for="item in trackChoices" :key="item.id" :command="item.id">
+              <span class="viewItem" :class="{ on: currentTrack?.id === item.id }">{{ trackShort(item.label) }}</span>
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </div>
+
+    <div v-if="!sentences.length" class="transcriptEmpty">
+      <p>{{ translate('当前轨道还没有文字稿。') }}</p>
+      <p class="transcriptHint">{{ translate('先识别字幕，或在时间线上添加文字片段，句子会出现在这里。') }}</p>
+    </div>
+
+    <div v-else-if="viewMode === 'paragraph'" class="transcriptParagraph">
+      <p class="paragraphText">
+        <span v-for="sentence in sentences" :key="sentence.id" class="paragraphSentence"
+          :class="{ active: sentence.id === activeId, muted: !sentence.text.trim() }" role="button" tabindex="0"
+          :title="translate('点击跳到该句')" @click="jump(sentence)" @keydown.enter="jump(sentence)">{{ sentence.text.trim() || translate('（空句）') }}</span>
+      </p>
+      <p class="paragraphHint">{{ translate('点击任意句子可跳到对应时间点；切到片段视图可以逐句改字。') }}</p>
+    </div>
+
+    <div v-else class="transcriptList" role="list">
+      <article v-for="sentence in sentences" :key="sentence.id" class="transcriptRow" :class="{ active: sentence.id === activeId }" role="listitem">
+        <span class="rowHandle" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>
+        <el-input v-model="sentence.text" class="transcriptText" type="textarea" :autosize="{ minRows: 1, maxRows: 5 }"
+          :aria-label="translate('句子内容')" @change="writeBack(sentence)" @focus="activeId = sentence.id" />
       </article>
     </div>
   </div>
@@ -23,48 +75,51 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ElButton, ElInput, ElSegmented } from "element-plus";
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElInput, ElPopover, ElSlider } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
-import { formatTime } from "../timelineModel";
+import { IconChevronDown, IconClock } from "@tabler/icons-vue";
 import type { TimelineClip, TimelineProject } from "../timelineTypes";
 
-const props = defineProps<{ project: TimelineProject; playhead: number }>();
-const emit = defineEmits<{ seek: [seconds: number]; updateText: [clipId: string, text: string] }>();
+const props = defineProps<{ project: TimelineProject; playhead: number; busy?: boolean }>();
+const emit = defineEmits<{
+  seek: [seconds: number];
+  updateText: [clipId: string, text: string];
+  applyPause: [seconds: number];
+}>();
 
-const scope = ref<"all" | "selection">("all");
-const scopeOptions = computed(() => [
-  { label: translate("整条时间线"), value: "all" },
-  { label: translate("当前片段"), value: "selection" },
-]);
+type ViewMode = "paragraph" | "fragment";
+const viewMode = ref<ViewMode>("paragraph");
+const pauseSeconds = ref(0.25);
 const activeId = ref("");
+const trackId = ref("");
 
-// ACT: 首期只取字幕轨与文字轨的现成句子；自动转写得到的时间轴仍是片段级，逐词对齐留待后续。
-const sourceClips = computed(() => props.project.tracks
+// 只列带文字的轨道；未选择时回落到字幕轨，再回落到文字轨。
+const trackChoices = computed(() => props.project.tracks
   .filter(track => track.type === "subtitle" || track.type === "text")
-  .flatMap(track => track.clips)
+  .map(track => ({ id: track.id, label: track.name })));
+const currentTrack = computed(() => props.project.tracks.find(track => track.id === trackId.value)
+  ?? props.project.tracks.find(track => track.type === "subtitle")
+  ?? props.project.tracks.find(track => track.type === "text"));
+// 顶栏只显示轨道短代号（如 A1、V1），完整名称放 title。
+const trackShort = (name?: string) => name?.match(/[AVST]\d+$/)?.[0] ?? name ?? "";
+const trackLabel = computed(() => trackShort(currentTrack.value?.name) || translate("选择轨道"));
+
+// ACT: 首期以字幕轨与文字轨的现成句子为准；逐词对齐要等转写接口恢复后再做。
+const sentences = computed<TimelineClip[]>(() => (currentTrack.value?.clips ?? [])
+  .slice()
   .sort((left, right) => left.timelineStart - right.timelineStart));
-const clips = computed(() => sourceClips.value.map(clip => ({ ...clip })));
-const selectedIds = computed(() => new Set(props.project.tracks
-  .filter(track => track.type === "subtitle" || track.type === "text")
-  .flatMap(track => track.clips.filter(clip => props.playhead >= clip.timelineStart && props.playhead <= clip.timelineStart + clip.timelineDuration))
-  .map(clip => clip.id)));
 
-function jump(clip: TimelineClip) {
-  activeId.value = clip.id;
-  emit("seek", clip.timelineStart + 0.01);
+defineExpose({ selectedSentence: computed(() => sentences.value.find(sentence => sentence.id === activeId.value)) });
+
+function jump(sentence: TimelineClip) {
+  activeId.value = sentence.id;
+  emit("seek", sentence.timelineStart + 0.01);
 }
-function writeBack(clip: TimelineClip) {
-  emit("updateText", clip.id, clip.text ?? "");
+function writeBack(sentence: TimelineClip) {
+  emit("updateText", sentence.id, sentence.text ?? "");
 }
-function mergeByPause() {
-  // ACT: 仅演示可用：把当前句尾时间对齐到下一句起点，避免字幕之间出现空隙；不合并文本。
-  const rows = clips.value;
-  for (let index = 0; index < rows.length - 1; index++) {
-    const current = rows[index]!;
-    const next = rows[index + 1]!;
-    const gap = next.timelineStart - (current.timelineStart + current.timelineDuration);
-    if (gap > 0.02 && gap < 1.2) emit("updateText", current.id, current.text ?? "");
-  }
+function applyPause() {
+  emit("applyPause", pauseSeconds.value);
 }
 </script>
 
@@ -78,13 +133,31 @@ function mergeByPause() {
 
   .transcriptToolbar {
     display: flex;
-    gap: 6px;
+    gap: 4px;
     align-items: center;
     padding: 6px 8px;
     border-bottom: 1px solid var(--el-border-color-lighter);
 
-    :deep(.el-segmented) { --el-segmented-item-selected-bg-color: var(--el-fill-color); flex: 1; min-width: 0; }
-    .toolButton { flex: 0 0 auto; margin: 0; padding: 0 6px; font-size: 11.5px; }
+    .toolbarSpacer { flex: 1; }
+
+    .toolChip {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+      height: 26px;
+      padding: 0 8px;
+      color: var(--el-text-color-regular);
+      font: inherit;
+      font-size: 12px;
+      white-space: nowrap;
+      background: transparent;
+      border: 0;
+      border-radius: var(--ui-radius);
+      cursor: pointer;
+
+      &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+      &:disabled { opacity: .4; cursor: not-allowed; }
+    }
   }
 
   .transcriptEmpty {
@@ -97,6 +170,28 @@ function mergeByPause() {
     .transcriptHint { margin-top: 6px; color: var(--el-text-color-placeholder); font-size: 11.5px; }
   }
 
+  // 段落视图：连续成段，句子可点，当前句高亮。
+  .transcriptParagraph {
+    flex: 1;
+    min-height: 0;
+    padding: 16px 14px;
+    overflow-y: auto;
+
+    .paragraphText { margin: 0; color: var(--el-text-color-primary); font-size: 13.5px; line-height: 2; }
+
+    .paragraphSentence {
+      border-radius: var(--ui-radius-small);
+      cursor: pointer;
+
+      &:hover { background: var(--el-fill-color); }
+      &.active { color: var(--color-accent); background: var(--el-color-primary-light-9); box-shadow: 0 0 0 2px var(--el-color-primary-light-9); }
+      &.muted { color: var(--el-text-color-placeholder); }
+    }
+
+    .paragraphHint { margin: 16px 0 0; color: var(--el-text-color-placeholder); font-size: 11.5px; line-height: 1.6; }
+  }
+
+  // 片段视图：一句一行，左侧拖拽点阵。
   .transcriptList {
     flex: 1;
     min-height: 0;
@@ -108,26 +203,22 @@ function mergeByPause() {
     display: flex;
     gap: 6px;
     align-items: flex-start;
-    padding: 5px 6px;
-    border-radius: 8px;
+    padding: 4px 6px 4px 2px;
+    border-radius: var(--ui-radius);
 
     &:hover { background: var(--el-fill-color-light); }
-    &.active { background: var(--el-fill-color); box-shadow: inset 2px 0 0 var(--el-color-primary); }
+    &.active { background: var(--el-fill-color); }
   }
 
-  .transcriptTime {
+  .rowHandle {
+    display: grid;
     flex: 0 0 auto;
-    padding: 3px 4px;
-    color: var(--el-text-color-placeholder);
-    font: inherit;
-    font-size: 10.5px;
-    font-variant-numeric: tabular-nums;
-    background: transparent;
-    border: 0;
-    border-radius: 4px;
-    cursor: pointer;
+    grid-template-columns: repeat(2, 3px);
+    gap: 3px;
+    padding: 7px 2px;
+    cursor: grab;
 
-    &:hover { color: var(--el-color-primary); background: var(--el-fill-color); }
+    i { width: 3px; height: 3px; background: var(--el-border-color); border-radius: 50%; }
   }
 
   .transcriptText {
@@ -135,10 +226,10 @@ function mergeByPause() {
     min-width: 0;
 
     :deep(.el-textarea__inner) {
-      padding: 3px 6px;
+      padding: 2px 4px;
       color: var(--el-text-color-primary);
       font: inherit;
-      font-size: 12px;
+      font-size: 12.5px;
       line-height: 1.6;
       background: transparent;
       box-shadow: none;
@@ -146,5 +237,31 @@ function mergeByPause() {
       &:focus { background: var(--el-bg-color); box-shadow: 0 0 0 1px var(--el-color-primary-light-5) inset; }
     }
   }
+}
+
+.el-dropdown-menu__item .viewItem {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+
+  // 当前项用实心圆点标记，与媒体池菜单保持一致。
+  &.on::before { content: ""; width: 6px; height: 6px; background: var(--color-accent); border-radius: 50%; }
+}
+
+:global(.pausePopper) {
+  padding: 12px !important;
+  border-radius: var(--ui-radius-large) !important;
+
+  .pausePanel { display: flex; flex-direction: column; gap: 8px; }
+  .pauseTitle { color: var(--el-text-color-primary); font-size: 12.5px; font-weight: 600; }
+  .pauseValue {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+
+    em { color: var(--el-text-color-regular); font-size: 12px; font-style: normal; font-variant-numeric: tabular-nums; }
+  }
+  .pauseHint { margin: 0; color: var(--el-text-color-secondary); font-size: 11.5px; line-height: 1.6; }
+  .pauseApply { width: 100%; }
 }
 </style>

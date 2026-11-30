@@ -2,6 +2,7 @@ import { caseThemes, productPromoCase, projectCase, templateCatalog } from "@/li
 import { t } from "@/lib/i18n";
 import { listMediaModels, generateMedia } from "@/utils/media/generation";
 import { createWorkspaceFfmpeg, executeWorkspaceFfmpeg } from "@/utils/ffmpeg";
+import { analyzeSong, analyzeSongSchema, proposeSong, proposeSongSchema, renderSongPreview, previewSongSchema, editSongSceneSchema, songVersionSchema, renderSongSceneEdit, renderSongExport } from "@/utils/lyricMv";
 import { createBrowserContext } from "@/utils/browser";
 import { createSandboxContext } from "@lumo/tool-sandbox/host";
 import { canvasSchemas, isNodeToolAllowed, nodeToolPermissionsSchema } from "@lumo/tool-canvas/runtime";
@@ -173,6 +174,79 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
 
 export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
+  tools.push({
+    name: "analyzeLyricMvSong", label: "分析歌词 MV 歌曲",
+    description: "读取当前项目内歌曲的时长与可选 LRC 时间轴，或校验指定选段。输入项目内音频和 LRC 相对路径。时间单位为原曲毫秒。没有 LRC 时提示用户补充歌词或时间码。",
+    parameters: z.toJSONSchema(analyzeSongSchema),
+    async execute(_id, input, signal) {
+      const result = await analyzeSong(cwd, analyzeSongSchema.parse(input), signal);
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
+  tools.push({
+    name: "proposeLyricMvPlans", label: "生成歌词 MV 创意方案",
+    description: "根据用户已确认的原曲毫秒选段返回四个内置创意方案。输入当前项目内的音频和可选 LRC 相对路径。可指定一个预设风格，或用 round 轮换处理方式。返回共同歌词示例和各案的 style、treatment，供用户选案。",
+    parameters: z.toJSONSchema(proposeSongSchema),
+    async execute(_id, input, signal) {
+      const result = await proposeSong(cwd, proposeSongSchema.parse(input), signal);
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
+  if (question) tools.push({
+    name: "renderLyricMvPreview", label: "生成歌词 MV 有声预览",
+    description: "按用户选定的歌词 MV 方案渲染最多 12 秒的有声预览。使用同一项目的音频、可选 LRC、原曲毫秒区间及方案的 style、treatment。经页面确认后返回 MP4 路径和可重开的版本。",
+    parameters: z.toJSONSchema(previewSongSchema), executionMode: "sequential",
+    async execute(toolCallId, input, signal) {
+      const args = previewSongSchema.parse(input);
+      const { startMs, endMs } = args.range;
+      const answer = await question.ask(toolCallId, {
+        title: "生成歌词 MV 有声预览",
+        question: `${args.audioPath}\n${startMs / 1000}–${Math.min(endMs, startMs + 12_000) / 1000} 秒 · ${args.style} · 方案 ${args.treatment + 1}`,
+        fields: [{ field: "approved", title: "确认生成", type: "switch", required: true }],
+      }, signal);
+      signal?.throwIfAborted();
+      const result = !answer.skipped && answer.values?.approved === true
+        ? await renderSongPreview(cwd, args, signal)
+        : { rendered: false, reason: "userDeclined" };
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
+  if (question) {
+    const operations = [
+      {
+        name: "editLyricMvScene", label: "修改歌词 MV 场景",
+        description: "使用当前项目中已保存版本的 versionId 和场景 ID 修改该场景的歌词。经页面确认后生成新版本，可继续读取原版本。",
+        schema: editSongSceneSchema,
+        describe: (input: unknown) => {
+          const { versionId, sceneId, text } = editSongSceneSchema.parse(input);
+          return `${versionId}\n${sceneId}\n${text || "清除该场景歌词"}`;
+        },
+        render: (input: unknown, signal?: AbortSignal) => renderSongSceneEdit(cwd, editSongSceneSchema.parse(input), signal),
+      },
+      {
+        name: "exportLyricMvSelection", label: "导出歌词 MV 选段",
+        description: "按当前项目中已保存的 versionId 导出完整选段，保留歌词修改。经页面确认后返回新版本和项目内 MP4 路径。",
+        schema: songVersionSchema,
+        describe: (input: unknown) => songVersionSchema.parse(input).versionId,
+        render: (input: unknown, signal?: AbortSignal) => renderSongExport(cwd, songVersionSchema.parse(input).versionId, signal),
+      },
+    ];
+    for (const { name, label, description, schema, describe, render } of operations) {
+      tools.push({ name, label, description, parameters: z.toJSONSchema(schema), executionMode: "sequential",
+        async execute(toolCallId, input, signal) {
+          const details = describe(input);
+          const answer = await question.ask(toolCallId, {
+            title: label, question: details,
+            fields: [{ field: "approved", title: "确认执行", type: "switch", required: true }],
+          }, signal);
+          signal?.throwIfAborted();
+          const result = !answer.skipped && answer.values?.approved === true
+            ? await render(input, signal) : { rendered: false, reason: "userDeclined" };
+          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+        },
+      });
+    }
+  }
   if (canvas?.embeddedTimeline) {
     const descriptions = {
       readTimeline: { label: "读取内置时间线", description: "读取当前项目内置时间线的播放头、所选片段与其区间，以及按起点排列的片段列表。时间单位为秒，使用 nextOffset 读取下一页。", },

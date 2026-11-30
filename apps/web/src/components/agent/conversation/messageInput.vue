@@ -1,5 +1,6 @@
 <template>
-  <div class="messageInput" :class="{ draggingAttachments, voiceActive }" @dragenter.capture="dragEnterAttachments" @dragover.capture="dragOverAttachments" @dragleave.capture="dragLeaveAttachments" @drop.capture="dropAttachments">
+  <mediaComposer v-if="generationVisible && directory" :key="directory" :mode="composerMode === 'image' ? 'image' : 'video'" :directory="directory" @update:mode="composerMode = $event" />
+  <div v-show="!generationVisible" class="messageInput" :class="{ draggingAttachments, voiceActive }" @dragenter.capture="dragEnterAttachments" @dragover.capture="dragOverAttachments" @dragleave.capture="dragLeaveAttachments" @drop.capture="dropAttachments">
     <div v-if="draggingAttachments" class="attachmentDropHint" role="status">
       <icon-paperclip :size="20" aria-hidden="true" />
       <span>松开添加附件</span>
@@ -38,13 +39,15 @@
     <teleport v-for="target in draftMentionTargets" :key="target.key" :to="target.element"><mentionThumbnail v-bind="mentionThumbnailProps(target.mention)" :directory="directory"><icon-photo :size="14" /></mentionThumbnail></teleport>
     <mentionContent ref="draftMentionPreview" :mentions="draftMentions" :directory="directory" removable @remove="removeDraftMention" />
     <div class="senderActions">
+      <div class="senderLeft">
       <recipeRail v-if="active && !editingId" part="start" class="railStart" :mode="composerMode" :styleId="composerStyle" :directory="directory"
         :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
         @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
-        @skill="insertSkill" @annotate="startAnnotate"
-        @manageStyle="emit('manageStyle')" @browseSkills="emit('browseSkills')" />
+        @skill="selectSkill" @annotate="startAnnotate" />
       <modelPopover v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" :active="active" :showReasoning="false" :disabled="disabled || running || submitting || voiceActive" />
+      </div>
       <div class="senderRight">
+      <div class="senderRightIcons">
       <div class="addMenuWrap">
         <el-button text circle :disabled="locked || running" :aria-label="translate('添加内容')" :title="translate('添加内容')" :aria-expanded="plusOpen" aria-haspopup="menu" @mousedown.prevent @click="plusOpen = !plusOpen"><icon-plus :size="18" /></el-button>
         <div v-if="plusOpen" class="addMenu" role="menu" :aria-label="translate('添加内容')">
@@ -79,10 +82,10 @@
       <recipeRail v-if="active && !editingId" part="end" class="railEnd" :mode="composerMode" :styleId="composerStyle" :directory="directory"
         :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
         @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
-        @skill="insertSkill" @annotate="startAnnotate"
-        @manageStyle="emit('manageStyle')" @browseSkills="emit('browseSkills')" />
+        @skill="selectSkill" @annotate="startAnnotate" />
       <el-button class="voiceButton" :class="{ voiceActive }" text circle :disabled="!voiceSupported || (!voiceActive && locked)" :aria-label="voiceButtonLabel" :aria-pressed="voiceActive" :title="voiceButtonLabel" @click="voiceActive ? cancelVoiceInput() : startVoiceInput()"><icon-microphone :size="18" /></el-button>
       <el-button v-if="running" class="stopButton" text circle :disabled="stopping" aria-label="停止生成" title="停止生成" @click="emit('stop')"><icon-player-stop-filled :size="14" /></el-button>
+      </div>
       <el-button class="sendButton" type="primary" circle :disabled="locked || (running && !!editingId)" :aria-label="sendLabel" :title="sendTitle" @click="submitDraft()"><icon-arrow-up :size="16" /></el-button>
       </div>
     </div>
@@ -107,13 +110,16 @@ import attachmentList from "../attachmentList.vue";
 import { createPastedTextFile, readTextAttachment } from "../textAttachments";
 import type { AgentAttachment, AgentMessage } from "../types";
 import contextUsagePopover from "./contextUsage.vue";
+import mediaComposer from "@/pages/workspace/components/mediaComposer.vue";
+import { buildStyleConstraint } from "@/pages/workspace/panels/timeline/stylePrompt";
+import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTypes";
 import recipeRail, { type ComposerMode } from "./recipeRail.vue";
 import useVoiceInput from "./useVoiceInput";
 import xSender, { type AnyTagProps } from "x-sender";
 import "x-sender/lib/XSender.css";
 
 const props = defineProps<{ active: boolean; disabled: boolean; busy: boolean; remoteRunning: boolean; stopping: boolean; submitting: boolean; deletingId?: string; directory?: string; contextUsage?: AgentContext; stats?: AgentStats; contextWindow: number }>();
-const emit = defineEmits<{ submit: [mode?: "steer" | "followUp"]; stop: []; manageStyle: []; browseSkills: [] }>();
+const emit = defineEmits<{ submit: [mode?: "steer" | "followUp"]; stop: [] }>();
 const composerMode = ref<ComposerMode>("agent");
 const composerStyle = ref<string>("");
 // 标注能力由宿主页面注入：能选区域、时间线区间或文字稿句子时才启用。
@@ -121,6 +127,7 @@ const annotate = inject<{ region?: () => void; range?: () => void; sentence?: ()
 const selectedModel = defineModel<string>("selectedModel", { required: true });
 const reasoningEffort = defineModel<string>("reasoningEffort", { required: true });
 const editingId = defineModel<string>("editingId");
+const generationVisible = computed(() => composerMode.value !== "agent" && !!props.directory && !editingId.value);
 const recording = defineModel<boolean>("voiceActive", { default: false });
 const restoringAttachment = defineModel<boolean>("restoringAttachment", { default: false });
 const createCanvasContext = inject<(() => CanvasContext | undefined) | undefined>("canvas", undefined);
@@ -203,6 +210,7 @@ watch(running, value => {
 });
 
 function submitDraft(mode: "steer" | "followUp" = "followUp") {
+  if (generationVisible.value) return;
   if (locked.value || !props.active || (running.value && editingId.value)) return;
   if (running.value && (draftAttachments.value.length || sender?.getTagData().mention.length)) {
     ElMessage.warning("生成期间仅支持发送文字，请先移除附件和提及；当前草稿已保留");
@@ -325,6 +333,7 @@ async function selectSkill(name: string) {
 }
 
 async function fillPrompt(prompt: string, attachments?: AgentAttachment[]) {
+  composerMode.value = "agent";
   const instance = sender;
   if (!instance || locked.value) return false;
   if (running.value && attachments?.length) {
@@ -339,22 +348,16 @@ async function fillPrompt(prompt: string, attachments?: AgentAttachment[]) {
   return true;
 }
 
-function applyComposerStyle(styleId: string) {
+function applyComposerStyle(styleId: string, style?: ProjectStyle) {
   composerStyle.value = styleId;
-  // 风格随下一条消息带给 Agent，不另开参数通道。
-  void appendPrompt(`【设计风格】${styleId}`);
-}
-async function insertSkill(name: string) {
-  const instance = sender;
-  if (!instance || locked.value || running.value) return;
-  await instance.setText(`${instance.isEmpty(false) ? "" : "\n"}/skill:${name} `);
-  instance.focus("last");
+  void appendPrompt(style ? buildStyleConstraint(style) : `【设计风格】${styleId}`);
 }
 function startAnnotate(kind: "region" | "range" | "sentence") {
   annotate?.[kind]?.();
 }
 
 async function appendPrompt(prompt: string, images: File[] = []) {
+  composerMode.value = "agent";
   const instance = sender;
   if (!instance || locked.value || !props.active || instance.chatEditor.isComposition || (images.length && (running.value || editingId.value))) return false;
   const model = instance.getModel().map((line, lineIndex) => line.map((tag, tagIndex) => {
@@ -640,6 +643,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 <style lang="scss">
 .agentConversation {
   .messageInput {
+    container-type: inline-size;
     --chat-text: var(--el-text-color-primary);
     --chat-text-placeholder: var(--el-text-color-placeholder);
     --chat-rect-padding: 12px;
@@ -648,7 +652,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
     flex-shrink: 0;
     margin: 0 12px 10px;
     border: 1px solid var(--el-border-color);
-    border-radius: 18px;
+    border-radius: var(--ui-radius-large);
     background: var(--el-bg-color);
     box-shadow: 0 2px 10px rgb(0 0 0 / 5%);
 
@@ -661,7 +665,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
     }
 
     &.voiceActive {
-      border-color: var(--el-color-primary);
+      border-color: var(--color-accent);
       box-shadow: 0 0 0 2px var(--el-color-primary-light-9);
 
       .senderInput {
@@ -694,7 +698,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
           align-items: center;
           gap: 10px;
           min-height: 24px;
-          color: var(--el-color-primary);
+          color: var(--color-accent);
 
           .voiceWave {
             display: inline-flex;
@@ -795,7 +799,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
       vertical-align: middle;
       border-radius: var(--el-border-radius-small);
       background: var(--el-color-primary-light-9);
-      color: var(--el-color-primary);
+      color: var(--color-accent);
       white-space: normal;
       overflow-wrap: anywhere;
       cursor: pointer;
@@ -809,11 +813,15 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
       .agentMentionLabel { min-width: 0; }
     }
 
+    // 底栏固定单行：左侧模式与模型可压缩，右侧按钮组不换行，保证同一基线。
     .senderActions {
       display: flex;
-      justify-content: space-between;
+      flex-wrap: nowrap;
+      justify-content: flex-start;
       align-items: center;
       gap: 2px;
+      min-width: 0;
+      overflow: hidden;
       padding: 2px 6px 6px;
 
       > .el-button {
@@ -829,14 +837,48 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         margin-inline-start: auto;
       }
 
+      // 中间图标区空间不足时裁切，发送键永远占位可见（ChatCut 同样裁切处理）。
+      .senderRightIcons {
+        display: flex;
+        flex: 0 1 auto;
+        gap: 2px;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
+      }
+
+      // 图标保持自身尺寸，空间不足由外层裁切，而不是把图标压扁。
+      .senderRightIcons > * { flex: 0 0 auto; }
+      .senderRight > .sendButton { flex: 0 0 auto; }
+
+      // 统一控件高度，避免一排里 28/30/32/34 混用。
+      .senderRight > .el-button,
+      .senderRight .addMenuWrap > .el-button {
+        width: 28px;
+        height: 28px;
+        min-height: 28px;
+        margin: 0;
+        padding: 0;
+      }
+
+      // 空间不足时按 ChatCut 直接裁切左侧，右侧按钮与发送键始终保留。
+      .senderLeft {
+        display: flex;
+        flex: 1 1 auto;
+        gap: 2px;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
+      }
+
       .modelPopover {
         flex: 0 1 auto;
         min-width: 0;
 
         .modelButton {
-          height: auto;
+          height: 28px;
           min-height: 28px;
-          padding-block: 4px;
+          padding-block: 0;
 
           // 与 ChatCut 一致：模型只显示图标与箭头，名称在弹层内可见，避免窄栏挤爆整行。
           .modelName {
@@ -865,7 +907,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         color: var(--el-text-color-secondary);
 
         &.voiceActive {
-          background-color: var(--el-color-primary);
+          background-color: var(--color-accent);
           color: white;
           box-shadow: 0 0 0 4px var(--el-color-primary-light-8);
         }
@@ -879,19 +921,19 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         color: var(--el-text-color-regular);
       }
 
-      // 与 ChatCut 一致：发送为橙红圆形，是这一行唯一的实心主按钮。
+      // 实心主按钮统一用主题主色，与顶栏「导出」保持同一套强调色。
       .sendButton {
-        width: 34px;
-        height: 34px;
+        width: 28px;
+        height: 28px;
         flex-shrink: 0;
         margin: 0;
-        color: #fff;
-        background: #e8825f;
+        color: var(--color-brand-ink);
+        background: var(--el-color-primary);
         border: none;
         box-shadow: none;
 
-        &:hover:not(.is-disabled) { background: #dd7350; }
-        &.is-disabled { color: #fff; background: #f0bda9; }
+        &:hover:not(.is-disabled) { background: var(--el-color-primary-light-3); }
+        &.is-disabled { color: var(--el-text-color-secondary); background: var(--el-fill-color); }
       }
     }
   }

@@ -107,7 +107,8 @@ function onMove(clipId: string, timelineStart: number) {
 <style scoped lang="scss">
 .trackRow {
   display: flex;
-  height: 64px;
+  height: 72px;
+  background: repeating-linear-gradient(90deg, transparent 0, transparent 119px, var(--el-border-color-lighter) 119px, var(--el-border-color-lighter) 120px);
   border-bottom: 1px solid var(--el-border-color-lighter);
 
   &.hidden {
@@ -116,7 +117,12 @@ function onMove(clipId: string, timelineStart: number) {
 
   .trackHeader {
     display: flex;
-    flex: 0 0 132px;
+    // 固定吃满左侧轨道头宽度，内容超出时省略，避免每行被内容撑出不同宽度。
+    flex: 0 0 168px;
+    width: 168px;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
     align-items: center;
     gap: 2px;
     padding: 0 8px;
@@ -132,15 +138,17 @@ function onMove(clipId: string, timelineStart: number) {
       color: var(--el-text-color-secondary);
       font-size: 10px;
       font-weight: 600;
-      background: var(--el-fill-color);
-      border-radius: 5px;
+      background: rgb(255 255 255 / 10%);
+      border-radius: var(--ui-radius-small);
     }
 
-    .trackHint {
+    // 提示只在悬停 title 里给出，避免把轨道名挤断。
+  .trackHint {
+    display: none;
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    color: var(--el-text-color-disabled);
+    color: var(--el-text-color-secondary);
     font-size: 10px;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -148,6 +156,7 @@ function onMove(clipId: string, timelineStart: number) {
 
   .trackName {
       flex: 1;
+      color: var(--el-text-color-primary);
       min-width: 0;
       overflow: hidden;
       font-size: 12px;
@@ -175,7 +184,7 @@ function onMove(clipId: string, timelineStart: number) {
     flex: 0 0 auto;
     min-width: 0;
     overflow: hidden;
-    background: var(--color-field);
+    background: var(--el-bg-color);
   }
 }
 </style>

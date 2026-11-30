@@ -47,7 +47,8 @@ export const settingsStorage = {
   },
 };
 
-export const defaultUiSettings = { theme: "light", language: "system", primaryColor: "#111111", fontScale: 100, mobileScale: 75, radius: 12, startupAnimation: true };
+// 品牌主色为官网行动橙，圆角按品牌规范取 10px；用户已保存的外观设置优先。
+export const defaultUiSettings = { theme: "light", language: "system", primaryColor: "#ffa630", fontScale: 100, mobileScale: 75, radius: 10, startupAnimation: true };
 export const uiSettings = computed(() => {
   const raw = settings.value.ui;
   const ui = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};

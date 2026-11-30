@@ -350,6 +350,28 @@ export function useTimeline(directory: string) {
     return added;
   }
 
+  async function registerGeneratedAsset(result: { mediaType: "image" | "video"; path: string; mimeType: string }) {
+    if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
+    const existing = project.value.assets.find(asset => asset.path === result.path);
+    if (existing) return existing;
+    const asset: AssetItem = { id: uid("asset"), path: result.path, name: result.path.split("/").at(-1)!, kind: result.mediaType, mimeType: result.mimeType, size: 0 };
+    if (result.mediaType === "video") {
+      const info = await probeMedia(await getFfmpeg(), result.path, lifetime.signal);
+      const video = info.streams.find(stream => stream.codec_type === "video");
+      asset.duration = Number(info.format.duration ?? video?.duration);
+      if (!Number.isFinite(asset.duration) || asset.duration <= 0) throw new Error(translate("无法读取视频时长"));
+      Object.assign(asset, { width: video?.width, height: video?.height, size: Number(info.format.size) || 0 });
+    } else {
+      Object.assign(asset, await readImageSize(result.path));
+    }
+    await saveTimelineChange(() => {
+      const next = snapshot(project.value);
+      if (!next.assets.some(item => item.path === result.path)) next.assets.push(asset);
+      return next;
+    }, () => lifetime.signal.throwIfAborted(), "导入生成素材");
+    return project.value.assets.find(item => item.path === result.path)!;
+  }
+
   function readImageSize(path: string) {
     return files.acquireUrl(path, "image/png").url.then(url => new Promise<{ width: number; height: number }>(resolve => {
       const image = new Image();
@@ -425,9 +447,15 @@ export function useTimeline(directory: string) {
   function removeClip(clipId: string) {
     const found = findInTracks(clipId);
     if (!found) return;
-    commit("裁切片段");
-    const track = project.value.tracks.find(item => item.id === found.trackId)!;
-    track.clips = track.clips.filter(item => item.id !== clipId);
+    commit("删除片段");
+    const removeAt = (trackId: string, id: string) => {
+      const track = project.value.tracks.find(item => item.id === trackId);
+      if (track) track.clips = track.clips.filter(item => item.id !== id);
+    };
+    // 音画联动：链接的另一段一起删除，避免留下孤立的音轨。
+    const partner = linkedClipOf(clipId);
+    if (partner) removeAt(partner.trackId, partner.clip.id);
+    removeAt(found.trackId, clipId);
     if (selection.value?.clipId === clipId) selection.value = null;
   }
 
@@ -533,6 +561,10 @@ export function useTimeline(directory: string) {
     const found = findInTracks(clipId);
     if (!found) return;
     commit("移动片段");
+    // 音画联动：链接的另一段跟随同样的位移。
+    const partner = linkedClipOf(clipId);
+    const delta = timelineStart - found.clip.timelineStart;
+    if (partner) applyToClip(partner.clip.id, moveClip(partner.clip, Math.max(0, partner.clip.timelineStart + delta)));
     const next = moveClip(found.clip, timelineStart);
     if (trackId && trackId !== found.trackId) {
       const from = project.value.tracks.find(item => item.id === found.trackId)!;
@@ -544,6 +576,70 @@ export function useTimeline(directory: string) {
     }
   }
 
+  // 分离音频：在音频轨生成同源片段并互相链接，之后移动/修剪/删除保持同步。
+  function detachAudio(clipId: string) {
+    const found = findInTracks(clipId);
+    if (!found || found.clip.kind !== "video" || found.clip.detachedAudio) return;
+    const video = found.clip;
+    const audioTrack = ensureTrack("audio");
+    const audioId = uid("clip");
+    commit("分离音频");
+    applyToClip(clipId, { ...video, detachedAudio: true, linkedId: audioId });
+    audioTrack.clips.push({
+      ...createClip({ kind: "audio", source: video.source, sourceDuration: video.sourceDuration,
+        timelineStart: video.timelineStart, timelineDuration: video.timelineDuration, speed: video.speed }),
+      id: audioId,
+      inPoint: video.inPoint,
+      outPoint: video.outPoint,
+      volume: video.volume,
+      fadeIn: video.fadeIn,
+      fadeOut: video.fadeOut,
+      text: video.text,
+      linkedId: clipId,
+    });
+  }
+
+  // 联动片段：返回与传入片段互相链接的另一段。
+  function linkedClipOf(clipId: string) {
+    const clip = findInTracks(clipId)?.clip;
+    return clip?.linkedId ? findInTracks(clip.linkedId) : undefined;
+  }
+
+  // 画中画：位置与缩放，仅对画面类片段有意义。
+  function setTransform(clipId: string, transform: { x: number; y: number; scale: number }) {
+    const found = findInTracks(clipId);
+    if (!found || (found.clip.kind !== "video" && found.clip.kind !== "image")) return;
+    commit("调整画面位置");
+    const next = {
+      x: Math.min(1, Math.max(0, Math.round(transform.x * 1000) / 1000)),
+      y: Math.min(1, Math.max(0, Math.round(transform.y * 1000) / 1000)),
+      scale: Math.min(1, Math.max(0.1, Math.round(transform.scale * 100) / 100)),
+    };
+    applyToClip(clipId, { ...found.clip, transform: next });
+  }
+
+  // 画幅与帧率属于工程级设置，改了之后预览、导出和时码一起跟随。
+  async function setCanvasSize(width: number, height: number) {
+    if (!ready.value || busy.value) return;
+    if (width === project.value.width && height === project.value.height) return;
+    await saveTimelineChange(() => ({ ...snapshot(project.value), width, height }), () => lifetime.signal.throwIfAborted(), "修改画幅");
+  }
+
+  async function setFps(fps: number) {
+    if (!ready.value || busy.value) return;
+    if (fps === project.value.fps) return;
+    await saveTimelineChange(() => ({ ...snapshot(project.value), fps }), () => lifetime.signal.throwIfAborted(), "修改帧率");
+  }
+
+  // 转场：duration 为叠化时长，0 表示取消。仅视频片段、且紧邻前一片段时有意义。
+  function setTransition(clipId: string, duration: number) {
+    const found = findInTracks(clipId);
+    if (!found || found.clip.kind !== "video") return;
+    commit("设置转场");
+    const seconds = Math.max(0, Math.min(2, Math.round(duration * 10) / 10));
+    applyToClip(clipId, { ...found.clip, transitionIn: seconds > 0 ? { type: "dissolve", duration: seconds } : undefined });
+  }
+
   function trimClip(clipId: string, timelineStart: number, timelineEnd: number) {
     const clip = findInTracks(clipId)?.clip;
     if (!clip) return;
@@ -551,14 +647,18 @@ export function useTimeline(directory: string) {
     const end = clamp(timelineEnd, start, clip.timelineStart + clip.timelineDuration);
     const offsetStart = start - clip.timelineStart;
     const offsetEnd = end - clip.timelineStart;
-    commit("添加文字");
-    applyToClip(clipId, {
+    commit("修剪片段");
+    const trimmed = {
       ...clip,
       timelineStart: start,
       timelineDuration: offsetEnd - offsetStart,
       inPoint: clip.inPoint + offsetStart * clip.speed,
       outPoint: clip.inPoint + offsetEnd * clip.speed,
-    });
+    };
+    applyToClip(clipId, trimmed);
+    // 音画联动：链接的另一段按同一入出点同步修剪。
+    const partner = linkedClipOf(clipId);
+    if (partner) applyToClip(partner.clip.id, { ...partner.clip, timelineStart: trimmed.timelineStart, timelineDuration: trimmed.timelineDuration, inPoint: trimmed.inPoint, outPoint: trimmed.outPoint });
   }
 
   // ---------- 轨道 ----------
@@ -686,7 +786,7 @@ export function useTimeline(directory: string) {
 
   // ---------- 口播自动化（剪沉默 / 加速停顿） ----------
 
-  async function silenceEdit(mode: SilenceEditMode, clipId?: string, signal = lifetime.signal, check = () => signal.throwIfAborted()) {
+  async function silenceEdit(mode: SilenceEditMode, clipId?: string, signal = lifetime.signal, check = () => signal.throwIfAborted(), targetSeconds?: number) {
     if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
     if (timelineReadError) throw new Error(timelineReadError);
     const clip = clipId ? findInTracks(clipId)?.clip : selectedClip.value;
@@ -706,6 +806,7 @@ export function useTimeline(directory: string) {
         outputPath,
         mode,
         signal,
+        targetSeconds,
       );
       check();
       if (!result.silenceCount) return { silenceCount: 0, removedSeconds: 0 };
@@ -766,6 +867,7 @@ export function useTimeline(directory: string) {
     load,
     flushSave,
     importFiles,
+    registerGeneratedAsset,
     appendCanvasVideo,
     createAutomaticFilm,
     createFilmFromConversation,
@@ -774,6 +876,11 @@ export function useTimeline(directory: string) {
     addLowerThird,
     addTextClip,
     removeClip,
+    detachAudio,
+    setTransition,
+    setTransform,
+    setCanvasSize,
+    setFps,
     removeSelected,
     splitSelected,
     copySelected,

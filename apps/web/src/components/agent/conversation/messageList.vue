@@ -13,11 +13,11 @@
             </div>
             <p class="welcomeDescription">{{ isEditingMode ? translate('先导入素材，或告诉我你想剪出怎样的视频。') : '聊聊你的故事、画面或镜头，让我们一起把想法落到画布上。' }}</p>
             <div class="welcomeSuggestions">
-              <el-button v-for="item in welcomeSuggestions" :key="item.label" class="welcomeSuggestion" text bg :disabled="locked" :aria-label="`填入提示：${item.label}`" @click="emit('fillPrompt', item.prompt)">
-                <component :is="item.icon" :size="19" aria-hidden="true" />
-                <span class="suggestionContent"><strong>{{ item.label }}</strong><span>{{ item.description }}</span></span>
-                <icon-arrow-up-right class="suggestionArrow" :size="15" aria-hidden="true" />
-              </el-button>
+              <button v-for="item in welcomeSuggestions" :key="item.label" class="welcomeSuggestion" type="button" :disabled="locked" :aria-label="`填入提示：${item.label}`" @click="emit('fillPrompt', item.prompt)">
+                <img v-if="item.cover" class="suggestionCover" :src="item.cover" alt="" loading="lazy" />
+                <span v-else class="suggestionCover suggestionCoverIcon"><component :is="item.icon" :size="18" aria-hidden="true" /></span>
+                <span class="suggestionContent"><strong>{{ item.label }}</strong></span>
+              </button>
             </div>
             <p class="welcomeHint">点击填入提示，也可以直接输入，或添加图片、视频和文档。</p>
           </section>
@@ -88,7 +88,7 @@
 import { computed, nextTick, onUpdated, ref, watch, type ComponentPublicInstance } from "vue";
 import { defaultRangeExtractor, observeElementRect, useVirtualizer } from "@tanstack/vue-virtual";
 import { translate } from "@lumo/i18n/vue";
-import { IconArrowDown, IconArrowFork, IconArrowUpRight, IconAtom, IconChevronDown, IconChevronRight, IconCopy, IconCornerDownRight, IconMovie, IconPencil, IconPhoto, IconTrash, IconUsersGroup, IconVector, IconX } from "@tabler/icons-vue";
+import { IconArrowDown, IconArrowFork, IconArrowUpRight, IconAtom, IconChartBar, IconChevronDown, IconChevronRight, IconCopy, IconCornerDownRight, IconMovie, IconPencil, IconPhoto, IconTrash, IconUsersGroup, IconVector, IconX } from "@tabler/icons-vue";
 import logoUrl from "@lumo/assets/logo.svg";
 import browserPanel from "@lumo/tool-browser/panel";
 import { isBrowserTool } from "@lumo/tool-browser/client";
@@ -212,15 +212,32 @@ watch([() => props.active, messageList], async ([active, element]) => {
   messageListInitialized = true;
 }, { immediate: true, flush: "post" });
 const isEditingMode = computed(() => props.conversationMode === "edit");
-const canvasSuggestions = [
+type WelcomeSuggestion = { label: string; description?: string; cover?: string; icon: typeof IconMovie; prompt: string };
+const canvasSuggestions: WelcomeSuggestion[] = [
   { label: "搭建创作画布", description: "把创意串成清晰的节点流程", icon: IconVector, prompt: "帮我搭建一个创作画布，先和我确认需要的节点与流程。" },
   { label: "梳理故事分镜", description: "拆解故事，安排画面与镜头", icon: IconMovie, prompt: "帮我把故事整理成分镜，先和我确认故事内容、时长和画面风格。" },
   { label: "生成图片素材", description: "为角色和场景寻找视觉方向", icon: IconPhoto, prompt: "帮我生成图片素材，先和我确认画面内容、风格和使用的模型。" },
 ];
-const welcomeSuggestions = computed(() => isEditingMode.value ? [
-  { label: translate("规划剪辑结构"), description: translate("根据已有素材安排开场、正文和结尾"), icon: IconMovie, prompt: translate("帮我规划这条视频的剪辑结构，先和我确认目标时长、用途和已有素材。") },
-  { label: translate("生成成片草稿"), description: translate("把项目内的视频素材编排成时间线"), icon: IconVector, prompt: translate("我想用一键成片做一条短视频。请先和我确认主题与项目内的视频素材，再生成成片草稿。") },
-] : canvasSuggestions);
+// 剪辑模式入口卡：缩略图取应用市场案例封面，点击只把提示词写进输入框，不直接提交。
+const editingSuggestions: WelcomeSuggestion[] = [
+  { label: "口播剪辑", cover: "/cases/lumoPromo.jpg", icon: IconMovie,
+    prompt: "把这条口播剪成一条节奏紧凑的成片。先确认目标时长和用途，再决定去掉哪些停顿和口癖。" },
+  { label: "产品宣传", cover: "/cases/productPromo.jpg", icon: IconMovie,
+    prompt: "用产品录屏和结果录屏做一条横屏产品宣传片。先和我确认卖点、目标人群和可用素材。" },
+  { label: "知识讲解", cover: "/cases/knowledgeQa.jpg", icon: IconPhoto,
+    prompt: "做一条知识讲解视频。先确认要讲清的概念、受众和时长，再拆成分镜。" },
+  { label: "数据播报", cover: "/cases/dataBrief.jpg", icon: IconChartBar,
+    prompt: "把这份数据做成一分钟的数据播报。先确认关键数字和结论，再决定图表形式。" },
+  { label: "竖屏卡点", cover: "/cases/verticalBeat.jpg", icon: IconMovie,
+    prompt: "做一条竖屏卡点视频。先确认音乐节奏点与素材数量，再安排每个卡点的画面。" },
+  { label: "爆款复刻", cover: "/cases/productThree.jpg", icon: IconVector,
+    prompt: "复刻这条爆款的节奏与结构。先确认参考视频、要保留的镜头语言和可替换的素材。" },
+  { label: "AI 短片", cover: "/cases/amber-noir.jpg", icon: IconMovie,
+    prompt: "做一条 AI 剧情短片。先写清角色、场景和剧情转折，再逐镜生成。" },
+  { label: "MG 动画", cover: "/cases/blueprint-stone.jpg", icon: IconVector,
+    prompt: "用 MG 动画讲清一个概念。先确认要动的信息层级和配色风格。" },
+];
+const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestions : canvasSuggestions);
 </script>
 
 <style lang="scss">
@@ -266,7 +283,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? [
           height: 42px;
           border-radius: var(--ui-radius-large);
           background: var(--el-color-primary-light-9);
-          color: var(--el-color-primary);
+          color: var(--color-accent);
 
           .welcomeLogo {
             width: 28px;
@@ -285,30 +302,49 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? [
       .welcomeDescription { margin: 0; font-size: 13px; line-height: 1.7; color: var(--el-text-color-regular); }
 
       .welcomeSuggestions {
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
+        margin-top: 14px;
 
         .welcomeSuggestion {
-          height: auto;
-          margin: 0;
-          padding: 12px;
-          text-align: left;
-          white-space: normal;
-          line-height: 1.5;
+          display: flex;
+          gap: 9px;
+          align-items: center;
+          min-width: 0;
+          padding: 7px 9px 7px 7px;
+          color: var(--el-text-color-regular);
+          font: inherit;
+          font-size: 12.5px;
+          text-align: start;
+          background: var(--el-bg-color);
+          border: 1px solid var(--el-border-color-lighter);
+          border-radius: 10px;
+          cursor: pointer;
+          transition: border-color .15s ease, background-color .15s ease;
 
-          > span { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
-          svg { flex-shrink: 0; color: var(--el-text-color-secondary); }
-          .suggestionContent {
-            display: flex;
-            flex: 1;
-            flex-direction: column;
-            gap: 2px;
-            min-width: 0;
-            strong { font-size: 13px; font-weight: 500; }
-            span { font-size: 12px; color: var(--el-text-color-secondary); }
-          }
-          .suggestionArrow { color: var(--el-text-color-placeholder); }
+          &:hover:not(:disabled) { border-color: var(--el-color-primary-light-5); background: var(--el-fill-color-light); }
+          &:disabled { opacity: .5; cursor: not-allowed; }
+        }
+
+        .suggestionCover {
+          flex: 0 0 auto;
+          width: 34px;
+          height: 30px;
+          object-fit: cover;
+          background: var(--el-fill-color);
+          border-radius: 7px;
+        }
+
+        .suggestionCoverIcon { display: grid; place-items: center; color: var(--el-text-color-placeholder); }
+
+        .suggestionContent {
+          min-width: 0;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+
+          strong { font-weight: 600; }
         }
       }
 

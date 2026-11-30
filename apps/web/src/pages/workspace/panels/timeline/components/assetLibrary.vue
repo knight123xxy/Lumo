@@ -8,45 +8,35 @@
       <el-button class="toolButton" text size="small" :loading="busy" :aria-label="translate('上传')" :title="translate('上传')" @click="pickFiles">
         <icon-upload :size="16" />
       </el-button>
-      <el-button class="toolButton" text size="small" disabled :aria-label="translate('新建文件夹')" :title="translate('新建文件夹（阶段 2）')">
-        <icon-folder-plus :size="16" />
-      </el-button>
-      <el-dropdown trigger="click" placement="bottom-end" @command="setView">
-        <button class="toolButton plain" type="button" :aria-label="translate('显示方式')" :title="translate('显示方式')"><icon-layout-grid :size="16" aria-hidden="true" /></button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="list"><span class="menuItem" :class="{ checked: view === 'list' }">{{ translate('列表视图') }}</span></el-dropdown-item>
-            <el-dropdown-item command="grid"><span class="menuItem" :class="{ checked: view === 'grid' }">{{ translate('缩略图视图') }}</span></el-dropdown-item>
-            <el-dropdown-item command="table"><span class="menuItem" :class="{ checked: view === 'table' }">{{ translate('表格视图') }}</span></el-dropdown-item>
-          </el-dropdown-menu>
+      <el-popover trigger="click" placement="bottom-end" :width="228" popper-class="poolMorePopper">
+        <template #reference>
+          <button class="toolButton plain" type="button" :aria-label="translate('更多操作')" :title="translate('更多操作')">
+            <icon-dots :size="16" aria-hidden="true" />
+          </button>
         </template>
-      </el-dropdown>
-      <el-dropdown trigger="click" placement="bottom-end" @command="setSort">
-        <button class="toolButton plain" type="button" :aria-label="translate('排序')" :title="translate('排序')"><icon-arrows-sort :size="16" aria-hidden="true" /></button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item v-for="item in sorts" :key="item.id" :command="item.id"><span class="menuItem" :class="{ checked: sort === item.id }">{{ translate(item.label) }}</span></el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-      <el-dropdown trigger="click" placement="bottom-end">
-        <button class="toolButton plain" type="button" :aria-label="translate('按分类筛选')" :title="translate('按分类筛选')">
-          <icon-filter :size="16" aria-hidden="true" />
-        </button>
-        <template #dropdown>
-          <el-dropdown-menu class="filterMenu">
-            <div class="filterHeader"><span>{{ translate('显示') }}</span><button type="button" class="filterAll" @click="showAll">{{ translate('显示全部') }}</button></div>
-            <button v-for="item in kindCounts" :key="item.kind" class="filterRow" type="button" :class="{ off: hiddenKinds.has(item.kind) }"
-              :aria-pressed="!hiddenKinds.has(item.kind)" @click="toggleKind(item.kind)">
-              <icon-eye v-if="!hiddenKinds.has(item.kind)" :size="15" aria-hidden="true" />
-              <icon-eye-off v-else :size="15" aria-hidden="true" />
-              <component :is="assetIcon(item.kind)" :size="15" aria-hidden="true" />
-              <span>{{ translate(item.label) }}</span>
-              <em>{{ item.count }}</em>
-            </button>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
+        <div class="poolMore">
+          <div class="poolMoreRow">
+            <button class="poolMoreIcon" type="button" disabled :aria-label="translate('新建文件夹')" :title="translate('新建文件夹暂未开放')"><icon-folder-plus :size="17" aria-hidden="true" /></button>
+            <button class="poolMoreIcon" type="button" :class="{ on: more === 'view' }" :aria-label="translate('显示方式')" :title="translate('显示方式')" @click="more = more === 'view' ? '' : 'view'"><icon-layout-grid :size="17" aria-hidden="true" /></button>
+            <button class="poolMoreIcon" type="button" :class="{ on: more === 'sort' }" :aria-label="translate('排序')" :title="translate('排序')" @click="more = more === 'sort' ? '' : 'sort'"><icon-arrows-sort :size="17" aria-hidden="true" /></button>
+            <button class="poolMoreIcon" type="button" :class="{ on: more === 'filter' }" :aria-label="translate('按分类筛选')" :title="translate('按分类筛选')" @click="more = more === 'filter' ? '' : 'filter'"><icon-filter :size="17" aria-hidden="true" /></button>
+          </div>
+          <div v-if="more" class="poolMoreList">
+            <template v-if="more === 'view'">
+              <button v-for="item in viewChoices" :key="item.id" type="button" :class="{ on: view === item.id }" @click="setView(item.id)"><component :is="item.icon" :size="15" aria-hidden="true" /><span>{{ translate(item.label) }}</span></button>
+            </template>
+            <template v-else-if="more === 'sort'">
+              <button v-for="item in sorts" :key="item.id" type="button" :class="{ on: sort === item.id }" @click="setSort(item.id)"><span>{{ translate(item.label) }}</span></button>
+            </template>
+            <template v-else>
+              <button v-for="item in kindCounts" :key="item.kind" type="button" :class="{ off: hiddenKinds.has(item.kind) }" :aria-pressed="!hiddenKinds.has(item.kind)" @click="toggleKind(item.kind)">
+                <component :is="hiddenKinds.has(item.kind) ? IconEyeOff : IconEye" :size="15" aria-hidden="true" /><span>{{ translate(item.label) }}</span><em>{{ item.count }}</em>
+              </button>
+              <button type="button" class="poolMoreReset" @click="showAll">{{ translate('显示全部') }}</button>
+            </template>
+          </div>
+        </div>
+      </el-popover>
       <input ref="fileInput" type="file" multiple :accept="fileAccept" class="fileInput" @change="onFiles" />
     </div>
     <div v-if="view === 'table' && visibleAssets.length" class="assetTableHead" role="row">
@@ -94,7 +84,7 @@ import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-pl
 import { translate } from "@lumo/i18n/vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import {
-  IconArrowsSort, IconEye, IconEyeOff, IconFilter, IconFolderPlus, IconLayoutGrid,
+  IconArrowsSort, IconDots, IconEye, IconEyeOff, IconFilter, IconFolderPlus, IconLayoutGrid, IconLayoutList, IconTable,
   IconMusic, IconPhoto, IconSearch, IconSubtitles, IconUpload, IconVideo,
 } from "@tabler/icons-vue";
 import type { AssetItem } from "../timelineTypes";
@@ -127,6 +117,8 @@ onScopeDispose(() => { held.forEach(handle => handle.release()); held.length = 0
 const fileAccept = "video/*,audio/*,image/*,.srt";
 const query = ref("");
 const view = ref<"list" | "grid" | "table">("list");
+// 更多菜单先横行图标，再按所选展开对应选项。
+const more = ref<"" | "view" | "sort" | "filter">("");
 const sort = ref<"added" | "name" | "duration" | "size">("added");
 const hiddenKinds = ref(new Set<AssetItem["kind"]>());
 const kinds: { kind: AssetItem["kind"]; label: string }[] = [
@@ -135,6 +127,11 @@ const kinds: { kind: AssetItem["kind"]; label: string }[] = [
   { kind: "image", label: "图片" },
   { kind: "srt", label: "字幕" },
 ];
+const viewChoices = [
+  { id: "list", label: "列表视图", icon: IconLayoutList },
+  { id: "grid", label: "缩略图视图", icon: IconLayoutGrid },
+  { id: "table", label: "表格视图", icon: IconTable },
+] as const;
 const sorts = [
   { id: "added", label: "添加顺序" },
   { id: "name", label: "名称" },
@@ -222,7 +219,8 @@ function assetMeta(asset: AssetItem) {
 
   .assetSearch {
     display: flex;
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: 0;
     gap: 6px;
     align-items: center;
     height: 28px;
@@ -230,7 +228,7 @@ function assetMeta(asset: AssetItem) {
     color: var(--el-text-color-placeholder);
     background: var(--el-fill-color-light);
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
     transition: border-color .15s ease, background-color .15s ease;
 
     &:focus-within { background: var(--el-bg-color); border-color: var(--el-color-primary-light-5); }
@@ -256,7 +254,7 @@ function assetMeta(asset: AssetItem) {
     padding: 0;
     margin: 0;
     color: var(--el-text-color-secondary);
-    border-radius: 8px;
+    border-radius: var(--ui-radius);
 
     &.plain { background: transparent; border: 0; cursor: pointer; }
     &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
@@ -266,6 +264,8 @@ function assetMeta(asset: AssetItem) {
   .assetSearch + .toolButton { margin-inline-start: 2px; }
 
   .fileInput { display: none; }
+
+  .toolButton { flex: 0 0 auto; }
 
   .assetEmpty {
     margin: 24px 8px;
@@ -325,7 +325,7 @@ function assetMeta(asset: AssetItem) {
       align-content: start;
 
       .assetItem { flex-direction: column; align-items: stretch; gap: 4px; padding: 0; }
-      .assetThumb { aspect-ratio: 4 / 3; border-radius: 9px; }
+      .assetThumb { aspect-ratio: 4 / 3; border-radius: var(--ui-radius); }
       .assetMeta { display: none; }
       .assetName { font-size: 11.5px; }
     }
@@ -341,7 +341,7 @@ function assetMeta(asset: AssetItem) {
       text-align: left;
       background: transparent;
       border: 0;
-      border-radius: 8px;
+      border-radius: var(--ui-radius);
       cursor: pointer;
       transition: background-color .15s ease;
 
@@ -359,7 +359,7 @@ function assetMeta(asset: AssetItem) {
       color: var(--el-text-color-placeholder);
       background: linear-gradient(160deg, var(--el-fill-color-light), var(--el-fill-color));
       border: 1px solid var(--el-border-color-lighter);
-      border-radius: 7px;
+      border-radius: var(--ui-radius);
 
       img, video { width: 100%; height: 100%; object-fit: cover; }
       &.kind-video { color: #6b7280; }
@@ -377,7 +377,7 @@ function assetMeta(asset: AssetItem) {
         font-style: normal;
         font-variant-numeric: tabular-nums;
         background: rgb(0 0 0 / 52%);
-        border-radius: 4px;
+        border-radius: var(--ui-radius-small);
       }
     }
 
@@ -388,7 +388,7 @@ function assetMeta(asset: AssetItem) {
 }
 
 :global(.menuItem) {
-  &.checked::before { content: "✓"; margin-inline-end: 4px; color: var(--el-color-primary); }
+  &.checked::before { content: "✓"; margin-inline-end: 4px; color: var(--color-accent); }
 }
 
 :global(.filterMenu) {
@@ -406,7 +406,7 @@ function assetMeta(asset: AssetItem) {
   }
 
   .filterAll {
-    color: var(--el-color-primary);
+    color: var(--color-accent);
     font: inherit;
     font-size: 12px;
     background: transparent;
@@ -432,5 +432,54 @@ function assetMeta(asset: AssetItem) {
     &.off { color: var(--el-text-color-disabled); }
     em { margin-inline-start: auto; color: var(--el-text-color-secondary); font-style: normal; }
   }
+}
+</style>
+
+<style lang="scss">
+.el-popover.poolMorePopper {
+
+  padding: 6px !important;
+  border-radius: var(--ui-radius-large) !important;
+
+  .poolMore { display: flex; flex-direction: column; gap: 4px; }
+  .poolMoreRow { display: flex; gap: 2px; align-items: center; }
+  .poolMoreIcon {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 30px;
+    color: var(--el-text-color-regular);
+    background: transparent;
+    border: 0;
+    border-radius: var(--ui-radius);
+    cursor: pointer;
+
+    &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+    &.on { color: var(--color-accent); background: var(--el-fill-color); }
+    &:disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
+  }
+
+  .poolMoreList { display: flex; flex-direction: column; padding-block-start: 4px; border-top: 1px solid var(--el-border-color-lighter); }
+  .poolMoreList button {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    padding: 6px 8px;
+    color: var(--el-text-color-regular);
+    font: inherit;
+    font-size: 12px;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--ui-radius);
+    cursor: pointer;
+
+    &:hover { background: var(--el-fill-color-light); }
+    &.on { color: var(--color-accent); }
+    &.off { color: var(--el-text-color-disabled); }
+    em { margin-inline-start: auto; color: var(--el-text-color-placeholder); font-style: normal; }
+  }
+  .poolMoreReset { color: var(--color-accent); }
 }
 </style>
