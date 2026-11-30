@@ -83,6 +83,7 @@ declare module 'vue' {
     Ffmpeg: typeof import('./../components/settings/panels/pluginMarket/ffmpeg.vue')['default']
     FfmpegRequired: typeof import('./../components/settings/ffmpegRequired.vue')['default']
     General: typeof import('./../components/settings/panels/general/index.vue')['default']
+    IconAdjustments: typeof import('@tabler/icons-vue')['IconAdjustments']
     IconArrowGuide: typeof import('@tabler/icons-vue')['IconArrowGuide']
     IconArrowRight: typeof import('@tabler/icons-vue')['IconArrowRight']
     IconArrowUpRight: typeof import('@tabler/icons-vue')['IconArrowUpRight']

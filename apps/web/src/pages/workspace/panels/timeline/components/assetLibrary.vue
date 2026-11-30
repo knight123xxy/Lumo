@@ -15,29 +15,25 @@
           </button>
         </template>
         <div class="poolMore">
-          <div class="poolMoreGroup">
-            <span class="poolMoreLabel">{{ translate('显示方式') }}</span>
-            <button v-for="item in viewChoices" :key="item.id" class="poolMoreItem" type="button" :class="{ on: view === item.id }" @click="setView(item.id)">
-              <component :is="item.icon" :size="15" aria-hidden="true" /><span>{{ translate(item.label) }}</span>
-            </button>
+          <div class="poolMoreRow">
+            <button class="poolMoreIcon" type="button" disabled :aria-label="translate('新建文件夹')" :title="translate('新建文件夹暂未开放')"><icon-folder-plus :size="17" aria-hidden="true" /></button>
+            <button class="poolMoreIcon" type="button" :class="{ on: more === 'view' }" :aria-label="translate('显示方式')" :title="translate('显示方式')" @click="more = more === 'view' ? '' : 'view'"><icon-layout-grid :size="17" aria-hidden="true" /></button>
+            <button class="poolMoreIcon" type="button" :class="{ on: more === 'sort' }" :aria-label="translate('排序')" :title="translate('排序')" @click="more = more === 'sort' ? '' : 'sort'"><icon-arrows-sort :size="17" aria-hidden="true" /></button>
+            <button class="poolMoreIcon" type="button" :class="{ on: more === 'filter' }" :aria-label="translate('按分类筛选')" :title="translate('按分类筛选')" @click="more = more === 'filter' ? '' : 'filter'"><icon-filter :size="17" aria-hidden="true" /></button>
           </div>
-          <div class="poolMoreGroup">
-            <span class="poolMoreLabel">{{ translate('排序') }}</span>
-            <button v-for="item in sorts" :key="item.id" class="poolMoreItem" type="button" :class="{ on: sort === item.id }" @click="setSort(item.id)">
-              <icon-arrows-sort :size="15" aria-hidden="true" /><span>{{ translate(item.label) }}</span>
-            </button>
-          </div>
-          <div class="poolMoreGroup">
-            <span class="poolMoreLabel">{{ translate('按分类筛选') }}</span>
-            <button v-for="item in kindCounts" :key="item.kind" class="poolMoreItem" type="button" :class="{ off: hiddenKinds.has(item.kind) }"
-              :aria-pressed="!hiddenKinds.has(item.kind)" @click="toggleKind(item.kind)">
-              <component :is="hiddenKinds.has(item.kind) ? IconEyeOff : IconEye" :size="15" aria-hidden="true" />
-              <span>{{ translate(item.label) }}</span><em>{{ item.count }}</em>
-            </button>
-            <button class="poolMoreAction" type="button" @click="showAll">{{ translate('显示全部') }}</button>
-          </div>
-          <div class="poolMoreGroup">
-            <button class="poolMoreAction" type="button" disabled :title="translate('新建文件夹暂未开放')">{{ translate('新建文件夹') }}</button>
+          <div v-if="more" class="poolMoreList">
+            <template v-if="more === 'view'">
+              <button v-for="item in viewChoices" :key="item.id" type="button" :class="{ on: view === item.id }" @click="setView(item.id)"><component :is="item.icon" :size="15" aria-hidden="true" /><span>{{ translate(item.label) }}</span></button>
+            </template>
+            <template v-else-if="more === 'sort'">
+              <button v-for="item in sorts" :key="item.id" type="button" :class="{ on: sort === item.id }" @click="setSort(item.id)"><span>{{ translate(item.label) }}</span></button>
+            </template>
+            <template v-else>
+              <button v-for="item in kindCounts" :key="item.kind" type="button" :class="{ off: hiddenKinds.has(item.kind) }" :aria-pressed="!hiddenKinds.has(item.kind)" @click="toggleKind(item.kind)">
+                <component :is="hiddenKinds.has(item.kind) ? IconEyeOff : IconEye" :size="15" aria-hidden="true" /><span>{{ translate(item.label) }}</span><em>{{ item.count }}</em>
+              </button>
+              <button type="button" class="poolMoreReset" @click="showAll">{{ translate('显示全部') }}</button>
+            </template>
           </div>
         </div>
       </el-popover>
@@ -88,7 +84,7 @@ import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-pl
 import { translate } from "@lumo/i18n/vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import {
-  IconArrowsSort, IconDots, IconEye, IconEyeOff, IconLayoutGrid, IconLayoutList, IconTable,
+  IconArrowsSort, IconDots, IconEye, IconEyeOff, IconFilter, IconFolderPlus, IconLayoutGrid, IconLayoutList, IconTable,
   IconMusic, IconPhoto, IconSearch, IconSubtitles, IconUpload, IconVideo,
 } from "@tabler/icons-vue";
 import type { AssetItem } from "../timelineTypes";
@@ -121,6 +117,8 @@ onScopeDispose(() => { held.forEach(handle => handle.release()); held.length = 0
 const fileAccept = "video/*,audio/*,image/*,.srt";
 const query = ref("");
 const view = ref<"list" | "grid" | "table">("list");
+// 更多菜单先横行图标，再按所选展开对应选项。
+const more = ref<"" | "view" | "sort" | "filter">("");
 const sort = ref<"added" | "name" | "duration" | "size">("added");
 const hiddenKinds = ref(new Set<AssetItem["kind"]>());
 const kinds: { kind: AssetItem["kind"]; label: string }[] = [
@@ -435,16 +433,34 @@ function assetMeta(asset: AssetItem) {
     em { margin-inline-start: auto; color: var(--el-text-color-secondary); font-style: normal; }
   }
 }
+</style>
 
-:global(.poolMorePopper) {
-  padding: 4px !important;
-  border-radius: 12px !important;
+<style lang="scss">
+.el-popover.poolMorePopper {
 
-  .poolMore { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; }
-  .poolMoreGroup { display: flex; flex-direction: column; padding: 4px 0; border-bottom: 1px solid var(--el-border-color-lighter); &:last-child { border-bottom: 0; } }
-  .poolMoreLabel { padding: 2px 8px 4px; color: var(--el-text-color-placeholder); font-size: 11px; }
+  padding: 6px !important;
+  border-radius: 14px !important;
 
-  .poolMoreItem {
+  .poolMore { display: flex; flex-direction: column; gap: 4px; }
+  .poolMoreRow { display: flex; gap: 2px; align-items: center; }
+  .poolMoreIcon {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 30px;
+    color: var(--el-text-color-regular);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+    &.on { color: var(--el-color-primary); background: var(--el-fill-color); }
+    &:disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
+  }
+
+  .poolMoreList { display: flex; flex-direction: column; padding-block-start: 4px; border-top: 1px solid var(--el-border-color-lighter); }
+  .poolMoreList button {
     display: flex;
     gap: 8px;
     align-items: center;
@@ -456,26 +472,14 @@ function assetMeta(asset: AssetItem) {
     text-align: start;
     background: transparent;
     border: 0;
-    border-radius: 8px;
+    border-radius: 7px;
     cursor: pointer;
 
     &:hover { background: var(--el-fill-color-light); }
-    &.on { color: var(--el-color-primary); background: var(--el-fill-color); }
+    &.on { color: var(--el-color-primary); }
     &.off { color: var(--el-text-color-disabled); }
     em { margin-inline-start: auto; color: var(--el-text-color-placeholder); font-style: normal; }
   }
-
-  .poolMoreAction {
-    margin: 2px 8px;
-    padding: 5px 0;
-    color: var(--el-color-primary);
-    font: inherit;
-    font-size: 11.5px;
-    text-align: start;
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-    &:disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
-  }
+  .poolMoreReset { color: var(--el-color-primary); }
 }
 </style>

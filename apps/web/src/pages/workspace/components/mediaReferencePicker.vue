@@ -66,6 +66,8 @@ async function uploadFile(event: Event) {
 defineExpose({ show: () => { if (!props.disabled) open.value = true; } });
 </script>
 <style scoped lang="scss">
-.referenceSlot { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; min-height: 36px; border: 1px dashed var(--el-border-color); border-radius: 8px; font: inherit; font-size: 12px; color: var(--el-text-color-regular); background: var(--el-fill-color-lighter); cursor: pointer; }
+.referenceSlot { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 32px; border: 1px dashed var(--el-border-color); border-radius: 10px; font: inherit; font-size: 13px; color: var(--el-text-color-regular); background: transparent; cursor: pointer; }
+.referenceSlot:hover:not(:disabled) { background: var(--el-fill-color-lighter); }
+.referenceSlot:disabled { opacity: .5; cursor: not-allowed; }
 .referencePicker { display: grid; gap: 6px; .pickerActions, .entryList button { display: flex; gap: 7px; align-items: center; } .pickerActions { justify-content: space-between; } .entryList { max-height: 210px; overflow-y: auto; } button { border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; text-align: start; overflow-wrap: anywhere; padding: 4px; } button:hover { background: var(--el-fill-color-light); } }
 </style>

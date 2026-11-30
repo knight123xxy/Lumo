@@ -28,7 +28,7 @@ export const deskPanels: { id: DeskPanel; label: string; phase?: number }[] = [
 
 export const deskPresets: Record<DeskPreset, { label: string; panels: DeskPanels }> = {
   default: { label: "默认", panels: { media: true, library: false, preview: true, timeline: true, inspector: true, transcript: false, history: false } },
-  finecut: { label: "精剪", panels: { media: false, library: false, preview: true, timeline: true, inspector: true, transcript: false, history: false } },
+  finecut: { label: "素材生成", panels: { media: false, library: false, preview: true, timeline: true, inspector: true, transcript: false, history: false } },
   transcript: { label: "逐字稿编辑", panels: { media: true, library: false, preview: true, timeline: true, inspector: false, transcript: false, history: false } },
   nle: { label: "NLE", panels: { media: true, library: false, preview: true, timeline: true, inspector: true, transcript: false, history: false } },
   portrait: { label: "竖屏预览", panels: { media: true, library: false, preview: true, timeline: true, inspector: false, transcript: false, history: false } },
