@@ -142,10 +142,12 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
       filters.push(`scale=${targetWidth}:${targetHeight}:force_original_aspect_ratio=decrease`, `pad=${targetWidth}:${targetHeight}:(ow-iw)/2:(oh-ih)/2${alphaOutput ? ":color=black@0" : ""}`, "setsar=1", alphaOutput ? "format=yuva420p" : "format=yuv420p");
       if (input.transparent) filters.push(`trim=duration=${(clip.outPoint - clip.inPoint).toFixed(4)}`);
       // 转场片段提前 transition 秒开始，并在该窗口内从透明淡入。
+      // fade 必须放在 setpts 之后，st 才是时间线时间；放前面会按源素材时间计算，
+      // 且 alpha fade 会让 st 之前的整段变透明（第二段会整段消失）。
       const transition = clip.transitionIn;
       const offset = transition ? Math.min(transition.duration, clip.timelineStart) : 0;
-      if (transition && offset > 0) filters.push(`fade=t=in:st=${(clip.timelineStart - offset).toFixed(4)}:d=${offset.toFixed(4)}:alpha=1`);
       filters.push(`setpts=${speedShift}+${(clip.timelineStart - offset).toFixed(4)}/TB`);
+      if (transition && offset > 0) filters.push(`fade=t=in:st=${(clip.timelineStart - offset).toFixed(4)}:d=${offset.toFixed(4)}:alpha=1`);
       graph.push(`[${index}:v]${filters.join(",")}[${label}]`);
       const centerX = transform?.x ?? 0.5;
       const centerY = transform?.y ?? 0.5;
