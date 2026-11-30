@@ -137,7 +137,7 @@ function onSkill(name: string) {
 
     &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
     &:disabled { opacity: .38; cursor: not-allowed; }
-    &.annotate { color: var(--el-color-primary); }
+    &.annotate { color: var(--color-accent); }
   }
 
   .modeLabel { white-space: nowrap; }
@@ -173,7 +173,7 @@ function onSkill(name: string) {
     em { color: var(--el-text-color-placeholder); font-style: normal; }
   }
 
-  .menuAction { color: var(--el-color-primary); font: inherit; font-size: 11.5px; background: transparent; border: 0; cursor: pointer; }
+  .menuAction { color: var(--color-accent); font: inherit; font-size: 11.5px; background: transparent; border: 0; cursor: pointer; }
 
   .railRow {
     display: flex;

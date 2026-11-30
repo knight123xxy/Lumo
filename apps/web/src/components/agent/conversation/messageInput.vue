@@ -660,7 +660,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
     }
 
     &.voiceActive {
-      border-color: var(--el-color-primary);
+      border-color: var(--color-accent);
       box-shadow: 0 0 0 2px var(--el-color-primary-light-9);
 
       .senderInput {
@@ -693,7 +693,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
           align-items: center;
           gap: 10px;
           min-height: 24px;
-          color: var(--el-color-primary);
+          color: var(--color-accent);
 
           .voiceWave {
             display: inline-flex;
@@ -794,7 +794,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
       vertical-align: middle;
       border-radius: var(--el-border-radius-small);
       background: var(--el-color-primary-light-9);
-      color: var(--el-color-primary);
+      color: var(--color-accent);
       white-space: normal;
       overflow-wrap: anywhere;
       cursor: pointer;
@@ -865,7 +865,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         color: var(--el-text-color-secondary);
 
         &.voiceActive {
-          background-color: var(--el-color-primary);
+          background-color: var(--color-accent);
           color: white;
           box-shadow: 0 0 0 4px var(--el-color-primary-light-8);
         }
@@ -885,7 +885,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         height: 34px;
         flex-shrink: 0;
         margin: 0;
-        color: var(--el-bg-color);
+        color: var(--color-brand-ink);
         background: var(--el-color-primary);
         border: none;
         box-shadow: none;

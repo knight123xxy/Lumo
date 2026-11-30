@@ -108,7 +108,7 @@ function save() {
 .frameAnnotation { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--color-dark); container-type: size;
   canvas { display: block; flex: 0 0 auto; width: auto; height: auto; max-width: 100%; max-height: calc(100cqh - 66px); touch-action: none; cursor: crosshair; }
   .annotationTools { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px; }
-  button { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 7px; border-radius: 5px; color: var(--color-text); background: var(--color-panel-2); font-size: 12px; cursor: pointer;
+  button { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 7px; border-radius: 5px; color: #fff; background: rgb(30 30 34 / 92%); font-size: 12px; cursor: pointer;
     &[aria-pressed=true], &.confirmButton { background: var(--el-color-primary); color: white; } &:disabled { opacity: .45; cursor: default; } }
 }
 </style>

@@ -344,7 +344,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
       width: 30px;
       height: 30px;
       padding: 0;
-      color: var(--el-bg-color);
+      color: var(--color-brand-ink);
       background: var(--el-color-primary);
       border: 0;
       border-radius: 50%;
@@ -366,7 +366,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
     font-size: 12px;
 
     span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    button { flex: 0 0 auto; padding: 2px 8px; color: var(--el-color-primary); font: inherit; font-size: 11.5px; background: transparent; border: 0; cursor: pointer; }
+    button { flex: 0 0 auto; padding: 2px 8px; color: var(--color-accent); font: inherit; font-size: 11.5px; background: transparent; border: 0; cursor: pointer; }
   }
 }
 </style>
@@ -394,12 +394,12 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
     cursor: pointer;
 
     &:hover { background: var(--el-fill-color-light); }
-    &.on { color: var(--el-color-primary); background: var(--el-fill-color); }
+    &.on { color: var(--color-accent); background: var(--el-fill-color); }
     em { margin-inline-start: auto; color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; }
   }
   .menuLabel { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .menuEmpty { margin: 6px 8px; color: var(--el-text-color-placeholder); font-size: 12px; }
-  .menuAction { justify-content: flex-start; color: var(--el-color-primary); }
+  .menuAction { justify-content: flex-start; color: var(--color-accent); }
 
   .paramPanel { display: flex; flex-direction: column; gap: 10px; padding: 4px 6px; max-height: min(60vh, 520px); overflow-y: auto; }
   .paramField {

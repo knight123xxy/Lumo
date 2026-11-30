@@ -283,7 +283,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
           height: 42px;
           border-radius: var(--ui-radius-large);
           background: var(--el-color-primary-light-9);
-          color: var(--el-color-primary);
+          color: var(--color-accent);
 
           .welcomeLogo {
             width: 28px;

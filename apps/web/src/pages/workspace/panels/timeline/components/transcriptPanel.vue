@@ -184,7 +184,7 @@ function applyPause() {
       cursor: pointer;
 
       &:hover { background: var(--el-fill-color); }
-      &.active { color: var(--el-color-primary); background: var(--el-color-primary-light-9); box-shadow: 0 0 0 2px var(--el-color-primary-light-9); }
+      &.active { color: var(--color-accent); background: var(--el-color-primary-light-9); box-shadow: 0 0 0 2px var(--el-color-primary-light-9); }
       &.muted { color: var(--el-text-color-placeholder); }
     }
 
@@ -239,8 +239,13 @@ function applyPause() {
   }
 }
 
-:global(.viewItem) {
-  &.on::before { content: "✓"; margin-inline-end: 5px; color: var(--el-color-primary); }
+.el-dropdown-menu__item .viewItem {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+
+  // 当前项用实心圆点标记，与媒体池菜单保持一致。
+  &.on::before { content: ""; width: 6px; height: 6px; background: var(--color-accent); border-radius: 50%; }
 }
 
 :global(.pausePopper) {

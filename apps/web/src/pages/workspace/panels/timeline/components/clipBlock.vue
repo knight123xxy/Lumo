@@ -105,7 +105,7 @@ function handleDoubleClick() {
   user-select: none;
 
   &.selected {
-    border-color: var(--el-color-primary);
+    border-color: var(--color-accent);
     box-shadow: 0 0 0 1px var(--el-color-primary);
   }
 

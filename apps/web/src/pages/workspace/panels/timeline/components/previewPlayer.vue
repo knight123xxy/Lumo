@@ -187,8 +187,8 @@ function togglePlay() {
       transition: transform 120ms ease;
     }
 
-    .markTools { position: absolute; top: 9px; right: 9px; display: flex; gap: 2px; padding: 3px; background: color-mix(in srgb, var(--color-dark) 86%, transparent); border-radius: 7px;
-      button { display: grid; place-items: center; width: 28px; height: 28px; background: transparent; color: var(--color-text); border-radius: var(--ui-radius-small); cursor: pointer; &:hover:not(:disabled) { background: var(--color-border-2); } &:disabled { opacity: .35; cursor: default; } }
+    .markTools { position: absolute; top: 9px; right: 9px; display: flex; gap: 2px; padding: 3px; background: rgb(10 10 10 / 86%); border-radius: 7px;
+      button { display: grid; place-items: center; width: 28px; height: 28px; background: transparent; color: #fff; border-radius: var(--ui-radius-small); cursor: pointer; &:hover:not(:disabled) { background: rgb(255 255 255 / 18%); } &:disabled { opacity: .35; cursor: default; } }
     }
     .previewEmpty {
       color: var(--color-text-3);

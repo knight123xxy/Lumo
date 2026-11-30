@@ -266,7 +266,7 @@ defineExpose({ loadFavorites });
     min-width: 0;
     cursor: pointer;
 
-    &.selected .libThumb { border-color: var(--el-color-primary); box-shadow: 0 0 0 2px var(--el-color-primary-light-7); }
+    &.selected .libThumb { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--el-color-primary-light-7); }
     &.pending .libThumb { opacity: .55; }
     &.pending .libName { color: var(--el-text-color-placeholder); }
   }
@@ -374,7 +374,7 @@ defineExpose({ loadFavorites });
     text-overflow: ellipsis;
   }
 
-  .libCard.selected .libName { color: var(--el-color-primary); font-weight: 600; }
+  .libCard.selected .libName { color: var(--color-accent); font-weight: 600; }
 
   .libEmpty {
     grid-column: 1 / -1;

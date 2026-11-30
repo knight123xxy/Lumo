@@ -388,7 +388,7 @@ function assetMeta(asset: AssetItem) {
 }
 
 :global(.menuItem) {
-  &.checked::before { content: "✓"; margin-inline-end: 4px; color: var(--el-color-primary); }
+  &.checked::before { content: "✓"; margin-inline-end: 4px; color: var(--color-accent); }
 }
 
 :global(.filterMenu) {
@@ -406,7 +406,7 @@ function assetMeta(asset: AssetItem) {
   }
 
   .filterAll {
-    color: var(--el-color-primary);
+    color: var(--color-accent);
     font: inherit;
     font-size: 12px;
     background: transparent;
@@ -455,7 +455,7 @@ function assetMeta(asset: AssetItem) {
     cursor: pointer;
 
     &:hover:not(:disabled) { background: var(--el-fill-color-light); }
-    &.on { color: var(--el-color-primary); background: var(--el-fill-color); }
+    &.on { color: var(--color-accent); background: var(--el-fill-color); }
     &:disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
   }
 
@@ -476,10 +476,10 @@ function assetMeta(asset: AssetItem) {
     cursor: pointer;
 
     &:hover { background: var(--el-fill-color-light); }
-    &.on { color: var(--el-color-primary); }
+    &.on { color: var(--color-accent); }
     &.off { color: var(--el-text-color-disabled); }
     em { margin-inline-start: auto; color: var(--el-text-color-placeholder); font-style: normal; }
   }
-  .poolMoreReset { color: var(--el-color-primary); }
+  .poolMoreReset { color: var(--color-accent); }
 }
 </style>

@@ -15,21 +15,24 @@
   --color-text: #0a0a0a;
   --color-text-2: #5c5c5c;
   --color-text-3: #8f8f8f;
-  --color-accent: #111111;
-  --color-accent-soft: rgba(17, 17, 17, 0.06);
-  --color-accent-text: #2563eb;
+  // 品牌色：行动橙做实底主按钮，浅色下强调文字与焦点用深橙，选中底色用浅橙。
+  --color-brand: #ffa630;
+  --color-brand-ink: #2b0f05;
+  --color-accent: #9a4600;
+  --color-accent-soft: #fff5e6;
+  --color-accent-text: #9a4600;
   --color-success: #16a34a;
   --color-danger: #dc2626;
   --color-warning: #b45309;
 
   // Element Plus 主色 = 近黑，按钮因此是黑底白字，不抢画面
-  --el-color-primary: #111111;
-  --el-color-primary-light-3: #4d4d4d;
-  --el-color-primary-light-5: #888888;
-  --el-color-primary-light-7: #b8b8b8;
-  --el-color-primary-light-8: #d1d1d1;
-  --el-color-primary-light-9: #f0f0f0;
-  --el-color-primary-dark-2: #000000;
+  --el-color-primary: #ffa630;
+  --el-color-primary-light-3: #ffc16e;
+  --el-color-primary-light-5: #ffd298;
+  --el-color-primary-light-7: #ffe4c1;
+  --el-color-primary-light-8: #ffedd6;
+  --el-color-primary-light-9: #fff6ea;
+  --el-color-primary-dark-2: #cc8526;
 
   --el-bg-color-page: #fafafa;
   --el-bg-color: #ffffff;
@@ -58,20 +61,22 @@ html.dark {
   --color-text: #f5f5f5;
   --color-text-2: #a3a3a3;
   --color-text-3: #737373;
-  --color-accent: #f5f5f5;
-  --color-accent-soft: rgba(245, 245, 245, 0.08);
-  --color-accent-text: #93c5fd;
+  --color-brand: #ffa630;
+  --color-brand-ink: #2b0f05;
+  --color-accent: #ffa630;
+  --color-accent-soft: rgba(255, 166, 48, 0.16);
+  --color-accent-text: #ffc16e;
   --color-success: #4ade80;
   --color-danger: #f87171;
   --color-warning: #fbbf24;
 
-  --el-color-primary: #f5f5f5;
-  --el-color-primary-light-3: #c4c4c4;
-  --el-color-primary-light-5: #9a9a9a;
-  --el-color-primary-light-7: #6b6b6b;
-  --el-color-primary-light-8: #4a4a4a;
-  --el-color-primary-light-9: #2a2a2a;
-  --el-color-primary-dark-2: #ffffff;
+  --el-color-primary: #ffa630;
+  --el-color-primary-light-3: #cc8526;
+  --el-color-primary-light-5: #996323;
+  --el-color-primary-light-7: #66421c;
+  --el-color-primary-light-8: #4d3218;
+  --el-color-primary-light-9: #332314;
+  --el-color-primary-dark-2: #ffb85a;
 
   --el-bg-color-page: #0a0a0a;
   --el-bg-color: #111111;
@@ -86,11 +91,15 @@ html.dark {
   --el-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-// 深色下主色是近白，主按钮需要反色文字，否则白底白字。
-html.dark .el-button--primary {
-  --el-button-text-color: #0a0a0a;
-  --el-button-hover-text-color: #0a0a0a;
-  --el-button-active-text-color: #0a0a0a;
+// 实底主按钮是品牌橙，文字固定深棕；提高选择器权重，压过懒加载的组件样式。
+html body .el-button--primary {
+  --el-button-text-color: var(--color-brand-ink);
+  --el-button-hover-text-color: var(--color-brand-ink);
+  --el-button-active-text-color: var(--color-brand-ink);
+  --el-button-hover-bg-color: var(--el-color-primary-light-3);
+  --el-button-hover-border-color: var(--el-color-primary-light-3);
+  --el-button-active-bg-color: var(--el-color-primary-dark-2);
+  --el-button-active-border-color: var(--el-color-primary-dark-2);
 }
 
 html:root {

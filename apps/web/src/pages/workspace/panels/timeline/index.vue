@@ -1579,7 +1579,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   gap: 6px;
   align-items: center;
 
-  &.checked::before { content: "✓"; color: var(--el-color-primary); font-size: 12px; }
+  &.checked::before { content: "✓"; color: var(--color-accent); font-size: 12px; }
   em { margin-left: 4px; color: var(--el-text-color-secondary); font-size: 11px; font-style: normal; }
 }
 </style>
