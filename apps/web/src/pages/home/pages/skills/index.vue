@@ -12,7 +12,7 @@
             <div><dt>{{ translate('所需素材') }}</dt><dd>{{ translate('一首歌曲。歌词或 LRC 文件可选。') }}</dd></div>
           </dl>
           <div class="promoActions">
-            <el-button type="primary" :disabled="disabled" @click="emit('startLyricMv', lyricMvSkill?.name)">{{ translate('应用') }}</el-button>
+            <el-button type="primary" :disabled="disabled" @click="emit('startLyricMv')">{{ translate('应用') }}</el-button>
           </div>
         </section>
       </template>
@@ -203,7 +203,7 @@ const emit = defineEmits<{
   manage: [];
   openTemplate: [item: TemplateStructure, theme?: CaseThemeId];
   copyProjectCase: [];
-  startLyricMv: [skillName?: string];
+  startLyricMv: [];
   createProductPromo: [request: { target: "canvas" | "edit" | "example"; title: string; sellingPoint: string; recording?: File }];
 }>();
 
@@ -310,7 +310,6 @@ const expandedPipelines = ref(false);
 const visiblePipelines = computed(() => expandedPipelines.value ? pipelineCatalog : pipelineCatalog.slice(0, 6));
 
 const skills = ref<InstalledSkill[]>([]);
-const lyricMvSkill = computed(() => skills.value.find(skill => skill.enabled && skill.name === "lyricmv"));
 const loading = ref(false);
 const pending = ref<Set<string>>(new Set());
 const errorText = ref("");
