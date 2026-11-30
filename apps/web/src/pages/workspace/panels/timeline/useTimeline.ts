@@ -686,7 +686,7 @@ export function useTimeline(directory: string) {
 
   // ---------- 口播自动化（剪沉默 / 加速停顿） ----------
 
-  async function silenceEdit(mode: SilenceEditMode, clipId?: string, signal = lifetime.signal, check = () => signal.throwIfAborted()) {
+  async function silenceEdit(mode: SilenceEditMode, clipId?: string, signal = lifetime.signal, check = () => signal.throwIfAborted(), targetSeconds?: number) {
     if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
     if (timelineReadError) throw new Error(timelineReadError);
     const clip = clipId ? findInTracks(clipId)?.clip : selectedClip.value;
@@ -706,6 +706,7 @@ export function useTimeline(directory: string) {
         outputPath,
         mode,
         signal,
+        targetSeconds,
       );
       check();
       if (!result.silenceCount) return { silenceCount: 0, removedSeconds: 0 };

@@ -107,7 +107,8 @@ function onMove(clipId: string, timelineStart: number) {
 <style scoped lang="scss">
 .trackRow {
   display: flex;
-  height: 64px;
+  height: 72px;
+  background: repeating-linear-gradient(90deg, transparent 0, transparent 119px, var(--el-border-color-lighter) 119px, var(--el-border-color-lighter) 120px);
   border-bottom: 1px solid var(--el-border-color-lighter);
 
   &.hidden {

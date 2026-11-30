@@ -8,45 +8,39 @@
       <el-button class="toolButton" text size="small" :loading="busy" :aria-label="translate('上传')" :title="translate('上传')" @click="pickFiles">
         <icon-upload :size="16" />
       </el-button>
-      <el-button class="toolButton" text size="small" disabled :aria-label="translate('新建文件夹')" :title="translate('新建文件夹（阶段 2）')">
-        <icon-folder-plus :size="16" />
-      </el-button>
-      <el-dropdown trigger="click" placement="bottom-end" @command="setView">
-        <button class="toolButton plain" type="button" :aria-label="translate('显示方式')" :title="translate('显示方式')"><icon-layout-grid :size="16" aria-hidden="true" /></button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="list"><span class="menuItem" :class="{ checked: view === 'list' }">{{ translate('列表视图') }}</span></el-dropdown-item>
-            <el-dropdown-item command="grid"><span class="menuItem" :class="{ checked: view === 'grid' }">{{ translate('缩略图视图') }}</span></el-dropdown-item>
-            <el-dropdown-item command="table"><span class="menuItem" :class="{ checked: view === 'table' }">{{ translate('表格视图') }}</span></el-dropdown-item>
-          </el-dropdown-menu>
+      <el-popover trigger="click" placement="bottom-end" :width="228" popper-class="poolMorePopper">
+        <template #reference>
+          <button class="toolButton plain" type="button" :aria-label="translate('更多操作')" :title="translate('更多操作')">
+            <icon-dots :size="16" aria-hidden="true" />
+          </button>
         </template>
-      </el-dropdown>
-      <el-dropdown trigger="click" placement="bottom-end" @command="setSort">
-        <button class="toolButton plain" type="button" :aria-label="translate('排序')" :title="translate('排序')"><icon-arrows-sort :size="16" aria-hidden="true" /></button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item v-for="item in sorts" :key="item.id" :command="item.id"><span class="menuItem" :class="{ checked: sort === item.id }">{{ translate(item.label) }}</span></el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-      <el-dropdown trigger="click" placement="bottom-end">
-        <button class="toolButton plain" type="button" :aria-label="translate('按分类筛选')" :title="translate('按分类筛选')">
-          <icon-filter :size="16" aria-hidden="true" />
-        </button>
-        <template #dropdown>
-          <el-dropdown-menu class="filterMenu">
-            <div class="filterHeader"><span>{{ translate('显示') }}</span><button type="button" class="filterAll" @click="showAll">{{ translate('显示全部') }}</button></div>
-            <button v-for="item in kindCounts" :key="item.kind" class="filterRow" type="button" :class="{ off: hiddenKinds.has(item.kind) }"
-              :aria-pressed="!hiddenKinds.has(item.kind)" @click="toggleKind(item.kind)">
-              <icon-eye v-if="!hiddenKinds.has(item.kind)" :size="15" aria-hidden="true" />
-              <icon-eye-off v-else :size="15" aria-hidden="true" />
-              <component :is="assetIcon(item.kind)" :size="15" aria-hidden="true" />
-              <span>{{ translate(item.label) }}</span>
-              <em>{{ item.count }}</em>
+        <div class="poolMore">
+          <div class="poolMoreGroup">
+            <span class="poolMoreLabel">{{ translate('显示方式') }}</span>
+            <button v-for="item in viewChoices" :key="item.id" class="poolMoreItem" type="button" :class="{ on: view === item.id }" @click="setView(item.id)">
+              <component :is="item.icon" :size="15" aria-hidden="true" /><span>{{ translate(item.label) }}</span>
             </button>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
+          </div>
+          <div class="poolMoreGroup">
+            <span class="poolMoreLabel">{{ translate('排序') }}</span>
+            <button v-for="item in sorts" :key="item.id" class="poolMoreItem" type="button" :class="{ on: sort === item.id }" @click="setSort(item.id)">
+              <icon-arrows-sort :size="15" aria-hidden="true" /><span>{{ translate(item.label) }}</span>
+            </button>
+          </div>
+          <div class="poolMoreGroup">
+            <span class="poolMoreLabel">{{ translate('按分类筛选') }}</span>
+            <button v-for="item in kindCounts" :key="item.kind" class="poolMoreItem" type="button" :class="{ off: hiddenKinds.has(item.kind) }"
+              :aria-pressed="!hiddenKinds.has(item.kind)" @click="toggleKind(item.kind)">
+              <component :is="hiddenKinds.has(item.kind) ? IconEyeOff : IconEye" :size="15" aria-hidden="true" />
+              <span>{{ translate(item.label) }}</span><em>{{ item.count }}</em>
+            </button>
+            <button class="poolMoreAction" type="button" @click="showAll">{{ translate('显示全部') }}</button>
+          </div>
+          <div class="poolMoreGroup">
+            <button class="poolMoreAction" type="button" disabled :title="translate('新建文件夹暂未开放')">{{ translate('新建文件夹') }}</button>
+          </div>
+        </div>
+      </el-popover>
       <input ref="fileInput" type="file" multiple :accept="fileAccept" class="fileInput" @change="onFiles" />
     </div>
     <div v-if="view === 'table' && visibleAssets.length" class="assetTableHead" role="row">
@@ -94,7 +88,7 @@ import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-pl
 import { translate } from "@lumo/i18n/vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import {
-  IconArrowsSort, IconEye, IconEyeOff, IconFilter, IconFolderPlus, IconLayoutGrid,
+  IconArrowsSort, IconDots, IconEye, IconEyeOff, IconLayoutGrid, IconLayoutList, IconTable,
   IconMusic, IconPhoto, IconSearch, IconSubtitles, IconUpload, IconVideo,
 } from "@tabler/icons-vue";
 import type { AssetItem } from "../timelineTypes";
@@ -135,6 +129,11 @@ const kinds: { kind: AssetItem["kind"]; label: string }[] = [
   { kind: "image", label: "图片" },
   { kind: "srt", label: "字幕" },
 ];
+const viewChoices = [
+  { id: "list", label: "列表视图", icon: IconLayoutList },
+  { id: "grid", label: "缩略图视图", icon: IconLayoutGrid },
+  { id: "table", label: "表格视图", icon: IconTable },
+] as const;
 const sorts = [
   { id: "added", label: "添加顺序" },
   { id: "name", label: "名称" },
@@ -222,7 +221,8 @@ function assetMeta(asset: AssetItem) {
 
   .assetSearch {
     display: flex;
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: 0;
     gap: 6px;
     align-items: center;
     height: 28px;
@@ -266,6 +266,8 @@ function assetMeta(asset: AssetItem) {
   .assetSearch + .toolButton { margin-inline-start: 2px; }
 
   .fileInput { display: none; }
+
+  .toolButton { flex: 0 0 auto; }
 
   .assetEmpty {
     margin: 24px 8px;
@@ -431,6 +433,49 @@ function assetMeta(asset: AssetItem) {
     &:hover { background: var(--el-fill-color-light); }
     &.off { color: var(--el-text-color-disabled); }
     em { margin-inline-start: auto; color: var(--el-text-color-secondary); font-style: normal; }
+  }
+}
+
+:global(.poolMorePopper) {
+  padding: 4px !important;
+  border-radius: 12px !important;
+
+  .poolMore { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; }
+  .poolMoreGroup { display: flex; flex-direction: column; padding: 4px 0; border-bottom: 1px solid var(--el-border-color-lighter); &:last-child { border-bottom: 0; } }
+  .poolMoreLabel { padding: 2px 8px 4px; color: var(--el-text-color-placeholder); font-size: 11px; }
+
+  .poolMoreItem {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    padding: 6px 8px;
+    color: var(--el-text-color-regular);
+    font: inherit;
+    font-size: 12px;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+
+    &:hover { background: var(--el-fill-color-light); }
+    &.on { color: var(--el-color-primary); background: var(--el-fill-color); }
+    &.off { color: var(--el-text-color-disabled); }
+    em { margin-inline-start: auto; color: var(--el-text-color-placeholder); font-style: normal; }
+  }
+
+  .poolMoreAction {
+    margin: 2px 8px;
+    padding: 5px 0;
+    color: var(--el-color-primary);
+    font: inherit;
+    font-size: 11.5px;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    &:disabled { color: var(--el-text-color-disabled); cursor: not-allowed; }
   }
 }
 </style>

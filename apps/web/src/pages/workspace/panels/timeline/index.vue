@@ -89,8 +89,8 @@
 
           <materialLibrary v-show="desk.leftTab === 'library'" class="assetPane" :directory="directory" :effects="effects"
             :currentStyle="project.style" :busy="busy" :timelineReady="timeline.ready.value" @preview="previewLibraryItem" />
-          <transcriptPanel v-show="desk.leftTab === 'transcript'" class="assetPane" :project="project" :playhead="playhead"
-            @seek="setPlayhead" @update-text="onTranscriptText" />
+          <transcriptPanel v-show="desk.leftTab === 'transcript'" class="assetPane" :project="project" :playhead="playhead" :busy="busy"
+            @seek="setPlayhead" @update-text="onTranscriptText" @apply-pause="onApplyPause" />
         </section>
         <div v-show="desk.panels.media && (desk.panels.preview || desk.panels.inspector)" class="paneSplitter" role="separator" aria-orientation="vertical" :aria-label="translate('调整媒体栏宽度')" @pointerdown="startDeskResize('left', $event)" />
         <section v-show="desk.panels.preview" class="previewColumn" :aria-label="translate('预览')">
@@ -851,6 +851,12 @@ async function clearHistory() {
   await timeline.flushSave().catch(() => {});
 }
 
+// 停顿：沿用时间线既有的剪沉默能力，压缩到所选时长。
+async function onApplyPause(seconds: number) {
+  try { await timeline.silenceEdit("tighten", undefined, undefined, undefined, seconds); }
+  catch (error) { ElMessage.error(error instanceof Error ? error.message : translate("停顿处理失败")); }
+}
+
 function onTranscriptText(clipId: string, text: string) {
   timeline.setText(clipId, text);
   void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
@@ -1225,6 +1231,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     }
   }
 
+  // 与 ChatCut 一致：项目名居中，操作按钮全部贴右。
   .topBar {
     position: relative;
     z-index: 7;
@@ -1235,9 +1242,13 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     padding: 0 14px;
     border-bottom: 1px solid var(--el-border-color-lighter);
 
+    .topActions { margin-inline-start: auto; }
+
     .projectName {
-      flex: 1;
-      max-width: 360px;
+      position: absolute;
+      left: 50%;
+      width: min(340px, 40%);
+      transform: translateX(-50%);
 
       .nameInput :deep(.el-input__wrapper) {
         padding: 0 6px;
@@ -1452,16 +1463,17 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         .toolButton { flex-shrink: 0; margin-left: 0; padding: 5px; }
       }
 
+      // 高度跟随轨道内容：轨道少时不撑满，避免下方留出整块空白。
       .timelineScroll {
-        flex: 0 0 300px;
+        flex: 0 1 auto;
         min-height: 0;
+        max-height: 46vh;
         overflow: auto;
-        // 轨道不足一屏时留面板底色，避免底部出现整块黑区。
         background: var(--el-bg-color);
 
         .timelineInner {
           position: relative;
-          min-height: 100%;
+          min-height: 0;
 
           .playheadLine {
             position: absolute;
@@ -1487,7 +1499,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       }
     }
 
-    &.timelineTall .timelineArea .timelineScroll { flex-basis: 56vh; }
+    &.timelineTall .timelineArea .timelineScroll { max-height: 62vh; }
   }
 
   @container timelineWorkspace (max-width: 760px) {

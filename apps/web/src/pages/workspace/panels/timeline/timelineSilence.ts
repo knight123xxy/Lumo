@@ -36,9 +36,9 @@ interface GraphSegment {
 }
 
 /** 静音段的加速倍率：缩短模式按目标时长算，加速模式用固定倍率，上限 8x。 */
-function silenceSpeed(mode: SilenceEditMode, silenceDuration: number) {
+function silenceSpeed(mode: SilenceEditMode, silenceDuration: number, targetSeconds = tightenTargetSeconds) {
   if (mode === "speedUp") return Math.min(maxSilenceSpeed, Math.max(1, speedUpFactor));
-  return Math.min(maxSilenceSpeed, Math.max(1, silenceDuration / tightenTargetSeconds));
+  return Math.min(maxSilenceSpeed, Math.max(1, silenceDuration / targetSeconds));
 }
 
 function runDetect(command: BrowserFfmpegCommand, signal?: AbortSignal) {
@@ -88,12 +88,12 @@ function parseSilences(stderr: string, duration: number): SilenceSegment[] {
   return segments;
 }
 
-function buildSegments(totalDuration: number, silences: SilenceSegment[], mode: SilenceEditMode): GraphSegment[] {
+function buildSegments(totalDuration: number, silences: SilenceSegment[], mode: SilenceEditMode, targetSeconds = tightenTargetSeconds): GraphSegment[] {
   const segments: GraphSegment[] = [];
   let pos = 0;
   for (const silence of silences) {
     if (silence.start > pos) segments.push({ type: "speech", start: pos, end: silence.start, speed: 1 });
-    segments.push({ type: "silence", start: silence.start, end: silence.end, speed: silenceSpeed(mode, silence.end - silence.start) });
+    segments.push({ type: "silence", start: silence.start, end: silence.end, speed: silenceSpeed(mode, silence.end - silence.start, targetSeconds) });
     pos = silence.end;
   }
   if (pos < totalDuration) segments.push({ type: "speech", start: pos, end: totalDuration, speed: 1 });
@@ -165,11 +165,12 @@ export async function applySilenceEdit(
   outputPath: string,
   mode: SilenceEditMode,
   signal?: AbortSignal,
+  targetSeconds = tightenTargetSeconds,
 ): Promise<SilenceEditResult> {
   const silences = await detectSilences(factory, input.path, input.duration, signal);
   if (!silences.length) return { silenceCount: 0, newDuration: input.duration, removedSeconds: 0 };
 
-  const segments = buildSegments(input.duration, silences, mode);
+  const segments = buildSegments(input.duration, silences, mode, targetSeconds);
   const graph = buildSilenceGraph(segments, input.hasVideo);
 
   const command = factory(input.path);
