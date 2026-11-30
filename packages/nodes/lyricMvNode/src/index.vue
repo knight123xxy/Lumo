@@ -68,7 +68,7 @@
 import { computed, ref, shallowRef, watch } from "vue";
 import { ElButton, ElCard, ElDialog, ElInput, ElSlider, ElMessage } from "element-plus";
 import { IconMusic } from "@tabler/icons-vue";
-import { nodeSkeleton, useNode, useNodeInputs, useNodeServer, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
+import { nodeSkeleton, useNode, useNodeInputs, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
 import useWorkspaceFiles from "@lumo/nodes-scaffold/workspaceFiles";
 
 // 端口：音频必须，歌词可选（可以用文字节点接进来）。
@@ -88,7 +88,6 @@ const { node, nodeProps, outputs, files } = useNode({
 });
 // 上游值按端口读取：音频节点给 AUDIO，文字节点给 STRING 歌词。
 const { getTargetValues } = useNodeInputs();
-const server = useNodeServer();
 
 type Plan = { id: string; style: "pixel" | "paper" | "editorial" | "neon"; name: string; treatment: number; description: string; example?: { startMs: number; endMs: number; text?: string } };
 type Scene = { id: string; startMs: number; endMs: number; text: string };
@@ -158,8 +157,18 @@ watch([audioPath, workspaceDirectory], async ([audio, directory]) => {
 
 const source = computed(() => ({ directory: workspaceDirectory.value, audioPath: audioPath.value, ...(lrcPath.value ? { lrcPath: lrcPath.value } : {}) }));
 
+// 节点运行在宿主页面里，直接调宿主接口；响应是 { code, data, message } 包装。
 async function request<T>(path: string, data: unknown, signal?: AbortSignal) {
-  return server.post<T>(`/api/lyricMv/${path}`, { body: JSON.stringify(data), headers: { "content-type": "application/json" }, signal });
+  const response = await fetch(`/api/lyricMv/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-lumo-workspace": "1" },
+    body: JSON.stringify(data),
+    signal,
+  });
+  const payload = await response.json() as { code: number; data?: T; message?: string };
+  if (!response.ok || typeof payload?.code !== "number") throw new Error(payload?.message || `请求失败（${response.status}）`);
+  if (payload.code !== 200 || payload.data === undefined) throw new Error(payload.message || "请求失败");
+  return payload.data;
 }
 
 async function run<T>(task: (signal: AbortSignal) => Promise<T>, start: () => void, label: string, done: (value: T) => void) {
