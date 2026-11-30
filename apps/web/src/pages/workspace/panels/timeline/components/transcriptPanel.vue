@@ -107,6 +107,8 @@ const sentences = computed<TimelineClip[]>(() => (currentTrack.value?.clips ?? [
   .slice()
   .sort((left, right) => left.timelineStart - right.timelineStart));
 
+defineExpose({ selectedSentence: computed(() => sentences.value.find(sentence => sentence.id === activeId.value)) });
+
 function jump(sentence: TimelineClip) {
   activeId.value = sentence.id;
   emit("seek", sentence.timelineStart + 0.01);

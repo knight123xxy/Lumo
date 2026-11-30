@@ -350,6 +350,28 @@ export function useTimeline(directory: string) {
     return added;
   }
 
+  async function registerGeneratedAsset(result: { mediaType: "image" | "video"; path: string; mimeType: string }) {
+    if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
+    const existing = project.value.assets.find(asset => asset.path === result.path);
+    if (existing) return existing;
+    const asset: AssetItem = { id: uid("asset"), path: result.path, name: result.path.split("/").at(-1)!, kind: result.mediaType, mimeType: result.mimeType, size: 0 };
+    if (result.mediaType === "video") {
+      const info = await probeMedia(await getFfmpeg(), result.path, lifetime.signal);
+      const video = info.streams.find(stream => stream.codec_type === "video");
+      asset.duration = Number(info.format.duration ?? video?.duration);
+      if (!Number.isFinite(asset.duration) || asset.duration <= 0) throw new Error(translate("无法读取视频时长"));
+      Object.assign(asset, { width: video?.width, height: video?.height, size: Number(info.format.size) || 0 });
+    } else {
+      Object.assign(asset, await readImageSize(result.path));
+    }
+    await saveTimelineChange(() => {
+      const next = snapshot(project.value);
+      if (!next.assets.some(item => item.path === result.path)) next.assets.push(asset);
+      return next;
+    }, () => lifetime.signal.throwIfAborted(), "导入生成素材");
+    return project.value.assets.find(item => item.path === result.path)!;
+  }
+
   function readImageSize(path: string) {
     return files.acquireUrl(path, "image/png").url.then(url => new Promise<{ width: number; height: number }>(resolve => {
       const image = new Image();
@@ -767,6 +789,7 @@ export function useTimeline(directory: string) {
     load,
     flushSave,
     importFiles,
+    registerGeneratedAsset,
     appendCanvasVideo,
     createAutomaticFilm,
     createFilmFromConversation,

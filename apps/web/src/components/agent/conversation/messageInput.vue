@@ -1,5 +1,6 @@
 <template>
-  <div class="messageInput" :class="{ draggingAttachments, voiceActive }" @dragenter.capture="dragEnterAttachments" @dragover.capture="dragOverAttachments" @dragleave.capture="dragLeaveAttachments" @drop.capture="dropAttachments">
+  <mediaComposer v-if="generationVisible && directory" :key="directory" :mode="composerMode === 'image' ? 'image' : 'video'" :directory="directory" @update:mode="composerMode = $event" />
+  <div v-show="!generationVisible" class="messageInput" :class="{ draggingAttachments, voiceActive }" @dragenter.capture="dragEnterAttachments" @dragover.capture="dragOverAttachments" @dragleave.capture="dragLeaveAttachments" @drop.capture="dropAttachments">
     <div v-if="draggingAttachments" class="attachmentDropHint" role="status">
       <icon-paperclip :size="20" aria-hidden="true" />
       <span>松开添加附件</span>
@@ -41,8 +42,7 @@
       <recipeRail v-if="active && !editingId" part="start" class="railStart" :mode="composerMode" :styleId="composerStyle" :directory="directory"
         :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
         @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
-        @skill="insertSkill" @annotate="startAnnotate"
-        @manageStyle="emit('manageStyle')" @browseSkills="emit('browseSkills')" />
+        @skill="selectSkill" @annotate="startAnnotate" />
       <modelPopover v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" :active="active" :showReasoning="false" :disabled="disabled || running || submitting || voiceActive" />
       <div class="senderRight">
       <div class="addMenuWrap">
@@ -79,8 +79,7 @@
       <recipeRail v-if="active && !editingId" part="end" class="railEnd" :mode="composerMode" :styleId="composerStyle" :directory="directory"
         :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
         @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
-        @skill="insertSkill" @annotate="startAnnotate"
-        @manageStyle="emit('manageStyle')" @browseSkills="emit('browseSkills')" />
+        @skill="selectSkill" @annotate="startAnnotate" />
       <el-button class="voiceButton" :class="{ voiceActive }" text circle :disabled="!voiceSupported || (!voiceActive && locked)" :aria-label="voiceButtonLabel" :aria-pressed="voiceActive" :title="voiceButtonLabel" @click="voiceActive ? cancelVoiceInput() : startVoiceInput()"><icon-microphone :size="18" /></el-button>
       <el-button v-if="running" class="stopButton" text circle :disabled="stopping" aria-label="停止生成" title="停止生成" @click="emit('stop')"><icon-player-stop-filled :size="14" /></el-button>
       <el-button class="sendButton" type="primary" circle :disabled="locked || (running && !!editingId)" :aria-label="sendLabel" :title="sendTitle" @click="submitDraft()"><icon-arrow-up :size="16" /></el-button>
@@ -107,13 +106,16 @@ import attachmentList from "../attachmentList.vue";
 import { createPastedTextFile, readTextAttachment } from "../textAttachments";
 import type { AgentAttachment, AgentMessage } from "../types";
 import contextUsagePopover from "./contextUsage.vue";
+import mediaComposer from "@/pages/workspace/components/mediaComposer.vue";
+import { buildStyleConstraint } from "@/pages/workspace/panels/timeline/stylePrompt";
+import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTypes";
 import recipeRail, { type ComposerMode } from "./recipeRail.vue";
 import useVoiceInput from "./useVoiceInput";
 import xSender, { type AnyTagProps } from "x-sender";
 import "x-sender/lib/XSender.css";
 
 const props = defineProps<{ active: boolean; disabled: boolean; busy: boolean; remoteRunning: boolean; stopping: boolean; submitting: boolean; deletingId?: string; directory?: string; contextUsage?: AgentContext; stats?: AgentStats; contextWindow: number }>();
-const emit = defineEmits<{ submit: [mode?: "steer" | "followUp"]; stop: []; manageStyle: []; browseSkills: [] }>();
+const emit = defineEmits<{ submit: [mode?: "steer" | "followUp"]; stop: [] }>();
 const composerMode = ref<ComposerMode>("agent");
 const composerStyle = ref<string>("");
 // 标注能力由宿主页面注入：能选区域、时间线区间或文字稿句子时才启用。
@@ -121,6 +123,7 @@ const annotate = inject<{ region?: () => void; range?: () => void; sentence?: ()
 const selectedModel = defineModel<string>("selectedModel", { required: true });
 const reasoningEffort = defineModel<string>("reasoningEffort", { required: true });
 const editingId = defineModel<string>("editingId");
+const generationVisible = computed(() => composerMode.value !== "agent" && !!props.directory && !editingId.value);
 const recording = defineModel<boolean>("voiceActive", { default: false });
 const restoringAttachment = defineModel<boolean>("restoringAttachment", { default: false });
 const createCanvasContext = inject<(() => CanvasContext | undefined) | undefined>("canvas", undefined);
@@ -203,6 +206,7 @@ watch(running, value => {
 });
 
 function submitDraft(mode: "steer" | "followUp" = "followUp") {
+  if (generationVisible.value) return;
   if (locked.value || !props.active || (running.value && editingId.value)) return;
   if (running.value && (draftAttachments.value.length || sender?.getTagData().mention.length)) {
     ElMessage.warning("生成期间仅支持发送文字，请先移除附件和提及；当前草稿已保留");
@@ -325,6 +329,7 @@ async function selectSkill(name: string) {
 }
 
 async function fillPrompt(prompt: string, attachments?: AgentAttachment[]) {
+  composerMode.value = "agent";
   const instance = sender;
   if (!instance || locked.value) return false;
   if (running.value && attachments?.length) {
@@ -339,22 +344,16 @@ async function fillPrompt(prompt: string, attachments?: AgentAttachment[]) {
   return true;
 }
 
-function applyComposerStyle(styleId: string) {
+function applyComposerStyle(styleId: string, style?: ProjectStyle) {
   composerStyle.value = styleId;
-  // 风格随下一条消息带给 Agent，不另开参数通道。
-  void appendPrompt(`【设计风格】${styleId}`);
-}
-async function insertSkill(name: string) {
-  const instance = sender;
-  if (!instance || locked.value || running.value) return;
-  await instance.setText(`${instance.isEmpty(false) ? "" : "\n"}/skill:${name} `);
-  instance.focus("last");
+  void appendPrompt(style ? buildStyleConstraint(style) : `【设计风格】${styleId}`);
 }
 function startAnnotate(kind: "region" | "range" | "sentence") {
   annotate?.[kind]?.();
 }
 
 async function appendPrompt(prompt: string, images: File[] = []) {
+  composerMode.value = "agent";
   const instance = sender;
   if (!instance || locked.value || !props.active || instance.chatEditor.isComposition || (images.length && (running.value || editingId.value))) return false;
   const model = instance.getModel().map((line, lineIndex) => line.map((tag, tagIndex) => {
@@ -811,7 +810,8 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 
     .senderActions {
       display: flex;
-      justify-content: space-between;
+      flex-wrap: wrap;
+      justify-content: flex-start;
       align-items: center;
       gap: 2px;
       padding: 2px 6px 6px;

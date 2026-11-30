@@ -89,7 +89,7 @@
 
           <materialLibrary v-show="desk.leftTab === 'library'" class="assetPane" :directory="directory" :effects="effects"
             :currentStyle="project.style" :busy="busy" :timelineReady="timeline.ready.value" @preview="previewLibraryItem" />
-          <transcriptPanel v-show="desk.leftTab === 'transcript'" class="assetPane" :project="project" :playhead="playhead" :busy="busy"
+          <transcriptPanel ref="transcriptRef" v-show="desk.leftTab === 'transcript'" class="assetPane" :project="project" :playhead="playhead" :busy="busy"
             @seek="setPlayhead" @update-text="onTranscriptText" @apply-pause="onApplyPause" />
         </section>
         <div v-show="desk.panels.media && (desk.panels.preview || desk.panels.inspector)" class="paneSplitter" role="separator" aria-orientation="vertical" :aria-label="translate('调整媒体栏宽度')" @pointerdown="startDeskResize('left', $event)" />
@@ -108,7 +108,7 @@
             <p class="libraryPreviewHint">{{ translate(libraryPreview.renderable === false ? '该条目来自归档块，尚未接入渲染，暂不可套用。' : libraryPreview.kind === 'style' ? '套用后写入项目风格，导出时按该风格生成。' : '套用后在播放头位置生成动效片段，可再调整文案。') }}</p>
           </div>
           <div v-show="!libraryPreview" class="previewFrame">
-            <previewPlayer
+            <previewPlayer ref="previewRef" :fps="project.fps" @annotation="(text, file) => appendDraft(text, [file])"
               class="previewPane"
               :directory="directory"
               :clip="previewClip"
@@ -218,11 +218,13 @@
         <el-button v-if="studioSelectedId || studioClips.length" :disabled="!(studioClipId || studioSelectedId) || openFilmLoading" @click="requestStudio('copyVideo', { clipId: studioClipId || studioSelectedId })">{{ translate('发送原素材到画布') }}</el-button>
         <el-button v-if="studioSelectedId || studioClips.length" :disabled="!(studioClipId || studioSelectedId) || openFilmLoading" @click="requestStudio('renderVideo', { clipId: studioClipId || studioSelectedId })">{{ translate('渲染片段并发送到画布') }}</el-button>
         <el-button v-if="studioSelectedIds.length || studioRange || studioRegion" :loading="capturingRegion" @click="referStudioSelection()">{{ translate('将选区加入 Agent 草稿') }}</el-button>
+        <el-button v-if="studioRegion" @click="cancelStudioRegion">{{ translate('取消框选') }}</el-button>
         <el-button v-if="studioRegion" @click="referStudioSelection(false)">{{ translate('仅将选区信息加入 Agent 草稿') }}</el-button>
         <span v-if="studioRegion">{{ translate('已框选画面') }} · {{ studioRegion.time.toFixed(2) }} s</span>
         <el-button v-if="studioRange" :disabled="openFilmLoading" @click="renderStudioRange">{{ translate('渲染选区并发送到画布') }}</el-button>
         <span v-if="studioRange">{{ translate('选中时间范围') }} {{ studioRange.start.toFixed(2) }}–{{ studioRange.end.toFixed(2) }} s</span>
       </div>
+      <frameAnnotation v-if="studioSnapshot" :frame="studioSnapshot.frame" preselected initialTool="brush" @cancel="cancelStudioRegion" @save="saveStudioAnnotation" />
       <iframe :key="`${openFilmUrl}:${studioFrameRevision}`" ref="studioFrame" :src="openFilmUrl" :title="translate('时间线编辑器')" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer" class="editorFrame" />
     </section>
     <templateDialog v-if="marketTemplate" v-model="marketTemplateVisible" :directory="directory" :assets="assets" :busy="busy"
@@ -232,7 +234,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, ref, watch } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import http from "@/lib/http";
@@ -269,6 +271,7 @@ import { useTimeline } from "./useTimeline";
 import { formatTime, pixelsPerSecond, timelineAssetMime, trackGutter } from "./timelineModel";
 import { buildStyleConstraint } from "./stylePrompt";
 import assetLibrary from "./components/assetLibrary.vue";
+import frameAnnotation from "./components/frameAnnotation.vue";
 import previewPlayer, { type PreviewClip } from "./components/previewPlayer.vue";
 import trackRow from "./components/trackRow.vue";
 import timelineRuler from "./components/timelineRuler.vue";
@@ -336,6 +339,7 @@ function receiveStudioSelection(event: MessageEvent) {
     if (!box || !stage || ![time, box.x, box.y, box.w, box.h, stage.w, stage.h].every(Number.isFinite)
       || time < 0 || box.x < 0 || box.y < 0 || box.w <= 0 || box.h <= 0 || stage.w <= 0 || stage.h <= 0
       || box.x + box.w > stage.w + 1 || box.y + box.h > stage.h + 1) return;
+    cancelStudioRegion();
     studioRegion.value = { time, box: { x: box.x, y: box.y, w: box.w, h: box.h }, stage: { w: stage.w, h: stage.h },
       clipIds: readStudioClipIds(selection.clipIds) };
     return;
@@ -439,14 +443,30 @@ async function undoStudioClipEdit() {
     if (studioClipUndo.value === edit) studioClipUndo.value = undefined;
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : translate("撤销剪辑片段修改失败")); }
 }
+const previewRef = ref<InstanceType<typeof previewPlayer>>();
+const transcriptRef = ref<InstanceType<typeof transcriptPanel>>();
+const studioSnapshot = shallowRef<{ frame: HTMLCanvasElement; text: string; projectId: string; clipIds: string[] }>();
 let regionCaptureAttempt = 0;
+function cancelStudioRegion() {
+  regionCaptureAttempt++;
+  capturingRegion.value = false;
+  studioSnapshot.value = undefined;
+  studioRegion.value = undefined;
+}
+function saveStudioAnnotation(file: File) {
+  const selection = studioSnapshot.value;
+  if (!selection) return;
+  studioEditSelection.value = { projectId: selection.projectId, clipIds: selection.clipIds };
+  appendDraft(selection.text, [file]);
+  cancelStudioRegion();
+}
+
 watch([openFilmUrl, studioFrameRevision], ([url]) => {
   clearTimeout(studioEditorTimer);
   studioEditorReady.value = false;
   studioEditorSlow.value = false;
   if (url) studioEditorTimer = setTimeout(() => { studioEditorSlow.value = true; }, 15_000);
-  regionCaptureAttempt++;
-  capturingRegion.value = false;
+  cancelStudioRegion();
   studioClips.value = [];
   studioClipId.value = "";
   studioSelectedIds.value = [];
@@ -465,31 +485,43 @@ async function referStudioSelection(withImage = true) {
   if (!studioUrl || (withImage && capturingRegion.value) || workspaceStore.project?.directory !== props.directory) return;
   const projectPath = new URL(openFilmUrl.value).searchParams.get("to");
   if (!projectPath?.startsWith("/projects/")) return;
-  const clips = studioSelectedIds.value;
+  const clips = studioRegion.value?.clipIds ?? studioSelectedIds.value;
   const range = studioRange.value;
   const region = studioRegion.value;
   if (!clips.length && !range && !region) return;
   const context = {
     projectId: decodeURIComponent(projectPath.slice("/projects/".length)),
     clipIds: clips,
-    clipTimings: studioClipTimings.value,
+    clipTimings: studioClipTimings.value.filter(clip => clips.includes(clip.id)),
     ...(range ? { range } : {}),
     ...(region ? { region } : {}),
   };
   const attempt = ++regionCaptureAttempt;
   const text = `${translate("剪辑选区")}\n${JSON.stringify(context)}`;
-  const images: File[] = [];
+
   if (region && withImage) {
     capturingRegion.value = true;
     try {
       const response = await awaitStudioResponse({ action: "captureRegion", projectId: context.projectId, region }, 75_000);
       if (!response.regionPng) throw new Error(response.error ?? translate("剪辑截图失败"));
       const bytes = Uint8Array.from(atob(response.regionPng), character => character.charCodeAt(0));
-      images.push(new File([bytes], "Studio-region.png", { type: "image/png" }));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      try {
+        if (attempt !== regionCaptureAttempt || workspaceStore.project?.directory !== props.directory) return;
+        const frame = document.createElement("canvas");
+        frame.width = bitmap.width;
+        frame.height = bitmap.height;
+        const ctx = frame.getContext("2d");
+        if (!ctx) throw new Error();
+        ctx.drawImage(bitmap, 0, 0);
+        studioSnapshot.value = { frame, text, projectId: context.projectId, clipIds: [...clips] };
+      } finally { bitmap.close(); }
+      return;
     } catch {
       if (attempt === regionCaptureAttempt && openFilmUrl.value === studioUrl && workspaceStore.project?.directory === props.directory) {
         ElMessage.warning(translate("剪辑截图失败，已保留选区信息"));
       }
+      return;
     } finally {
       if (attempt === regionCaptureAttempt) capturingRegion.value = false;
     }
@@ -497,6 +529,10 @@ async function referStudioSelection(withImage = true) {
   if (attempt !== regionCaptureAttempt || openFilmUrl.value !== studioUrl || workspaceStore.project?.directory !== props.directory) return;
   capturingRegion.value = false;
   studioEditSelection.value = { projectId: context.projectId, clipIds: [...clips] };
+  appendDraft(text);
+}
+function appendDraft(text: string, images: File[] = []) {
+  if (!timelineActive.value || workspaceStore.project?.directory !== props.directory) return;
   const pending = workspaceStore.pendingAgentDraft;
   workspaceStore.pendingAgentDraft = pending?.directory === props.directory && pending.mode === "edit"
     ? { directory: props.directory, mode: "edit", text: `${pending.text}\n\n${text}`, images: [...(pending.images ?? []), ...images] }
@@ -1021,6 +1057,7 @@ function showLegacyTimeline() {
 let timelineOperations = new AbortController();
 onActivated(() => { timelineActive.value = true; });
 onDeactivated(() => {
+  cancelStudioRegion();
   timelineActive.value = false;
   timelineOperations.abort();
   timelineOperations = new AbortController();
@@ -1172,17 +1209,29 @@ function getSelectedVideo() {
 function sendSelectedToCanvas() {
   emit("sendToCanvas");
 }
-// 标注入口：把当前选区描述写回输入栏，Agent 据此定位片段或区间。
-function annotateSelection(kind: "region" | "range" | "sentence") {
-  const clip = selectedClip.value;
-  const stamp = formatTime(playhead.value);
-  if (kind === "sentence") return clip?.text ? `【文字稿句子 · ${stamp}】${clip.text}` : `【文字稿句子 · ${stamp}】`;
-  if (kind === "region") return clip ? `【画面区域 · ${stamp} · 片段 ${clip.id.slice(-6)}】` : `【画面区域 · ${stamp}】`;
-  const end = Math.min(duration.value, playhead.value + 3);
-  return `【时间线区间 · ${stamp}–${formatTime(end)}】`;
+type AnnotationKind = "region" | "range" | "sentence";
+function canAnnotate(kind: AnnotationKind) {
+  if (!timelineActive.value || !timeline.ready.value || busy.value) return false;
+  if (openFilmUrl.value) return !capturingRegion.value && !studioSnapshot.value && (kind === "region" ? !!studioRegion.value : kind === "range" && !!studioRange.value);
+  if (kind === "region") return !!previewRef.value?.canCapture && desk.value.panels.preview && !libraryPreview.value;
+  if (kind === "sentence") return !!transcriptRef.value?.selectedSentence?.text?.trim();
+  return !!selectedClip.value?.timelineDuration;
+}
+function annotateSelection(kind: AnnotationKind) {
+  if (!canAnnotate(kind)) return;
+  if (openFilmUrl.value) {
+    if (kind === "region") void referStudioSelection();
+    else if (studioRange.value) appendDraft(`${translate("选中时间范围")} ${JSON.stringify(studioRange.value)}`);
+    return;
+  }
+  if (kind === "region") { previewRef.value?.startAnnotation(); return; }
+  const clip = kind === "sentence" ? transcriptRef.value?.selectedSentence : selectedClip.value;
+  if (!clip) return;
+  const fps = project.value.fps, start = clip.timelineStart, end = start + clip.timelineDuration;
+  appendDraft(`${translate(kind === "sentence" ? "文字稿句子" : "片段区间")} · ${formatTime(start, fps)}–${formatTime(end, fps)}\n${JSON.stringify({ clipId: clip.id, start, end, fps, ...(kind === "sentence" ? { text: clip.text } : {}) })}`);
 }
 
-defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, sendProjectVideo, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline, annotateSelection });
+defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, sendProjectVideo, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline, canAnnotate, annotateSelection });
 </script>
 
 <style scoped lang="scss">
@@ -1207,6 +1256,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   }
 
   .embeddedEditor {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;

@@ -90,7 +90,8 @@ type WorkspaceAgentPage = {
   getMentionSource(): MentionCanvasSource | undefined;
   activateCanvas(): Promise<boolean>;
   openFilmTimeline(): Promise<void>;
-  annotateSelection?(kind: "region" | "range" | "sentence"): string | undefined;
+  canAnnotate(kind: "region" | "range" | "sentence"): boolean;
+  annotateSelection(kind: "region" | "range" | "sentence"): void;
 };
 
 const router = useRouter();
@@ -109,10 +110,7 @@ const currentPage = shallowRef<Partial<WorkspaceAgentPage> & {
 const workspacePage = computed(() => route.path === "/workspace" && currentPage.value?.getCanvasContext ? currentPage.value as WorkspaceAgentPage : undefined);
 const agentVisible = ref(false);
 function annotateFromTimeline(kind: "region" | "range" | "sentence") {
-  const text = workspacePage.value?.annotateSelection?.(kind);
-  if (!text) return;
-  agentVisible.value = true;
-  void insertWorkflowPrompt(text);
+  if (workspacePage.value?.canAnnotate(kind)) workspacePage.value.annotateSelection(kind);
 }
 const agentRef = ref<InstanceType<typeof agentColumn>>();
 let enteredWorkspace = false;
@@ -132,11 +130,10 @@ watch(() => workspaceStore.pendingAgentDraft, draft => {
 });
 
 provide("canvas", () => workspacePage.value?.getCanvasContext());
-// 标注：时间线能给出片段或区间描述时，写进输入栏由用户确认后再发送。
 provide("agentAnnotate", {
-  region: () => annotateFromTimeline("region"),
-  range: () => annotateFromTimeline("range"),
-  sentence: () => annotateFromTimeline("sentence"),
+  get region() { return workspacePage.value?.canAnnotate("region") ? () => annotateFromTimeline("region") : undefined; },
+  get range() { return workspacePage.value?.canAnnotate("range") ? () => annotateFromTimeline("range") : undefined; },
+  get sentence() { return workspacePage.value?.canAnnotate("sentence") ? () => annotateFromTimeline("sentence") : undefined; },
 });
 provide("mentionCanvas", () => workspacePage.value?.getMentionSource());
 provide("canDispatchPendingAgentMessage", () => workspacePage.value?.agentReady === true);

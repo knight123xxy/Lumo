@@ -151,6 +151,7 @@ declare module 'vue' {
     PluginMarket: typeof import('./../components/settings/panels/pluginMarket/index.vue')['default']
     Privacy: typeof import('./../components/settings/panels/about/privacy.vue')['default']
     ProviderTestPanel: typeof import('./../components/settings/panels/mediaModel/providerTestPanel.vue')['default']
+    RailStylePicker: typeof import('./../components/agent/conversation/railStylePicker.vue')['default']
     RechargeDialog: typeof import('./../components/settings/panels/account/rechargeDialog.vue')['default']
     RecipeRail: typeof import('./../components/agent/conversation/recipeRail.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

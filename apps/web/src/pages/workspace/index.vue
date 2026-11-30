@@ -610,7 +610,8 @@ defineExpose({
   agentReady: computed(() => activePanel.value === "timeline" ? !!timelinePanelRef.value?.ready : !!getCanvasContext()),
   canvasMenu,
   runCanvasCommand,
-  annotateSelection: (kind: "region" | "range" | "sentence") => timelinePanelRef.value?.annotateSelection?.(kind),
+  canAnnotate: (kind: "region" | "range" | "sentence") => activePanel.value === "timeline" && !!timelinePanelRef.value?.canAnnotate(kind),
+  annotateSelection: (kind: "region" | "range" | "sentence") => { if (activePanel.value === "timeline") timelinePanelRef.value?.annotateSelection(kind); },
   getCanvasContext,
   getMentionSource,
   activateCanvas: () => switchPanel("canvas"),
@@ -677,6 +678,36 @@ async function sendClipToCanvas(studioVideo?: { path: string; name: string; mime
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : translate("发送到画布失败"));
   }
+}
+
+type ComposerAsset = { mediaType: "image" | "video"; mimeType: string; path: string };
+async function onComposerAsset(event: Event) {
+  const detail = (event as CustomEvent<{ directory: string; results: ComposerAsset[] }>).detail;
+  if (!detail || detail.directory !== workspaceStore.project?.directory || route.path !== "/workspace") return;
+  const insert = event.type === "lumo:composer-add-to-timeline";
+  try {
+    if (insert && activePanel.value !== "timeline" && !await switchPanel("timeline")) return;
+    const canvas = canvasPanelRef.value;
+    const canvasId = canvas?.canvasId;
+    const editor = activePanel.value === "timeline" ? await waitForControlValue(() => timelinePanelRef.value?.ready ? timelinePanelRef.value : undefined, AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(20000)])) : undefined;
+    for (const result of detail.results) {
+      if (workspaceStore.project?.directory !== detail.directory || controlLifetime.signal.aborted) return;
+      if (editor && editor === timelinePanelRef.value) {
+        const timeline = editor.getTemplateTimeline();
+        const asset = await timeline.registerGeneratedAsset(result);
+        if (insert && editor === timelinePanelRef.value) {
+          timeline.addClip(asset, "video");
+          await timeline.flushSave();
+        }
+      } else if (!insert && canvas && canvasId && activePanel.value === "canvas") {
+        await canvas.addTemplateVideo(detail.directory, canvasId, { ...result, name: result.path.split("/").at(-1)! });
+      }
+    }
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : translate("导入生成素材失败")); }
+}
+for (const event of ["lumo:composer-generated", "lumo:composer-add-to-timeline"]) {
+  window.addEventListener(event, onComposerAsset);
+  onScopeDispose(() => window.removeEventListener(event, onComposerAsset));
 }
 
 const openFilmAvailable = ref(false);
