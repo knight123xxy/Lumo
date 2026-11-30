@@ -228,7 +228,10 @@ function togglePlay() {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   height: 100%;
+  overflow: hidden;
+  // 舞台保持黑底（视频区惯例），控制条跟界面浅色，播放键才看得见。
   background: #000;
 
   .previewStage {
@@ -263,16 +266,19 @@ function togglePlay() {
 
   .previewControls {
     display: flex;
-    align-items: center;
+    flex: 0 0 40px;
     gap: 8px;
-    flex: 0 0 44px;
-    padding: 0 12px;
-    border-top: 1px solid var(--color-border);
-    color: var(--color-text);
+    align-items: center;
+    padding: 0 10px;
+    color: var(--el-text-color-regular);
+    background: var(--el-bg-color);
+    border-top: 1px solid var(--el-border-color-lighter);
 
     .controlButton {
       margin-left: 0;
-      color: var(--color-text);
+      color: var(--el-text-color-regular);
+
+      &:hover { color: var(--el-text-color-primary); }
     }
 
     .timeIndicator {

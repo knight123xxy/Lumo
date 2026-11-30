@@ -1599,7 +1599,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       min-width: 0;
       min-height: 0;
 
-      .previewFrame { display: flex; flex: 1; min-height: 0; min-width: 0; }
+      .previewFrame { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
       .previewPane { flex: 1; min-height: 0; }
     }
 

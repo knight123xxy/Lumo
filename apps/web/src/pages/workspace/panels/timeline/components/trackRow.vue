@@ -118,8 +118,8 @@ function onMove(clipId: string, timelineStart: number) {
   .trackHeader {
     display: flex;
     // 固定吃满左侧轨道头宽度，内容超出时省略，避免每行被内容撑出不同宽度。
-    flex: 0 0 132px;
-    width: 132px;
+    flex: 0 0 168px;
+    width: 168px;
     min-width: 0;
     box-sizing: border-box;
     overflow: hidden;
@@ -142,7 +142,9 @@ function onMove(clipId: string, timelineStart: number) {
       border-radius: var(--ui-radius-small);
     }
 
-    .trackHint {
+    // 提示只在悬停 title 里给出，避免把轨道名挤断。
+  .trackHint {
+    display: none;
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
