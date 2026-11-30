@@ -639,6 +639,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 <style lang="scss">
 .agentConversation {
   .messageInput {
+    container-type: inline-size;
     --chat-text: var(--el-text-color-primary);
     --chat-text-placeholder: var(--el-text-color-placeholder);
     --chat-rect-padding: 12px;
@@ -808,12 +809,15 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
       .agentMentionLabel { min-width: 0; }
     }
 
+    // 底栏固定单行：左侧模式与模型可压缩，右侧按钮组不换行，保证同一基线。
     .senderActions {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       justify-content: flex-start;
       align-items: center;
       gap: 2px;
+      min-width: 0;
+      overflow: hidden;
       padding: 2px 6px 6px;
 
       > .el-button {
@@ -822,11 +826,29 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 
       .senderRight {
         display: flex;
-        flex: 0 1 auto;
+        flex: 0 0 auto;
         align-items: center;
         gap: 2px;
-        min-width: 0;
         margin-inline-start: auto;
+      }
+
+      // 统一控件高度，避免一排里 28/30/32/34 混用。
+      .senderRight > .el-button,
+      .senderRight .addMenuWrap > .el-button {
+        width: 28px;
+        height: 28px;
+        min-height: 28px;
+        margin: 0;
+        padding: 0;
+      }
+
+      .railStart { flex: 0 1 auto; min-width: 0; }
+
+      // 窄输入框只留图标，保证一排按钮和发送键都在同一行且不被裁掉。
+      @container (max-width: 360px) {
+        :deep(.modeLabel),
+        :deep(.railEnd .annotate > span),
+        .voiceButton { display: none; }
       }
 
       .modelPopover {
@@ -834,9 +856,9 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         min-width: 0;
 
         .modelButton {
-          height: auto;
+          height: 28px;
           min-height: 28px;
-          padding-block: 4px;
+          padding-block: 0;
 
           // 与 ChatCut 一致：模型只显示图标与箭头，名称在弹层内可见，避免窄栏挤爆整行。
           .modelName {
@@ -881,8 +903,8 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 
       // 实心主按钮统一用主题主色，与顶栏「导出」保持同一套强调色。
       .sendButton {
-        width: 34px;
-        height: 34px;
+        width: 28px;
+        height: 28px;
         flex-shrink: 0;
         margin: 0;
         color: var(--color-brand-ink);

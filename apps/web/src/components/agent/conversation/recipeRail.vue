@@ -126,7 +126,7 @@ function onSkill(name: string) {
     display: inline-flex;
     gap: 1px;
     align-items: center;
-    height: 30px;
+    height: 28px;
     padding: 0 5px;
     color: var(--el-text-color-regular);
     font: inherit;
