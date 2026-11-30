@@ -39,12 +39,15 @@
     <teleport v-for="target in draftMentionTargets" :key="target.key" :to="target.element"><mentionThumbnail v-bind="mentionThumbnailProps(target.mention)" :directory="directory"><icon-photo :size="14" /></mentionThumbnail></teleport>
     <mentionContent ref="draftMentionPreview" :mentions="draftMentions" :directory="directory" removable @remove="removeDraftMention" />
     <div class="senderActions">
+      <div class="senderLeft">
       <recipeRail v-if="active && !editingId" part="start" class="railStart" :mode="composerMode" :styleId="composerStyle" :directory="directory"
         :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
         @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
         @skill="selectSkill" @annotate="startAnnotate" />
       <modelPopover v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" :active="active" :showReasoning="false" :disabled="disabled || running || submitting || voiceActive" />
+      </div>
       <div class="senderRight">
+      <div class="senderRightIcons">
       <div class="addMenuWrap">
         <el-button text circle :disabled="locked || running" :aria-label="translate('添加内容')" :title="translate('添加内容')" :aria-expanded="plusOpen" aria-haspopup="menu" @mousedown.prevent @click="plusOpen = !plusOpen"><icon-plus :size="18" /></el-button>
         <div v-if="plusOpen" class="addMenu" role="menu" :aria-label="translate('添加内容')">
@@ -82,6 +85,7 @@
         @skill="selectSkill" @annotate="startAnnotate" />
       <el-button class="voiceButton" :class="{ voiceActive }" text circle :disabled="!voiceSupported || (!voiceActive && locked)" :aria-label="voiceButtonLabel" :aria-pressed="voiceActive" :title="voiceButtonLabel" @click="voiceActive ? cancelVoiceInput() : startVoiceInput()"><icon-microphone :size="18" /></el-button>
       <el-button v-if="running" class="stopButton" text circle :disabled="stopping" aria-label="停止生成" title="停止生成" @click="emit('stop')"><icon-player-stop-filled :size="14" /></el-button>
+      </div>
       <el-button class="sendButton" type="primary" circle :disabled="locked || (running && !!editingId)" :aria-label="sendLabel" :title="sendTitle" @click="submitDraft()"><icon-arrow-up :size="16" /></el-button>
       </div>
     </div>
@@ -826,11 +830,26 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 
       .senderRight {
         display: flex;
-        flex: 0 0 auto;
+        flex: 0 1 auto;
         align-items: center;
         gap: 2px;
+        min-width: 0;
         margin-inline-start: auto;
       }
+
+      // 中间图标区空间不足时裁切，发送键永远占位可见（ChatCut 同样裁切处理）。
+      .senderRightIcons {
+        display: flex;
+        flex: 0 1 auto;
+        gap: 2px;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
+      }
+
+      // 图标保持自身尺寸，空间不足由外层裁切，而不是把图标压扁。
+      .senderRightIcons > * { flex: 0 0 auto; }
+      .senderRight > .sendButton { flex: 0 0 auto; }
 
       // 统一控件高度，避免一排里 28/30/32/34 混用。
       .senderRight > .el-button,
@@ -842,13 +861,14 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         padding: 0;
       }
 
-      .railStart { flex: 0 1 auto; min-width: 0; }
-
-      // 窄输入框只留图标，保证一排按钮和发送键都在同一行且不被裁掉。
-      @container (max-width: 360px) {
-        :deep(.modeLabel),
-        :deep(.railEnd .annotate > span),
-        .voiceButton { display: none; }
+      // 空间不足时按 ChatCut 直接裁切左侧，右侧按钮与发送键始终保留。
+      .senderLeft {
+        display: flex;
+        flex: 1 1 auto;
+        gap: 2px;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
       }
 
       .modelPopover {
