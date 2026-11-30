@@ -128,23 +128,23 @@ async function createProductPromo({ target, title, sellingPoint, recording }: {
 
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";
 function startLyricMv() {
-  return createWorkspaceProject("canvas", "agent", async signal => {
+  return createWorkspaceProject("canvas", "agent", async (directory, signal) => {
     const prompt = translate("我想做一支歌词 MV。请先提示我上传歌曲，歌词或 LRC 文件可选。收到歌曲后再开始分析。");
-    const skills = await http<{ name: string; enabled: boolean }[]>({ method: "GET", url: "/api/skills/get", signal, timeout: 3000 }).catch(() => []);
-    const skill = Array.isArray(skills) && skills.find(item => item?.name === "lyricmv" && item.enabled);
+    const skills = await http<{ name: string }[]>({ method: "GET", url: "/api/agent/skills", params: { directory }, signal, timeout: 3000 }).catch(() => []);
+    const skill = Array.isArray(skills) && skills.find(item => item?.name === "lyricmv");
     return skill ? `/skill:${skill.name} ${prompt}` : prompt;
   });
 }
 
-async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (signal: AbortSignal) => Promise<string>) {
+async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>) {
   if (creating.value || opening.value) return;
   // ACT: 不再让用户先起名——默认「未命名」，进工作区后由 Agent 总结或用户在顶栏改名。
   creating.value = true;
   try {
     const signal = pageLifetime.signal;
-    const draftText = await prepareDraft?.(signal);
-    signal.throwIfAborted();
     const project = await workspaceStore.createProject(mode, signal);
+    const draftText = prepareDraft ? await prepareDraft(project.directory, signal) : undefined;
+    signal.throwIfAborted();
     await nextTick();
     await saveSettings();
     if (draftText && !pageLifetime.signal.aborted && workspaceStore.project?.directory === project.directory) {
