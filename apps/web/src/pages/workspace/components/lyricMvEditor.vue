@@ -87,6 +87,7 @@ const emit = defineEmits<{ close: []; busy: [value: boolean] }>();
 const styleLabels: Record<string, string> = { pixel: "像素", paper: "纸偶", editorial: "编辑排版", neon: "霓虹" };
 const audioOptions = shallowRef<{ name: string; path: string }[]>([]);
 const audioPath = ref("");
+const lrcAvailable = shallowRef<{ audio: string; lrc: string }[]>([]);
 const analysis = shallowRef<LyricMvAnalysis>();
 const plans = shallowRef<LyricMvPlan[]>([]);
 const activePlan = shallowRef<LyricMvPlan>();
@@ -148,21 +149,32 @@ watch(() => props.directory, async (directory, _, cleanup) => {
     const files = useWorkspaceFiles(directory);
     const { entries } = await files.list("assets", request.signal);
     const found: { name: string; path: string }[] = [];
+    const lrcNames = new Set<string>();
     for (const entry of entries) {
-      if (entry.type !== "file" || !/\.(mp3|wav|m4a|aac|ogg|flac|webm)$/i.test(entry.name)) continue;
-      found.push({ name: entry.name, path: entry.path });
+      if (entry.type !== "file") continue;
+      if (/\.lrc$/i.test(entry.name)) lrcNames.add(entry.path.replace(/\.lrc$/i, "").toLowerCase());
+      else if (/\.(mp3|wav|m4a|aac|ogg|flac|webm)$/i.test(entry.name)) found.push({ name: entry.name, path: entry.path });
     }
     if (!request.signal.aborted) {
       audioOptions.value = found;
       audioPath.value = found[0]?.path ?? "";
+      // 同名 .lrc 自动带上，省得用户每次手动指定歌词文件。
+      lrcAvailable.value = found.map(item => ({ audio: item.path.toLowerCase().replace(/\.[^.]+$/, ""), lrc: `${item.path.replace(/\.[^.]+$/, "")}.lrc` }))
+        .filter(item => lrcNames.has(item.audio));
     }
   } catch { /* assets 目录不存在时保持空列表，由界面提示先上传。 */ }
 }, { immediate: true });
 
+// 当前音频若存在同名 LRC 就一起提交，否则按无歌词处理。
+const matchedLrc = computed(() => lrcAvailable.value.find(item => item.lrc.startsWith(audioPath.value.replace(/\.[^.]+$/, "")))?.lrc);
+
+// 所有请求共用一个素材对象，防止个别请求漏带歌词来源。
+const musicSource = computed(() => ({ directory: props.directory, audioPath: audioPath.value, lrcPath: matchedLrc.value }));
+
 function loadAnalysis() {
   if (!audioPath.value) return;
   void run(
-    signal => analyzeLyricMvSong({ directory: props.directory, audioPath: audioPath.value }, undefined, { signal }),
+    signal => analyzeLyricMvSong(musicSource.value, undefined, { signal }),
     () => { loading.value = true; plans.value = []; version.value = undefined; previewUrl.value = ""; },
     translate("正在分析歌曲…"),
     value => {
@@ -175,7 +187,7 @@ function loadAnalysis() {
 function loadPlans() {
   if (!analysis.value) return;
   void run(
-    signal => proposeLyricMvPlans({ directory: props.directory, audioPath: audioPath.value }, range.value, undefined, 0, { signal }),
+    signal => proposeLyricMvPlans(musicSource.value, range.value, undefined, 0, { signal }),
     () => { proposing.value = true; version.value = undefined; },
     translate("正在生成方案…"),
     value => { plans.value = value.plans; activePlan.value = value.plans[0]; },
@@ -186,7 +198,7 @@ function renderPreview() {
   const plan = activePlan.value;
   if (!plan) return;
   void run(
-    signal => renderLyricMvPreview({ directory: props.directory, audioPath: audioPath.value }, range.value, { style: plan.style, treatment: plan.treatment }, { signal }),
+    signal => renderLyricMvPreview(musicSource.value, range.value, { style: plan.style, treatment: plan.treatment }, { signal }),
     () => { rendering.value = true; exportPath.value = ""; },
     translate("正在渲染预览…"),
     value => { version.value = value; void loadPreviewUrl(value.output); },
