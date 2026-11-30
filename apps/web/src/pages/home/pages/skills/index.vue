@@ -7,14 +7,27 @@
           <h1>{{ translate('上传歌曲，做一支歌词 MV') }}</h1>
           <p>{{ translate('从歌曲出发，在画布上制作可编辑的歌词 MV。') }}</p>
         </header>
-        <section class="caseRequirements" :aria-label="translate('制作要求')">
-          <dl>
-            <div><dt>{{ translate('所需素材') }}</dt><dd>{{ translate('一首歌曲。歌词或 LRC 文件可选。') }}</dd></div>
-          </dl>
-          <div class="promoActions">
-            <el-button type="primary" :disabled="disabled" @click="emit('startLyricMv')">{{ translate('应用') }}</el-button>
-          </div>
-        </section>
+        <div class="caseLayout">
+          <section class="caseMedia" :aria-label="translate('观看成片')">
+            <video src="/cases/lyricMv.mp4" poster="/cases/lyricMv.jpg"
+              controls playsinline preload="metadata" :aria-label="translate('歌词 MV 样片')" />
+          </section>
+          <section class="caseRequirements" :aria-label="translate('制作要求')">
+            <dl>
+              <div><dt>{{ translate('所需素材') }}</dt><dd>{{ translate('一首歌曲。歌词或 LRC 文件可选。') }}</dd></div>
+              <div><dt>{{ translate('题材与风格') }}</dt><dd>{{ translate('短段歌词 MV · 代码动效画面') }}</dd></div>
+              <div><dt>{{ translate('可替换内容') }}</dt><dd>{{ translate('歌曲与选段、歌词、视觉风格与单场景文字') }}</dd></div>
+            </dl>
+            <div class="promoActions">
+              <el-button type="primary" :disabled="disabled" @click="emit('startLyricMv')">{{ translate('应用') }}</el-button>
+            </div>
+          </section>
+        </div>
+      <dl class="caseProvenance">
+          <div><dt>{{ translate('实际输出') }}</dt><dd>{{ translate('短段代码动效 MP4，可重开并继续编辑') }}</dd></div>
+          <div><dt>{{ translate('素材出处') }}</dt><dd>{{ translate('纸偶剧场全曲 MV 的副歌段落') }}</dd></div>
+          <div><dt>{{ translate('使用许可') }}</dt><dd>{{ translate('仅用于应用内展示，对外发布前需复核音源与歌词授权') }}</dd></div>
+        </dl>
       </template>
       <template v-else-if="detailCase">
         <header class="caseHeader">
