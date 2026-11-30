@@ -164,7 +164,7 @@ bun run build:desktop
 bun run package:desktop
 ```
 
-Windows x64 安装包为 `lumo-<版本>-Setup.exe`，ARM64 为 `lumo-<版本>-win-arm64-Setup.exe`，分别位于 `build/desktop/artifacts/`、`build/desktop/artifacts/windowsArm64/`。Windows 构建和打包默认使用 `https://lumoai.pro/` 作为账号服务。如需测试其他环境，打包前可设置 `VITE_LUMO_ACCOUNT_SERVICE_URL` 为对应的 HTTPS 根地址。
+Windows x64 安装包为 `lumo-<版本>-Setup.exe`，ARM64 为 `lumo-<版本>-win-arm64-Setup.exe`，分别位于 `build/desktop/artifacts/`、`build/desktop/artifacts/windowsArm64/`。各平台的桌面构建和打包默认使用 `https://app.lumoai.pro/` 作为账号服务。如需测试其他环境，构建或打包前可设置 `VITE_LUMO_ACCOUNT_SERVICE_URL` 为对应的 HTTPS 根地址。
 
 要单独构建 Windows 安装包，可在 GitHub Actions 的 **Debug build** 工作流中选择 `windowsX64` 或 `windowsArm64`，并指定包含本次改动的分支。首次构建可关闭 `generatePatch`。安装包随该次运行的构建产物下载。首装验收应在对应架构的 Windows 上用普通用户执行，依次确认安装、登录、兑换体验卡、默认 Agent 首轮对话、生图回存和退出重开后的项目恢复。安装失败时保留 `%TEMP%\lumoInstall.log`。内嵌 OpenFilm Studio 目前随 macOS 版启用。
 
