@@ -1,14 +1,14 @@
 import u from "@/utils";
 import { Router } from "express";
 import { success } from "@/lib/responseFormat";
-import { marketCatalog, marketCatalogRevision } from "@/lib/marketCatalog";
+import { marketCatalog } from "@/lib/marketCatalog";
 
-export default Router().get("/", (req, res) => {
+export default Router().get("/", async (req, res) => {
   u.mcpControl.assertAppRequest(req);
-  const revision = marketCatalogRevision();
   res.set("Cache-Control", "no-store");
+  const { revision, cases, source } = await marketCatalog();
   res.set("ETag", `"${revision}"`);
-  // ACT: 阶段 1 只远程化清单，媒体仍随包；客户端带 If-None-Match 命中时直接 304，不重绘列表。
+  // ACT: 清单线上化后客户端按键缓存；命中则 304，不重绘列表。
   if (req.get("if-none-match") === `"${revision}"`) return res.status(304).end();
-  res.json(success({ revision, cases: marketCatalog() }));
+  res.json(success({ revision, cases, source }));
 });

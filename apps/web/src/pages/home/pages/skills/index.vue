@@ -9,7 +9,7 @@
         </header>
         <div class="caseLayout">
           <section class="caseMedia" :aria-label="translate('观看成片')">
-            <video src="/cases/lyricMv.mp4" poster="/cases/lyricMv.jpg"
+            <video :src="lyricMvPreview" :poster="lyricMvCover"
               controls playsinline preload="metadata" :aria-label="translate('歌词 MV 样片')" />
           </section>
           <section class="caseRequirements" :aria-label="translate('制作要求')">
@@ -36,7 +36,7 @@
         </header>
         <div class="caseLayout">
           <section class="caseMedia" :aria-label="translate('观看成片')">
-            <video :key="casePreview" :src="casePreview" :poster="casePoster(detailCase.id)" :class="{ portrait: currentCase }"
+            <video :key="casePreview" :src="casePreview" :poster="casePoster(detailCase)" :class="{ portrait: currentCase }"
               controls playsinline preload="metadata" :aria-label="translate('观看成片')" />
             <div v-if="currentCase?.id === 'vertical-beat'" class="caseThemes" role="group" :aria-label="translate('视觉主题')">
               <el-button :aria-pressed="!selectedTheme" @click="selectedTheme = undefined">{{ translate('原始样片') }}</el-button>
@@ -146,8 +146,8 @@
           <router-link v-for="item in group.items" :key="item.id" class="railCard" :to="{ name: 'marketCase', params: { caseId: item.id } }"
             @mouseenter="hovering = item.id" @mouseleave="hovering = ''" @focus="hovering = item.id" @blur="hovering = ''">
             <span class="railCover">
-              <video v-if="hovering === item.id" :src="caseVideo(item.id)" muted loop autoplay playsinline preload="none" aria-hidden="true" />
-              <img v-else :src="casePoster(item.id)" :alt="item.name" loading="lazy" decoding="async" />
+              <video v-if="hovering === item.id" :src="caseVideo(item)" muted loop autoplay playsinline preload="none" aria-hidden="true" />
+              <img v-else :src="casePoster(item)" :alt="item.name" loading="lazy" decoding="async" @error="coverFallback($event, item)" />
             </span>
             <span class="railName">{{ item.name }}</span>
           </router-link>
@@ -271,7 +271,9 @@ const currentProjectCase = computed(() => catalogCases.value.find((item): item i
   item.id === route.params.caseId && (item.id === "lumoPromo" || item.id === "productPromo")));
 const detailCase = computed(() => currentCase.value ?? currentProjectCase.value);
 const selectedTheme = ref<CaseThemeId>();
-const casePreview = computed(() => currentProjectCase.value?.preview ?? `/cases/${selectedTheme.value ?? currentCase.value?.id}.mp4`);
+const casePreview = computed(() => currentProjectCase.value?.previewUrl
+  ?? currentProjectCase.value?.preview
+  ?? `/cases/${selectedTheme.value ?? currentCase.value?.id}.mp4`);
 const promoTitle = ref("");
 const promoSellingPoint = ref("");
 const promoRecording = ref<File>();
@@ -301,11 +303,24 @@ function startPromo(target: "canvas" | "edit" | "example") {
 
 // ACT: 首页按 ChatCut 版式组织——首屏提示词 + 技能 chips，下面按应用类别横向滑动真实成片。
 const railNames: Record<string, string> = { productPromo: "产品宣传片", lumoPromo: "产品实录片" };
-const railCases = computed<{ id: string; name: string }[]>(() => {
+type RailCase = { id: string; name: string; coverUrl?: string; previewUrl?: string };
+const lyricMvCase = computed(() => catalogCases.value.find(item => (item.id as string) === "lyricMv"));
+const lyricMvPreview = computed(() => lyricMvCase.value?.previewUrl || packagedPreview("lyricMv"));
+const lyricMvCover = computed(() => lyricMvCase.value?.coverUrl || packagedCover("lyricMv"));
+// ACT: 名称以线上清单为准；只有随包回退（没有线上媒体）时才用本地中文别名补位。
+function railDisplayName(id: string, name: string, online: boolean) {
+  return online ? name : (railNames[id] ?? name);
+}
+const railCases = computed<RailCase[]>(() => {
   const cases = catalogCases.value
-    .map(item => ({ id: item.id as string, name: railNames[item.id] ?? item.name }))
+    .map(item => {
+      const online = Boolean(item.coverUrl || item.previewUrl);
+      return { id: item.id as string, name: railDisplayName(item.id as string, item.name, online), coverUrl: item.coverUrl, previewUrl: item.previewUrl };
+    })
     .filter(item => item.id !== "lyricMv");
-  return [{ id: "lyricMv", name: "歌词 MV" }, ...cases];
+  const lyric = lyricMvCase.value;
+  const lyricOnline = Boolean(lyric?.coverUrl || lyric?.previewUrl);
+  return [{ id: "lyricMv", name: railDisplayName("lyricMv", lyric?.name ?? "歌词 MV", lyricOnline), coverUrl: lyric?.coverUrl, previewUrl: lyric?.previewUrl }, ...cases];
 });
 const railGroups = computed(() => {
   const pick = (ids: string[]) => ids
@@ -351,14 +366,21 @@ function submitPrompt() {
   promptText.value = "";
   promptFiles.value = [];
 }
-function caseVideo(id: string) {
-  return `/cases/${id}.mp4`;
+function caseVideo(item: CaseMedia) {
+  return item.previewUrl || packagedPreview(item.id);
+}
+// 线上封面不可达时退回随包封面，避免出现破图。
+function coverFallback(event: Event, item: CaseMedia) {
+  const image = event.currentTarget as HTMLImageElement;
+  const fallback = packagedCover(item.id);
+  if (!image.src.endsWith(fallback)) image.src = fallback;
 }
 function scrollRail(event: MouseEvent) {
   const rail = (event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(".rail");
   rail?.scrollBy({ left: Math.round(rail.clientWidth * 0.8), behavior: "smooth" });
 }
 const replaceable = {
+  lyricMv: "歌曲与选段、歌词、视觉风格与单场景文字",
   productPromo: "标题、副标题、结尾文案、操作录屏和结果录屏",
   lumoPromo: "时间线里的录屏、片头片尾和节奏音轨",
   "vertical-beat": "标题、文案、录屏、结果素材与视觉主题",
@@ -367,6 +389,7 @@ const replaceable = {
   "data-brief": "数据文案、图表素材、结论与视觉主题",
 };
 const deliverables = {
+  lyricMv: "短段代码动效 MP4 与可重开的场景记录",
   productPromo: "可重开的画布动效工程及可发送到剪辑的 MP4",
   lumoPromo: "含示例素材的独立可编辑剪辑工程",
   "vertical-beat": "竖屏 MP4 及当前项目中的剪辑片段",
@@ -374,8 +397,16 @@ const deliverables = {
   "knowledge-qa": "竖屏 MP4 及当前项目中的剪辑片段",
   "data-brief": "竖屏 MP4 及当前项目中的剪辑片段",
 };
-function casePoster(id: string) {
+// ACT: 首页线上化——优先用清单下发的线上封面/样片，缺省回退随包资源。
+type CaseMedia = { id: string; coverUrl?: string; previewUrl?: string };
+function packagedCover(id: string) {
   return `/cases/${id.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())}.jpg`;
+}
+function casePoster(item: CaseMedia) {
+  return item.coverUrl || packagedCover(item.id);
+}
+function packagedPreview(id: string) {
+  return `/cases/${id}.mp4`;
 }
 function startCase() {
   if (currentCase.value) emit("openTemplate", currentCase.value, selectedTheme.value);

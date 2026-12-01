@@ -4,13 +4,17 @@ import type { TemplateStructure, CaseThemeId } from "@lumo/server/templateCatalo
 
 /** 与 server/lib/marketCatalog.ts 的 MarketCase 保持一致 */
 export type MarketCase = (TemplateStructure | (Omit<TemplateStructure, "id" | "cover"> & {
-  id: typeof projectCase.id | typeof productPromoCase.id;
+  id: typeof projectCase.id | typeof productPromoCase.id | "lyricMv";
   preview: string;
 })) & {
   listed: boolean;
   minClientVersion?: string;
+  /** 线上封面地址；缺省时用随包封面 */
+  coverUrl?: string;
+  /** 线上样片地址；缺省时用随包样片 */
+  previewUrl?: string;
 };
-export type MarketCatalog = { revision: string; cases: MarketCase[] };
+export type MarketCatalog = { revision: string; cases: MarketCase[]; source?: "remote" | "cache" | "bundled" };
 export type MarketResult = MarketCatalog & { offline: boolean };
 
 const cacheKey = "lumo.marketCatalog";
