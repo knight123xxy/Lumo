@@ -7,6 +7,8 @@ import { resolveWorkspace } from "@/utils/workspace";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
 import { emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
+import { renderShot } from "./render";
+import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 
 const projectFile = "filmWorkflow/project.json";
 const directoryField = z.string().min(1).max(4096);
@@ -156,4 +158,53 @@ export async function draftShots(req: Request, res: Response) {
   const shots = buildShotDraft(document.script, style, document.plan.durationMs);
   validateShots(shots, document.plan.durationMs);
   res.set("Cache-Control", "no-store").json(success({ style, shots }));
+}
+
+export const renderShotFields = {
+  directory: directoryField,
+  shotId: z.string().trim().min(1).max(64),
+};
+const renderShotSchema = z.strictObject(renderShotFields);
+
+/** 渲染单镜并写回工程。只更新该镜的产物，其他镜头保持原状态。 */
+export async function renderShotHandler(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, shotId } = renderShotSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  if (!document?.plan || !document.style) throw Object.assign(new Error("请先确认方案与风格"), { status: 409 });
+  const shot = document.shots.find(item => item.id === shotId);
+  if (!shot) throw Object.assign(new Error("镜头不存在"), { status: 404 });
+
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  const startedAt = new Date().toISOString();
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
+    const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
+    const folder = await resolveWorkspacePath(workspace, "filmWorkflow/shots", true);
+    await mkdir(folder.path, { recursive: true });
+    const output = `filmWorkflow/shots/${shot.id}-${crypto.randomUUID()}.mp4`;
+    const target = await resolveWorkspacePath(workspace, output);
+    await renderShot({ executable: ffmpeg, style: document.style, shot, output: target.path, signal });
+    signal.throwIfAborted();
+
+    const attempt = document.renders.filter(item => item.shotId === shot.id).length + 1;
+    const renders = [...document.renders, { shotId: shot.id, status: "ready" as const, output, durationMs: shot.endMs - shot.startMs, attempt, updatedAt: new Date().toISOString() }];
+    const next: WorkflowDocument = { ...document, renders, updatedAt: new Date().toISOString() };
+    await writeDocument(workspace, next);
+    res.set("Cache-Control", "no-store").json(success({ shotId: shot.id, output, attempt }));
+  } catch (cause) {
+    const attempt = document.renders.filter(item => item.shotId === shot.id).length + 1;
+    const message = cause instanceof Error ? cause.message : "镜头渲染失败";
+    await writeDocument(workspace, {
+      ...document,
+      renders: [...document.renders, { shotId: shot.id, status: "failed" as const, attempt, error: message, updatedAt: startedAt }],
+    }).catch(() => {});
+    if ((cause as Error)?.name === "TimeoutError") throw Object.assign(new Error("镜头渲染超时"), { status: 504 });
+    throw cause;
+  } finally {
+    res.off("close", cancel);
+  }
 }
