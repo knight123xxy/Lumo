@@ -3,10 +3,13 @@ import { z } from "zod";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
 import { filmPlan, scriptLine, shot, styleSheet, type WorkflowDocument } from "./model";
 import { renderPlanSchema, type RenderPlan } from "./renderPlan";
+import { probeAudioFrames } from "./shotPlan";
+import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 
 const savedVersion = z.strictObject({
   versionId: z.uuid(), kind: z.enum(["sample", "export"]), output: z.string(),
   proposalRevision: z.string(), renderPlan: renderPlanSchema,
+  audioBoundsVerified: z.literal(true).optional(),
   plan: filmPlan, style: styleSheet, shots: z.array(shot), script: z.array(scriptLine),
 });
 const versionPath = (id: string) => `filmWorkflow/version-${id}.json`;
@@ -16,7 +19,7 @@ export async function saveFilmVersion(workspace: string, document: WorkflowDocum
   const shots = document.shots.filter(item => shotIds.has(item.id));
   const lineIds = new Set(shots.flatMap(item => item.lineIds));
   const version = savedVersion.parse({ versionId: renderPlan.versionId, kind, output, proposalRevision, renderPlan,
-    plan: document.plan, style: document.style, shots, script: document.script.filter(line => lineIds.has(line.id)) });
+    audioBoundsVerified: true, plan: document.plan, style: document.style, shots, script: document.script.filter(line => lineIds.has(line.id)) });
   const { path } = await resolveWorkspacePath(workspace, versionPath(version.versionId));
   await writeAtomic(path, JSON.stringify(version, null, 2));
 }
@@ -32,6 +35,26 @@ export async function readFilmVersion(workspace: string, versionId: string) {
   if (version.versionId !== versionId || version.renderPlan.versionId !== versionId || version.renderPlan.source !== "filmWorkflow"
     || version.output !== `filmWorkflow/${version.kind}-${versionId}.mp4`) {
     throw Object.assign(new Error("科普版本记录无效"), { status: 422 });
+  }
+  if (!version.audioBoundsVerified && version.renderPlan.audio.length) {
+    const signal = AbortSignal.timeout(30_000);
+    const tools = await prepareWorkspaceFfmpeg(signal).catch((error: { code?: string }) => {
+      if (error.code !== "FFMPEG_REQUIRED") throw error;
+    });
+    if (tools) {
+      const framesByPath = new Map<string, number | undefined>();
+      for (const track of version.renderPlan.audio) {
+        if (track.sourceInMs !== 0) continue;
+        if (!framesByPath.has(track.path)) {
+          const frames = await resolveWorkspacePath(workspace, track.path)
+            .then(({ path }) => probeAudioFrames(tools.ffprobe, path, signal))
+            .catch(() => undefined);
+          framesByPath.set(track.path, frames);
+        }
+        const frames = framesByPath.get(track.path);
+        if (frames !== undefined) track.toFrame = Math.min(track.toFrame, track.fromFrame + frames);
+      }
+    }
   }
   return version;
 }
