@@ -430,33 +430,42 @@ export async function makeNarration(req: Request, res: Response) {
   const workspace = await resolveWorkspace(req, input.directory);
   const document = await readDocument(workspace);
   assertConfirmedProposal(document);
+  let snapshot = document;
   const lines = new Map(document.script.map(line => [line.id, line]));
   const shots = document.shots
     .filter(shot => !input.shotIds || input.shotIds.includes(shot.id))
     .sort((a, b) => a.startMs - b.startMs);
-  if (!shots.length) throw Object.assign(new Error("没有需要配音的镜头"), { status: 400 });
+  if (!shots.length || input.shotIds && shots.length !== input.shotIds.length) {
+    throw Object.assign(new Error("请选择存在且不重复的配音镜头"), { status: 400 });
+  }
   const controller = new AbortController();
   const cancel = () => { if (!res.writableFinished) controller.abort(); };
   res.once("close", cancel);
-  const done: Record<string, string> = {};
+  const done = new Map<string, string>();
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600_000)]);
     for (const shot of shots) {
       signal.throwIfAborted();
-      const text = shot.lineIds.map(id => lines.get(id)?.narration ?? "").join("").trim();
+      assertCurrentDocument(await readDocument(workspace), snapshot);
+      const text = shot.lineIds.map(id => lines.get(id)?.narration ?? "").join("\n").trim();
       if (!text) throw Object.assign(new Error(`镜头 ${shot.id} 没有可配音的旁白`), { status: 409 });
       const [media] = await generateMedia(workspace, "audio", {
         providerId: input.providerId, modelId: input.modelId, prompt: text, voice: input.voice,
         outputDirectory: "filmWorkflow/narration",
       }, signal);
       if (!media) throw Object.assign(new Error(`镜头 ${shot.id} 没有返回配音文件`), { status: 502 });
-      done[shot.id] = media.path;
-      await updateDocument(workspace, current => {
-        assertCurrentDocument(current, document);
-        return { ...current, narrations: { ...current.narrations, [shot.id]: media.path } };
+      snapshot = await updateDocument(workspace, current => {
+        signal.throwIfAborted();
+        assertCurrentDocument(current, snapshot);
+        const narrations = { ...current.narrations, [shot.id]: media.path };
+        const stages: WorkflowDocument["stages"] = { ...current.stages, film: "empty" };
+        const sample = current.sample.shotIds.includes(shot.id) ? { shotIds: [] } : current.sample;
+        if (sample !== current.sample) stages.sample = "empty";
+        return { ...current, narrations, sample, export: {}, stages };
       });
+      done.set(shot.id, media.path);
     }
-    res.set("Cache-Control", "no-store").json(success({ narrations: done }));
+    res.set("Cache-Control", "no-store").json(success({ narrations: Object.fromEntries(done) }));
   } finally {
     res.off("close", cancel);
   }
