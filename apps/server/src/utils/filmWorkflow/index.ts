@@ -13,6 +13,7 @@ import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 
 const projectFile = "filmWorkflow/project.json";
 const directoryField = z.string().min(1).max(4096);
+const activeShots = new Map<string, Map<string, { revision: string; render: WorkflowDocument["renders"][number] }>>();
 
 async function readDocument(workspace: string) {
   const { path } = await resolveWorkspacePath(workspace, projectFile, true);
@@ -109,7 +110,11 @@ export async function get(req: Request, res: Response) {
   const { directory } = getSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
-  res.set("Cache-Control", "no-store").json(success(describeProposal(document ?? emptyWorkflow())));
+  const current = document ?? emptyWorkflow();
+  const revision = proposalRevision(current);
+  const activeRenders = [...(activeShots.get(workspace)?.values() ?? [])]
+    .filter(entry => entry.revision === revision).map(entry => entry.render);
+  res.set("Cache-Control", "no-store").json(success({ ...describeProposal(current), activeRenders }));
 }
 
 /** 保存用户已确认的阶段性产物。未给出的字段保持原值。 */
@@ -287,6 +292,23 @@ async function renderAndSaveShot(workspace: string, document: WorkflowDocument, 
   const { style, plan } = document;
   if (!style || !plan) throw Object.assign(new Error("请先确认方案与风格"), { status: 409 });
   const attempt = Math.max(0, ...document.renders.filter(item => item.shotId === shot.id).map(item => item.attempt)) + 1;
+  cancel.throwIfAborted();
+  const running = activeShots.get(workspace) ?? new Map();
+  if (running.has(shot.id)) throw Object.assign(new Error(`镜头 ${shot.id} 正在制作`), { status: 409 });
+  running.set(shot.id, {
+    revision: proposalRevision(document),
+    render: { shotId: shot.id, status: "rendering", attempt, ratio: plan.ratio, updatedAt: new Date().toISOString() },
+  });
+  activeShots.set(workspace, running);
+  try {
+    return await renderShotAttempt(workspace, document, shot, cancel, attempt, style, plan.ratio);
+  } finally {
+    running.delete(shot.id);
+    if (!running.size) activeShots.delete(workspace);
+  }
+}
+
+async function renderShotAttempt(workspace: string, document: WorkflowDocument, shot: Shot, cancel: AbortSignal, attempt: number, style: StyleSheet, ratio: NonNullable<WorkflowDocument["plan"]>["ratio"]) {
   let output: string;
   try {
     const signal = AbortSignal.any([cancel, AbortSignal.timeout(120_000)]);
@@ -296,7 +318,7 @@ async function renderAndSaveShot(workspace: string, document: WorkflowDocument, 
     await mkdir(folder.path, { recursive: true });
     output = `filmWorkflow/shots/${crypto.randomUUID()}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
-    await renderShot({ executable: ffmpeg, style, shot, ratio: plan.ratio, output: target.path, signal });
+    await renderShot({ executable: ffmpeg, style, shot, ratio, output: target.path, signal });
     signal.throwIfAborted();
   } catch (cause) {
     cancel.throwIfAborted();
@@ -305,7 +327,7 @@ async function renderAndSaveShot(workspace: string, document: WorkflowDocument, 
     if ((cause as Error)?.name === "TimeoutError") throw Object.assign(new Error("镜头渲染超时"), { status: 504 });
     throw cause;
   }
-  await saveShotResult(workspace, document, { shotId: shot.id, status: "ready", output, durationMs: shot.endMs - shot.startMs, ratio: plan.ratio, attempt, updatedAt: new Date().toISOString() });
+  await saveShotResult(workspace, document, { shotId: shot.id, status: "ready", output, durationMs: shot.endMs - shot.startMs, ratio, attempt, updatedAt: new Date().toISOString() });
   return { shotId: shot.id, output, attempt };
 }
 
