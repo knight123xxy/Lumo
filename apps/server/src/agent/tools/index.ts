@@ -172,6 +172,15 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
   };
 }
 
+// 供确认卡片展示的中文名，与 render.ts 的风格保持一致。
+const lyricStyleNames: Record<string, string> = { pixel: "像素街机", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨" };
+const lyricStyleTreatments: Record<string, string[]> = {
+  pixel: ["像素逐字点亮", "街机字幕条滑入", "像素方块拼字", "像素残影逐行展开"],
+  paper: ["纸片从两侧合拢", "翻页揭示歌词", "剪纸幕布升起", "卡片叠放露出文字"],
+  editorial: ["粗体关键词先出现", "文字沿版心逐行展开", "双栏文字错拍进场", "边注先浮现再落主标题"],
+  neon: ["光线描出字形", "光束横扫揭开歌词", "轮廓字逐层叠亮", "发光文字沿纵深推进"],
+};
+
 export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
   tools.push({
@@ -199,9 +208,12 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     async execute(toolCallId, input, signal) {
       const args = previewSongSchema.parse(input);
       const { startMs, endMs } = args.range;
+      // 确认卡片写清用户能看懂的信息：哪首歌、哪一段、什么风格与表现方式。
+      const styleName = lyricStyleNames[args.style] ?? args.style;
+      const treatmentName = lyricStyleTreatments[args.style]?.[args.treatment] ?? `方案 ${args.treatment + 1}`;
       const answer = await question.ask(toolCallId, {
-        title: "生成歌词 MV 有声预览",
-        question: `${args.audioPath}\n${startMs / 1000}–${Math.min(endMs, startMs + 12_000) / 1000} 秒 · ${args.style} · 方案 ${args.treatment + 1}`,
+        title: "确认生成歌词 MV 预览",
+        question: `歌曲：${(args.audioPath ?? "项目内音频").split("/").at(-1) ?? "项目内音频"}\n段落：原曲 ${(startMs / 1000).toFixed(1)}–${(Math.min(endMs, startMs + 12_000) / 1000).toFixed(1)} 秒\n风格：${styleName}\n表现方式：${treatmentName}`,
         fields: [{ field: "approved", title: "确认生成", type: "switch", required: true }],
       }, signal);
       signal?.throwIfAborted();
