@@ -156,7 +156,7 @@ export function useTimeline(directory: string) {
     });
   }
 
-  async function appendVideoCodingPlan(plan: VideoCodingPlan) {
+  async function appendVideoCodingPlan(plan: VideoCodingPlan, signal?: AbortSignal) {
     if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
     if (timelineReadError) throw new Error(timelineReadError);
     const draft = buildVideoCodingImport(plan);
@@ -178,7 +178,10 @@ export function useTimeline(directory: string) {
         }
         next.assets.push(...draft.assets.filter(asset => !next.assets.some(item => item.path === asset.path)));
         return next;
-      }, undefined, "导入分轨场景");
+      }, () => {
+        lifetime.signal.throwIfAborted();
+        signal?.throwIfAborted();
+      }, "导入分轨场景");
       playing.value = false;
       selection.value = null;
       playhead.value = start;

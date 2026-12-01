@@ -9,7 +9,7 @@
           <icon-layout-sidebar-right :size="14" aria-hidden="true" />
           {{ translate('发送到画布') }}
         </el-button>
-        <el-button v-if="clip.kind === 'video' && clip.videoCodingSource?.workflow === 'lyricMv'" size="small" :disabled="busy" @click="emit('openLyricScene')">
+        <el-button v-if="clip.kind === 'video' && clip.videoCodingSource" size="small" :disabled="busy" @click="emit('openOriginalScene')">
           {{ translate('打开原场景') }}
         </el-button>
         <template v-if="clip.kind !== 'text'">
@@ -123,7 +123,7 @@ import type { ClipFilter, ClipCrop, TimelineClip } from "../timelineTypes";
 const props = defineProps<{ clip: TimelineClip | null; busy: boolean; hasPrevious?: boolean }>();
 const emit = defineEmits<{
   sendToCanvas: [];
-  openLyricScene: [];
+  openOriginalScene: [];
   updateSpeed: [speed: number];
   updateVolume: [volume: number];
   updateFade: [fadeIn: number, fadeOut: number];

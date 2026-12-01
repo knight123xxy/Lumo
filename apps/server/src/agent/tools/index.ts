@@ -27,7 +27,7 @@ import { createMcpAgentTools } from "@/utils/mcp/servers";
 import { currentIdentity } from "@/utils/multiTenant/context";
 import { modelGateway, requireDirectModelAccess } from "@/utils/multiTenant/gateway";
 import { z } from "zod";
-import { productPromoOperations, studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, timelineOperations } from "@/agent/bridge/canvas";
+import { productPromoOperations, studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, importVideoCodingPlanSchema, timelineOperations } from "@/agent/bridge/canvas";
 import { renderTemplate, templateSlotsSchema } from "@/utils/showcase";
 import * as mediaTasks from "@/utils/media/tasks";
 
@@ -314,6 +314,15 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     parameters: z.toJSONSchema(studioDisabledSchema), executionMode: "sequential",
     async execute(_id, input, signal) {
       const result = await canvas.call({ name: "setStudioClipDisabled", args: studioDisabledSchema.parse(input) }, signal);
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
+  if (canvas?.videoCodingTimeline) tools.push({
+    name: "importVideoCodingPlan", label: "将已保存场景分轨入剪辑台",
+    description: "用户要求入轨时，将当前项目内明确选定的已保存歌词 MV 或知识讲解版本追加到内置时间线。使用真实返回的归档版本 ID 和工作流类型。镜头未完成时先完成渲染。",
+    parameters: z.toJSONSchema(importVideoCodingPlanSchema), executionMode: "sequential",
+    async execute(_id, input, signal) {
+      const result = await canvas.call({ name: "importVideoCodingPlan", args: importVideoCodingPlanSchema.parse(input) }, signal);
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });

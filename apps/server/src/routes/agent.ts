@@ -27,6 +27,7 @@ const inputSchema = z.object({
     embeddedTimeline: z.boolean().optional(),
     productPromo: z.boolean().optional(),
     automaticFilm: z.boolean().optional(),
+    videoCodingTimeline: z.boolean().optional(),
     tools: z.array(z.strictObject({
       nodeId: z.string().min(1).max(256),
       name: z.string().max(101).regex(/^node:[a-z][a-zA-Z0-9]*$/),
