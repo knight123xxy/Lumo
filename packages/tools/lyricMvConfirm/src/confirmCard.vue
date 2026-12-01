@@ -14,27 +14,13 @@
     </template>
     <p v-else-if="question" class="questionText">{{ question }}</p>
     <template v-if="waiting">
+      <!-- 确认卡只有一个动作：开关即选项，主按钮直接提交。 -->
       <form-create v-if="formRules.length" v-model="formValues" v-model:api="formApi" :rule="formRules" :option="formOptions" />
-      <template v-else>
-        <el-radio-group v-if="options.length" v-model="selected" class="questionOptions" :disabled="submitting" :aria-label="question">
-          <el-radio v-for="option in options" :key="option" :value="option" border>{{ option }}</el-radio>
-          <el-radio value="" border>自行填写</el-radio>
-        </el-radio-group>
-        <el-input
-          v-model="text"
-          type="textarea"
-          :autosize="{ minRows: 2, maxRows: 6 }"
-          :disabled="submitting"
-          :maxlength="8000"
-          :placeholder="options.length ? '也可以直接回答或补充说明' : '输入你的回答'"
-          aria-label="回答问题" />
-        <el-text v-if="draftAnswer.length > 8000" type="danger">回答（含选项）不能超过 8000 字</el-text>
-      </template>
       <div class="questionActions">
-        <el-button type="primary" :loading="submitting" :disabled="(!toolSessionId && !directory) || (formRules.length ? !formApi : !draftAnswer || draftAnswer.length > 8000)" @click="submitAnswer(false)">
-          提交回答
+        <el-button type="primary" :loading="submitting" :disabled="(!toolSessionId && !directory) || (formRules.length ? !formApi : !confirmAnswer)" @click="submitAnswer(false)">
+          确认生成
         </el-button>
-        <el-button :disabled="(!toolSessionId && !directory) || submitting" @click="submitAnswer(true)">跳过</el-button>
+        <el-button :disabled="(!toolSessionId && !directory) || submitting" @click="submitAnswer(true)">取消</el-button>
       </div>
     </template>
     <p v-else-if="answer" class="answerText">{{ answer }}</p>
@@ -82,8 +68,7 @@ for (const component of [
 const props = defineProps<{ tool: ToolCall; directory?: string; toolSessionId?: string }>();
 const title = computed(() => props.tool.question?.title || (typeof props.tool.args?.title === "string" ? props.tool.args.title.trim() : "") || "请确认");
 const selected = ref("");
-const text = ref("");
-const submitting = ref(false);
+const text = ref("");const submitting = ref(false);
 const submittedAnswer = ref("");
 const submittedSkipped = ref(false);
 const formApi = shallowRef<Api>();
@@ -110,10 +95,6 @@ const formRules = computed<Rule[]>(() => (props.tool.question?.fields ?? []).map
   }] : [],
 })));
 const question = computed(() => props.tool.question?.question ?? (typeof props.tool.args?.question === "string" ? props.tool.args.question : ""));
-const options = computed(() => {
-  const values = props.tool.question?.options ?? props.tool.args?.options;
-  return Array.isArray(values) ? [...new Set(values.filter((value): value is string => typeof value === "string" && value.trim().length > 0))] : [];
-});
 const toolResult = computed(() => {
   if (props.tool.status !== "success" || !props.tool.result) return;
   try {
@@ -127,7 +108,18 @@ const answer = computed(() => {
   return typeof toolResult.value?.answer === "string" ? toolResult.value.answer : props.tool.result ?? "";
 });
 const waiting = computed(() => props.tool.status === "running" && !!props.tool.question?.callId && !answer.value);
-const draftAnswer = computed(() => [selected.value, text.value.trim()].filter(Boolean).join("\n"));
+// 确认卡把 required 开关当作答案本身；开关关着等于还没确认。
+const confirmAnswer = computed(() => {
+  const fields = props.tool.question?.fields ?? [];
+  if (!fields.length) return true;
+  for (const field of fields) {
+    if (!field.required) continue;
+    const value = formApi.value?.formData()?.[field.field];
+    if (field.type === "switch" && value !== true) return false;
+    if (field.type !== "switch" && (value === undefined || value === "" || (Array.isArray(value) && !value.length))) return false;
+  }
+  return true;
+});
 const statusText = computed(() => {
   if (props.tool.status === "error") return "待重新生成";
   if (skipped.value) return "已跳过";
@@ -138,16 +130,14 @@ const statusText = computed(() => {
 
 async function submitAnswer(skip: boolean) {
   const callId = props.tool.question?.callId;
-  const value = draftAnswer.value;
   if (!waiting.value || submitting.value || (!props.toolSessionId && !props.directory) || !callId) return;
-  if (!skip && !formRules.value.length && (!value || value.length > 8000)) return;
   submitting.value = true;
   try {
     if (!skip && formRules.value.length && !(await formApi.value?.validate().catch(() => false))) return;
     const response = await axios.post(props.toolSessionId ? "/api/singleAgent/answer" : "/api/agent/answer", {
       ...(props.toolSessionId ? { sessionId: props.toolSessionId } : { directory: props.directory }),
       callId,
-      ...(skip ? { skipped: true } : formRules.value.length ? { values: formApi.value!.formData() } : { answer: value }),
+      ...(skip ? { skipped: true } : formRules.value.length ? { values: formApi.value!.formData() } : { answer: "确认生成" }),
     }, { headers: { "x-lumo-workspace": "1" } });
     if (response.data.code !== 200) throw new Error(response.data.message || "提交回答失败");
     submittedAnswer.value = response.data.data.answer;
