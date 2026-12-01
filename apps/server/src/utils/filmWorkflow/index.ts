@@ -9,7 +9,7 @@ import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/file
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
 import { composeSample, renderShot } from "./render";
-import { buildShotPlan, shotDependencies, shotRevision } from "./shotPlan";
+import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
 import { renderFrameRate } from "./renderPlan";
 import { readFilmVersion, saveFilmVersion } from "./version";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
@@ -546,13 +546,26 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
   res.once("close", cancel);
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]);
-    const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
+    const { ffmpeg, ffprobe } = await prepareWorkspaceFfmpeg(signal);
     const versionId = crypto.randomUUID();
     const output = `filmWorkflow/${kind}-${versionId}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
     const renderPlan = buildShotPlan(document, versionId, clips, kind === "sample");
     if (!renderPlan || renderPlan.video.length !== clips.length) {
       throw Object.assign(new Error("每个镜头至少需要占据一帧"), { status: 422 });
+    }
+    const audioFrames = new Map<string, number>();
+    const clipsById = new Map(clips.map(clip => [clip.shotId, clip]));
+    for (const track of renderPlan.audio) {
+      const clip = track.sceneId && clipsById.get(track.sceneId);
+      const path = clip ? (track.role === "effect" ? clip.effect : clip.narration) : undefined;
+      if (!path) throw new Error("渲染计划缺少音频素材");
+      let frames = audioFrames.get(path);
+      if (frames === undefined) {
+        frames = await probeAudioFrames(ffprobe, path, signal);
+        audioFrames.set(path, frames);
+      }
+      track.toFrame = Math.min(track.toFrame, track.fromFrame + frames);
     }
     const durationMs = clips.reduce((sum, clip) => sum + clip.durationMs, 0);
     await composeSample({ executable: ffmpeg, clips: clips.map((clip, index) => {
