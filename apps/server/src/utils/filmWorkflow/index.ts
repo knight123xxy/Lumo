@@ -9,7 +9,7 @@ import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/file
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
 import { composeSample, renderShot } from "./render";
-import { buildShotPlan } from "./shotPlan";
+import { buildShotPlan, shotDependencies, shotRevision } from "./shotPlan";
 import { renderFrameRate } from "./renderPlan";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
@@ -151,8 +151,15 @@ export async function save(req: Request, res: Response) {
   assertAppRequest(req);
   const input = saveSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, input.directory);
-  const saved = await updateDocument(workspace, current => applySave(current ?? emptyWorkflow(), input));
-  res.set("Cache-Control", "no-store").json(success(describeProposal(saved)));
+  let invalidatedShotIds: string[] = [];
+  let invalidatedNarrationShotIds: string[] = [];
+  const saved = await updateDocument(workspace, current => {
+    const { document, staleShots, staleNarrations } = applySave(current ?? emptyWorkflow(), input);
+    invalidatedShotIds = [...staleShots];
+    invalidatedNarrationShotIds = [...staleNarrations];
+    return document;
+  });
+  res.set("Cache-Control", "no-store").json(success({ ...describeProposal(saved), invalidatedShotIds, invalidatedNarrationShotIds }));
 }
 
 function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>) {
@@ -169,10 +176,19 @@ function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>
   const changed = (before: unknown, after: unknown) => JSON.stringify(before) !== JSON.stringify(after);
   const styleChanged = changed(previous.style, next.style) || previous.plan?.ratio !== next.plan?.ratio;
   const nextShots = new Map(next.shots.map(shot => [shot.id, shot]));
-  const previousLines = new Map(previous.script.map(line => [line.id, line]));
-  const nextLines = new Map(next.script.map(line => [line.id, line]));
-  const staleShots = new Set(previous.shots.filter(shot => styleChanged || changed(shot, nextShots.get(shot.id))
-    || shot.lineIds.some(id => changed(previousLines.get(id), nextLines.get(id)))).map(shot => shot.id));
+  const staleShots = new Set<string>();
+  const staleNarrations = new Set<string>();
+  for (const shot of previous.shots) {
+    const updated = nextShots.get(shot.id);
+    if (!updated || shotRevision(previous, shot) !== shotRevision(next, updated)) staleShots.add(shot.id);
+    const before = shotDependencies(previous, shot);
+    const after = updated && shotDependencies(next, updated);
+    if (!after || changed(before.facts, after.facts)
+      || changed(before.lines.map(line => line?.narration), after.lines.map(line => line?.narration))) {
+      staleNarrations.add(shot.id);
+    }
+  }
+  next.narrations = Object.fromEntries(Object.entries(next.narrations).filter(([id]) => !staleNarrations.has(id)));
   if (staleShots.size) {
     next.renders = next.renders.filter(render => !staleShots.has(render.shotId));
     if (next.sample.shotIds.some(id => staleShots.has(id))) {
@@ -186,13 +202,13 @@ function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>
   }
   if (proposalRevision(previous) !== proposalRevision(next)) {
     delete next.confirmedProposal;
-    if (changed(previous.plan, next.plan) || changed(previous.sources, next.sources) || changed(previous.facts, next.facts)) {
+    if (changed(previous.plan, next.plan) || changed(previous.sources, next.sources)) {
       next.sample = { shotIds: [] };
       next.export = {};
       next.stages = { ...next.stages, sample: "empty", film: "empty" };
     }
   }
-  return workflowDocument.parse(next);
+  return { document: workflowDocument.parse(next), staleShots, staleNarrations };
 }
 
 // 选题：首版在未选题时给出一组候选，每项写明具体问题和一句画面讲法。
