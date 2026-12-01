@@ -5,7 +5,8 @@ import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
-import { emptyWorkflow, workflowDocument, type WorkflowDocument } from "./model";
+import { emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
+import { stylePresets, styleToSheet } from "./styles";
 
 const projectFile = "filmWorkflow/project.json";
 const directoryField = z.string().min(1).max(4096);
@@ -103,4 +104,56 @@ export async function proposeTopics(req: Request, res: Response) {
   const inDomain = matched.length >= 3;
   const picked = (inDomain ? matched : topics).slice(0, 3);
   res.set("Cache-Control", "no-store").json(success({ topics: picked, source: inDomain ? "domain" : "mixed" }));
+}
+export const stylePresetsFields = { directory: directoryField };
+const stylePresetsSchema = z.strictObject(stylePresetsFields);
+
+// 风格参考：返回可查看的配色与文字样例，用户选择后再写入工程。
+export async function listStyles(req: Request, res: Response) {
+  assertAppRequest(req);
+  stylePresetsSchema.parse(req.body);
+  res.set("Cache-Control", "no-store").json(success({ styles: stylePresets }));
+}
+
+/** 用风格卡和镜头表生成分镜草案：每镜给出画面动作与对应旁白。 */
+export function buildShotDraft(script: ScriptLine[], style: StyleSheet, totalMs: number): Shot[] {
+  if (!script.length) throw new Error("请先有逐句脚本再出分镜");
+  const perLine = Math.floor(totalMs / script.length);
+  let cursor = 0;
+  return script.map((line, index) => {
+    const startMs = cursor;
+    const endMs = index === script.length - 1 ? totalMs : startMs + perLine;
+    cursor = endMs;
+    return {
+      id: `shot-${index + 1}`,
+      lineIds: [line.id],
+      startMs,
+      endMs,
+      visual: line.onScreen?.trim() || line.narration.slice(0, 60),
+      recipe: style.id === "paper-cut" ? "paper-scene" : style.id === "dark-gold" ? "data-counter" : style.id === "blueprint" ? "diagram-trace" : "editorial-lines",
+      data: {},
+      ...(line.onScreen ? { text: line.onScreen } : {}),
+    };
+  });
+}
+
+export const draftShotsFields = {
+  directory: directoryField,
+  styleId: z.string().trim().min(1).max(64),
+};
+const draftShotsSchema = z.strictObject(draftShotsFields);
+
+export async function draftShots(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, styleId } = draftShotsSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = (await readDocument(workspace)) ?? emptyWorkflow();
+  if (!document.plan) throw Object.assign(new Error("请先确认题目与时长"), { status: 409 });
+  if (!document.script.length) throw Object.assign(new Error("请先有逐句脚本再出分镜"), { status: 409 });
+  const preset = stylePresets.find(item => item.id === styleId);
+  if (!preset) throw Object.assign(new Error("风格参考不存在"), { status: 404 });
+  const style = styleToSheet(preset);
+  const shots = buildShotDraft(document.script, style, document.plan.durationMs);
+  validateShots(shots, document.plan.durationMs);
+  res.set("Cache-Control", "no-store").json(success({ style, shots }));
 }
