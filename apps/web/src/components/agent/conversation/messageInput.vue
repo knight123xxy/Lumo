@@ -4,7 +4,7 @@
     <div v-if="draggingAttachments" class="attachmentDropHint" role="status">
       <icon-paperclip :size="20" aria-hidden="true" />
       <span>松开添加附件</span>
-      <small>图片、视频、文档或代码文件</small>
+      <small>{{ translate('图片、视频、音频、文档或代码文件') }}</small>
     </div>
     <div v-if="editingId" class="editingBanner"><span>编辑消息</span><el-button text size="small" :disabled="running || submitting || voiceActive" @click="cancelEdit">取消</el-button></div>
     <div
@@ -54,7 +54,7 @@
           <button class="addMenuItem" type="button" role="menuitem" @click="chooseAttachment">
             <icon-paperclip :size="16" aria-hidden="true" />
             <span>{{ translate('上传附件') }}</span>
-            <em>{{ translate('图片、视频、文档') }}</em>
+            <em>{{ translate('图片、视频、音频、文档') }}</em>
           </button>
           <button class="addMenuItem" type="button" role="menuitem" @mousedown.prevent @click="openResourceMenu('mention')">
             <icon-at :size="16" aria-hidden="true" />
@@ -98,6 +98,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } 
 import { IconArrowUp, IconAt, IconMicrophone, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
 import { ElMessage } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
+import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
 import type { AgentContext, AgentMention, AgentStats } from "@lumo/server/agent/types";
 import type { CanvasContext } from "@lumo/tool-canvas/runtime";
 import modelPopover from "@/components/modelPopover.vue";
@@ -135,7 +136,7 @@ const draftAttachments = ref<AgentAttachment[]>([]);
 const attachmentInput = ref<HTMLInputElement>();
 const draggingAttachments = ref(false);
 let attachmentDragDepth = 0;
-const attachmentAccept = `image/*,video/*,${readableFileAccept}`;
+const attachmentAccept = `image/*,video/*,audio/*,.flac,${readableFileAccept}`;
 const draftMentions = ref<AgentMention[]>([]);
 const draftMentionTargets = shallowRef<{ key: symbol; element: HTMLElement; mention: AgentMention }[]>([]);
 const draftMentionPreview = ref<InstanceType<typeof mentionContent>>();
@@ -522,9 +523,9 @@ function addAttachments(files: File[]) {
   if (running.value) return ElMessage.warning("生成期间仅支持发送文字，请在本轮完成后添加附件");
   for (const file of files) {
     const readableMimeType = getReadableFileMimeType(file.name, file.type);
-    const mimeType = readableMimeType ?? file.type.split(";")[0]!.trim().toLowerCase();
-    if (!readableMimeType && !/^(image|video)\//.test(mimeType)) {
-      ElMessage.warning("只支持图片、视频和受支持的文本或文档文件");
+    const mimeType = readableMimeType ?? getMediaMimeType(file);
+    if (!readableMimeType && !/^(image|video|audio)\//.test(mimeType)) {
+      ElMessage.warning(translate("只支持图片、视频、音频和受支持的文本或文档文件"));
       continue;
     }
     if (!file.size || file.size > 100 * 1024 * 1024) {
