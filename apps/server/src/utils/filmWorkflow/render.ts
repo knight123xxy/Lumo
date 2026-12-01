@@ -122,3 +122,38 @@ export async function renderShot({ executable, style, shot, output, signal }: Re
     }
   });
 }
+/** 把多个已渲染镜头按时间顺序拼接为一条样片，镜头缺少配音时只保留画面。 */
+export async function composeSample(options: {
+  executable: string;
+  clips: { output: string; narration?: string; durationMs: number }[];
+  workDirectory: string;
+  durationMs: number;
+  signal: AbortSignal;
+  output: string;
+}) {
+  const { executable, clips, workDirectory, durationMs, signal, output } = options;
+  if (!clips.length) throw new Error("没有已渲染的镜头");
+  const inputs: string[] = [];
+  for (const clip of clips) inputs.push("-protocol_whitelist", "file", "-i", clip.output);
+  let narrationIndex = clips.length;
+  const filters = clips.map((clip, index) => {
+    const seconds = clip.durationMs / 1000;
+    const video = `[${index}:v]setsar=1,setpts=PTS-STARTPTS[v${index}]`;
+    if (!clip.narration) return `${video};anullsrc=r=48000:cl=stereo:d=${seconds}[a${index}]`;
+    inputs.push("-protocol_whitelist", "file", "-i", clip.narration);
+    return `${video};[${narrationIndex++}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS,apad,atrim=duration=${seconds}[a${index}]`;
+  });
+  const concatInputs = clips.map((_, index) => `[v${index}][a${index}]`).join("");
+  const filter = `${filters.join(";")};${concatInputs}concat=n=${clips.length}:v=1:a=1[vout][aout]`;
+  const child = spawn(executable, [
+    "-v", "error", "-nostdin", "-n", ...inputs,
+    "-filter_complex", filter, "-map", "[vout]", "-map", "[aout]",
+    "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20", "-pix_fmt", "yuv420p",
+    "-c:a", "aac", "-b:a", "128k", "-t", String(durationMs / 1000), "-movflags", "+faststart", output,
+  ], { cwd: workDirectory, signal, stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+  let stderr = "";
+  child.stderr.on("data", chunk => { stderr = (stderr + String(chunk)).slice(-1000); });
+  const [code] = await once(child, "close");
+  if (code !== 0) throw Object.assign(new Error(stderr.trim() || "样片合成失败"), { status: 422 });
+  return output;
+}

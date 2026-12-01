@@ -7,7 +7,7 @@ import { resolveWorkspace } from "@/utils/workspace";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
 import { emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
-import { renderShot } from "./render";
+import { composeSample, renderShot } from "./render";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 
 const projectFile = "filmWorkflow/project.json";
@@ -207,4 +207,73 @@ export async function renderShotHandler(req: Request, res: Response) {
   } finally {
     res.off("close", cancel);
   }
+}
+
+export const sampleFields = {
+  directory: directoryField,
+  shotIds: z.array(z.string().trim().min(1).max(64)).min(1).max(6).refine(ids => new Set(ids).size === ids.length, "镜头不能重复"),
+  narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
+};
+const sampleSchema = z.strictObject(sampleFields);
+
+/** 用已渲染镜头生成有声样片；只允许使用已成功渲染的镜头。 */
+export async function makeSample(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, shotIds, narrationPaths } = sampleSchema.parse(req.body);
+  if (Object.keys(narrationPaths ?? {}).some(id => !shotIds.includes(id))) {
+    throw Object.assign(new Error("旁白必须对应所选镜头"), { status: 400 });
+  }
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
+  const clips = await Promise.all(shotIds.map(async shotId => {
+    const render = [...document.renders].reverse().find(item => item.shotId === shotId && item.status === "ready" && item.output);
+    if (!render?.output || !render.durationMs) throw Object.assign(new Error(`镜头 ${shotId} 还没有可用的渲染结果`), { status: 409 });
+    const narration = Object.hasOwn(narrationPaths ?? {}, shotId) ? narrationPaths![shotId] : render.narration;
+    return {
+      output: (await resolveWorkspacePath(workspace, render.output)).path,
+      narration: narration ? (await resolveWorkspacePath(workspace, narration)).path : undefined,
+      durationMs: render.durationMs,
+    };
+  }));
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]);
+    const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
+    const output = `filmWorkflow/sample-${crypto.randomUUID()}.mp4`;
+    const target = await resolveWorkspacePath(workspace, output);
+    const durationMs = clips.reduce((sum, clip) => sum + clip.durationMs, 0);
+    await composeSample({ executable: ffmpeg, clips, workDirectory: workspace, durationMs, signal, output: target.path });
+    signal.throwIfAborted();
+    const next: WorkflowDocument = { ...document, sample: { shotIds, output, narrationPaths }, stages: { ...document.stages, sample: "draft" }, updatedAt: new Date().toISOString() };
+    await writeDocument(workspace, next);
+    res.set("Cache-Control", "no-store").json(success({ output, shotIds, durationMs }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+export const confirmSampleFields = { directory: directoryField, output: z.string().min(1).max(1024) };
+const confirmSampleSchema = z.strictObject(confirmSampleFields);
+
+/** 用户确认样片后，才允许继续制作其余镜头。 */
+export async function confirmSample(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, output } = confirmSampleSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  if (!document?.sample.output) throw Object.assign(new Error("还没有可确认的样片"), { status: 409 });
+  if (document.sample.output !== output) {
+    throw Object.assign(new Error("样片已更新，请预览当前版本后再确认"), { status: 409 });
+  }
+  const next: WorkflowDocument = {
+    ...document,
+    sample: { ...document.sample, confirmedAt: new Date().toISOString() },
+    stages: { ...document.stages, sample: "confirmed" },
+    updatedAt: new Date().toISOString(),
+  };
+  await writeDocument(workspace, next);
+  res.set("Cache-Control", "no-store").json(success(next));
 }

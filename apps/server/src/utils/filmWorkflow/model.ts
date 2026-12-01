@@ -83,6 +83,8 @@ export const shotRender = z.strictObject({
   durationMs: z.number().int().positive().optional(),
   attempt: z.number().int().nonnegative(),
   error: z.string().max(1000).optional(),
+  // 该镜旁白配音，可选：未配置语音模型时留空，样片以无声镜头合成。
+  narration: z.string().max(1024).optional(),
   updatedAt: z.string().datetime(),
 });
 export type ShotRender = z.infer<typeof shotRender>;
@@ -105,6 +107,7 @@ export const workflowDocument = z.strictObject({
   sample: z.strictObject({
     shotIds: z.array(z.string().min(1).max(64)).max(6).default([]),
     output: z.string().max(1024).optional(),
+    narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
     confirmedAt: z.string().datetime().optional(),
   }).default({ shotIds: [] }),
   export: z.strictObject({ output: z.string().max(1024).optional(), exportedAt: z.string().datetime().optional() }).default({}),
