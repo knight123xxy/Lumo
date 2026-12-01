@@ -81,6 +81,7 @@ export const shotRender = z.strictObject({
   status: shotStatus,
   output: z.string().max(1024).optional(),
   durationMs: z.number().int().positive().optional(),
+  ratio: filmPlan.shape.ratio.optional(),
   attempt: z.number().int().nonnegative(),
   error: z.string().max(1000).optional(),
   // 该镜旁白配音，可选：未配置语音模型时留空，样片以无声镜头合成。

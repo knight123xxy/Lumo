@@ -284,8 +284,8 @@ export async function renderShotHandler(req: Request, res: Response) {
 }
 
 async function renderAndSaveShot(workspace: string, document: WorkflowDocument, shot: Shot, cancel: AbortSignal) {
-  const style = document.style;
-  if (!style) throw Object.assign(new Error("请先确认方案与风格"), { status: 409 });
+  const { style, plan } = document;
+  if (!style || !plan) throw Object.assign(new Error("请先确认方案与风格"), { status: 409 });
   const attempt = Math.max(0, ...document.renders.filter(item => item.shotId === shot.id).map(item => item.attempt)) + 1;
   let output: string;
   try {
@@ -296,7 +296,7 @@ async function renderAndSaveShot(workspace: string, document: WorkflowDocument, 
     await mkdir(folder.path, { recursive: true });
     output = `filmWorkflow/shots/${crypto.randomUUID()}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
-    await renderShot({ executable: ffmpeg, style, shot, output: target.path, signal });
+    await renderShot({ executable: ffmpeg, style, shot, ratio: plan.ratio, output: target.path, signal });
     signal.throwIfAborted();
   } catch (cause) {
     cancel.throwIfAborted();
@@ -305,7 +305,7 @@ async function renderAndSaveShot(workspace: string, document: WorkflowDocument, 
     if ((cause as Error)?.name === "TimeoutError") throw Object.assign(new Error("镜头渲染超时"), { status: 504 });
     throw cause;
   }
-  await saveShotResult(workspace, document, { shotId: shot.id, status: "ready", output, durationMs: shot.endMs - shot.startMs, attempt, updatedAt: new Date().toISOString() });
+  await saveShotResult(workspace, document, { shotId: shot.id, status: "ready", output, durationMs: shot.endMs - shot.startMs, ratio: plan.ratio, attempt, updatedAt: new Date().toISOString() });
   return { shotId: shot.id, output, attempt };
 }
 
@@ -337,7 +337,8 @@ export async function resumeShots(req: Request, res: Response) {
         throw Object.assign(new Error("镜头方案已更新，请重新发起制作"), { status: 409 });
       }
       const ready = [...document.renders].reverse().find(item => item.shotId === shot.id);
-      if (ready?.status === "ready" && ready.output && ready.durationMs === shot.endMs - shot.startMs) {
+      if (ready?.status === "ready" && ready.output && ready.durationMs === shot.endMs - shot.startMs
+        && (ready.ratio ?? "16:9") === document.plan.ratio) {
         const { path } = await resolveWorkspacePath(workspace, ready.output);
         const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
           if (error.code !== "ENOENT") throw error;
@@ -411,8 +412,9 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
   const clips = await Promise.all(shotIds.map(async shotId => {
     const render = [...document.renders].reverse().find(item => item.shotId === shotId && item.status === "ready" && item.output);
     const shot = document.shots.find(item => item.id === shotId);
-    if (!render?.output || !render.durationMs || !shot || render.durationMs !== shot.endMs - shot.startMs) {
-      throw Object.assign(new Error(`请先渲染镜头 ${shotId} 的当前时长`), { status: 409 });
+    if (!render?.output || !render.durationMs || !shot || render.durationMs !== shot.endMs - shot.startMs
+      || (render.ratio ?? "16:9") !== document.plan?.ratio) {
+      throw Object.assign(new Error(`请先按当前时长和画幅渲染镜头 ${shotId}`), { status: 409 });
     }
     const narration = Object.hasOwn(narrationPaths ?? {}, shotId) ? narrationPaths![shotId] : render.narration;
     return {
