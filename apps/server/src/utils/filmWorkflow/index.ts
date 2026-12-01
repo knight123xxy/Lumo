@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Request, Response } from "express";
-import { mkdir, readFile, writeAtomic } from "@lumo/file";
+import { mkdir, readFile, stat, writeAtomic } from "@lumo/file";
 import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
@@ -197,33 +197,88 @@ export async function renderShotHandler(req: Request, res: Response) {
   const controller = new AbortController();
   const cancel = () => { if (!res.writableFinished) controller.abort(); };
   res.once("close", cancel);
-  const startedAt = new Date().toISOString();
   try {
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
+    const result = await renderAndSaveShot(workspace, document, shot, controller.signal);
+    res.set("Cache-Control", "no-store").json(success(result));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+async function renderAndSaveShot(workspace: string, document: WorkflowDocument, shot: Shot, cancel: AbortSignal) {
+  const style = document.style;
+  if (!style) throw Object.assign(new Error("请先确认方案与风格"), { status: 409 });
+  const attempt = Math.max(0, ...document.renders.filter(item => item.shotId === shot.id).map(item => item.attempt)) + 1;
+  let output: string;
+  try {
+    const signal = AbortSignal.any([cancel, AbortSignal.timeout(120_000)]);
+    signal.throwIfAborted();
     const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
     const folder = await resolveWorkspacePath(workspace, "filmWorkflow/shots", true);
     await mkdir(folder.path, { recursive: true });
-    const output = `filmWorkflow/shots/${shot.id}-${crypto.randomUUID()}.mp4`;
+    output = `filmWorkflow/shots/${crypto.randomUUID()}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
-    await renderShot({ executable: ffmpeg, style: document.style, shot, output: target.path, signal });
+    await renderShot({ executable: ffmpeg, style, shot, output: target.path, signal });
     signal.throwIfAborted();
-
-    const attempt = document.renders.filter(item => item.shotId === shot.id).length + 1;
-    const renders = [...document.renders, { shotId: shot.id, status: "ready" as const, output, durationMs: shot.endMs - shot.startMs, attempt, updatedAt: new Date().toISOString() }];
-    const next: WorkflowDocument = { ...document, renders, updatedAt: new Date().toISOString() };
-    await writeDocument(workspace, next);
-    res.set("Cache-Control", "no-store").json(success({ shotId: shot.id, output, attempt }));
   } catch (cause) {
-    const attempt = document.renders.filter(item => item.shotId === shot.id).length + 1;
+    cancel.throwIfAborted();
     const message = cause instanceof Error ? cause.message : "镜头渲染失败";
-    await writeDocument(workspace, {
-      ...document,
-      renders: [...document.renders, { shotId: shot.id, status: "failed" as const, attempt, error: message, updatedAt: startedAt }],
-    }).catch(() => {});
+    await saveShotResult(workspace, document, { shotId: shot.id, status: "failed", attempt, error: message.slice(0, 1000), updatedAt: new Date().toISOString() });
     if ((cause as Error)?.name === "TimeoutError") throw Object.assign(new Error("镜头渲染超时"), { status: 504 });
     throw cause;
+  }
+  await saveShotResult(workspace, document, { shotId: shot.id, status: "ready", output, durationMs: shot.endMs - shot.startMs, attempt, updatedAt: new Date().toISOString() });
+  return { shotId: shot.id, output, attempt };
+}
+
+async function saveShotResult(workspace: string, source: WorkflowDocument, result: WorkflowDocument["renders"][number]) {
+  const current = await readDocument(workspace);
+  if (!current || JSON.stringify(current) !== JSON.stringify(source)) {
+    throw Object.assign(new Error("工程已更新，请重新读取后继续制作"), { status: 409 });
+  }
+  const renders = [...current.renders, result].slice(-120);
+  await writeDocument(workspace, { ...current, renders });
+}
+
+export async function resumeShots(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, output } = confirmSampleSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const initial = await readDocument(workspace);
+  assertConfirmedSample(initial, output);
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const reused: string[] = [];
+    const rendered: string[] = [];
+    for (const shot of [...initial.shots].sort((a, b) => a.startMs - b.startMs)) {
+      controller.signal.throwIfAborted();
+      const document = await readDocument(workspace);
+      assertConfirmedSample(document, output);
+      if (JSON.stringify(document.shots) !== JSON.stringify(initial.shots)) {
+        throw Object.assign(new Error("镜头方案已更新，请重新发起制作"), { status: 409 });
+      }
+      const ready = [...document.renders].reverse().find(item => item.shotId === shot.id);
+      if (ready?.status === "ready" && ready.output && ready.durationMs === shot.endMs - shot.startMs) {
+        const { path } = await resolveWorkspacePath(workspace, ready.output);
+        const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+        });
+        if (info?.isFile() && info.size > 0) { reused.push(shot.id); continue; }
+      }
+      await renderAndSaveShot(workspace, document, shot, controller.signal);
+      rendered.push(shot.id);
+    }
+    res.set("Cache-Control", "no-store").json(success({ reused, rendered }));
   } finally {
     res.off("close", cancel);
+  }
+}
+
+function assertConfirmedSample(document: WorkflowDocument | null, output: string): asserts document is WorkflowDocument & { plan: NonNullable<WorkflowDocument["plan"]> } {
+  if (!document?.plan || document.stages.sample !== "confirmed" || !document.sample.confirmedAt || document.sample.output !== output) {
+    throw Object.assign(new Error("请先确认当前样片"), { status: 409 });
   }
 }
 
