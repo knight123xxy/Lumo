@@ -409,6 +409,9 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
     const narration = Object.hasOwn(narrationPaths ?? {}, shotId) ? narrationPaths![shotId] : render.narration;
     return {
       shotId,
+      startMs: shot.startMs,
+      endMs: shot.endMs,
+      videoPath: render.output,
       narrationPath: narration,
       output: (await resolveWorkspacePath(workspace, render.output)).path,
       narration: narration ? (await resolveWorkspacePath(workspace, narration)).path : undefined,
@@ -429,7 +432,14 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
     const usedNarration = Object.fromEntries(clips.flatMap(clip => clip.narrationPath ? [[clip.shotId, clip.narrationPath]] : []));
     const next: WorkflowDocument = kind === "sample"
       ? { ...document, sample: { shotIds, output, narrationPaths: usedNarration }, export: {}, stages: { ...document.stages, sample: "draft", film: "empty" } }
-      : { ...document, export: { output, exportedAt: new Date().toISOString(), narrationPaths: usedNarration }, stages: { ...document.stages, film: "draft" } };
+      : {
+          ...document,
+          export: {
+            output, exportedAt: new Date().toISOString(), narrationPaths: usedNarration,
+            clips: clips.map(({ shotId, startMs, endMs, videoPath, narrationPath }) => ({ shotId, startMs, endMs, videoPath, narrationPath })),
+          },
+          stages: { ...document.stages, film: "draft" },
+        };
     await updateDocument(workspace, current => {
       signal.throwIfAborted();
       assertCurrentDocument(current, document);

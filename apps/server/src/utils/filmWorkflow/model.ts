@@ -114,6 +114,11 @@ export const workflowDocument = z.strictObject({
   export: z.strictObject({
     output: z.string().max(1024).optional(),
     exportedAt: z.string().datetime().optional(),
+    clips: z.array(timeRange.extend({
+      shotId: z.string().min(1).max(64),
+      videoPath: z.string().min(1).max(1024),
+      narrationPath: z.string().min(1).max(1024).optional(),
+    })).max(40).optional(),
     narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
   }).default({}),
   updatedAt: z.string().datetime(),

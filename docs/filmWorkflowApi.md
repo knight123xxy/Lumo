@@ -14,7 +14,7 @@
 | `sample` | `shotIds`（1–6 个，按播放顺序传入）、可选 `narrationPaths` | `output`、`shotIds`、`durationMs`。生成新版后需重新确认，工程会清除当前整片引用。 |
 | `confirmSample` | 当前样片的 `output` | 工程，含 `sample.confirmedAt`。 |
 | `resumeShots` | 当前已确认样片的 `output` | `reused` 和 `rendered` 两组镜头 ID。每镜结束后单独保存。 |
-| `export` | 当前已确认样片的 `output`、可选 `narrationPaths` | `output`、`shotIds`、`durationMs`。工程的 `export` 保存成片引用和实际使用的旁白路径。 |
+| `export` | 当前已确认样片的 `output`、可选 `narrationPaths` | `output`、`shotIds`、`durationMs`。工程的 `export` 保存成片引用、实际使用的旁白路径和 `clips`。每项记录镜头 ID、成片起止时间、实际使用的镜头视频及可选旁白。旧工程可能尚无 `clips`。 |
 
 先保存脚本、资料、风格和分镜，再展示当前方案。确认成功后可渲染代表镜头并合成样片。用户确认样片后调用 `resumeShots`，然后调用 `export`。工作台可在续跑期间读取 `get`，展示已经保存的镜头成功及失败记录。遇到失败后可用当前确认样片再次续跑，已有可用镜头会复用。
 
