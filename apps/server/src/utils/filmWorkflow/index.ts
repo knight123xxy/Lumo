@@ -10,6 +10,7 @@ import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocumen
 import { stylePresets, styleToSheet } from "./styles";
 import { composeSample, renderShot } from "./render";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
+import { generateMedia } from "@/utils/media/generation";
 
 const projectFile = "filmWorkflow/project.json";
 const directoryField = z.string().min(1).max(4096);
@@ -60,8 +61,8 @@ function describeProposal(document: WorkflowDocument) {
   return { ...document, proposalRevision: proposalRevision(document) };
 }
 
-function assertConfirmedProposal(document: WorkflowDocument) {
-  if (document.confirmedProposal !== proposalRevision(document)) {
+function assertConfirmedProposal(document: WorkflowDocument | null): asserts document is WorkflowDocument {
+  if (!document || document.confirmedProposal !== proposalRevision(document)) {
     throw Object.assign(new Error("请先审阅并确认当前创作方案"), { status: 409 });
   }
 }
@@ -389,6 +390,54 @@ function assertConfirmedSample(document: WorkflowDocument | null, output: string
   assertConfirmedProposal(document);
 }
 
+export const voiceOverFields = {
+  directory: directoryField,
+  providerId: z.string().trim().min(1).max(120),
+  modelId: z.string().trim().min(1).max(200),
+  voice: z.string().trim().min(1).max(256),
+  shotIds: z.array(z.string().trim().min(1).max(64)).min(1).max(40).optional(),
+};
+const voiceOverSchema = z.strictObject(voiceOverFields);
+
+/** 按脚本旁白逐镜配音。仅在用户显式请求时调用，会使用已配置的语音模型并计入算力。 */
+export async function makeNarration(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = voiceOverSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  const document = await readDocument(workspace);
+  assertConfirmedProposal(document);
+  const lines = new Map(document.script.map(line => [line.id, line]));
+  const shots = document.shots
+    .filter(shot => !input.shotIds || input.shotIds.includes(shot.id))
+    .sort((a, b) => a.startMs - b.startMs);
+  if (!shots.length) throw Object.assign(new Error("没有需要配音的镜头"), { status: 400 });
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  const done: Record<string, string> = {};
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600_000)]);
+    for (const shot of shots) {
+      signal.throwIfAborted();
+      const text = shot.lineIds.map(id => lines.get(id)?.narration ?? "").join("").trim();
+      if (!text) throw Object.assign(new Error(`镜头 ${shot.id} 没有可配音的旁白`), { status: 409 });
+      const [media] = await generateMedia(workspace, "audio", {
+        providerId: input.providerId, modelId: input.modelId, prompt: text, voice: input.voice,
+        outputDirectory: "filmWorkflow/narration",
+      }, signal);
+      if (!media) throw Object.assign(new Error(`镜头 ${shot.id} 没有返回配音文件`), { status: 502 });
+      done[shot.id] = media.path;
+      await updateDocument(workspace, current => {
+        assertCurrentDocument(current, document);
+        return { ...current, narrations: { ...current.narrations, [shot.id]: media.path } };
+      });
+    }
+    res.set("Cache-Control", "no-store").json(success({ narrations: done }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
 export const sampleFields = {
   directory: directoryField,
   shotIds: z.array(z.string().trim().min(1).max(64)).min(1).max(6).refine(ids => new Set(ids).size === ids.length, "镜头不能重复"),
@@ -444,7 +493,9 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
       || (render.ratio ?? "16:9") !== document.plan?.ratio) {
       throw Object.assign(new Error(`请先按当前时长和画幅渲染镜头 ${shotId}`), { status: 409 });
     }
-    const narration = Object.hasOwn(narrationPaths ?? {}, shotId) ? narrationPaths![shotId] : render.narration;
+    const narration = Object.hasOwn(narrationPaths ?? {}, shotId)
+      ? narrationPaths![shotId]
+      : document.narrations[shotId] ?? render.narration;
     const effectPath = shot.sound?.path;
     const effectAtMs = shot.sound?.atMs ?? 0;
     if (effectPath && effectAtMs >= render.durationMs) {

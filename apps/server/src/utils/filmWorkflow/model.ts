@@ -107,6 +107,8 @@ export const workflowDocument = z.strictObject({
   style: styleSheet.optional(),
   shots: z.array(shot).max(40).default([]),
   renders: z.array(shotRender).max(120).default([]),
+  // 逐镜旁白音频，键为镜头 ID；由配音接口写入，合成时优先使用。
+  narrations: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).default({}),
   stages: z.strictObject({
     facts: stageState, script: stageState, style: stageState, shots: stageState, sample: stageState, film: stageState,
   }),
@@ -134,7 +136,7 @@ export type WorkflowDocument = z.infer<typeof workflowDocument>;
 export function emptyWorkflow(): WorkflowDocument {
   return {
     version: 1,
-    sources: [], facts: [], script: [], shots: [], renders: [],
+    sources: [], facts: [], script: [], shots: [], renders: [], narrations: {},
     stages: { facts: "empty", script: "empty", style: "empty", shots: "empty", sample: "empty", film: "empty" },
     sample: { shotIds: [] }, export: {},
     updatedAt: new Date().toISOString(),
