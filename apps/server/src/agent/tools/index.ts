@@ -202,6 +202,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     },
   });
   if (canvas && question) {
+    const nodeContext = createAgentToolContext(cwd, {}, canvas).canvas!;
     const nodeSelectionSchema = z.strictObject({ nodeId: z.string().min(1).max(256) });
     const selectionSchema = z.object({
       song: z.string(), range: z.object({ startMs: z.number(), endMs: z.number() }), reviewToken: z.uuid(),
@@ -213,7 +214,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       parameters: z.toJSONSchema(nodeSelectionSchema), executionMode: "sequential",
       async execute(toolCallId, input, signal) {
         const { nodeId } = nodeSelectionSchema.parse(input);
-        const selected = selectionSchema.safeParse(await canvas.call({ name: "nodeTools", args: { nodeId, name: "node:getLyricMvSelection", args: {} } }, signal));
+        const selected = selectionSchema.safeParse(await nodeContext.call({ name: "nodeTools", args: { nodeId, name: "node:getLyricMvSelection", args: {} } }, signal));
         if (!selected.success) throw new Error("请先在画布完成两轮样品选择");
         const { song, range, selection, reviewToken } = selected.data;
         const answer = await question.ask(toolCallId, {
@@ -227,7 +228,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
           return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
         }
         const result = z.object({ output: z.string().min(1), versionId: z.uuid(), durationMs: z.number().positive() }).parse(
-          await canvas.call({ name: "nodeTools", args: { nodeId, name: "node:pickLyricMvPlan", args: { style: selection.style, treatment: selection.treatment, reviewToken } } }, signal),
+          await nodeContext.call({ name: "nodeTools", args: { nodeId, name: "node:pickLyricMvPlan", args: { style: selection.style, treatment: selection.treatment, reviewToken } } }, signal),
         );
         return { content: [{ type: "text", text: JSON.stringify({ ...result, nodeId, playback: "请在画布歌词 MV 节点播放预览" }) }], details: result };
       },
