@@ -9,6 +9,8 @@ import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/file
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
 import { composeSample, renderShot } from "./render";
+import { buildShotPlan } from "./shotPlan";
+import { renderFrameRate } from "./renderPlan";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
 
@@ -115,7 +117,12 @@ export async function get(req: Request, res: Response) {
   const revision = proposalRevision(current);
   const activeRenders = [...(activeShots.get(workspace)?.values() ?? [])]
     .filter(entry => entry.revision === revision).map(entry => entry.render);
-  res.set("Cache-Control", "no-store").json(success({ ...describeProposal(current), activeRenders }));
+  const latest = new Map([...current.renders, ...activeRenders].map(render => [render.shotId, render]));
+  const renderPlan = buildShotPlan(current, revision, current.shots.map(shot => {
+    const render = latest.get(shot.id);
+    return { shot, render, narrationPath: current.narrations[shot.id] ?? render?.narration };
+  }));
+  res.set("Cache-Control", "no-store").json(success({ ...describeProposal(current), activeRenders, renderPlan }));
 }
 
 /** 保存用户已确认的阶段性产物。未给出的字段保持原值。 */
@@ -495,7 +502,7 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
     }
     const narration = Object.hasOwn(narrationPaths ?? {}, shotId)
       ? narrationPaths![shotId]
-      : document.narrations[shotId] ?? render.narration;
+      : kind === "export" && document.sample.shotIds.includes(shotId) ? undefined : document.narrations[shotId] ?? render.narration;
     const effectPath = shot.sound?.path;
     const effectAtMs = shot.sound?.atMs ?? 0;
     if (effectPath && effectAtMs >= render.durationMs) {
@@ -503,6 +510,8 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
     }
     return {
       shotId,
+      shot,
+      render,
       effectPath,
       effectAtMs,
       effect: effectPath ? (await resolveWorkspacePath(workspace, effectPath)).path : undefined,
@@ -521,18 +530,28 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]);
     const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
-    const output = `filmWorkflow/${kind}-${crypto.randomUUID()}.mp4`;
+    const versionId = crypto.randomUUID();
+    const output = `filmWorkflow/${kind}-${versionId}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
+    const renderPlan = buildShotPlan(document, versionId, clips, kind === "sample");
+    if (!renderPlan || renderPlan.video.length !== clips.length) {
+      throw Object.assign(new Error("每个镜头至少需要占据一帧"), { status: 422 });
+    }
     const durationMs = clips.reduce((sum, clip) => sum + clip.durationMs, 0);
-    await composeSample({ executable: ffmpeg, clips, workDirectory: workspace, durationMs, signal, output: target.path });
+    await composeSample({ executable: ffmpeg, clips: clips.map((clip, index) => {
+      const { fromFrame, toFrame } = renderPlan.video[index];
+      const effect = renderPlan.audio.find(track => track.sceneId === clip.shotId && track.role === "effect");
+      return { ...clip, frameCount: toFrame - fromFrame, effect: effect ? clip.effect : undefined,
+        effectAtMs: effect ? (effect.fromFrame - fromFrame) * 1000 / renderFrameRate : 0 };
+    }), workDirectory: workspace, signal, output: target.path });
     signal.throwIfAborted();
     const usedNarration = Object.fromEntries(clips.flatMap(clip => clip.narrationPath ? [[clip.shotId, clip.narrationPath]] : []));
     const next: WorkflowDocument = kind === "sample"
-      ? { ...document, sample: { shotIds, output, narrationPaths: usedNarration }, export: {}, stages: { ...document.stages, sample: "draft", film: "empty" } }
+      ? { ...document, sample: { shotIds, output, narrationPaths: usedNarration, renderPlan }, export: {}, stages: { ...document.stages, sample: "draft", film: "empty" } }
       : {
           ...document,
           export: {
-            output, exportedAt: new Date().toISOString(), narrationPaths: usedNarration,
+            output, exportedAt: new Date().toISOString(), narrationPaths: usedNarration, renderPlan,
             clips: clips.map(({ shotId, startMs, endMs, videoPath, narrationPath, effectPath, effectAtMs }) => ({
               shotId, startMs, endMs, videoPath, narrationPath,
               effect: effectPath ? { path: effectPath, atMs: effectAtMs } : undefined,
@@ -545,7 +564,7 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
       assertCurrentDocument(current, document);
       return next;
     });
-    res.set("Cache-Control", "no-store").json(success({ output, shotIds, durationMs }));
+    res.set("Cache-Control", "no-store").json(success({ output, shotIds, durationMs, renderPlan }));
   } finally {
     res.off("close", cancel);
   }

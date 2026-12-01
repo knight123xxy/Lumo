@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { renderPlanSchema } from "./renderPlan";
 
 // 知识讲解流水线的共享数据结构。工作台、Agent 和渲染共用同一份项目产物。
 // ACT: 首版只保存已完成阶段的产物；未运行阶段留空，不做占位内容。
@@ -115,11 +116,13 @@ export const workflowDocument = z.strictObject({
   sample: z.strictObject({
     shotIds: z.array(z.string().min(1).max(64)).max(6).default([]),
     output: z.string().max(1024).optional(),
+    renderPlan: renderPlanSchema.optional(),
     narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
     confirmedAt: z.string().datetime().optional(),
   }).default({ shotIds: [] }),
   export: z.strictObject({
     output: z.string().max(1024).optional(),
+    renderPlan: renderPlanSchema.optional(),
     exportedAt: z.string().datetime().optional(),
     clips: z.array(timeRange.extend({
       shotId: z.string().min(1).max(64),
