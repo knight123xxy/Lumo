@@ -124,7 +124,7 @@
           <button class="heroAdd" type="button" :disabled="disabled" :aria-label="translate('上传素材')" @click="promptFileInput?.click()">
             <icon-plus :size="18" aria-hidden="true" />
           </button>
-          <span v-if="heroModelLabel" class="heroModel"><icon-sparkles :size="14" aria-hidden="true" />{{ heroModelLabel }}</span>
+          <modelPopover v-model="promptModel" :active="active" :showReasoning="false" :disabled="disabled" class="heroModel" />
           <span class="heroDestination" role="group" :aria-label="translate('创作落点')">
             <button v-for="item in destinations" :key="item.value" type="button" class="heroDestinationItem"
               :aria-pressed="promptDestination === item.value" :disabled="disabled"
@@ -228,11 +228,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, watchEffect } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { IconArrowUp, IconBolt, IconChevronLeft, IconChevronRight, IconPlus, IconPuzzle, IconSparkles, IconX } from "@tabler/icons-vue";
 import http from "@/lib/http";
+import modelPopover from "@/components/modelPopover.vue";
 import { modelChoices } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
@@ -249,7 +250,7 @@ const emit = defineEmits<{
   openTemplate: [item: TemplateStructure, theme?: CaseThemeId];
   copyProjectCase: [];
   startLyricMv: [];
-  startPrompt: [request: { text: string; files: File[]; destination: "canvas" | "timeline" }];
+  startPrompt: [request: { text: string; files: File[]; destination: "canvas" | "timeline"; model: string }];
   createProductPromo: [request: { target: "canvas" | "edit" | "example"; title: string; sellingPoint: string; recording?: File }];
 }>();
 
@@ -352,10 +353,12 @@ const destinations = [
 const promptDestination = ref<"canvas" | "timeline">("canvas");
 // ACT: 算力渠道露出。地址为空时整块标识不渲染，避免出现指向无效链接的入口。
 const computePortalUrl = import.meta.env.VITE_COMPUTE_PORTAL_URL?.trim() || "https://api.ideamine.cn/";
-const heroModelLabel = computed(() => {
-  const key = getDefaultModelKey("text", modelChoices.value);
-  return modelChoices.value.find(model => model.value === key)?.label ?? "";
+// ACT: 模型可切换，选择结果随本次提交带给 Agent；默认沿用设置里的默认文本模型。
+const promptModel = ref("");
+watchEffect(() => {
+  if (!promptModel.value && modelChoices.value.length) promptModel.value = getDefaultModelKey("text", modelChoices.value);
 });
+const heroModelLabel = computed(() => modelChoices.value.find(model => model.value === promptModel.value)?.label ?? "");
 const promptChips = [
   { label: "口播快剪", text: "帮我把这段口播剪快一点：去掉长停顿和口癖，加上逐句字幕，出片前给我确认。" },
   { label: "歌词 MV", text: "我想用一首歌做一支歌词 MV，先帮我分析歌曲并推荐一副歌选段。" },
@@ -378,7 +381,7 @@ function removePromptFile(file: File) {
 function submitPrompt() {
   const text = promptText.value.trim();
   if (props.disabled || !text) return;
-  emit("startPrompt", { text, files: [...promptFiles.value], destination: promptDestination.value });
+  emit("startPrompt", { text, files: [...promptFiles.value], destination: promptDestination.value, model: promptModel.value });
   promptText.value = "";
   promptFiles.value = [];
 }

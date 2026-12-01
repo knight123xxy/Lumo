@@ -137,11 +137,11 @@ function startLyricMv() {
 }
 
 // 首屏提示词：用户点了发送即视为已提交，进工作区后直接由 Agent 开始执行，不用再点一次。
-function startPrompt({ text, files, destination }: { text: string; files: File[]; destination: "canvas" | "timeline" }) {
-  return createWorkspaceProject(destination === "timeline" ? "edit" : "canvas", "agent", async () => text, files, true);
+function startPrompt({ text, files, destination, model }: { text: string; files: File[]; destination: "canvas" | "timeline"; model: string }) {
+  return createWorkspaceProject(destination === "timeline" ? "edit" : "canvas", "agent", async () => text, files, true, model);
 }
 
-async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>, draftFiles?: File[], autoSend = false) {
+async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>, draftFiles?: File[], autoSend = false, model?: string) {
   if (creating.value || opening.value) return;
   // ACT: 不再让用户先起名——默认「未命名」，进工作区后由 Agent 总结或用户在顶栏改名。
   creating.value = true;
@@ -160,7 +160,7 @@ async function createWorkspaceProject(mode: ProjectMode, destination?: Workspace
           : undefined;
         workspaceStore.pendingAgentMessage = {
           directory: project.directory, prompt: draftText, ...(attachments ? { attachments } : {}),
-          model: getDefaultModelKey("text", modelChoices.value), reasoningEffort: "",
+          model: model || getDefaultModelKey("text", modelChoices.value), reasoningEffort: "",
         };
       } else {
         workspaceStore.pendingAgentDraft = { directory: project.directory, mode, text: draftText, ...(draftFiles?.length ? { images: draftFiles } : {}) };
