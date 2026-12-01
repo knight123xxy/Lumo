@@ -428,7 +428,7 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
     signal.throwIfAborted();
     const usedNarration = Object.fromEntries(clips.flatMap(clip => clip.narrationPath ? [[clip.shotId, clip.narrationPath]] : []));
     const next: WorkflowDocument = kind === "sample"
-      ? { ...document, sample: { shotIds, output, narrationPaths: usedNarration }, stages: { ...document.stages, sample: "draft" } }
+      ? { ...document, sample: { shotIds, output, narrationPaths: usedNarration }, export: {}, stages: { ...document.stages, sample: "draft", film: "empty" } }
       : { ...document, export: { output, exportedAt: new Date().toISOString(), narrationPaths: usedNarration }, stages: { ...document.stages, film: "draft" } };
     await updateDocument(workspace, current => {
       signal.throwIfAborted();
