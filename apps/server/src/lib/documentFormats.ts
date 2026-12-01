@@ -54,7 +54,7 @@ export const textFormats: Record<string, string> = {
   go: "text/x-go", rs: "text/x-rust", rb: "text/x-ruby", php: "text/x-php", swift: "text/x-swift", m: "text/x-objectivec", mm: "text/x-objectivec",
   sh: "text/x-shellscript", bash: "text/x-shellscript", zsh: "text/x-shellscript", ps1: "text/x-powershell", psm1: "text/x-powershell", bat: "text/x-bat", cmd: "text/x-bat",
   sql: "application/sql", graphql: "application/graphql", gql: "application/graphql", proto: "text/x-protobuf", lua: "text/x-lua", r: "text/x-r", dart: "text/x-dart", ipynb: "application/json",
-  tex: "text/x-tex", bib: "text/x-bibtex", srt: "application/x-subrip", vtt: "text/vtt", tsv: "text/tab-separated-values", diff: "text/x-diff", patch: "text/x-diff",
+  tex: "text/x-tex", bib: "text/x-bibtex", lrc: "text/x-lrc", srt: "application/x-subrip", vtt: "text/vtt", tsv: "text/tab-separated-values", diff: "text/x-diff", patch: "text/x-diff",
 };
 
 const textMimeAliases: Record<string, string> = {
