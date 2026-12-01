@@ -111,7 +111,11 @@ export const workflowDocument = z.strictObject({
     narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
     confirmedAt: z.string().datetime().optional(),
   }).default({ shotIds: [] }),
-  export: z.strictObject({ output: z.string().max(1024).optional(), exportedAt: z.string().datetime().optional() }).default({}),
+  export: z.strictObject({
+    output: z.string().max(1024).optional(),
+    exportedAt: z.string().datetime().optional(),
+    narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
+  }).default({}),
   updatedAt: z.string().datetime(),
 });
 export type WorkflowDocument = z.infer<typeof workflowDocument>;

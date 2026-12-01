@@ -375,7 +375,7 @@ export async function makeSample(req: Request, res: Response) {
 
 export async function exportFilm(req: Request, res: Response) {
   assertAppRequest(req);
-  const { directory, output } = confirmSampleSchema.parse(req.body);
+  const { directory, output, narrationPaths } = exportFilmSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
   assertConfirmedSample(document, output);
@@ -388,7 +388,15 @@ export async function exportFilm(req: Request, res: Response) {
   if (cursor !== document.plan.durationMs || new Set(shots.map(shot => shot.id)).size !== shots.length) {
     throw Object.assign(new Error("成片时间轴不完整或存在重复镜头"), { status: 409 });
   }
-  await composeWorkflow(res, workspace, document, shots.map(shot => shot.id), document.sample.narrationPaths, "export");
+  const shotIds = shots.map(shot => shot.id);
+  if (Object.keys(narrationPaths ?? {}).some(id => !shotIds.includes(id))) {
+    throw Object.assign(new Error("旁白必须对应整片中的镜头"), { status: 400 });
+  }
+  const sampleNarration = document.sample.narrationPaths ?? {};
+  if (Object.entries(narrationPaths ?? {}).some(([id, path]) => document.sample.shotIds.includes(id) && sampleNarration[id] !== path)) {
+    throw Object.assign(new Error("样片中的旁白已确认，修改后请重新生成并确认样片"), { status: 409 });
+  }
+  await composeWorkflow(res, workspace, document, shotIds, { ...sampleNarration, ...narrationPaths }, "export");
 }
 
 async function composeWorkflow(res: Response, workspace: string, document: WorkflowDocument, shotIds: string[], narrationPaths: Record<string, string> | undefined, kind: "sample" | "export") {
@@ -400,6 +408,8 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
     }
     const narration = Object.hasOwn(narrationPaths ?? {}, shotId) ? narrationPaths![shotId] : render.narration;
     return {
+      shotId,
+      narrationPath: narration,
       output: (await resolveWorkspacePath(workspace, render.output)).path,
       narration: narration ? (await resolveWorkspacePath(workspace, narration)).path : undefined,
       durationMs: render.durationMs,
@@ -416,9 +426,10 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
     const durationMs = clips.reduce((sum, clip) => sum + clip.durationMs, 0);
     await composeSample({ executable: ffmpeg, clips, workDirectory: workspace, durationMs, signal, output: target.path });
     signal.throwIfAborted();
+    const usedNarration = Object.fromEntries(clips.flatMap(clip => clip.narrationPath ? [[clip.shotId, clip.narrationPath]] : []));
     const next: WorkflowDocument = kind === "sample"
-      ? { ...document, sample: { shotIds, output, narrationPaths }, stages: { ...document.stages, sample: "draft" } }
-      : { ...document, export: { output, exportedAt: new Date().toISOString() }, stages: { ...document.stages, film: "draft" } };
+      ? { ...document, sample: { shotIds, output, narrationPaths: usedNarration }, stages: { ...document.stages, sample: "draft" } }
+      : { ...document, export: { output, exportedAt: new Date().toISOString(), narrationPaths: usedNarration }, stages: { ...document.stages, film: "draft" } };
     await updateDocument(workspace, current => {
       signal.throwIfAborted();
       assertCurrentDocument(current, document);
@@ -431,8 +442,9 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
 }
 
 export const confirmSampleFields = { directory: directoryField, output: z.string().min(1).max(1024) };
-export const exportFilmFields = confirmSampleFields;
 const confirmSampleSchema = z.strictObject(confirmSampleFields);
+const exportFilmSchema = confirmSampleSchema.extend({ narrationPaths: sampleFields.narrationPaths });
+export const exportFilmFields = exportFilmSchema.shape;
 
 /** 用户确认样片后，才允许继续制作其余镜头。 */
 export async function confirmSample(req: Request, res: Response) {
