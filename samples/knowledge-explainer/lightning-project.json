@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "confirmedProposal": "f55191857a666f53df23aaec38a1fbf8eeeaa7bcd65623c06fda7afde295f2b9",
+  "plan": {
+    "title": "闪电离你有多远？",
+    "angle": "用秒表和除法把雷声延迟换算成距离",
+    "audience": "好奇的普通人",
+    "durationMs": 24000,
+    "ratio": "16:9"
+  },
+  "sources": [
+    {
+      "id": "nws",
+      "title": "美国国家气象局：雷声与距离",
+      "url": "https://www.weather.gov/safety/lightning-science-thunder",
+      "publisher": "NWS",
+      "checkedAt": "2026-12-01T10:58:13.576Z"
+    }
+  ],
+  "facts": [
+    {
+      "id": "speed",
+      "claim": "常温声速约每秒三百多米",
+      "numbers": [
+        {
+          "value": "340",
+          "unit": "米/秒",
+          "condition": "常温空气",
+          "sourceId": "nws",
+          "status": "verified"
+        }
+      ]
+    }
+  ],
+  "script": [
+    {
+      "id": "l1",
+      "narration": "先看到闪电，是因为光比声音快得多。",
+      "onScreen": "为什么先见到闪电",
+      "factIds": [
+        "speed"
+      ]
+    },
+    {
+      "id": "l2",
+      "narration": "闪电到雷声大约三秒，对应一公里。",
+      "onScreen": "3 秒 ≈ 1 公里",
+      "factIds": [
+        "speed"
+      ]
+    },
+    {
+      "id": "l3",
+      "narration": "秒数除以三，就是大概的公里数。",
+      "onScreen": "秒数 ÷ 3 ≈ 公里",
+      "factIds": [
+        "speed"
+      ]
+    },
+    {
+      "id": "l4",
+      "narration": "听到雷声后，请尽快进入室内。",
+      "onScreen": "请进入室内",
+      "factIds": []
+    }
+  ],
+  "style": {
+    "id": "paper-cut",
+    "name": "剪纸科普",
+    "colors": [
+      {
+        "role": "纸底",
+        "value": "#f0dfbd"
+      },
+      {
+        "role": "纸墨",
+        "value": "#251f34"
+      },
+      {
+        "role": "闪电",
+        "value": "#ffd580"
+      },
+      {
+        "role": "强调",
+        "value": "#b9584d"
+      }
+    ],
+    "typography": "中文黑体大字标题，正文小一号，标题左对齐，留出窗口边距。",
+    "texture": "纸张颗粒与硬边投影，剪影层叠，无渐变。",
+    "motion": "元素分层滑入与短促弹入，关键数值用镜头推近，转场以纸片擦过。",
+    "pendingChecks": []
+  },
+  "shots": [
+    {
+      "id": "shot-1",
+      "lineIds": [
+        "l1"
+      ],
+      "startMs": 0,
+      "endMs": 6000,
+      "visual": "为什么先见到闪电",
+      "recipe": "paper-scene",
+      "data": {},
+      "text": "为什么先见到闪电"
+    },
+    {
+      "id": "shot-2",
+      "lineIds": [
+        "l2"
+      ],
+      "startMs": 6000,
+      "endMs": 12000,
+      "visual": "3 秒 ≈ 1 公里",
+      "recipe": "paper-scene",
+      "data": {},
+      "text": "3 秒 ≈ 1 公里"
+    },
+    {
+      "id": "shot-3",
+      "lineIds": [
+        "l3"
+      ],
+      "startMs": 12000,
+      "endMs": 18000,
+      "visual": "秒数 ÷ 3 ≈ 公里",
+      "recipe": "paper-scene",
+      "data": {},
+      "text": "秒数 ÷ 3 ≈ 公里"
+    },
+    {
+      "id": "shot-4",
+      "lineIds": [
+        "l4"
+      ],
+      "startMs": 18000,
+      "endMs": 24000,
+      "visual": "请进入室内",
+      "recipe": "paper-scene",
+      "data": {},
+      "text": "请进入室内"
+    }
+  ],
+  "renders": [
+    {
+      "shotId": "shot-1",
+      "status": "ready",
+      "output": "filmWorkflow/shots/27d89bad-d651-47d6-8b2a-97e38a849b80.mp4",
+      "durationMs": 6000,
+      "ratio": "16:9",
+      "attempt": 1,
+      "updatedAt": "2026-12-01T10:58:47.346Z"
+    },
+    {
+      "shotId": "shot-2",
+      "status": "ready",
+      "output": "filmWorkflow/shots/73cb0c7d-9dbb-466f-aaa5-05b81acc719e.mp4",
+      "durationMs": 6000,
+      "ratio": "16:9",
+      "attempt": 1,
+      "updatedAt": "2026-12-01T10:59:12.128Z"
+    },
+    {
+      "shotId": "shot-3",
+      "status": "ready",
+      "output": "filmWorkflow/shots/71ea4251-9f61-40a0-94e7-d8706124560c.mp4",
+      "durationMs": 6000,
+      "ratio": "16:9",
+      "attempt": 1,
+      "updatedAt": "2026-12-01T10:59:51.504Z"
+    },
+    {
+      "shotId": "shot-4",
+      "status": "ready",
+      "output": "filmWorkflow/shots/5407e23b-aa79-4a0c-90ab-86a2df280ae3.mp4",
+      "durationMs": 6000,
+      "ratio": "16:9",
+      "attempt": 1,
+      "updatedAt": "2026-12-01T11:00:13.600Z"
+    }
+  ],
+  "narrations": {},
+  "stages": {
+    "facts": "confirmed",
+    "script": "confirmed",
+    "style": "confirmed",
+    "shots": "confirmed",
+    "sample": "confirmed",
+    "film": "draft"
+  },
+  "sample": {
+    "shotIds": [
+      "shot-1",
+      "shot-2"
+    ],
+    "output": "filmWorkflow/sample-49b39b78-97a0-41bd-bd56-5a7cd4745de8.mp4",
+    "narrationPaths": {
+      "shot-2": "rain.wav"
+    },
+    "confirmedAt": "2026-12-01T10:59:25.679Z"
+  },
+  "export": {
+    "output": "filmWorkflow/export-c4e84d08-e515-4cba-8b9c-6cbd973e9617.mp4",
+    "exportedAt": "2026-12-01T11:07:24.951Z",
+    "narrationPaths": {
+      "shot-2": "rain.wav",
+      "shot-3": "rain.wav",
+      "shot-4": "rain.wav"
+    },
+    "clips": [
+      {
+        "shotId": "shot-1",
+        "startMs": 0,
+        "endMs": 6000,
+        "videoPath": "filmWorkflow/shots/27d89bad-d651-47d6-8b2a-97e38a849b80.mp4"
+      },
+      {
+        "shotId": "shot-2",
+        "startMs": 6000,
+        "endMs": 12000,
+        "videoPath": "filmWorkflow/shots/73cb0c7d-9dbb-466f-aaa5-05b81acc719e.mp4",
+        "narrationPath": "rain.wav"
+      },
+      {
+        "shotId": "shot-3",
+        "startMs": 12000,
+        "endMs": 18000,
+        "videoPath": "filmWorkflow/shots/71ea4251-9f61-40a0-94e7-d8706124560c.mp4",
+        "narrationPath": "rain.wav"
+      },
+      {
+        "shotId": "shot-4",
+        "startMs": 18000,
+        "endMs": 24000,
+        "videoPath": "filmWorkflow/shots/5407e23b-aa79-4a0c-90ab-86a2df280ae3.mp4",
+        "narrationPath": "rain.wav"
+      }
+    ]
+  },
+  "updatedAt": "2026-12-01T11:07:24.963Z"
+}
