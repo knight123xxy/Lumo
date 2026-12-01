@@ -33,7 +33,7 @@ metadata:
 ## 步骤
 
 1. **在画布新增歌词 MV 节点**（如果还没有）。用 `getCanvas` 的 `include:['nodeTypes']` 找到节点类型（`remote-lyricMvNode`），用 `addNode` 创建，并在返回里记下 nodeId。之后每一步都用 `nodeTools` 调这个 nodeId 上的函数。制作必须在画布节点上进行，不要只在对话里描述结果。
-2. **分析歌曲**。用 `nodeTools` 调 `prepareLyricMv`。返回时长、推荐高潮段和歌词状态。节点还没有歌曲时，先让用户上传，不要继续往下走。
+2. **绑定并分析歌曲**。对话收到歌曲或 LRC 附件时，使用消息中实际提供的项目内附件引用作为 `audioPath` 和可选 `lrcPath`，用 `nodeTools` 调 `prepareLyricMv`。用户在节点上传或已连接歌曲时可以省略附件引用。返回时长、推荐选段和歌词状态。没有可确认的歌曲时只提示上传。
 3. **补歌词**（`lyricsStatus` 不是 `timed` 时）。按顺序尝试：
    - 用 `searchLyrics` 按歌名查带时间码的候选，把歌名、歌手、时长列给用户挑；
    - 查不到就请用户上传 LRC 或直接粘贴歌词；
