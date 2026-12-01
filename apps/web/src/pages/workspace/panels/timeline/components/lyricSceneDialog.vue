@@ -1,5 +1,5 @@
 <template>
-  <el-dialog :modelValue="true" :title="translate('编辑原场景歌词')" width="min(480px, calc(100vw - 32px))" alignCenter
+  <el-dialog :modelValue="true" :title="translate('编辑原场景歌词')" width="min(480px, calc(100vw - 32px))" alignCenter appendToBody
     :showClose="phase !== 'applying'" :closeOnClickModal="false" :closeOnPressEscape="phase !== 'applying'"
     @update:modelValue="visible => { if (!visible) emit('close'); }">
     <p v-if="phase === 'loading'" role="status">{{ translate('正在读取原场景…') }}</p>
