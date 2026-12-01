@@ -1,6 +1,6 @@
 # 305 共用帧级渲染计划
 
-歌词 MV 的 `preview`、`editScene`、`export` 和 `getVersion` 返回 `renderPlan`。计划和歌词工程版本一起保存。旧版本可继续读取，可能缺少 `renderPlan`。科普的 `get` 返回当前方案的 `renderPlan`，其中 `versionId` 对应 `proposalRevision`。镜头制作状态随工程读取更新。`sample` 和 `export` 使用各自的产物 ID，返回本次合成使用的 `renderPlan`，可从 `get` 的 `sample.renderPlan` 和 `export.renderPlan` 读回。新生成的科普产物可通过 `POST /api/filmWorkflow/getVersion`（`directory`、`versionId`）读回当时的渲染计划、分镜、脚本和风格。用 `sceneId` 在 `shots` 中定位原镜头。回跳须使用样片或整片的产物 UUID。当前草稿的 `proposalRevision` 用于确认和查询进度。早期产物保留原有路径字段，缺少版本快照时读取接口返回 `404`。
+歌词 MV 的 `preview`、`editScene`、`export` 和 `getVersion` 返回 `renderPlan`。计划和歌词工程版本一起保存。旧版本可继续读取，可能缺少 `renderPlan`。科普的 `get` 返回当前方案的 `renderPlan`，其中 `versionId` 对应 `proposalRevision`。镜头制作状态随工程读取更新。`sample` 和 `export` 使用各自的产物 ID，返回本次合成使用的 `renderPlan`，可从 `get` 的 `sample.renderPlan` 和 `export.renderPlan` 读回。新生成的科普产物可通过 `POST /api/filmWorkflow/getVersion`（`directory`、`versionId`）读回当时的渲染计划、分镜、脚本、风格及相关事实卡和来源。旧版本快照可能缺少 `facts` 和 `sources`。用 `sceneId` 在 `shots` 中定位原镜头。回跳须使用样片或整片的产物 UUID。当前草稿的 `proposalRevision` 用于确认和查询进度。早期产物保留原有路径字段，缺少版本快照时读取接口返回 `404`。
 
 | 字段 | 含义 |
 |---|---|
