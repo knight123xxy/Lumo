@@ -81,7 +81,8 @@ const reasoningLabels: Record<ThinkingLevel, string> = { off: "关闭", minimal:
 const selectedModelChoice = useNodeModelSelection(modelChoices, selectedModel);
 function discountLabel(model: (typeof modelChoices.value)[number]) {
   if (model.discountPercent == null) return model.priceLabel || "";
-  return model.discountPercent === 100 ? translate("原价") : t`${model.discountPercent / 10} 折`;
+  if (model.discountPercent === 100) return translate("原价");
+  return `${Number((model.discountPercent / 100).toFixed(2))}x`;
 }
 function modelName(model: (typeof modelChoices.value)[number]) {
   if (props.showReasoning) return model.label;

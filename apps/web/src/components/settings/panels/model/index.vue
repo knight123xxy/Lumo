@@ -16,7 +16,7 @@
           <el-option v-for="model in models" :key="getNodeModelKey(model)" :label="modelName(model)" :value="getNodeModelKey(model)">
             <div class="modelOption">
               <span>{{ modelName(model) }}</span>
-              <span v-if="model.providerId === 'multiTenant'" class="providerLabel">{{ model.discountPercent == null ? translate("未配置") : t`${model.discountPercent / 10} 折` }}</span>
+              <span v-if="model.providerId === 'multiTenant'" class="providerLabel">{{ model.discountPercent == null ? translate("未配置") : model.discountPercent === 100 ? translate("原价") : `${Number((model.discountPercent / 100).toFixed(2))}x` }}</span>
                <span v-else class="providerLabel">{{ model.providerLabel }}</span>
             </div>
           </el-option>

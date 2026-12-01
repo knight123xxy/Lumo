@@ -161,7 +161,9 @@ function typeLabel(type: ModelRoute["type"]) { return translate({ text: "文本"
 function displayName(name: string) { return name.replace(/算力汇|ideamine/gi, "Lumo"); }
 function formatDiscount(percent?: number) {
   if (percent === undefined) return translate("未配置");
-  return percent === 100 ? translate("原价") : t`${percent / 10} 折`;
+  if (percent === 100) return translate("原价");
+  const ratio = percent / 100;
+  return `${Number(ratio.toFixed(2))}x`;
 }
 function applySnapshot(snapshot: ModelRoutingSnapshot) { routes.value = modelRoutesSchema.parse(snapshot.routes); revision.value = snapshot.revision; loaded.value = true; }
 function showError(cause: unknown, fallback: string, inForm = false) {
@@ -212,7 +214,7 @@ function openRoute(route?: ModelRoute) {
     providerId: route?.providerId ?? "", upstreamModelId: route?.upstreamModelId ?? "" };
   salePrice.value = route ? { ...route.salePrice } : blankPrice(activeType.value);
   costPrice.value = route?.costPrice ? { ...route.costPrice } : null;
-  discountInput.value = route?.discountPercent?.toString() ?? "";
+  discountInput.value = route?.discountPercent === undefined ? "" : String(Number((route.discountPercent / 100).toFixed(2)));
   formError.value = "";
   formVisible.value = true;
 }
@@ -226,9 +228,10 @@ async function saveRoute() {
     && previous.providerId === form.value.providerId && previous.upstreamModelId === form.value.upstreamModelId;
   if (form.value.enabled && !keepsEnabledBinding && !selectedUpstream.value) { formError.value = translate("所选模型已不可用，请重新选择。"); return; }
   const discount = discountInput.value.trim();
-  const discountPercent = discount ? Number(discount) : undefined;
-  if (discount && (!/^\d{1,3}$/.test(discount) || !discountPercent || discountPercent > 100)) {
-    formError.value = translate("折扣请输入 1 到 100 的整数");
+  // ACT: 界面按倍率输入（0.5 = 5 折），存储仍是整数百分比，兼容已有数据。
+  const discountPercent = discount ? Math.round(Number(discount) * 100) : undefined;
+  if (discount && (!/^(?:0?\.\d{1,2}|1(?:\.0{1,2})?)$/.test(discount) || !discountPercent)) {
+    formError.value = translate("折扣请输入 0.01 到 1 之间的倍率，例如 0.5 表示 5 折");
     return;
   }
   const parsed = modelRouteSchema.safeParse({ discountPercent, id: formId.value, ...form.value, publicId: form.value.publicId.trim(), label: form.value.label.trim(), salePrice: salePrice.value, costPrice: costPrice.value });
