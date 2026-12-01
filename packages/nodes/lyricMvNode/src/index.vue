@@ -111,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { ElButton, ElCard, ElDialog, ElInput, ElSlider, ElMessage } from "element-plus";
 import { IconMusic } from "@tabler/icons-vue";
 import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
@@ -416,7 +416,8 @@ nodeTools.register({
     const plan = activePlan.value;
     const reviewToken = plan && !busy.value ? crypto.randomUUID() : undefined;
     previewReview = reviewToken ? { token: reviewToken, input: previewReviewInput() } : undefined;
-    return { song: audioSummary.value, range: { ...range.value }, reviewToken, selection: reviewToken && plan ? {
+    const { startMs, endMs } = range.value;
+    return { song: audioSummary.value, range: { startMs, endMs: Math.min(endMs, startMs + 12_000) }, reviewToken, selection: reviewToken && plan ? {
       style: plan.style, styleName: plan.name, treatment: plan.treatment, treatmentName: plan.description,
     } : null };
   },
@@ -461,9 +462,20 @@ const samples = ref<{ key: string; plan: Plan; name: string; description: string
 const activeKey = ref("");
 const sampling = ref(false);
 const searchingLyric = ref(false);
+const sampleReleases: (() => void)[] = [];
+let sampleGeneration = 0;
+function releaseSampleUrls() {
+  sampleGeneration++;
+  for (const release of sampleReleases.splice(0)) release();
+}
+onScopeDispose(releaseSampleUrls);
 
 // 用预览接口按 3 秒区间渲染样品，四个并行跑，先到的先出画面。
 async function renderSamples(list: Plan[], tag: string, signal?: AbortSignal) {
+  releaseSampleUrls();
+  const generation = sampleGeneration;
+  const workspaceFiles = files.getWorkspaceFiles();
+  const sampleSource = source.value;
   const selection = range.value;
   const sampleStart = Math.max(selection.startMs, Math.min(list[0]?.example?.startMs ?? selection.startMs, selection.endMs - 3000));
   const sampleRange = { startMs: sampleStart, endMs: Math.min(sampleStart + 3000, selection.endMs) };
@@ -471,14 +483,21 @@ async function renderSamples(list: Plan[], tag: string, signal?: AbortSignal) {
   await Promise.all(samples.value.map(async sample => {
     try {
       const preview = await request<Version>("preview", {
-        ...source.value, range: sampleRange, style: sample.plan.style, treatment: sample.plan.treatment,
+        ...sampleSource, range: sampleRange, style: sample.plan.style, treatment: sample.plan.treatment,
       }, signal);
-      const handle = files.getWorkspaceFiles().acquireUrl?.(preview.output, "video/mp4");
-      const url = handle ? await handle.url : "";
+      if (generation !== sampleGeneration || signal?.aborted) return;
+      const handle = workspaceFiles.acquireUrl?.(preview.output, "video/mp4");
+      if (handle) sampleReleases.push(() => handle.release());
+      const content = handle ? undefined : await workspaceFiles.read(preview.output);
+      if (generation !== sampleGeneration || signal?.aborted) return;
+      const url = handle ? await handle.url : URL.createObjectURL(new Blob([content!], { type: "video/mp4" }));
+      if (!handle) sampleReleases.push(() => URL.revokeObjectURL(url));
+      if (generation !== sampleGeneration || signal?.aborted) return;
       samples.value = samples.value.map(item => item.key === sample.key
         ? { ...item, pending: false, url }
         : item);
     } catch {
+      if (generation !== sampleGeneration) return;
       samples.value = samples.value.map(item => item.key === sample.key ? { ...item, pending: false } : item);
     }
   }));
@@ -508,6 +527,7 @@ function sampleStyles() {
 }
 
 function resetStyle() {
+  releaseSampleUrls();
   chosenStyle.value = undefined;
   samples.value = [];
   activeKey.value = "";
