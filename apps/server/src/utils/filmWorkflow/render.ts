@@ -132,7 +132,7 @@ export async function renderShot({ executable, style, shot, ratio, output, signa
 /** 把多个已渲染镜头按时间顺序拼接为一条样片，镜头缺少配音时只保留画面。 */
 export async function composeSample(options: {
   executable: string;
-  clips: { output: string; narration?: string; durationMs: number }[];
+  clips: { output: string; narration?: string; effect?: string; effectAtMs: number; durationMs: number }[];
   workDirectory: string;
   durationMs: number;
   signal: AbortSignal;
@@ -142,13 +142,20 @@ export async function composeSample(options: {
   if (!clips.length) throw new Error("没有已渲染的镜头");
   const inputs: string[] = [];
   for (const clip of clips) inputs.push("-protocol_whitelist", "file", "-i", clip.output);
-  let narrationIndex = clips.length;
+  let audioIndex = clips.length;
+  function audioInput(path: string) {
+    inputs.push("-protocol_whitelist", "file", "-i", path);
+    return `[${audioIndex++}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS`;
+  }
   const filters = clips.map((clip, index) => {
     const seconds = clip.durationMs / 1000;
     const video = `[${index}:v]setsar=1,setpts=PTS-STARTPTS[v${index}]`;
-    if (!clip.narration) return `${video};anullsrc=r=48000:cl=stereo:d=${seconds}[a${index}]`;
-    inputs.push("-protocol_whitelist", "file", "-i", clip.narration);
-    return `${video};[${narrationIndex++}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS,apad,atrim=duration=${seconds}[a${index}]`;
+    const base = clip.narration
+      ? `${audioInput(clip.narration)},apad,atrim=duration=${seconds}`
+      : `anullsrc=r=48000:cl=stereo:d=${seconds}`;
+    if (!clip.effect) return `${video};${base}[a${index}]`;
+    const effect = `${audioInput(clip.effect)},adelay=${clip.effectAtMs}:all=1,atrim=duration=${seconds}`;
+    return `${video};${base}[base${index}];${effect}[effect${index}];[base${index}][effect${index}]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false:latency=true[a${index}]`;
   });
   const concatInputs = clips.map((_, index) => `[v${index}][a${index}]`).join("");
   const filter = `${filters.join(";")};${concatInputs}concat=n=${clips.length}:v=1:a=1[vout][aout]`;

@@ -46,7 +46,11 @@ export const shot = z.strictObject({
   recipe: z.string().min(1).max(80),
   data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   text: z.string().trim().max(500).optional(),
-  sound: z.strictObject({ cue: z.string().trim().max(300).optional(), atMs: z.number().int().nonnegative().optional() }).optional(),
+  sound: z.strictObject({
+    cue: z.string().trim().max(300).optional(),
+    path: z.string().min(1).max(1024).optional(),
+    atMs: z.number().int().nonnegative().optional(),
+  }).optional(),
 });
 export type Shot = z.infer<typeof shot>;
 
@@ -119,6 +123,7 @@ export const workflowDocument = z.strictObject({
       shotId: z.string().min(1).max(64),
       videoPath: z.string().min(1).max(1024),
       narrationPath: z.string().min(1).max(1024).optional(),
+      effect: z.strictObject({ path: z.string().min(1).max(1024), atMs: z.number().int().nonnegative() }).optional(),
     })).max(40).optional(),
     narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
   }).default({}),
@@ -145,6 +150,9 @@ export function validateShots(shots: Shot[], durationMs: number, continuous = fa
     if (continuous && shot.startMs > cursor) throw new Error(`镜头 ${shot.id} 前有空档（${cursor}–${shot.startMs} 毫秒）`);
     if (shot.endMs <= shot.startMs) throw new Error(`镜头 ${shot.id} 的结束时间须晚于开始时间`);
     if (shot.endMs > durationMs) throw new Error(`镜头 ${shot.id} 超出成片时长`);
+    if (shot.sound?.path && (shot.sound.atMs ?? 0) >= shot.endMs - shot.startMs) {
+      throw new Error(`镜头 ${shot.id} 的音效落点必须在镜头内`);
+    }
     cursor = shot.endMs;
   }
   if (continuous && cursor !== durationMs) {

@@ -445,8 +445,16 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
       throw Object.assign(new Error(`请先按当前时长和画幅渲染镜头 ${shotId}`), { status: 409 });
     }
     const narration = Object.hasOwn(narrationPaths ?? {}, shotId) ? narrationPaths![shotId] : render.narration;
+    const effectPath = shot.sound?.path;
+    const effectAtMs = shot.sound?.atMs ?? 0;
+    if (effectPath && effectAtMs >= render.durationMs) {
+      throw Object.assign(new Error(`镜头 ${shotId} 的音效落点必须在镜头内`), { status: 422 });
+    }
     return {
       shotId,
+      effectPath,
+      effectAtMs,
+      effect: effectPath ? (await resolveWorkspacePath(workspace, effectPath)).path : undefined,
       startMs: shot.startMs,
       endMs: shot.endMs,
       videoPath: render.output,
@@ -474,7 +482,10 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
           ...document,
           export: {
             output, exportedAt: new Date().toISOString(), narrationPaths: usedNarration,
-            clips: clips.map(({ shotId, startMs, endMs, videoPath, narrationPath }) => ({ shotId, startMs, endMs, videoPath, narrationPath })),
+            clips: clips.map(({ shotId, startMs, endMs, videoPath, narrationPath, effectPath, effectAtMs }) => ({
+              shotId, startMs, endMs, videoPath, narrationPath,
+              effect: effectPath ? { path: effectPath, atMs: effectAtMs } : undefined,
+            })),
           },
           stages: { ...document.stages, film: "draft" },
         };
