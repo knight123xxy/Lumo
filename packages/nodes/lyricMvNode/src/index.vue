@@ -555,19 +555,42 @@ function pickSample(sample: { key: string; plan: Plan }) {
 const lyricQuery = ref("");
 const lyricCandidates = shallowRef<{ id: string; title: string; artist: string; durationMs: number; syncedLyrics: string }[]>([]);
 const lyricPickerOpen = ref(false);
+nodeTools.register({
+  name: "searchLyricMvLyrics",
+  description: "按已知歌名和可选歌手搜索带时码的歌词，把匹配结果展示在当前歌词 MV 节点上供用户选择。",
+  parameters: z.strictObject({ query: z.string().trim().min(1).max(200) }),
+  async execute({ query }, { signal }) {
+    if (!audioPath.value || !analysis.value) throw new Error("请先绑定并分析歌曲");
+    if (searchingLyric.value) throw new Error("正在查找歌词，请稍后重试");
+    lyricQuery.value = query;
+    const candidates = await loadLyricCandidates(query, signal);
+    return { candidates: candidates.map(({ id, title, artist, durationMs }) => ({ id, title, artist, durationMs })) };
+  },
+});
+
+async function loadLyricCandidates(query: string, signal?: AbortSignal) {
+  searchingLyric.value = true;
+  lyricCandidates.value = [];
+  try {
+    const result = await request<{ candidates: typeof lyricCandidates.value }>("searchLyrics", { directory: workspaceDirectory.value, query, durationMs: analysis.value?.durationMs }, signal);
+    signal?.throwIfAborted();
+    lyricCandidates.value = result.candidates;
+    lyricPickerOpen.value = true;
+    error.value = result.candidates.length ? "" : "没有找到带时间码的歌词，可以换个歌名或手动粘贴";
+    return result.candidates;
+  } finally {
+    searchingLyric.value = false;
+  }
+}
+
 async function searchLyrics() {
   const query = lyricQuery.value.trim();
   if (!query) { lyricPickerOpen.value = true; return; }
-  searchingLyric.value = true;
+  if (searchingLyric.value) return;
   try {
-    const result = await request<{ candidates: typeof lyricCandidates.value }>("searchLyrics", { directory: workspaceDirectory.value, query, durationMs: analysis.value?.durationMs }, undefined);
-    lyricCandidates.value = result.candidates;
-    lyricPickerOpen.value = true;
-    if (!result.candidates.length) error.value = "没有找到带时间码的歌词，可以换个歌名或手动粘贴";
+    await loadLyricCandidates(query);
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : "歌词搜索失败";
-  } finally {
-    searchingLyric.value = false;
   }
 }
 
