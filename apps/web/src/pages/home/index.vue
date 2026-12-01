@@ -5,7 +5,7 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll" @scroll="backgroundScrollTop = $event.scrollTop">
       <div class="pageBody">
         <el-main class="pageContent">
-          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @startLyricMv="startLyricMv" @manage="openSettingsPanel?.('pluginMarket')" />
+          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @startLyricMv="startLyricMv" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
         </el-main>
       </div>
     </el-scrollbar>
@@ -136,7 +136,12 @@ function startLyricMv() {
   });
 }
 
-async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>) {
+// 首屏提示词：直接把用户这句话交给 Agent，附件随草稿带进工作区。
+function startPrompt({ text, files }: { text: string; files: File[] }) {
+  return createWorkspaceProject("canvas", "agent", async () => text, files);
+}
+
+async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>, draftFiles?: File[]) {
   if (creating.value || opening.value) return;
   // ACT: 不再让用户先起名——默认「未命名」，进工作区后由 Agent 总结或用户在顶栏改名。
   creating.value = true;
@@ -148,7 +153,7 @@ async function createWorkspaceProject(mode: ProjectMode, destination?: Workspace
     await nextTick();
     await saveSettings();
     if (draftText && !pageLifetime.signal.aborted && workspaceStore.project?.directory === project.directory) {
-      workspaceStore.pendingAgentDraft = { directory: project.directory, mode, text: draftText };
+      workspaceStore.pendingAgentDraft = { directory: project.directory, mode, text: draftText, ...(draftFiles?.length ? { images: draftFiles } : {}) };
     }
     await enterWorkspace(destination ?? (mode === "edit" ? "timeline" : "canvas"));
     return true;

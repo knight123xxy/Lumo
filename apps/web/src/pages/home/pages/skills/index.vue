@@ -110,27 +110,49 @@
     </article>
     <template v-else>
     <p v-if="marketOffline" class="marketOffline">{{ translate('离线，展示随包内容') }}</p>
-    <section class="storeSection" aria-labelledby="videoCodingTitle">
-      <div class="sectionHeader"><h2 id="videoCodingTitle">Video Coding</h2></div>
-      <div class="caseGrid">
-        <router-link class="caseCard" :to="{ name: 'marketCase', params: { caseId: 'lyricMv' } }">
-          <div class="caseCardText">
-            <div class="caseCardHeading"><strong>{{ translate('上传歌曲，做一支歌词 MV') }}</strong></div>
-            <p>{{ translate('一首歌曲。歌词或 LRC 文件可选。') }}</p>
-          </div>
-        </router-link>
+
+    <section class="homeHero" aria-labelledby="heroTitle">
+      <h1 id="heroTitle">{{ translate('今天想创作什么？') }}</h1>
+      <form class="heroComposer" @submit.prevent="submitPrompt">
+        <el-input v-model="promptText" class="heroInput" type="textarea" resize="none" :autosize="{ minRows: 2, maxRows: 6 }"
+          :maxlength="2000" :disabled="disabled" :aria-label="translate('创作描述')"
+          :placeholder="translate('描述你想做的视频，也可以上传素材，告诉我怎么剪…')" />
+        <div class="heroBar">
+          <button class="heroAdd" type="button" :disabled="disabled" :aria-label="translate('上传素材')" @click="promptFileInput?.click()">
+            <icon-plus :size="18" aria-hidden="true" />
+          </button>
+          <span v-if="heroModelLabel" class="heroModel"><icon-sparkles :size="14" aria-hidden="true" />{{ heroModelLabel }}</span>
+          <button class="heroSend" type="submit" :disabled="disabled || !promptText.trim()" :aria-label="translate('开始创作')">
+            <icon-arrow-up :size="17" aria-hidden="true" />
+          </button>
+        </div>
+        <input ref="promptFileInput" type="file" hidden multiple @change="selectPromptFiles" />
+        <ul v-if="promptFiles.length" class="heroFiles">
+          <li v-for="file in promptFiles" :key="file.name">
+            <span>{{ file.name }}</span>
+            <button type="button" :aria-label="`${translate('移除')} ${file.name}`" @click="removePromptFile(file)"><icon-x :size="13" aria-hidden="true" /></button>
+          </li>
+        </ul>
+      </form>
+      <div class="heroChips">
+        <button v-for="chip in promptChips" :key="chip.label" class="heroChip" type="button" :disabled="disabled" @click="promptText = chip.text">{{ chip.label }}</button>
       </div>
     </section>
-    <section v-for="group in caseGroups" :key="group.title" class="storeSection">
+
+    <section v-for="group in railGroups" :key="group.title" class="railSection">
       <div class="sectionHeader"><h2>{{ translate(group.title) }}</h2></div>
-      <div class="caseGrid">
-        <router-link v-for="item in group.items" :key="item.id" class="caseCard" :to="{ name: 'marketCase', params: { caseId: item.id } }">
-          <div class="caseCover"><img :src="casePoster(item.id)" alt="" decoding="async" /></div>
-          <div class="caseCardText">
-            <div class="caseCardHeading"><strong>{{ item.id === productPromoCase.id && item.name === productPromoCase.name ? translate('用产品录屏做一条动效宣传片') : item.name }}</strong><span v-if="item.id === productPromoCase.id">Video Coding</span><span v-else-if="item.id === 'vertical-beat'">{{ translate('模板') }}</span></div>
-            <p>{{ item.summary }}</p>
-          </div>
-        </router-link>
+      <div class="railWrap">
+        <div class="rail">
+          <router-link v-for="item in group.items" :key="item.id" class="railCard" :to="{ name: 'marketCase', params: { caseId: item.id } }"
+            @mouseenter="hovering = item.id" @mouseleave="hovering = ''" @focus="hovering = item.id" @blur="hovering = ''">
+            <span class="railCover">
+              <video v-if="hovering === item.id" :src="caseVideo(item.id)" muted loop autoplay playsinline preload="none" aria-hidden="true" />
+              <img v-else :src="casePoster(item.id)" :alt="item.name" loading="lazy" decoding="async" />
+            </span>
+            <span class="railName">{{ item.name }}</span>
+          </router-link>
+        </div>
+        <button class="railNext" type="button" :aria-label="translate('查看更多')" @click="scrollRail"><icon-chevron-right :size="18" aria-hidden="true" /></button>
       </div>
     </section>
 
@@ -201,8 +223,10 @@
 import { computed, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
-import { IconChevronLeft, IconChevronRight, IconPuzzle } from "@tabler/icons-vue";
+import { IconArrowUp, IconChevronLeft, IconChevronRight, IconPlus, IconPuzzle, IconSparkles, IconX } from "@tabler/icons-vue";
 import http from "@/lib/http";
+import { modelChoices } from "@/stores/settings";
+import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute } from "vue-router";
 import { caseThemes, productPromoCase, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
@@ -217,6 +241,7 @@ const emit = defineEmits<{
   openTemplate: [item: TemplateStructure, theme?: CaseThemeId];
   copyProjectCase: [];
   startLyricMv: [];
+  startPrompt: [request: { text: string; files: File[] }];
   createProductPromo: [request: { target: "canvas" | "edit" | "example"; title: string; sellingPoint: string; recording?: File }];
 }>();
 
@@ -274,12 +299,65 @@ function startPromo(target: "canvas" | "edit" | "example") {
   emit("createProductPromo", { target, title: promoTitle.value.trim(), sellingPoint: promoSellingPoint.value.trim(), recording: promoRecording.value });
 }
 
-// ACT: 分组按清单内容筛，运营改上下架后列表随之变化，不需要发版。
-const caseGroups = computed(() => [
-  { title: "产品宣传", items: catalogCases.value.filter(item => ["productPromo", "lumoPromo", "product-three", "vertical-beat"].includes(item.id)) },
-  { title: "知识讲解", items: catalogCases.value.filter(item => item.id === "knowledge-qa") },
-  { title: "数据播报", items: catalogCases.value.filter(item => item.id === "data-brief") },
-]);
+// ACT: 首页按 ChatCut 版式组织——首屏提示词 + 技能 chips，下面按应用类别横向滑动真实成片。
+const railNames: Record<string, string> = { productPromo: "产品宣传片", lumoPromo: "产品实录片" };
+const railCases = computed<{ id: string; name: string }[]>(() => {
+  const cases = catalogCases.value
+    .map(item => ({ id: item.id as string, name: railNames[item.id] ?? item.name }))
+    .filter(item => item.id !== "lyricMv");
+  return [{ id: "lyricMv", name: "歌词 MV" }, ...cases];
+});
+const railGroups = computed(() => {
+  const pick = (ids: string[]) => ids
+    .map(id => railCases.value.find(item => item.id === id))
+    .filter((item): item is { id: string; name: string } => Boolean(item));
+  return [
+    { title: "Video Coding", items: pick(["lyricMv", "productPromo", "knowledge-qa", "data-brief"]) },
+    { title: "剪辑成片", items: pick(["lumoPromo", "vertical-beat", "product-three"]) },
+  ];
+});
+
+const promptText = ref("");
+const promptFiles = ref<File[]>([]);
+const promptFileInput = ref<HTMLInputElement>();
+const hovering = ref("");
+const heroModelLabel = computed(() => {
+  const key = getDefaultModelKey("text", modelChoices.value);
+  return modelChoices.value.find(model => model.value === key)?.label ?? "";
+});
+const promptChips = [
+  { label: "口播快剪", text: "帮我把这段口播剪快一点：去掉长停顿和口癖，加上逐句字幕，出片前给我确认。" },
+  { label: "歌词 MV", text: "我想用一首歌做一支歌词 MV，先帮我分析歌曲并推荐一副歌选段。" },
+  { label: "产品宣传", text: "用产品录屏做一条 20 秒的动效宣传片，先出片头预览。" },
+  { label: "MG 动画", text: "用 MG 动画做一段 10 秒的字卡开场，风格简洁克制。" },
+  { label: "视频翻译", text: "把这条视频翻译成英文，字幕和配音同步更新。" },
+  { label: "知识讲解", text: "把这段内容做成知识讲解视频：提问、拆解、例证、收束。" },
+];
+
+function selectPromptFiles(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const picked = [...(input.files ?? [])];
+  input.value = "";
+  const added = picked.filter(file => !promptFiles.value.some(item => item.name === file.name && item.size === file.size));
+  promptFiles.value = [...promptFiles.value, ...added];
+}
+function removePromptFile(file: File) {
+  promptFiles.value = promptFiles.value.filter(item => item !== file);
+}
+function submitPrompt() {
+  const text = promptText.value.trim();
+  if (props.disabled || !text) return;
+  emit("startPrompt", { text, files: [...promptFiles.value] });
+  promptText.value = "";
+  promptFiles.value = [];
+}
+function caseVideo(id: string) {
+  return `/cases/${id}.mp4`;
+}
+function scrollRail(event: MouseEvent) {
+  const rail = (event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(".rail");
+  rail?.scrollBy({ left: Math.round(rail.clientWidth * 0.8), behavior: "smooth" });
+}
 const replaceable = {
   productPromo: "标题、副标题、结尾文案、操作录屏和结果录屏",
   lumoPromo: "时间线里的录屏、片头片尾和节奏音轨",
@@ -423,6 +501,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
   max-width: 1240px;
   margin: 0 auto;
   padding: 8px 0 56px;
+  container-type: inline-size;
 
   .storeSection { display: flex; flex-direction: column; gap: 16px; }
 
@@ -435,9 +514,9 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     h2 {
       margin: 0;
       color: var(--color-text);
-      font-size: clamp(20px, 2vw, 25px);
-      font-weight: 700;
-      letter-spacing: -0.02em;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
     }
   }
 
@@ -460,29 +539,265 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     &:dir(rtl) svg { transform: scaleX(-1); }
   }
 
-  .caseGrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
+  // ---------- 首屏提示词 ----------
+  .homeHero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     gap: 16px;
+    padding: clamp(18px, 4vh, 44px) 0 clamp(20px, 3vh, 36px);
+
+    h1 {
+      margin: 0;
+      color: var(--color-text);
+      font-size: clamp(22px, 2.2vw, 27px);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      text-align: center;
+    }
   }
 
-  .caseCard {
-    max-width: 420px;
-    min-width: 0;
-    overflow: hidden;
-    color: inherit;
-    text-decoration: none;
+  .heroComposer {
+    width: min(100%, 720px);
+    padding: 14px 16px 10px;
     background: var(--el-bg-color-overlay);
     border: 1px solid var(--el-border-color-light);
-    border-radius: 14px;
+    border-radius: 24px;
+    transition: border-color .16s ease;
 
-    &:hover, &:focus-visible { border-color: var(--el-color-primary); }
-    .caseCover { aspect-ratio: 16 / 9; background: #15161a; }
-    img { display: block; width: 100%; height: 100%; object-fit: contain; }
-    .caseCardText { padding: 12px 14px 14px; }
-    .caseCardHeading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; }
-    .caseCardHeading span { color: var(--el-text-color-secondary); font-size: 12px; }
-    p { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.5; }
+    &:focus-within { border-color: var(--el-color-primary); }
+
+    .heroInput :deep(.el-textarea__inner) {
+      min-height: 54px !important;
+      padding: 4px 2px;
+      color: var(--el-text-color-primary);
+      font: inherit;
+      font-size: 14px;
+      line-height: 1.6;
+      background: transparent;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      resize: none;
+    }
+  }
+
+  .heroBar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 6px;
+  }
+
+  .heroAdd {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    color: var(--el-text-color-regular);
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid var(--el-border-color);
+    border-radius: 9px;
+    transition: color .16s ease, border-color .16s ease;
+
+    &:hover:not(:disabled) { color: var(--el-text-color-primary); border-color: var(--el-border-color-darker); }
+    &:disabled { cursor: not-allowed; opacity: .5; }
+  }
+
+  .heroModel {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    margin-left: auto;
+    overflow: hidden;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .heroSend {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    color: var(--color-brand-ink);
+    cursor: pointer;
+    background: var(--color-brand);
+    border: 0;
+    border-radius: 50%;
+    transition: filter .16s ease, opacity .16s ease;
+
+    &:hover:not(:disabled) { filter: brightness(.96); }
+    &:disabled { cursor: not-allowed; opacity: .35; }
+  }
+
+  .heroFiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0;
+    margin: 10px 0 0;
+    list-style: none;
+
+    li {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      padding: 4px 8px;
+      overflow: hidden;
+      color: var(--el-text-color-regular);
+      font-size: 12px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      background: var(--el-fill-color-light);
+      border-radius: 7px;
+    }
+
+    button {
+      display: grid;
+      flex: 0 0 auto;
+      place-items: center;
+      padding: 0;
+      color: inherit;
+      cursor: pointer;
+      background: transparent;
+      border: 0;
+      opacity: .65;
+
+      &:hover { opacity: 1; }
+    }
+  }
+
+  .heroChips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    max-width: 780px;
+  }
+
+  .heroChip {
+    padding: 6px 13px;
+    color: var(--el-text-color-regular);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    background: var(--el-bg-color-overlay);
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 999px;
+    transition: color .16s ease, border-color .16s ease;
+
+    &:hover:not(:disabled) { color: var(--el-text-color-primary); border-color: var(--el-border-color-darker); }
+    &:disabled { cursor: not-allowed; opacity: .5; }
+  }
+
+  // ---------- 成片横滑 ----------
+  .railSection { display: flex; flex-direction: column; gap: 14px; }
+
+  .railWrap { position: relative; min-width: 0; }
+
+  .rail {
+    display: flex;
+    gap: 14px;
+    padding-bottom: 4px;
+    overflow-x: auto;
+    scroll-padding-left: 2px;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar { display: none; }
+  }
+
+  .railCard {
+    flex: 0 0 auto;
+    width: clamp(176px, 20vw, 236px);
+    color: inherit;
+    text-decoration: none;
+    scroll-snap-align: start;
+
+    &:focus-visible { outline: none; }
+    &:hover, &:focus-visible { .railCover { border-color: var(--el-color-primary); } }
+  }
+
+  .railCover {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #15161a;
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 14px;
+    transition: border-color .16s ease;
+
+    img, video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  }
+
+  .railName {
+    display: block;
+    margin-top: 9px;
+    overflow: hidden;
+    color: var(--el-text-color-primary);
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  // ACT: 侧栏占据宽度时面板会被压窄，首屏与横滑按容器宽度降级，不依赖视口宽度。
+  @container (max-width: 520px) {
+    .homeHero {
+      gap: 12px;
+      padding: 8px 0 16px;
+
+      h1 { font-size: 20px; text-wrap: balance; }
+    }
+
+    .heroComposer { padding: 12px 12px 8px; border-radius: 20px; }
+    .heroBar { gap: 8px; }
+    .heroModel { display: none; }
+    .heroSend { margin-left: auto; }
+
+    .heroChips {
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      max-width: 100%;
+      padding-bottom: 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
+
+      &::-webkit-scrollbar { display: none; }
+    }
+
+    .heroChip { flex: 0 0 auto; }
+
+    .rail { gap: 10px; }
+    .railCard { width: 152px; }
+    .railNext { display: none; }
+  }
+
+  .railNext {
+    position: absolute;
+    top: calc(50% - 14px);
+    right: -8px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    color: var(--el-text-color-primary);
+    cursor: pointer;
+    background: var(--el-bg-color-overlay);
+    border: 1px solid var(--el-border-color);
+    border-radius: 50%;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+    transform: translateY(-50%);
+    transition: border-color .16s ease;
+
+    &:hover { border-color: var(--el-color-primary); }
   }
 
   // ---------- 列表 ----------
