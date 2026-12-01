@@ -113,6 +113,7 @@
               :clip="previewClip"
               :underlays="previewUnderlays"
               :audioClips="previewAudioClips"
+              :subtitles="previewSubtitles"
               :effects="previewEffects"
               :aspect="project.width / project.height"
               :playhead="playhead"
@@ -1164,12 +1165,14 @@ async function toggleVoiceRecord() {
 
 // CC：字幕轨显示开关，直接复用轨道可见性，预览与导出一起生效。
 const subtitleTrack = computed(() => project.value.tracks.find(track => track.type === "subtitle"));
-const subtitleVisible = computed(() => !!subtitleTrack.value && !subtitleTrack.value.hidden);
+const subtitleVisible = computed(() => project.value.tracks.some(track => track.type === "subtitle" && !track.hidden));
+const previewSubtitles = computed(() => project.value.tracks
+  .filter(track => track.type === "subtitle" && !track.hidden)
+  .flatMap(track => track.clips.filter(clip => clip.kind === "text" && clip.text.trim()
+    && clip.timelineStart <= playhead.value && playhead.value < clip.timelineStart + clip.timelineDuration)));
 function toggleSubtitles() {
-  const track = subtitleTrack.value;
-  if (!track) return;
-  timeline.toggleTrackHidden(track.id);
-  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+  void timeline.setSubtitleTracksHidden(subtitleVisible.value)
+    .catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
 }
 
 // 画幅预设与帧率：改工程设置，预览、导出、时码一起跟随。

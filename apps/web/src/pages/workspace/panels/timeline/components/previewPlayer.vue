@@ -28,6 +28,9 @@
         preload="auto"
         @loadedmetadata="syncPreview()" />
       <effectPreview v-for="effect in effects" :key="effect.id" :clip="effect" :directory="directory" :playhead="playhead" :playing="playing" :previewSpeed="previewSpeed" :zoom="zoom" :aspect="aspect" />
+      <div v-if="subtitles.length" class="previewSubtitles">
+        <span v-for="clip in subtitles" :key="clip.id">{{ clip.text }}</span>
+      </div>
       <div class="markTools">
         <button v-for="entry in markTools" :key="entry.id" type="button" :disabled="!canCapture" :aria-label="translate(entry.label)" :title="translate(entry.label)" @click="startAnnotation(entry.id)"><component :is="entry.icon" :size="16" /></button>
       </div>
@@ -82,6 +85,7 @@ const props = defineProps<{
   clip: PreviewClip | null;
   underlays?: PreviewClip[];
   audioClips: PreviewAudioClip[];
+  subtitles: TimelineClip[];
   effects: TimelineClip[];
   aspect: number;
   playhead: number;
@@ -407,6 +411,23 @@ function togglePlay() {
 
     // 主视频永远压在下层轨道之上。
     .previewStage > .previewVideo:not(.underlayVideo) { position: relative; z-index: 1; }
+
+    .previewSubtitles {
+      position: absolute;
+      inset: auto 8% 8%;
+      z-index: 2;
+      display: grid;
+      justify-items: center;
+      gap: 4px;
+      color: white;
+      text-align: center;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: clamp(12px, 3cqh, 28px);
+      pointer-events: none;
+
+      span { padding: 2px 7px; background: rgb(0 0 0 / 72%); border-radius: 4px; }
+    }
 
     .markTools { position: absolute; top: 9px; right: 9px; display: flex; gap: 2px; padding: 3px; background: rgb(10 10 10 / 86%); border-radius: 7px;
       button { display: grid; place-items: center; width: 28px; height: 28px; background: transparent; color: #fff; border-radius: var(--ui-radius-small); cursor: pointer; &:hover:not(:disabled) { background: rgb(255 255 255 / 18%); } &:disabled { opacity: .35; cursor: default; } }

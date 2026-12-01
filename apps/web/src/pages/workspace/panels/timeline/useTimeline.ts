@@ -745,6 +745,16 @@ export function useTimeline(directory: string) {
     if (track) track.hidden = !track.hidden;
   }
 
+  async function setSubtitleTracksHidden(hidden: boolean) {
+    await saveTimelineChange(() => {
+      const next = snapshot(project.value);
+      for (const track of next.tracks) {
+        if (track.type === "subtitle") track.hidden = hidden;
+      }
+      return next;
+    }, undefined, "切换字幕显示");
+  }
+
   function toggleTrackMuted(trackId: string) {
     commit("添加轨道");
     const track = project.value.tracks.find(item => item.id === trackId);
@@ -975,6 +985,7 @@ export function useTimeline(directory: string) {
     trimClip,
     moveClipTo,
     toggleTrackHidden,
+    setSubtitleTracksHidden,
     toggleTrackMuted,
     addTrack,
     removeTrack,
