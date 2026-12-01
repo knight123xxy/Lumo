@@ -4,7 +4,7 @@ import { mkdir, readFile, stat, writeAtomic } from "@lumo/file";
 import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
-import { resolveWorkspacePath } from "@/utils/workspace/files";
+import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
 import { composeSample, renderShot } from "./render";
@@ -29,7 +29,25 @@ async function writeDocument(workspace: string, document: WorkflowDocument) {
   const folder = await resolveWorkspacePath(workspace, "filmWorkflow", true);
   await mkdir(folder.path, { recursive: true });
   const { path } = await resolveWorkspacePath(workspace, projectFile);
-  await writeAtomic(path, JSON.stringify({ ...document, updatedAt: new Date().toISOString() }, null, 2));
+  const saved = { ...document, updatedAt: new Date().toISOString() };
+  await writeAtomic(path, JSON.stringify(saved, null, 2));
+  return saved;
+}
+
+async function updateDocument(workspace: string, change: (current: WorkflowDocument | null) => WorkflowDocument) {
+  const { path } = await resolveWorkspacePath(workspace, projectFile, true);
+  const release = lockWorkspaceFiles([path]);
+  try {
+    return await writeDocument(workspace, change(await readDocument(workspace)));
+  } finally {
+    release();
+  }
+}
+
+function assertCurrentDocument(current: WorkflowDocument | null, source: WorkflowDocument): asserts current is WorkflowDocument {
+  if (!current || JSON.stringify(current) !== JSON.stringify(source)) {
+    throw Object.assign(new Error("工程已更新，请重新读取后继续制作"), { status: 409 });
+  }
 }
 
 // 每个项目一份知识讲解工程，首次读取时按空工程初始化，不写入占位内容。
@@ -58,11 +76,11 @@ export const saveFields = {
 const saveSchema = z.strictObject({
   directory: directoryField,
   plan: workflowDocument.shape.plan.optional(),
-  sources: workflowDocument.shape.sources.optional(),
-  facts: workflowDocument.shape.facts.optional(),
-  script: workflowDocument.shape.script.optional(),
+  sources: workflowDocument.shape.sources.unwrap().optional(),
+  facts: workflowDocument.shape.facts.unwrap().optional(),
+  script: workflowDocument.shape.script.unwrap().optional(),
   style: workflowDocument.shape.style.optional(),
-  shots: workflowDocument.shape.shots.optional(),
+  shots: workflowDocument.shape.shots.unwrap().optional(),
   stages: z.record(z.string(), z.enum(["empty", "draft", "confirmed", "failed"])).optional(),
 });
 export const saveSchemaFields = saveSchema.shape;
@@ -71,7 +89,11 @@ export async function save(req: Request, res: Response) {
   assertAppRequest(req);
   const input = saveSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, input.directory);
-  const previous = (await readDocument(workspace)) ?? emptyWorkflow();
+  const saved = await updateDocument(workspace, current => applySave(current ?? emptyWorkflow(), input));
+  res.set("Cache-Control", "no-store").json(success(saved));
+}
+
+function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>) {
   const next: WorkflowDocument = {
     ...previous,
     ...(input.plan ? { plan: input.plan } : {}),
@@ -100,9 +122,7 @@ export async function save(req: Request, res: Response) {
     next.export = {};
     next.stages = { ...next.stages, film: "empty" };
   }
-  workflowDocument.parse(next);
-  await writeDocument(workspace, next);
-  res.set("Cache-Control", "no-store").json(success(next));
+  return workflowDocument.parse(next);
 }
 
 // 选题：首版在未选题时给出一组候选，每项写明具体问题和一句画面讲法。
@@ -232,12 +252,11 @@ async function renderAndSaveShot(workspace: string, document: WorkflowDocument, 
 }
 
 async function saveShotResult(workspace: string, source: WorkflowDocument, result: WorkflowDocument["renders"][number]) {
-  const current = await readDocument(workspace);
-  if (!current || JSON.stringify(current) !== JSON.stringify(source)) {
-    throw Object.assign(new Error("工程已更新，请重新读取后继续制作"), { status: 409 });
-  }
-  const renders = [...current.renders, result].slice(-120);
-  await writeDocument(workspace, { ...current, renders });
+  await updateDocument(workspace, current => {
+    assertCurrentDocument(current, source);
+    const renders = [...current.renders, result].slice(-120);
+    return { ...current, renders };
+  });
 }
 
 export async function resumeShots(req: Request, res: Response) {
@@ -350,7 +369,11 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
     const next: WorkflowDocument = kind === "sample"
       ? { ...document, sample: { shotIds, output, narrationPaths }, stages: { ...document.stages, sample: "draft" } }
       : { ...document, export: { output, exportedAt: new Date().toISOString() }, stages: { ...document.stages, film: "draft" } };
-    await writeDocument(workspace, next);
+    await updateDocument(workspace, current => {
+      signal.throwIfAborted();
+      assertCurrentDocument(current, document);
+      return next;
+    });
     res.set("Cache-Control", "no-store").json(success({ output, shotIds, durationMs }));
   } finally {
     res.off("close", cancel);
@@ -366,17 +389,16 @@ export async function confirmSample(req: Request, res: Response) {
   assertAppRequest(req);
   const { directory, output } = confirmSampleSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
-  const document = await readDocument(workspace);
-  if (!document?.sample.output) throw Object.assign(new Error("还没有可确认的样片"), { status: 409 });
-  if (document.sample.output !== output) {
-    throw Object.assign(new Error("样片已更新，请预览当前版本后再确认"), { status: 409 });
-  }
-  const next: WorkflowDocument = {
-    ...document,
-    sample: { ...document.sample, confirmedAt: new Date().toISOString() },
-    stages: { ...document.stages, sample: "confirmed" },
-    updatedAt: new Date().toISOString(),
-  };
-  await writeDocument(workspace, next);
+  const next = await updateDocument(workspace, document => {
+    if (!document?.sample.output) throw Object.assign(new Error("还没有可确认的样片"), { status: 409 });
+    if (document.sample.output !== output) {
+      throw Object.assign(new Error("样片已更新，请预览当前版本后再确认"), { status: 409 });
+    }
+    return {
+      ...document,
+      sample: { ...document.sample, confirmedAt: new Date().toISOString() },
+      stages: { ...document.stages, sample: "confirmed" },
+    };
+  });
   res.set("Cache-Control", "no-store").json(success(next));
 }
