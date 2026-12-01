@@ -361,12 +361,52 @@ export async function proposeSong(workspace: string, input: z.infer<typeof propo
   const { range } = analysis;
   const cue = analysis.cues.find(item => item.startMs < range.endMs && item.endMs > range.startMs);
   const example = cue ? { startMs: Math.max(cue.startMs, range.startMs), endMs: Math.min(cue.endMs, range.endMs), text: cue.text } : range;
-  const plans = (input.style ? styleIds.map(() => input.style!) : styleIds).map((style, index) => {
-    const direction = styles[style];
-    const treatment = (input.round + (input.style ? index : 0)) % direction.treatments.length;
-    return { id: `${style}-${treatment}`, style, name: direction.name, treatment, description: direction.treatments[treatment], example };
-  });
+  // 指定风格时给出该风格的全部处理方式（第二轮比选）；未指定时每个风格各取一档（第一轮选风格）。
+  const chosenStyle = input.style;
+  const plans = chosenStyle
+    ? styles[chosenStyle].treatments.map((description, treatment) => ({
+        id: `${chosenStyle}-${treatment}`, style: chosenStyle, name: styles[chosenStyle].name, treatment, description, example,
+      }))
+    : styleIds.map(style => {
+        const direction = styles[style];
+        const treatment = input.round % direction.treatments.length;
+        return { id: `${style}-${treatment}`, style, name: direction.name, treatment, description: direction.treatments[treatment], example };
+      });
   return { ...analysis, plans };
+}
+
+// 歌词搜索：按歌名/歌手查 lrclib 的公开接口，返回带时间码的候选。
+// ACT: 只返回元数据与时间码，不写盘；用户选中的版本另走 uploadLrc 保存。
+const lyricSearchSchema = z.strictObject({
+  directory: z.string().min(1).max(4096),
+  query: z.string().trim().min(1).max(200),
+  durationMs: z.number().int().positive().optional(),
+});
+export const lyricSearchFields = lyricSearchSchema.shape;
+
+type LrclibRow = { id: number; trackName?: string; artistName?: string; albumName?: string; duration?: number; instrumental?: boolean; syncedLyrics?: string | null; plainLyrics?: string | null };
+
+export async function searchLyrics(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { query, durationMs } = lyricSearchSchema.parse(req.body);
+  const url = new URL("https://lrclib.net/api/search");
+  url.searchParams.set("q", query);
+  const response = await fetch(url, { headers: { "User-Agent": "Lumo/1.0 (lyric MV)" }, signal: AbortSignal.timeout(12_000) });
+  if (!response.ok) throw Object.assign(new Error("歌词服务暂时不可用，请稍后重试"), { status: 502 });
+  const rows = (await response.json()) as LrclibRow[];
+  if (!Array.isArray(rows)) throw Object.assign(new Error("歌词服务返回了无效数据"), { status: 502 });
+  // 有时长时优先接近的版本，避免时间轴和用户这首歌对不上。
+  const candidates = rows
+    .filter(row => typeof row.syncedLyrics === "string" && row.syncedLyrics.trim())
+    .map(row => ({
+      id: String(row.id), title: row.trackName ?? "", artist: row.artistName ?? "", album: row.albumName ?? "",
+      durationMs: Math.round((row.duration ?? 0) * 1000), instrumental: row.instrumental === true,
+      syncedLyrics: row.syncedLyrics!.trim(),
+      durationDelta: durationMs && row.duration ? Math.abs(row.duration * 1000 - durationMs) : undefined,
+    }))
+    .sort((a, b) => (a.durationDelta ?? Number.MAX_SAFE_INTEGER) - (b.durationDelta ?? Number.MAX_SAFE_INTEGER))
+    .slice(0, 8);
+  res.set("Cache-Control", "no-store").json(success({ query, candidates }));
 }
 
 export async function propose(req: Request, res: Response) {

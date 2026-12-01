@@ -41,6 +41,7 @@
           <span class="sectionTitle">{{ '歌词' }}</span>
           <span class="lyricStatus">{{ lyricSummary }}</span>
           <el-button size="small" text :disabled="busy" @click="lyricInput?.click()">{{ '上传 LRC' }}</el-button>
+          <el-button size="small" text :disabled="busy || !audioPath" :loading="searchingLyric" @click="searchLyrics">{{ 'AI 找歌词' }}</el-button>
           <el-button size="small" text :disabled="busy" @click="openLyricEditor">{{ lyricDraft ? '修改歌词' : '粘贴歌词' }}</el-button>
           <el-button v-if="lyricDraft || uploadedLrcPath" size="small" text :disabled="busy" @click="clearLyric">{{ '清除' }}</el-button>
           <input ref="lyricInput" type="file" accept=".lrc,text/plain" hidden :aria-label="'选择 LRC 文件'" @change="uploadLrc" />
@@ -48,18 +49,22 @@
 
         <div class="section">
           <span class="sectionTitle">{{ '风格' }}</span>
-          <el-button size="small" text :disabled="busy || !audioPath" :loading="proposing" @click="loadPlans">{{ '换一批方案' }}</el-button>
+          <span class="lyricStatus">{{ chosenStyle ? `已选 ${styles[chosenStyle]?.name} · 再挑一种表现方式` : '先选风格，再挑表现方式' }}</span>
+          <el-button v-if="chosenStyle" size="small" text :disabled="busy" @click="resetStyle">重选风格</el-button>
+          <el-button v-else size="small" text :disabled="busy || !audioPath" :loading="sampling" @click="sampleStyles">{{ '生成 4 个风格样品' }}</el-button>
         </div>
-        <div class="styleGrid">
-          <button v-for="plan in plans" :key="plan.id" class="styleCard" type="button" :class="{ on: activePlan?.id === plan.id }" :disabled="busy" @click="activePlan = plan">
-            <!-- 风格缩略图直接用该风格的背景/前景/字体/圆角预览，与成片一致。 -->
-            <span class="styleThumb" :style="thumbStyle(plan.style)">
-              <em>{{ previewText }}</em>
-            </span>
-            <strong>{{ plan.name }}</strong>
-            <small>{{ plan.description }}</small>
-          </button>
+        <!-- 两轮：第一轮四个风格的 3 秒短片，第二轮该风格的四种表现方式。 -->
+        <div class="sampleGrid">
+          <div v-for="item in samples" :key="item.key" class="sampleCard" :class="{ on: activeKey === item.key }">
+            <button class="samplePick" type="button" :disabled="busy" @click="pickSample(item)">
+              <video v-if="item.url" class="sampleVideo" :src="item.url" muted loop playsinline autoplay />
+              <span v-else class="sampleLoading">{{ item.pending ? '渲染中…' : '待生成' }}</span>
+            </button>
+            <strong>{{ item.name }}</strong>
+            <small>{{ item.description }}</small>
+          </div>
         </div>
+        <p v-if="activePlan" class="lyricHint">已选：{{ styles[activePlan.style]?.name }} · {{ activePlan.description }}</p>
 
         <div class="footer">
           <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!activePlan || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
@@ -70,6 +75,22 @@
       </el-card>
     </template>
   </nodeSkeleton>
+
+  <el-dialog v-model="lyricPickerOpen" :title="'搜索歌词'" width="min(560px, calc(100vw - 32px))" alignCenter appendToBody>
+    <div class="searchRow">
+      <el-input v-model="lyricQuery" placeholder="输入歌名或「歌名 歌手」" :disabled="searchingLyric" @keyup.enter="searchLyrics" />
+      <el-button type="primary" :loading="searchingLyric" @click="searchLyrics">搜索</el-button>
+    </div>
+    <p class="lyricHint">歌词来自 lrclib.net，按你的歌曲时长优先匹配。</p>
+    <div class="candidateList">
+      <button v-for="item in lyricCandidates" :key="item.id" class="candidateRow" type="button" @click="useCandidate(item)">
+        <strong>{{ item.title }}</strong>
+        <span>{{ item.artist }}</span>
+        <em>{{ formatMs(item.durationMs) }}</em>
+      </button>
+      <p v-if="!lyricCandidates.length && !searchingLyric" class="lyricHint">还没有结果，输入歌名后搜索。</p>
+    </div>
+  </el-dialog>
 
   <el-dialog v-model="lyricOpen" :title="'粘贴歌词'" width="min(560px, calc(100vw - 32px))" alignCenter appendToBody>
     <p class="lyricHint">每行一句，可带 LRC 时间码；不带时间码时按选段均分。</p>
@@ -119,14 +140,6 @@ type Scene = { id: string; startMs: number; endMs: number; text: string };
 type Version = { versionId: string; output: string; durationMs: number; scenes?: Scene[] };
 type Analysis = { durationMs: number; range: { startMs: number; endMs: number }; rangeSource: string; lyricsStatus: string };
 
-// 风格外观与 render.ts 的 looks 保持一致，缩略图即最终观感。
-const looks = {
-  pixel: { background: "#15102f", foreground: "#ccff68", font: "monospace", radius: 0 },
-  paper: { background: "#e8d2ae", foreground: "#3a2119", font: "serif", radius: 12 },
-  editorial: { background: "#f8f5ef", foreground: "#101010", font: "serif", radius: 0 },
-  neon: { background: "#080c22", foreground: "#85faff", font: "sans-serif", radius: 20 },
-};
-
 // 预览地址直接从输出端口读，导出/改词写回端口后自动刷新。
 const previewUrl = files.useFileUrl(
   computed(() => outputs.value.video?.dataType === "VIDEO" ? outputs.value.video.value : undefined),
@@ -149,7 +162,6 @@ const rangeLengthSeconds = computed({
   set: (value: number) => { range.value = { startMs: range.value.startMs, endMs: range.value.startMs + Math.round(value * 1000) }; },
 });
 const chorusPicked = computed(() => analysis.value?.rangeSource === "suggested");
-const previewText = computed(() => activePlan.value?.example?.text?.slice(0, 8) || "歌词");
 function applyRangeLength(value: number | number[]) {
   rangeLengthSeconds.value = Number(value);
 }
@@ -313,14 +325,105 @@ function parseTimedLyrics(text: string) {
   return rows.map((line, index) => ({ startMs: Math.round(index * span), endMs: Math.round((index + 1) * span), text: line }));
 }
 
-function loadPlans() {
+// 两轮选择：先出四个风格的 3 秒样品，选定风格后再出该风格四种表现方式。
+const styleNames: Record<string, string> = { pixel: "像素街机", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨" };
+const styles = styleNames;
+const chosenStyle = shallowRef<Plan["style"]>();
+const samples = ref<{ key: string; plan: Plan; name: string; description: string; url: string; pending: boolean }[]>([]);
+const activeKey = ref("");
+const sampling = ref(false);
+const searchingLyric = ref(false);
+
+// 用预览接口按 3 秒区间渲染样品，四个并行跑，先到的先出画面。
+async function renderSamples(list: Plan[], tag: string) {
+  samples.value = list.map(plan => ({ key: `${tag}-${plan.id}`, plan, name: plan.name, description: plan.description, url: "", pending: true }));
+  await Promise.all(samples.value.map(async sample => {
+    try {
+      const preview = await request<Version>("preview", {
+        ...source.value, range: { startMs: sample.plan.example?.startMs ?? range.value.startMs, endMs: Math.min(
+          (sample.plan.example?.startMs ?? range.value.startMs) + 3_000,
+          sample.plan.example?.endMs ?? range.value.endMs) },
+        style: sample.plan.style, treatment: sample.plan.treatment,
+      }, undefined);
+      const handle = files.getWorkspaceFiles().acquireUrl?.(preview.output, "video/mp4");
+      const url = handle ? await handle.url : "";
+      samples.value = samples.value.map(item => item.key === sample.key
+        ? { ...item, pending: false, url }
+        : item);
+    } catch {
+      samples.value = samples.value.map(item => item.key === sample.key ? { ...item, pending: false } : item);
+    }
+  }));
+}
+
+function sampleStyles() {
   if (!audioPath.value || !analysis.value) return;
-  void run(
-    signal => request<{ plans: Plan[] }>("propose", { ...source.value, range: range.value }, signal),
-    () => { proposing.value = true; },
-    "正在生成方案…",
-    value => { plans.value = value.plans; activePlan.value = value.plans[0]; },
-  );
+  sampling.value = true;
+  chosenStyle.value = undefined;
+  void loadPlans()
+    .then(async list => { await renderSamples(list, "style"); })
+    .catch(() => {})
+    .finally(() => { sampling.value = false; });
+}
+
+function resetStyle() {
+  chosenStyle.value = undefined;
+  samples.value = [];
+  activeKey.value = "";
+}
+
+function pickSample(sample: { key: string; plan: Plan }) {
+  if (activeKey.value === sample.key && activePlan.value?.id === sample.plan.id) return;
+  activeKey.value = sample.key;
+  activePlan.value = sample.plan;
+  // 第一轮选的是风格：接着出该风格四种表现方式。
+  if (!chosenStyle.value) {
+    chosenStyle.value = sample.plan.style;
+    sampling.value = true;
+    void loadPlans(sample.plan.style)
+      .then(async list => { await renderSamples(list, "treatment"); activeKey.value = ""; })
+      .catch(() => {})
+      .finally(() => { sampling.value = false; });
+  }
+}
+
+// AI 找歌词：按歌名查候选，选定后把时间码填进编辑器由用户确认。
+const lyricQuery = ref("");
+const lyricCandidates = shallowRef<{ id: string; title: string; artist: string; durationMs: number; syncedLyrics: string }[]>([]);
+const lyricPickerOpen = ref(false);
+async function searchLyrics() {
+  const query = lyricQuery.value.trim();
+  if (!query) { lyricPickerOpen.value = true; return; }
+  searchingLyric.value = true;
+  try {
+    const result = await request<{ candidates: typeof lyricCandidates.value }>("searchLyrics", { query, durationMs: analysis.value?.durationMs }, undefined);
+    lyricCandidates.value = result.candidates;
+    lyricPickerOpen.value = true;
+    if (!result.candidates.length) error.value = "没有找到带时间码的歌词，可以换个歌名或手动粘贴";
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : "歌词搜索失败";
+  } finally {
+    searchingLyric.value = false;
+  }
+}
+
+function useCandidate(candidate: { syncedLyrics: string }) {
+  lyricDraft.value = candidate.syncedLyrics;
+  uploadedLrcPath.value = undefined;
+  lyricPickerOpen.value = false;
+}
+
+// 返回方案列表，供两轮选择复用；不传风格时四个风格各一档。
+async function loadPlans(style?: Plan["style"]) {
+  if (!audioPath.value || !analysis.value) return [] as Plan[];
+  proposing.value = true;
+  try {
+    const result = await request<{ plans: Plan[] }>("propose", { ...source.value, range: range.value, ...(style ? { style } : {}) }, undefined);
+    plans.value = result.plans;
+    return result.plans;
+  } finally {
+    proposing.value = false;
+  }
 }
 
 function renderPreview() {
@@ -364,11 +467,6 @@ function exportSelection() {
     "正在导出完整选段…",
     value => { version.value = value; setPreview(value.output); ElMessage.success("已导出完整选段"); },
   );
-}
-
-function thumbStyle(style: Plan["style"]) {
-  const look = looks[style];
-  return { background: look.background, color: look.foreground, fontFamily: look.font, borderRadius: `${look.radius}px` };
 }
 
 function formatMs(ms: number) {
@@ -432,33 +530,57 @@ function formatMs(ms: number) {
     border-radius: var(--ui-radius-small);
   }
 
-  .styleGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
-  .styleCard {
+  .sampleGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+  .sampleCard {
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding: 6px;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    background: transparent;
     border: 1px solid transparent;
     border-radius: var(--ui-radius);
-    cursor: pointer;
 
-    &:hover:not(:disabled) { border-color: var(--el-border-color); }
     &.on { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
     strong { font-size: 12px; }
     small { color: var(--el-text-color-placeholder); font-size: 11px; line-height: 1.4; }
   }
 
-  .styleThumb {
+  // 3 秒样品直接播放大片，动效差异一眼可见。
+  .samplePick {
     display: grid;
     place-items: center;
-    height: 56px;
+    height: 74px;
     overflow: hidden;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    background: var(--el-fill-color-lighter);
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    cursor: pointer;
+  }
 
-    em { font-size: 15px; font-style: normal; font-weight: 700; }
+  .sampleVideo { width: 100%; height: 100%; object-fit: cover; }
+  .sampleLoading { color: var(--el-text-color-placeholder); font-size: 11px; }
+
+  .searchRow { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .candidateList { display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+  .candidateRow {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 6px 8px;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    cursor: pointer;
+
+    &:hover { background: var(--el-fill-color-light); }
+    strong { font-size: 12.5px; }
+    span { color: var(--el-text-color-regular); font-size: 11.5px; }
+    em { margin-inline-start: auto; color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; }
   }
 
   .footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
