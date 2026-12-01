@@ -12,8 +12,10 @@
       <video v-if="previewUrl" class="nodeVideo" :src="previewUrl" controls playsinline />
       <div v-else class="nodeEmpty" role="img" :aria-label="'暂无歌词 MV'">
         <icon-music :size="44" stroke="1.25" aria-hidden="true" />
-        <p>{{ audioPath ? '选好段落与风格后生成预览' : '把音频节点连进来开始' }}</p>
+        <p>{{ audioPath ? '选好段落与风格后生成预览' : '上传歌曲，或把音频节点连进来' }}</p>
+        <el-button v-if="!audioPath" size="small" type="primary" :loading="uploadingAudio" :disabled="busy" @click="audioInput?.click()">上传歌曲</el-button>
       </div>
+      <input ref="audioInput" type="file" accept="audio/*" hidden :aria-label="'选择歌曲文件'" @change="uploadAudio" />
       <div v-if="version?.scenes?.length" class="sceneStrip">
         <button v-for="scene in version.scenes" :key="scene.id" class="sceneChip" type="button" :disabled="busy"
           :title="scene.text || '无歌词'" @click="startEdit(scene)">{{ formatMs(scene.startMs) }}</button>
@@ -22,6 +24,11 @@
 
     <template #bottom>
       <el-card class="lyricCard" shadow="never" :bodyStyle="{ padding: '12px 14px' }">
+        <div class="section">
+          <span class="sectionTitle">{{ '歌曲' }}</span>
+          <span class="audioName">{{ audioSummary }}</span>
+          <el-button v-if="!connectedAudio" size="small" text :loading="uploadingAudio" :disabled="busy" @click="audioInput?.click()">{{ audioPath ? '更换' : '上传' }}</el-button>
+        </div>
         <div class="section">
           <span class="sectionTitle">{{ '选段' }}</span>
           <span class="rangeText">{{ formatMs(range.startMs) }} → {{ formatMs(range.endMs) }}</span>
@@ -147,11 +154,43 @@ function applyRangeLength(value: number | number[]) {
   rangeLengthSeconds.value = Number(value);
 }
 
-// 音频路径来自连接的音频节点；歌词优先用连进来的文本，否则自动找同名 LRC。
-const audioPath = computed(() => {
+// 歌曲来源：优先上游音频节点；没有连线时允许节点内直接上传。
+const connectedAudio = computed(() => {
   const value = getTargetValues(node.id, "audio").find(item => item.dataType === "AUDIO")?.value;
   return value && typeof value === "object" && "url" in value && typeof value.url === "string" ? value.url : "";
 });
+const uploadedAudio = shallowRef<string>();
+const uploadingAudio = ref(false);
+const audioInput = ref<HTMLInputElement>();
+const audioPath = computed(() => connectedAudio.value || uploadedAudio.value || "");
+const audioSummary = computed(() => {
+  if (connectedAudio.value) return '来自音频节点';
+  if (uploadedAudio.value) return uploadedAudio.value.split('/').at(-1) ?? '已上传';
+  return '未选择（上传或连接音频节点）';
+});
+
+// 上传歌曲：存进节点素材目录，节点内即可直接出片。
+async function uploadAudio(event: Event) {
+  const input = event.target;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (!file.type.startsWith("audio/")) { error.value = '请选择音频文件'; return; }
+  if (file.size > 100 * 1024 * 1024) { error.value = '歌曲文件不能超过 100 MB'; return; }
+  uploadingAudio.value = true;
+  try {
+    uploadedAudio.value = await files.uploadFile(file);
+    analysis.value = undefined;
+    plans.value = [];
+    version.value = undefined;
+    outputs.value.video = { dataType: "VIDEO", value: { url: "", mimeType: "video/mp4" } };
+    error.value = "";
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : '歌曲上传失败';
+  } finally {
+    uploadingAudio.value = false;
+  }
+}
 const lyricText = computed(() => {
   const value = getTargetValues(node.id, "lyric").find(item => item.dataType === "STRING")?.value;
   return typeof value === "string" ? value.trim() : "";
@@ -383,6 +422,7 @@ function formatMs(ms: number) {
   .sectionTitle { color: var(--el-text-color-secondary); font-size: 12px; }
   .rangeText { color: var(--el-text-color-regular); font-size: 12px; font-variant-numeric: tabular-nums; }
   .lyricStatus { color: var(--el-text-color-placeholder); font-size: 11.5px; }
+  .audioName { max-width: 220px; overflow: hidden; color: var(--el-text-color-regular); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 
   .badge {
     padding: 1px 6px;
