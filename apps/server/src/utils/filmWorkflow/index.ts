@@ -82,6 +82,24 @@ export async function save(req: Request, res: Response) {
     ...(input.shots ? { shots: input.shots } : {}),
     ...(input.stages ? { stages: { ...previous.stages, ...input.stages } as WorkflowDocument["stages"] } : {}),
   };
+  const changed = (before: unknown, after: unknown) => JSON.stringify(before) !== JSON.stringify(after);
+  const styleChanged = changed(previous.style, next.style) || previous.plan?.ratio !== next.plan?.ratio;
+  const nextShots = new Map(next.shots.map(shot => [shot.id, shot]));
+  const previousLines = new Map(previous.script.map(line => [line.id, line]));
+  const nextLines = new Map(next.script.map(line => [line.id, line]));
+  const staleShots = new Set(previous.shots.filter(shot => styleChanged || changed(shot, nextShots.get(shot.id))
+    || shot.lineIds.some(id => changed(previousLines.get(id), nextLines.get(id)))).map(shot => shot.id));
+  if (staleShots.size) {
+    next.renders = next.renders.filter(render => !staleShots.has(render.shotId));
+    if (next.sample.shotIds.some(id => staleShots.has(id))) {
+      next.sample = { shotIds: [] };
+      next.stages = { ...next.stages, sample: "empty" };
+    }
+  }
+  if (staleShots.size || styleChanged || changed(previous.shots, next.shots) || previous.plan?.durationMs !== next.plan?.durationMs) {
+    next.export = {};
+    next.stages = { ...next.stages, film: "empty" };
+  }
   workflowDocument.parse(next);
   await writeDocument(workspace, next);
   res.set("Cache-Control", "no-store").json(success(next));
@@ -226,9 +244,36 @@ export async function makeSample(req: Request, res: Response) {
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
   if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
+  await composeWorkflow(res, workspace, document, shotIds, narrationPaths, "sample");
+}
+
+export async function exportFilm(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, output } = confirmSampleSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  if (!document?.plan || document.stages.sample !== "confirmed" || !document.sample.confirmedAt || document.sample.output !== output) {
+    throw Object.assign(new Error("请先确认当前样片再导出整片"), { status: 409 });
+  }
+  const shots = [...document.shots].sort((a, b) => a.startMs - b.startMs);
+  let cursor = 0;
+  for (const shot of shots) {
+    if (shot.startMs !== cursor || shot.endMs <= cursor) throw Object.assign(new Error("请先调整镜头，使其连续覆盖成片时间轴"), { status: 409 });
+    cursor = shot.endMs;
+  }
+  if (cursor !== document.plan.durationMs || new Set(shots.map(shot => shot.id)).size !== shots.length) {
+    throw Object.assign(new Error("成片时间轴不完整或存在重复镜头"), { status: 409 });
+  }
+  await composeWorkflow(res, workspace, document, shots.map(shot => shot.id), document.sample.narrationPaths, "export");
+}
+
+async function composeWorkflow(res: Response, workspace: string, document: WorkflowDocument, shotIds: string[], narrationPaths: Record<string, string> | undefined, kind: "sample" | "export") {
   const clips = await Promise.all(shotIds.map(async shotId => {
     const render = [...document.renders].reverse().find(item => item.shotId === shotId && item.status === "ready" && item.output);
-    if (!render?.output || !render.durationMs) throw Object.assign(new Error(`镜头 ${shotId} 还没有可用的渲染结果`), { status: 409 });
+    const shot = document.shots.find(item => item.id === shotId);
+    if (!render?.output || !render.durationMs || !shot || render.durationMs !== shot.endMs - shot.startMs) {
+      throw Object.assign(new Error(`请先渲染镜头 ${shotId} 的当前时长`), { status: 409 });
+    }
     const narration = Object.hasOwn(narrationPaths ?? {}, shotId) ? narrationPaths![shotId] : render.narration;
     return {
       output: (await resolveWorkspacePath(workspace, render.output)).path,
@@ -242,12 +287,14 @@ export async function makeSample(req: Request, res: Response) {
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]);
     const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
-    const output = `filmWorkflow/sample-${crypto.randomUUID()}.mp4`;
+    const output = `filmWorkflow/${kind}-${crypto.randomUUID()}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
     const durationMs = clips.reduce((sum, clip) => sum + clip.durationMs, 0);
     await composeSample({ executable: ffmpeg, clips, workDirectory: workspace, durationMs, signal, output: target.path });
     signal.throwIfAborted();
-    const next: WorkflowDocument = { ...document, sample: { shotIds, output, narrationPaths }, stages: { ...document.stages, sample: "draft" }, updatedAt: new Date().toISOString() };
+    const next: WorkflowDocument = kind === "sample"
+      ? { ...document, sample: { shotIds, output, narrationPaths }, stages: { ...document.stages, sample: "draft" } }
+      : { ...document, export: { output, exportedAt: new Date().toISOString() }, stages: { ...document.stages, film: "draft" } };
     await writeDocument(workspace, next);
     res.set("Cache-Control", "no-store").json(success({ output, shotIds, durationMs }));
   } finally {
@@ -256,6 +303,7 @@ export async function makeSample(req: Request, res: Response) {
 }
 
 export const confirmSampleFields = { directory: directoryField, output: z.string().min(1).max(1024) };
+export const exportFilmFields = confirmSampleFields;
 const confirmSampleSchema = z.strictObject(confirmSampleFields);
 
 /** 用户确认样片后，才允许继续制作其余镜头。 */
