@@ -146,6 +146,7 @@
           @update-range="onUpdateRange"
           @remove-clip="timeline.removeClip($event)"
           @split="timeline.splitSelected()"
+          @openLyricScene="openLyricScene"
           @generate-subtitles="onGenerateSubtitles" />
         </section>
       </div>
@@ -284,12 +285,16 @@
     </section>
     <templateDialog v-if="marketTemplate" v-model="marketTemplateVisible" :directory="directory" :assets="assets" :busy="busy"
       :initialTemplate="marketTemplate" :initialTheme="marketTheme" :importFiles="timeline.importFiles" :saveVideo="timeline.appendCanvasVideo" @closed="marketTemplate = undefined" />
+    <lyricSceneDialog v-if="lyricSceneEdit" :scene="lyricSceneEdit.scene" :phase="lyricSceneEdit.phase" :error="lyricSceneEdit.error"
+      :busy="busy" @close="closeLyricScene" @save="saveLyricScene" />
     <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, ref, shallowRef, watch } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
+import type { VideoCodingPlan } from "./videoCodingImport";
+import lyricSceneDialog, { type LyricScene, type LyricScenePhase } from "./components/lyricSceneDialog.vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import http from "@/lib/http";
@@ -787,6 +792,98 @@ const {
   canUndo,
   canRedo,
 } = timeline;
+
+type LyricVersion = { versionId: string; parentVersionId?: string; scenes: LyricScene[]; renderPlan?: VideoCodingPlan };
+const lyricSceneEdit = shallowRef<{
+  directory: string;
+  clipId: string;
+  assetPath: string;
+  expected: NonNullable<TimelineClip["videoCodingSource"]>;
+  controller: AbortController;
+  phase: LyricScenePhase;
+  scene?: LyricScene;
+  error: string;
+}>();
+
+function closeLyricScene() {
+  lyricSceneEdit.value?.controller.abort();
+  lyricSceneEdit.value = undefined;
+}
+
+function isCurrentLyricScene(edit: NonNullable<typeof lyricSceneEdit.value>) {
+  const clip = selectedClip.value;
+  const source = clip?.videoCodingSource;
+  const { expected, directory } = edit;
+  return lyricSceneEdit.value === edit && !edit.controller.signal.aborted && !openFilmUrl.value
+    && props.directory === directory && workspaceStore.project?.directory === directory
+    && clip?.id === edit.clipId && clip.kind === "video" && clip.source === edit.assetPath && source?.workflow === expected.workflow
+    && source.versionId === expected.versionId && source.sceneId === expected.sceneId && source.sceneRevision === expected.sceneRevision;
+}
+
+watch([() => props.directory, () => workspaceStore.project?.directory, openFilmUrl], closeLyricScene, { flush: "sync" });
+watch(() => lyricSceneEdit.value && isCurrentLyricScene(lyricSceneEdit.value), current => {
+  if (!current && lyricSceneEdit.value?.phase !== "applying") closeLyricScene();
+}, { flush: "sync" });
+onDeactivated(closeLyricScene);
+onScopeDispose(closeLyricScene);
+
+async function openLyricScene() {
+  const clip = selectedClip.value;
+  const directory = props.directory;
+  if (lyricSceneEdit.value || busy.value || !timeline.ready.value || openFilmUrl.value
+    || !directory || workspaceStore.project?.directory !== directory || clip?.kind !== "video" || clip.videoCodingSource?.workflow !== "lyricMv") return;
+  const edit = reactive<NonNullable<typeof lyricSceneEdit.value>>({
+    directory, clipId: clip.id, assetPath: clip.source, expected: { ...clip.videoCodingSource },
+    controller: new AbortController(), phase: "loading", error: "",
+  });
+  lyricSceneEdit.value = edit;
+  try {
+    const version = await http<LyricVersion>({
+      method: "POST", url: "/api/lyricMv/getVersion", data: { directory, versionId: edit.expected.versionId }, signal: edit.controller.signal,
+    });
+    if (!isCurrentLyricScene(edit)) return;
+    const scene = version.versionId === edit.expected.versionId && version.scenes.find(item => item.id === edit.expected.sceneId);
+    const source = version.renderPlan?.video.find(item => item.sceneId === edit.expected.sceneId);
+    if (!scene || source?.sceneRevision !== edit.expected.sceneRevision || source.asset?.path !== clip.source) {
+      throw new Error(translate("无法匹配原歌词场景"));
+    }
+    edit.scene = scene;
+  } catch (error) {
+    if (isCurrentLyricScene(edit)) edit.error = error instanceof Error ? error.message : translate("读取原歌词场景失败");
+  } finally {
+    if (isCurrentLyricScene(edit)) edit.phase = "editing";
+  }
+}
+
+async function saveLyricScene(text: string) {
+  const edit = lyricSceneEdit.value;
+  if (!edit?.scene || edit.phase !== "editing" || text === edit.scene.text || text.length > 2000 || busy.value || !isCurrentLyricScene(edit)) return;
+  const { clipId, directory, expected, controller } = edit;
+  const { versionId, sceneId } = expected;
+  edit.phase = "rendering";
+  edit.error = "";
+  try {
+    const version = await http<LyricVersion>({
+      method: "POST", url: "/api/lyricMv/editScene", data: { directory, versionId, sceneId, text }, signal: controller.signal, timeout: 610_000,
+    });
+    if (!isCurrentLyricScene(edit)) return;
+    const plan = version.renderPlan;
+    if (!plan || version.parentVersionId !== versionId || version.versionId === versionId || plan.versionId !== version.versionId) {
+      throw new Error(translate("新版歌词场景的渲染计划无效"));
+    }
+    edit.phase = "applying";
+    await timeline.replaceVideoCodingScene(clipId, expected, plan);
+    if (lyricSceneEdit.value === edit) {
+      closeLyricScene();
+      ElMessage.success(translate("已应用新版歌词场景"));
+    }
+  } catch (error) {
+    if (lyricSceneEdit.value !== edit) return;
+    if (!isCurrentLyricScene(edit)) { closeLyricScene(); return; }
+    edit.error = error instanceof Error ? error.message : translate("更新歌词场景失败");
+    edit.phase = "editing";
+  }
+}
 
 const studioSilenceOutput = computed(() => {
   const clip = selectedClip.value;

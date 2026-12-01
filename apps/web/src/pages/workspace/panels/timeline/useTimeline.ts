@@ -185,6 +185,49 @@ export function useTimeline(directory: string) {
     } finally { busy.value = false; }
   }
 
+  async function replaceVideoCodingScene(clipId: string, expected: NonNullable<TimelineClip["videoCodingSource"]>, plan: VideoCodingPlan) {
+    if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
+    if (timelineReadError) throw new Error(timelineReadError);
+    if (expected.workflow !== "lyricMv" || plan.source !== expected.workflow) throw new Error(translate("场景来源不匹配"));
+    busy.value = true;
+    try {
+      const previous = await http<{ renderPlan?: VideoCodingPlan }>({
+        method: "POST", url: "/api/lyricMv/getVersion", data: { directory, versionId: expected.versionId }, signal: lifetime.signal,
+      });
+      const original = previous.renderPlan?.video.find(scene => scene.sceneId === expected.sceneId && scene.sceneRevision === expected.sceneRevision);
+      const replacement = plan.video.find(scene => scene.sceneId === expected.sceneId);
+      if (!original?.asset || !replacement?.asset || previous.renderPlan?.fps !== plan.fps) throw new Error(translate("无法匹配原场景和新版场景"));
+      const originalAsset = original.asset;
+      const draft = buildVideoCodingImport({ ...plan, video: [replacement], audio: [], subtitles: [] });
+      const rendered = draft.video[0]!;
+      await saveTimelineChange(() => {
+        const next = snapshot(project.value);
+        const clip = next.tracks.flatMap(track => track.clips).find(item => item.id === clipId);
+        const source = clip?.videoCodingSource;
+        if (!clip || !source || source.workflow !== expected.workflow || source.versionId !== expected.versionId || source.sceneId !== expected.sceneId || source.sceneRevision !== expected.sceneRevision || clip.source !== originalAsset.path) {
+          throw new Error(translate("时间线片段已变更，请重新打开原场景"));
+        }
+        const originalStart = originalAsset.sourceInFrame / plan.fps;
+        const inOffset = clip.inPoint - originalStart;
+        const outOffset = clip.outPoint - originalStart;
+        if (inOffset < -1e-6 || outOffset <= inOffset || outOffset > rendered.timelineDuration + 1e-6) {
+          throw new Error(translate("新版场景无法容纳当前裁切，已保留原片段"));
+        }
+        Object.assign(clip, {
+          source: rendered.source, sourceDuration: rendered.sourceDuration,
+          inPoint: rendered.inPoint + Math.max(0, inOffset), outPoint: Math.min(rendered.outPoint, rendered.inPoint + outOffset),
+          videoCodingSource: rendered.videoCodingSource,
+        });
+        for (const asset of draft.assets) {
+          const existing = next.assets.find(item => item.path === asset.path);
+          if (existing) existing.duration = Math.max(existing.duration ?? 0, asset.duration ?? 0);
+          else next.assets.push(asset);
+        }
+        return next;
+      }, undefined, "替换场景版本");
+    } finally { busy.value = false; }
+  }
+
   async function appendCanvasVideo(video: { path: string; name: string; mimeType: string }) {
     if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
     if (timelineReadError) throw new Error(timelineReadError);
@@ -900,6 +943,7 @@ export function useTimeline(directory: string) {
     registerGeneratedAsset,
     appendCanvasVideo,
     appendVideoCodingPlan,
+    replaceVideoCodingScene,
     createAutomaticFilm,
     createFilmFromConversation,
     acknowledgeFilmImport,
