@@ -644,6 +644,25 @@
         "vue": "^3.5.42",
       },
     },
+    "packages/nodes/knowledgeExplainerNode": {
+      "name": "@lumo/node-knowledge-explainer",
+      "version": "1.0.0",
+      "dependencies": {
+        "@tabler/icons-vue": "^3.46.0",
+      },
+      "devDependencies": {
+        "@lumo/node-shared": "workspace:*",
+        "@lumo/nodes-scaffold": "workspace:*",
+        "typescript": "~6.0.3",
+        "vite": "^8.2.2",
+        "vue-tsc": "^3.3.11",
+      },
+      "peerDependencies": {
+        "@vue-flow/core": "^1.48.2",
+        "element-plus": "^2.14.5",
+        "vue": "^3.5.42",
+      },
+    },
     "packages/nodes/lyricMvNode": {
       "name": "@lumo/node-lyric-mv",
       "version": "1.0.0",
@@ -1491,6 +1510,8 @@
     "@lumo/node-image": ["@lumo/node-image@workspace:packages/nodes/imageNode"],
 
     "@lumo/node-image-generation": ["@lumo/node-image-generation@workspace:packages/nodes/imageGenerationNode"],
+
+    "@lumo/node-knowledge-explainer": ["@lumo/node-knowledge-explainer@workspace:packages/nodes/knowledgeExplainerNode"],
 
     "@lumo/node-lyric-mv": ["@lumo/node-lyric-mv@workspace:packages/nodes/lyricMvNode"],
 
@@ -3339,6 +3360,8 @@
     "@lumo/node-image/typescript": ["typescript@6.0.3", "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
     "@lumo/node-image-generation/typescript": ["typescript@6.0.3", "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
+
+    "@lumo/node-knowledge-explainer/typescript": ["typescript@6.0.3", "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
     "@lumo/node-lyric-mv/typescript": ["typescript@6.0.3", "https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 

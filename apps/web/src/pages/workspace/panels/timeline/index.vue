@@ -794,7 +794,7 @@ const {
 } = timeline;
 
 type LyricVersion = { versionId: string; parentVersionId?: string; scenes: LyricScene[]; renderPlan?: VideoCodingPlan };
-const lyricSceneEdit = shallowRef<{
+type LyricSceneEdit = {
   directory: string;
   clipId: string;
   assetPath: string;
@@ -803,7 +803,8 @@ const lyricSceneEdit = shallowRef<{
   phase: LyricScenePhase;
   scene?: LyricScene;
   error: string;
-}>();
+};
+const lyricSceneEdit = shallowRef<LyricSceneEdit>();
 
 function closeLyricScene() {
   lyricSceneEdit.value?.controller.abort();
@@ -832,7 +833,7 @@ async function openLyricScene() {
   const directory = props.directory;
   if (lyricSceneEdit.value || busy.value || !timeline.ready.value || openFilmUrl.value
     || !directory || workspaceStore.project?.directory !== directory || clip?.kind !== "video" || clip.videoCodingSource?.workflow !== "lyricMv") return;
-  const edit = reactive<NonNullable<typeof lyricSceneEdit.value>>({
+  const edit = reactive<LyricSceneEdit>({
     directory, clipId: clip.id, assetPath: clip.source, expected: { ...clip.videoCodingSource },
     controller: new AbortController(), phase: "loading", error: "",
   });
@@ -844,7 +845,7 @@ async function openLyricScene() {
     if (!isCurrentLyricScene(edit)) return;
     const scene = version.versionId === edit.expected.versionId && version.scenes.find(item => item.id === edit.expected.sceneId);
     const source = version.renderPlan?.video.find(item => item.sceneId === edit.expected.sceneId);
-    if (!scene || source?.sceneRevision !== edit.expected.sceneRevision || source.asset?.path !== clip.source) {
+    if (!scene || source?.sceneRevision !== edit.expected.sceneRevision || source?.asset?.path !== clip.source) {
       throw new Error(translate("无法匹配原歌词场景"));
     }
     edit.scene = scene;

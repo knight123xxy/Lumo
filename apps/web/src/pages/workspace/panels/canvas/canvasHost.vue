@@ -451,7 +451,8 @@ defineExpose({ canvasId, canvasReady, canvasListReady, activeKey, activateCanvas
     const video = data?.outputs?.video;
     if (video?.dataType !== "VIDEO" || typeof video.value?.url !== "string" || !video.value.url) return;
     const lyricMvVersionId = selected[0]?.type === "remote-lyricMvNode" && typeof data.lyricMvVersionId === "string" ? data.lyricMvVersionId : undefined;
-    return { path: video.value.url, mimeType: typeof video.value.mimeType === "string" ? video.value.mimeType : "video/mp4", lyricMvVersionId,
+    const filmVersionId = selected[0]?.type === "remote-knowledgeExplainerNode" && typeof data.filmVersionId === "string" ? data.filmVersionId : undefined;
+    return { path: video.value.url, mimeType: typeof video.value.mimeType === "string" ? video.value.mimeType : "video/mp4", lyricMvVersionId, filmVersionId,
       name: typeof data.label === "string" && data.label.trim() ? data.label.trim() : "画布视频" };
   },
   get selectedTextNode() {

@@ -730,12 +730,16 @@ async function sendVideoToTimeline() {
     const signal = AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(20000)]);
     const timeline = await waitForControlValue(() => timelinePanelRef.value?.ready ? timelinePanelRef.value : undefined, signal);
     if (workspaceStore.project?.directory !== directory) throw new Error(translate("工作目录已切换"));
-    if (video.lyricMvVersionId) {
+    const versionId = video.lyricMvVersionId ?? video.filmVersionId;
+    if (versionId) {
+      const workflow = video.lyricMvVersionId ? "lyricMv" : "filmWorkflow";
       const version = await http<{ output: string; renderPlan?: VideoCodingPlan }>({
-        method: "POST", url: "/api/lyricMv/getVersion", data: { directory, versionId: video.lyricMvVersionId }, signal,
+        method: "POST", url: `/api/${workflow}/getVersion`, data: { directory, versionId }, signal,
       });
       if (workspaceStore.project?.directory !== directory || timeline !== timelinePanelRef.value) throw new Error(translate("工作目录已切换"));
-      if (version.output !== video.path) throw new Error(translate("画布视频与歌词 MV 版本不一致"));
+      if (version.output !== video.path || (version.renderPlan && (version.renderPlan.versionId !== versionId || version.renderPlan.source !== workflow))) {
+        throw new Error(translate("画布视频与保存的场景版本不一致"));
+      }
       if (version.renderPlan) {
         await timeline.getTemplateTimeline().appendVideoCodingPlan(version.renderPlan);
         ElMessage.success(translate("场景与音频已分轨放入时间线"));

@@ -94,7 +94,7 @@ type Project = {
   activeRenders?: Render[];
   stages: Record<"sample" | "film", Stage>;
   sample: { shotIds: string[]; output?: string; confirmedAt?: string };
-  export: { output?: string; exportedAt?: string };
+  export: { output?: string; exportedAt?: string; renderPlan?: { versionId: string } };
 };
 type StylePreset = { id: string; name: string };
 
@@ -166,6 +166,7 @@ function applyProject(value: Project) {
   durationSeconds.value = Math.round((value.plan?.durationMs ?? 25000) / 1000);
   title.value = value.plan?.title ?? "";
   if (value.export?.output) filmPath.value = value.export.output;
+  (node.data as typeof node.data & { filmVersionId?: string }).filmVersionId = value.export?.renderPlan?.versionId;
   outputs.value.video = value.export?.output
     ? { dataType: "VIDEO", value: { url: value.export.output, mimeType: "video/mp4" } }
     : { dataType: "VIDEO", value: { url: "", mimeType: "video/mp4" } };
