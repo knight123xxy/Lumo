@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Request, Response } from "express";
 import { mkdir, readFile, stat, writeAtomic } from "@lumo/file";
@@ -5,7 +6,7 @@ import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
-import { emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
+import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
 import { composeSample, renderShot } from "./render";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
@@ -50,6 +51,47 @@ function assertCurrentDocument(current: WorkflowDocument | null, source: Workflo
   }
 }
 
+function proposalRevision({ plan, sources, facts, script, style, shots }: WorkflowDocument) {
+  return createHash("sha256").update(JSON.stringify({ plan, sources, facts, script, style, shots })).digest("hex");
+}
+
+function describeProposal(document: WorkflowDocument) {
+  return { ...document, proposalRevision: proposalRevision(document) };
+}
+
+function assertConfirmedProposal(document: WorkflowDocument) {
+  if (document.confirmedProposal !== proposalRevision(document)) {
+    throw Object.assign(new Error("请先审阅并确认当前创作方案"), { status: 409 });
+  }
+}
+
+export const confirmProposalFields = { directory: directoryField, proposalRevision: z.string().regex(/^[a-f0-9]{64}$/) };
+const confirmProposalSchema = z.strictObject(confirmProposalFields);
+
+export async function confirmProposal(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = confirmProposalSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  const saved = await updateDocument(workspace, current => {
+    if (!current?.plan || !current.style || !current.script.length || !current.shots.length || proposalRevision(current) !== input.proposalRevision) {
+      throw Object.assign(new Error("请读取并审阅当前完整方案后再确认"), { status: 409 });
+    }
+    try {
+      validateShots(current.shots, current.plan.durationMs);
+      assertNarrationGrounding(current.script, current.facts, current.sources);
+      const lines = new Set(current.script.map(line => line.id));
+      if (lines.size !== current.script.length || new Set(current.shots.map(shot => shot.id)).size !== current.shots.length
+        || current.shots.some(shot => shot.lineIds.some(id => !lines.has(id)))) {
+        throw new Error("镜头或脚本编号重复，或镜头引用了不存在的脚本");
+      }
+    } catch (cause) {
+      throw Object.assign(new Error(cause instanceof Error ? cause.message : "创作方案无效", { cause }), { status: 422 });
+    }
+    return { ...current, confirmedProposal: input.proposalRevision };
+  });
+  res.set("Cache-Control", "no-store").json(success(describeProposal(saved)));
+}
+
 // 每个项目一份知识讲解工程，首次读取时按空工程初始化，不写入占位内容。
 export const getFields = { directory: directoryField };
 export const getSchema = z.strictObject(getFields);
@@ -59,8 +101,7 @@ export async function get(req: Request, res: Response) {
   const { directory } = getSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
-  if (document) return res.set("Cache-Control", "no-store").json(success(document));
-  res.set("Cache-Control", "no-store").json(success(emptyWorkflow()));
+  res.set("Cache-Control", "no-store").json(success(describeProposal(document ?? emptyWorkflow())));
 }
 
 /** 保存用户已确认的阶段性产物。未给出的字段保持原值。 */
@@ -90,7 +131,7 @@ export async function save(req: Request, res: Response) {
   const input = saveSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, input.directory);
   const saved = await updateDocument(workspace, current => applySave(current ?? emptyWorkflow(), input));
-  res.set("Cache-Control", "no-store").json(success(saved));
+  res.set("Cache-Control", "no-store").json(success(describeProposal(saved)));
 }
 
 function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>) {
@@ -121,6 +162,14 @@ function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>
   if (staleShots.size || styleChanged || changed(previous.shots, next.shots) || previous.plan?.durationMs !== next.plan?.durationMs) {
     next.export = {};
     next.stages = { ...next.stages, film: "empty" };
+  }
+  if (proposalRevision(previous) !== proposalRevision(next)) {
+    delete next.confirmedProposal;
+    if (changed(previous.plan, next.plan) || changed(previous.sources, next.sources) || changed(previous.facts, next.facts)) {
+      next.sample = { shotIds: [] };
+      next.export = {};
+      next.stages = { ...next.stages, sample: "empty", film: "empty" };
+    }
   }
   return workflowDocument.parse(next);
 }
@@ -211,6 +260,7 @@ export async function renderShotHandler(req: Request, res: Response) {
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
   if (!document?.plan || !document.style) throw Object.assign(new Error("请先确认方案与风格"), { status: 409 });
+  assertConfirmedProposal(document);
   const shot = document.shots.find(item => item.id === shotId);
   if (!shot) throw Object.assign(new Error("镜头不存在"), { status: 404 });
 
@@ -299,6 +349,7 @@ function assertConfirmedSample(document: WorkflowDocument | null, output: string
   if (!document?.plan || document.stages.sample !== "confirmed" || !document.sample.confirmedAt || document.sample.output !== output) {
     throw Object.assign(new Error("请先确认当前样片"), { status: 409 });
   }
+  assertConfirmedProposal(document);
 }
 
 export const sampleFields = {
@@ -318,6 +369,7 @@ export async function makeSample(req: Request, res: Response) {
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
   if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
+  assertConfirmedProposal(document);
   await composeWorkflow(res, workspace, document, shotIds, narrationPaths, "sample");
 }
 
@@ -326,9 +378,7 @@ export async function exportFilm(req: Request, res: Response) {
   const { directory, output } = confirmSampleSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
-  if (!document?.plan || document.stages.sample !== "confirmed" || !document.sample.confirmedAt || document.sample.output !== output) {
-    throw Object.assign(new Error("请先确认当前样片再导出整片"), { status: 409 });
-  }
+  assertConfirmedSample(document, output);
   const shots = [...document.shots].sort((a, b) => a.startMs - b.startMs);
   let cursor = 0;
   for (const shot of shots) {
@@ -391,6 +441,7 @@ export async function confirmSample(req: Request, res: Response) {
   const workspace = await resolveWorkspace(req, directory);
   const next = await updateDocument(workspace, document => {
     if (!document?.sample.output) throw Object.assign(new Error("还没有可确认的样片"), { status: 409 });
+    assertConfirmedProposal(document);
     if (document.sample.output !== output) {
       throw Object.assign(new Error("样片已更新，请预览当前版本后再确认"), { status: 409 });
     }

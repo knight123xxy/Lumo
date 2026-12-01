@@ -94,6 +94,7 @@ export type StageState = z.infer<typeof stageState>;
 
 export const workflowDocument = z.strictObject({
   version: z.literal(1),
+  confirmedProposal: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   plan: filmPlan.optional(),
   sources: z.array(source).max(30).default([]),
   facts: z.array(factCard).max(30).default([]),
