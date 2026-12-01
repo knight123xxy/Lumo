@@ -114,10 +114,10 @@ export function connectMysql(config: Extract<DataSource, { provider: "mysql" }>[
         throw error;
       }
     },
-    async listBillingRecords(userId, limit) {
+    async listBillingRecords(userId, limit, offset = 0) {
       try {
         return await db.select().from(mysqlBillingLedger).where(eq(mysqlBillingLedger.userId, userId))
-          .orderBy(desc(mysqlBillingLedger.createdAt), desc(mysqlBillingLedger.requestId)).limit(limit);
+          .orderBy(desc(mysqlBillingLedger.createdAt), desc(mysqlBillingLedger.requestId)).limit(limit).offset(offset);
       } catch (error) {
         if (errorCode(error) === "ER_NO_SUCH_TABLE") return [];
         throw error;

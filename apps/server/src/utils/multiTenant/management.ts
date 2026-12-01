@@ -45,9 +45,9 @@ export async function inspectModelProvider(req: Request, kind: ModelProvider["ki
   return modelGateway.inspectProvider(kind, source, config, models);
 }
 
-export async function getUserBilling(req: Request, userId: string) {
+export async function getUserBilling(req: Request, userId: string, page?: number) {
   await authorize(req);
-  return modelGateway.readBalance(userId);
+  return modelGateway.readBalance(userId, page);
 }
 
 export async function creditUserBalance(req: Request, input: BillingCredit) {
@@ -60,12 +60,12 @@ export async function releaseUserReservation(req: Request, userId: string, reque
   return modelGateway.releaseReservation(userId, requestId, { actorId: "admin", reason });
 }
 
-export async function readOwnBalance(req: Request) {
+export async function readOwnBalance(req: Request, page?: number) {
   assertAppRequest(req);
   const user = requestIdentity(req);
   if (!user) throw Object.assign(new Error("请先登录 Lumo"), { status: 401 });
   if (user.role !== "user") return { wallets: [], transactions: [] };
-  return modelGateway.readBalance(user.id);
+  return modelGateway.readBalance(user.id, page);
 }
 
 export async function issueRechargeCard(req: Request, amount: string) {

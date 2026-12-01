@@ -4,6 +4,7 @@ export type UserRequest = <T>(config: {
   method: "GET" | "POST";
   url: string;
   data?: unknown;
+  params?: Record<string, string | number>;
   headers?: Record<string, string>;
   signal?: AbortSignal;
 }) => Promise<T>;

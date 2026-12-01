@@ -91,7 +91,9 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
     if (session) headers.Cookie = `lumoWebSession=${session.token}`;
     if (req.method === "POST") headers["Content-Type"] = "application/json";
     try {
-      const upstream = await fetch(`${accountServiceOrigin}/api/multiTenant/user/${action}`, {
+      const url = new URL(`/api/multiTenant/user/${action}`, accountServiceOrigin);
+      if (action === "balance" && typeof req.query.page === "string") url.searchParams.set("page", req.query.page);
+      const upstream = await fetch(url, {
         method: req.method, headers, redirect: "error",
         signal: AbortSignal.timeout((action === "sendRegistrationCode" || action === "sendPasswordResetCode") ? 24000 : 12000),
         body: req.method === "POST" ? JSON.stringify(req.body ?? {}) : undefined,

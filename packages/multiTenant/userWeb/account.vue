@@ -7,7 +7,7 @@
     <section v-if="role === 'user'" class="billingSection" aria-labelledby="accountBalanceTitle" :aria-busy="balanceLoading">
       <header class="sectionHeader">
         <h3 id="accountBalanceTitle">{{ translate("余额") }}</h3>
-        <el-button :loading="balanceLoading" :disabled="busy || balanceLoading || redeeming" @click="refreshBalance">{{ translate("刷新") }}</el-button>
+        <el-button :loading="balanceLoading" :disabled="busy || balanceLoading || redeeming" @click="refreshBalance()">{{ translate("刷新") }}</el-button>
       </header>
       <el-alert v-if="balanceError" :title="balanceError" type="error" :closable="false" showIcon />
       <form class="redeemForm" @submit.prevent="submitCard">
@@ -30,11 +30,11 @@
           </section>
         </div>
         <section class="transactions" aria-labelledby="accountTransactionsTitle">
-          <h3 id="accountTransactionsTitle">{{ translate("最近账目") }}</h3>
+          <h3 id="accountTransactionsTitle">{{ translate("账单记录") }}</h3>
           <p v-if="!balance.transactions.length" class="emptyText">{{ translate("暂无账目") }}</p>
           <div v-else class="tableScroll">
             <table>
-              <thead><tr><th scope="col">{{ translate("时间") }}</th><th scope="col">{{ translate("类型") }}</th><th scope="col">{{ translate("金额") }}</th><th scope="col">{{ translate("状态") }}</th><th scope="col">{{ translate("说明") }}</th></tr></thead>
+              <thead><tr><th scope="col">{{ translate("时间") }}</th><th scope="col">{{ translate("类型") }}</th><th scope="col">{{ translate("金额") }}</th><th scope="col">{{ translate("状态") }}</th><th scope="col">{{ translate("说明") }}</th><th scope="col">Token</th></tr></thead>
               <tbody>
                 <tr v-for="transaction in balance.transactions" :key="transaction.id">
                   <td class="timeCell">{{ formatTime(transaction.createdAt) }}</td>
@@ -42,9 +42,15 @@
                   <td class="amountCell">{{ formatAmount(transaction) }}</td>
                   <td>{{ transaction.status === 'reserved' ? translate("已预占") : transaction.status === 'released' ? translate("已释放") : translate("已结算") }}</td>
                   <td class="descriptionCell">{{ transaction.label || transaction.note }}</td>
+                  <td>{{ formatBillingTokens(transaction.usage) }}</td>
                 </tr>
               </tbody>
             </table>
+          </div>
+          <div v-if="balancePage > 1 || balance.hasMore" class="billingPagination">
+            <el-button :disabled="busy || balanceLoading || redeeming || balancePage <= 1" @click="refreshBalance(balancePage - 1)">{{ translate("上一页") }}</el-button>
+            <span aria-live="polite">{{ balancePage }}</span>
+            <el-button :disabled="busy || balanceLoading || redeeming || !balance.hasMore" @click="refreshBalance(balancePage + 1)">{{ translate("下一页") }}</el-button>
           </div>
         </section>
       </template>
@@ -65,6 +71,7 @@ import { locale, translate } from "@lumo/i18n/vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ElAlert, ElButton, ElInput, ElMessage, ElSkeleton } from "element-plus";
 import type { BillingSnapshot, BillingTransaction } from "@lumo/multi-tenant-billing/config";
+import { formatBillingTokens } from "@lumo/multi-tenant-billing/config";
 import type { UserRequest } from "./types";
 import "element-plus/es/components/alert/style/css";
 import "element-plus/es/components/button/style/css";
@@ -78,10 +85,11 @@ const props = defineProps<{
   role?: "admin" | "user";
   active: boolean;
   balance: BillingSnapshot | null;
+  balancePage: number;
   balanceLoading: boolean;
   balanceError: string;
   redeeming: boolean;
-  refreshBalance: () => Promise<void>;
+  refreshBalance: (page?: number) => Promise<void>;
   redeemCard: (code: string) => Promise<boolean>;
 }>();
 const emit = defineEmits<{ loggedOut: [] }>();
@@ -274,6 +282,14 @@ onBeforeUnmount(() => controller.abort());
         }
       }
     }
+
+  .billingPagination {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
 
     @media (max-width: 480px) {
       .walletList .walletRow dl { grid-template-columns: minmax(0, 1fr); gap: 12px; }

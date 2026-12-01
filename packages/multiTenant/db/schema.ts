@@ -176,7 +176,7 @@ export type AdminDatabase = {
   getRechargeCard(codeHash: string): Promise<RechargeCard | undefined>;
   getWallets(userId: string): Promise<WalletRecord[]>;
   getBillingRecord(requestId: string): Promise<BillingRecord | undefined>;
-  listBillingRecords(userId: string, limit: number): Promise<BillingRecord[]>;
+  listBillingRecords(userId: string, limit: number, offset?: number): Promise<BillingRecord[]>;
   creditWallet(record: Pick<BillingRecord, "requestId" | "userId" | "currency" | "amountMicros" | "requestHash" | "details" | "createdAt">): Promise<"created" | "duplicate">;
   reserveWallet(record: Pick<BillingRecord, "requestId" | "userId" | "currency" | "reservedMicros" | "requestHash" | "details" | "createdAt">): Promise<"created" | "duplicate" | "insufficient">;
   settleWallet(requestId: string, userId: string, amountMicros: number, usage: Record<string, unknown>, at: number): Promise<boolean>;

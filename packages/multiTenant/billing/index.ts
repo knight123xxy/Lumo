@@ -5,7 +5,7 @@ import type { AdminDatabase, BillingRecord, WalletRecord } from "@lumo/multi-ten
 import { calculateModelPrice } from "@lumo/multi-tenant-models";
 import { modelPriceSchema, modelRouteSchema } from "@lumo/multi-tenant-models/config";
 import type { ModelRoute } from "@lumo/multi-tenant-models/config";
-import { billingCreditSchema, billingCurrencySchema, billingUsageSchema } from "./config";
+import { billingCreditSchema, billingCurrencySchema, billingTokenUsageSchema, billingUsageSchema } from "./config";
 import type { BillingChargeReceipt, BillingCredit, BillingReleaseMetadata, BillingSettlement, BillingSnapshot, BillingUsage } from "./config";
 
 export { billingCreditSchema, billingCurrencySchema, billingUsageSchema } from "./config";
@@ -102,11 +102,13 @@ export function createBilling(dataDirectory: string) {
     await db.initializeBilling();
     return db;
   }
-  async function read(userId: string): Promise<BillingSnapshot> {
+  async function read(userId: string, page?: number): Promise<BillingSnapshot> {
     z.uuid().parse(userId);
+    const pageSize = 20;
     const db = await getDatabase();
     const wallets = db ? (await db.getWallets(userId)).map(storedWallet) : [];
-    const records = db ? (await db.listBillingRecords(userId, 20)).map(storedRecord) : [];
+    const records = db ? (await db.listBillingRecords(userId, pageSize + 1,
+      ((page ?? 1) - 1) * pageSize)).map(storedRecord) : [];
     if (wallets.some(wallet => wallet.userId !== userId) || records.some(record => record.userId !== userId)) {
       fail("计费记录归属不一致，请联系管理员", 503);
     }
@@ -117,16 +119,21 @@ export function createBilling(dataDirectory: string) {
         const reserved = BigInt(wallet?.reservedMicros ?? 0);
         return { currency, balance: amount(balance), reserved: amount(reserved), available: amount(balance - reserved) };
       }),
-      // ACT: 账号页仅展示最近 20 笔；完整账目始终保留在 SQL，不通过裁剪结果清理历史。
-      transactions: records.map(record => ({
-        id: record.requestId, kind: record.kind, status: record.status,
-        // reserved 展示预占额，settled 展示实扣额，released 展示 0；SQL 实扣金额不变。
-        amount: amount(record.status === "reserved" ? record.reservedMicros : record.amountMicros),
-        currency: record.currency, createdAt: record.createdAt,
-        label: typeof record.details.label === "string" ? record.details.label.slice(0, 128) : "",
-        note: typeof record.details.note === "string" ? record.details.note.slice(0, 256)
-          : typeof record.usage?.releaseReason === "string" ? record.usage.releaseReason.slice(0, 256) : "",
-      })),
+      ...(page === undefined ? {} : { hasMore: records.length > pageSize }),
+      transactions: records.slice(0, pageSize).map(record => {
+        const tokens = page !== undefined && record.kind === "model" && record.status === "settled"
+          ? billingTokenUsageSchema.safeParse(record.usage) : undefined;
+        const usage = tokens?.success && Object.keys(tokens.data).length ? tokens.data : undefined;
+        return {
+          id: record.requestId, kind: record.kind, status: record.status,
+          amount: amount(record.status === "reserved" ? record.reservedMicros : record.amountMicros),
+          currency: record.currency, createdAt: record.createdAt,
+          label: typeof record.details.label === "string" ? record.details.label.slice(0, 128) : "",
+          note: typeof record.details.note === "string" ? record.details.note.slice(0, 256)
+            : typeof record.usage?.releaseReason === "string" ? record.usage.releaseReason.slice(0, 256) : "",
+          ...(usage ? { usage } : {}),
+        };
+      }),
     };
   }
   async function ownedRecord(db: AdminDatabase, requestId: string, userId: string) {

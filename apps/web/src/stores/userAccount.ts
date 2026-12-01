@@ -7,6 +7,7 @@ import { currentUser, publicWeb } from "./multiTenant";
 
 const userId = computed(() => desktopAccountUser.value?.id ?? (publicWeb.value && currentUser.value?.role === "user" ? currentUser.value.id : undefined));
 const balance = shallowRef<BillingSnapshot | null>(null);
+const balancePage = ref(1);
 const balanceError = ref("");
 const balanceLoading = ref(false);
 const redeeming = ref(false);
@@ -16,6 +17,7 @@ let redeemRequest: AbortController | undefined;
 function clearExpiredBalance(error: unknown) {
   if (error instanceof Error && "status" in error && error.status === 401) {
     balance.value = null;
+    balancePage.value = 1;
     balanceError.value = error.message;
   }
 }
@@ -32,18 +34,22 @@ watch(userId, () => {
   redeemRequest = undefined;
   redeeming.value = false;
   balance.value = null;
+  balancePage.value = 1;
   balanceError.value = "";
 }, { flush: "sync" });
 
-async function refreshBalance() {
+async function refreshBalance(page = balancePage.value) {
   if (!userId.value || balanceRequest || redeemRequest) return;
   const request = new AbortController();
   balanceRequest = request;
   balanceLoading.value = true;
   balanceError.value = "";
   try {
-    const snapshot = await (desktopAccountUser.value ? desktopAccountRequest : http)<BillingSnapshot>({ method: "GET", url: "/api/multiTenant/user/balance", signal: request.signal });
-    if (balanceRequest === request) balance.value = snapshot;
+    const snapshot = await (desktopAccountUser.value ? desktopAccountRequest : http)<BillingSnapshot>({ method: "GET", url: "/api/multiTenant/user/balance", params: { page }, signal: request.signal });
+    if (balanceRequest === request) {
+      balance.value = snapshot;
+      balancePage.value = page;
+    }
   } catch (error) {
     if (balanceRequest === request) {
       clearExpiredBalance(error);
@@ -68,6 +74,7 @@ async function redeemCard(code: string) {
     const snapshot = await (desktopAccountUser.value ? desktopAccountRequest : http)<BillingSnapshot>({ method: "POST", url: "/api/multiTenant/user/redeemCard", data: { code }, signal: request.signal });
     if (redeemRequest !== request) return false;
     balance.value = snapshot;
+    balancePage.value = 1;
     balanceError.value = "";
     return true;
   } catch (error) {
@@ -78,9 +85,9 @@ async function redeemCard(code: string) {
     if (redeemRequest === request) {
       redeemRequest = undefined;
       redeeming.value = false;
-      if (interruptedRefresh && !balance.value) void refreshBalance();
+      if (balance.value && balance.value.hasMore === undefined || interruptedRefresh && !balance.value) void refreshBalance();
     }
   }
 }
 
-export const userAccount = { balance, balanceError, balanceLoading, redeeming, refreshBalance, redeemCard };
+export const userAccount = { balance, balancePage, balanceError, balanceLoading, redeeming, refreshBalance, redeemCard };

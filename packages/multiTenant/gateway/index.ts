@@ -360,7 +360,7 @@ export function createModelGateway<Upstreams extends ModelMap, Catalogs extends 
       catch (cause) { throw runFailure(cause, { status: "held" }); }
       return { value: result.value, billing: settlement };
     },
-    readBalance(userId: string) { return billingAccess(() => billing.read(userId)); },
+    readBalance(userId: string, page?: number) { return billingAccess(() => billing.read(userId, page)); },
     issueCard(amount: string) { return billingAccess(() => billing.issueCard(amount)); },
     redeemCard(userId: string, code: string) { return billingAccess(() => billing.redeemCard(userId, code)); },
     credit(input: BillingCredit) { return billingAccess(() => billing.credit(input)); },

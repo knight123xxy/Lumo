@@ -104,7 +104,7 @@
       <div class="balanceContent">
         <header class="balanceHeading">
           <strong>{{ balanceTarget?.userName }}</strong>
-          <el-button :icon="IconRefresh" :loading="balanceLoading" :disabled="balanceLoading || balanceSaving" @click="loadBalance">{{ translate("刷新") }}</el-button>
+          <el-button :icon="IconRefresh" :loading="balanceLoading" :disabled="balanceLoading || balanceSaving" @click="loadBalance()">{{ translate("刷新") }}</el-button>
         </header>
         <el-alert v-if="balanceError" :title="balanceError" type="error" :closable="false" showIcon />
         <div v-loading="balanceLoading" class="walletOverview" :aria-busy="balanceLoading">
@@ -133,19 +133,25 @@
           <el-alert v-if="creditError" :title="creditError" type="error" :closable="false" showIcon />
         </section>
         <section v-if="balanceSnapshot" class="transactionsSection" aria-labelledby="adminTransactionsTitle">
-          <h3 id="adminTransactionsTitle">{{ translate("最近 20 笔账目") }}</h3>
+          <h3 id="adminTransactionsTitle">{{ translate("账单记录") }}</h3>
           <el-table :data="balanceSnapshot.transactions" rowKey="id" :emptyText="translate('暂无账目')">
             <el-table-column :label="translate('时间')" minWidth="160"><template #default="{ row }">{{ formatTime(row.createdAt) }}</template></el-table-column>
             <el-table-column :label="translate('类型')" width="100"><template #default="{ row }">{{ row.kind === 'credit' ? translate("增加余额") : translate("模型扣费") }}</template></el-table-column>
             <el-table-column :label="translate('金额')" minWidth="150"><template #default="{ row }"><span class="moneyText">{{ `${row.kind === 'credit' ? '+' : row.status === 'settled' && !/^0(?:\.0+)?$/.test(row.amount) ? '-' : ''}${row.amount} ${row.currency}` }}</span></template></el-table-column>
             <el-table-column :label="translate('状态')" width="100"><template #default="{ row }">{{ transactionStatus(row.status) }}</template></el-table-column>
             <el-table-column :label="translate('说明')" minWidth="180"><template #default="{ row }">{{ row.note || row.label }}</template></el-table-column>
+            <el-table-column label="Token" minWidth="190"><template #default="{ row }">{{ formatBillingTokens(row.usage) }}</template></el-table-column>
             <el-table-column :label="translate('操作')" width="120" align="right">
               <template #default="{ row }">
                 <el-button v-if="row.kind === 'model' && row.status === 'reserved'" class="releaseButton" link type="warning" :loading="releaseTargetId === row.id" :disabled="mutationBusy" @click="releaseReservation(row as BillingTransaction)">{{ translate("释放预占") }}</el-button>
               </template>
             </el-table-column>
           </el-table>
+          <div v-if="balancePage > 1 || balanceSnapshot.hasMore" class="billingPagination">
+            <el-button :disabled="balanceLoading || mutationBusy || balancePage <= 1" @click="loadBalance(balancePage - 1)">{{ translate("上一页") }}</el-button>
+            <span aria-live="polite">{{ balancePage }}</span>
+            <el-button :disabled="balanceLoading || mutationBusy || !balanceSnapshot.hasMore" @click="loadBalance(balancePage + 1)">{{ translate("下一页") }}</el-button>
+          </div>
           <el-alert v-if="releaseError" :title="releaseError" type="error" :closable="false" showIcon />
         </section>
       </div>
@@ -162,6 +168,7 @@ import { locale, t, translate } from "@lumo/i18n/vue";
 import { computed, h, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { IconPlus, IconRefresh, IconSearch } from "@tabler/icons-vue";
 import { ElAlert, ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag, vLoading, type InputInstance } from "element-plus";
+import { formatBillingTokens } from "@lumo/multi-tenant-billing/config";
 import type { AdminRequest } from "../types";
 import { billingCreditSchema, type BillingCredit, type BillingCurrency, type BillingSnapshot, type BillingTransaction } from "@lumo/multi-tenant-billing/config";
 import "element-plus/es/components/alert/style/css";
@@ -208,6 +215,7 @@ const formError = ref("");
 const stateTargetId = ref<string | null>(null);
 const balanceVisible = ref(false);
 const balanceTarget = shallowRef<Pick<UserItem, "id" | "userName"> | null>(null);
+const balancePage = ref(1);
 const balanceSnapshot = shallowRef<BillingSnapshot | null>(null);
 const balanceLoading = ref(false);
 const balanceError = ref("");
@@ -322,6 +330,7 @@ function clearBalance() {
   balanceRequest = undefined;
   balanceTarget.value = null;
   balanceSnapshot.value = null;
+  balancePage.value = 1;
   balanceLoading.value = false;
   balanceError.value = "";
   creditCurrency.value = "CNY";
@@ -344,7 +353,7 @@ function openBalance(user: UserItem) {
   void loadBalance();
 }
 
-async function loadBalance() {
+async function loadBalance(page = balancePage.value) {
   if (!balanceVisible.value || !balanceTarget.value || balanceSaving.value) return;
   const targetId = balanceTarget.value.id;
   balanceRequest?.abort();
@@ -354,9 +363,12 @@ async function loadBalance() {
   balanceError.value = "";
   try {
     const result = await props.request<BillingSnapshot>({
-      method: "GET", url: "/api/multiTenant/billing/user", params: { userId: targetId }, signal: request.signal,
+      method: "GET", url: "/api/multiTenant/billing/user", params: { userId: targetId, page }, signal: request.signal,
     });
-    if (!disposed && !request.signal.aborted && balanceRequest === request && balanceTarget.value?.id === targetId) balanceSnapshot.value = result;
+    if (!disposed && !request.signal.aborted && balanceRequest === request && balanceTarget.value?.id === targetId) {
+      balanceSnapshot.value = result;
+      balancePage.value = page;
+    }
   } catch (cause) {
     if (!disposed && !request.signal.aborted && balanceRequest === request) balanceError.value = errorMessage(cause, translate("读取余额失败，请重试"));
   } finally { if (balanceRequest === request) balanceLoading.value = false; }
@@ -379,12 +391,15 @@ async function saveCredit() {
   creditRequest = request;
   creditSaving.value = true;
   creditError.value = "";
+  let refresh = false;
   try {
     const result = await props.request<BillingSnapshot>({
       method: "POST", url: "/api/multiTenant/billing/credit", data: parsed.data, signal: request.signal,
     });
     if (disposed || request.signal.aborted) return;
     balanceSnapshot.value = result;
+    balancePage.value = 1;
+    refresh = true;
     pendingCredit.value = null;
     creditAmount.value = "";
     creditNote.value = "";
@@ -392,7 +407,13 @@ async function saveCredit() {
     ElMessage.success(translate("余额已增加"));
   } catch (cause) {
     if (!disposed && !request.signal.aborted) creditError.value = errorMessage(cause, translate("增加余额失败，请重试"));
-  } finally { if (creditRequest === request) { creditRequest = undefined; creditSaving.value = false; } }
+  } finally {
+    if (creditRequest === request) {
+      creditRequest = undefined;
+      creditSaving.value = false;
+      if (refresh) void loadBalance(1);
+    }
+  }
 }
 
 async function releaseReservation(transaction: BillingTransaction) {
@@ -403,6 +424,7 @@ async function releaseReservation(transaction: BillingTransaction) {
   releaseRequest = request;
   releaseTargetId.value = requestId;
   releaseError.value = "";
+  let refresh = false;
   try {
     const { value } = await ElMessageBox.prompt(({ close }) => {
       closeReleasePrompt = close;
@@ -421,13 +443,19 @@ async function releaseReservation(transaction: BillingTransaction) {
     });
     if (disposed || request.signal.aborted || balanceTarget.value?.id !== userId) return;
     balanceSnapshot.value = result.snapshot;
+    balancePage.value = 1;
+    refresh = true;
     releaseReasons.delete(requestId);
     ElMessage.success(result.released ? translate("预占已释放") : translate("该预占已结束，请查看最新账目"));
   } catch (cause) {
     if (!disposed && !request.signal.aborted && cause !== "cancel" && cause !== "close") releaseError.value = errorMessage(cause, translate("释放预占失败，请重试"));
   } finally {
     closeReleasePrompt = undefined;
-    if (releaseRequest === request) { releaseRequest = undefined; releaseTargetId.value = null; }
+    if (releaseRequest === request) {
+      releaseRequest = undefined;
+      releaseTargetId.value = null;
+      if (refresh) void loadBalance(1);
+    }
   }
 }
 
@@ -756,6 +784,14 @@ onBeforeUnmount(() => {
       :deep(.el-form-item__error) { position: static; padding-top: 6px; line-height: 1.5; overflow-wrap: anywhere; }
     }
   }
+  .billingPagination {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+
   .transactionsSection {
     min-width: 0;
 

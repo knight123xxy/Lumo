@@ -141,11 +141,11 @@ export function connectSqlite(file: string): AdminDatabase {
         throw error;
       }
     },
-    async listBillingRecords(userId, limit) {
+    async listBillingRecords(userId, limit, offset = 0) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Object.assign(new Error("账单数量必须为 1 到 100"), { status: 400 });
       try {
         return db.select().from(sqliteBillingLedger).where(eq(sqliteBillingLedger.userId, userId))
-          .orderBy(desc(sqliteBillingLedger.createdAt), desc(sqliteBillingLedger.requestId)).limit(limit).all();
+          .orderBy(desc(sqliteBillingLedger.createdAt), desc(sqliteBillingLedger.requestId)).limit(limit).offset(offset).all();
       } catch (error) {
         const failure = error as { message?: string; cause?: { message?: string } };
         if ((failure.cause?.message ?? failure.message) === "no such table: multiTenantBillingLedger") return [];
