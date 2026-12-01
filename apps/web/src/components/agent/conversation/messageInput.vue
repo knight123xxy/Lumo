@@ -101,6 +101,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef
 import { IconArrowUp, IconAt, IconMicrophone, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
 import { ElMessage } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
+import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
 import type { AgentContext, AgentMention, AgentStats } from "@lumo/server/agent/types";
 import type { CanvasContext } from "@lumo/tool-canvas/runtime";
 import modelPopover from "@/components/modelPopover.vue";
@@ -535,7 +536,8 @@ function addAttachments(files: File[]) {
   if (running.value) return ElMessage.warning("生成期间仅支持发送文字，请在本轮完成后添加附件");
   for (const file of files) {
     const readableMimeType = getReadableFileMimeType(file.name, file.type);
-    const mimeType = readableMimeType ?? file.type.split(";")[0]!.trim().toLowerCase();
+    // 有些系统给不出 flac 等音频的 MIME（空或 octet-stream），按扩展名推断一次。
+    const mimeType = readableMimeType ?? getMediaMimeType({ name: file.name, type: file.type });
     if (!readableMimeType && !/^(image|video|audio)\//.test(mimeType)) {
       ElMessage.warning("只支持图片、视频、音频和受支持的文本或文档文件");
       continue;
