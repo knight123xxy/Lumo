@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { basename, extname } from "node:path";
-import { mkdir, readFile, rename, stat, unlink, writeAtomic } from "@lumo/file";
+import { mkdir, readdir, readFile, rename, stat, unlink, writeAtomic } from "@lumo/file";
 import { renderLyricPreview, type LyricStyle } from "./render";
 import { z } from "zod";
 import type { Request, Response } from "express";
@@ -204,7 +204,8 @@ async function publishVersion(workspace: string, input: Omit<Version, "versionId
 
 const analyzeSchema = z.strictObject({
   directory: z.string().min(1).max(4096),
-  audioPath: z.string().min(1).max(1024),
+  // 不传音频路径时自动在项目内查找，避免让用户提供路径。
+  audioPath: z.string().min(1).max(1024).optional(),
   lrcPath: z.string().min(1).max(1024).optional(),
   timedLyrics: manualLyrics.optional(),
   range: z.strictObject({ startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() }).optional(),
@@ -271,9 +272,33 @@ async function detectChorusRange(ffmpeg: string, audioPath: string, durationMs: 
 
 export const analyzeSongSchema = analyzeSchema.omit({ directory: true });
 
+// 在项目里递归找音频文件，供未显式指定路径时自动选用。
+async function findProjectAudio(workspace: string, signal?: AbortSignal) {
+  const found: { path: string; name: string }[] = [];
+  async function walk(relative: string, depth: number) {
+    if (depth > 3 || found.length >= 50) return;
+    signal?.throwIfAborted();
+    const directory = await resolveWorkspacePath(workspace, relative).catch(() => undefined);
+    if (!directory) return;
+    const entries = await readdir(directory.path, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
+      const child = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) { await walk(child, depth + 1); continue; }
+      if (audioExtensions.has(extname(entry.name).toLowerCase())) found.push({ path: child, name: entry.name });
+    }
+  }
+  await walk("assets", 0);
+  return found.sort((a, b) => a.path.localeCompare(b.path));
+}
+
 export async function analyzeSong(workspace: string, input: z.infer<typeof analyzeSongSchema>, cancel?: AbortSignal) {
   cancel?.throwIfAborted();
-  const audio = await resolveWorkspacePath(workspace, input.audioPath);
+  // 没给路径就自动在项目里找；多首时优先 assets/chat（用户刚上传的）最新那首。
+  const autoAudio = input.audioPath ? undefined : await findProjectAudio(workspace, cancel);
+  const audioPath = input.audioPath ?? autoAudio?.[0]?.path;
+  if (!audioPath) throw Object.assign(new Error("项目里还没有音频，请先在歌词 MV 节点里上传歌曲，或把歌曲拖进对话框"), { status: 400 });
+  const audio = await resolveWorkspacePath(workspace, audioPath);
   const info = await stat(audio.path);
   if (!audioExtensions.has(extname(audio.path).toLowerCase()) || !info.isFile() || !info.size) {
     throw Object.assign(new Error("请选择项目内有效的歌曲文件"), { status: 400 });
@@ -319,7 +344,7 @@ export async function analyzeSong(workspace: string, input: z.infer<typeof analy
     throw Object.assign(new Error("选段必须在歌曲时长内，结束时间须晚于开始时间"), { status: 400 });
   }
   return {
-    audioPath: input.audioPath, lrcPath: input.lrcPath, durationMs, range,
+    audioPath, lrcPath: input.lrcPath, durationMs, range,
     rangeSource: input.range ? "custom" : "suggested",
     lyricsStatus: lyrics ? "timed" : "missing",
     offsetMs: lyrics?.offsetMs ?? 0, cues: lyrics?.cues ?? [],

@@ -176,7 +176,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
   const tools: ToolDefinition[] = [];
   tools.push({
     name: "analyzeLyricMvSong", label: "分析歌词 MV 歌曲",
-    description: "读取当前项目内歌曲的时长与可选 LRC 时间轴，或校验指定选段。输入项目内音频和 LRC 相对路径。时间单位为原曲毫秒。没有 LRC 时提示用户补充歌词或时间码。",
+    description: "读取当前项目内歌曲的时长与可选 LRC 时间轴，或校验指定选段。audioPath 和 lrcPath 都可省略：省略时自动使用项目里的音频。项目里没有音频时，请用户把歌曲拖进对话框或点歌词 MV 节点的上传按钮，不要向用户索要文件路径。时间单位为原曲毫秒。没有 LRC 时提示用户补充歌词或时间码。",
     parameters: z.toJSONSchema(analyzeSongSchema),
     async execute(_id, input, signal) {
       const result = await analyzeSong(cwd, analyzeSongSchema.parse(input), signal);
@@ -185,7 +185,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
   });
   tools.push({
     name: "proposeLyricMvPlans", label: "生成歌词 MV 创意方案",
-    description: "根据用户已确认的原曲毫秒选段返回四个内置创意方案。输入当前项目内的音频和可选 LRC 相对路径。可指定一个预设风格，或用 round 轮换处理方式。返回共同歌词示例和各案的 style、treatment，供用户选案。",
+    description: "根据用户已确认的原曲毫秒选段返回四个内置创意方案。音频与歌词路径可省略，省略时自动使用项目里的音频；不要向用户索要路径。指定 style 时返回该风格的全部表现方式，用于第二轮比选。返回共同歌词示例和各案的 style、treatment，供用户选案。",
     parameters: z.toJSONSchema(proposeSongSchema),
     async execute(_id, input, signal) {
       const result = await proposeSong(cwd, proposeSongSchema.parse(input), signal);
