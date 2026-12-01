@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { basename, extname } from "node:path";
 import { mkdir, readdir, readFile, rename, stat, unlink, writeAtomic } from "@lumo/file";
 import { renderLyricPreview, type LyricStyle } from "./render";
+import { frameAt, renderFrameRate, renderPlanSchema } from "@/utils/filmWorkflow/renderPlan";
 import { z } from "zod";
 import type { Request, Response } from "express";
 import { success } from "@/lib/responseFormat";
@@ -36,6 +37,7 @@ function buildScenes(cues: { startMs: number; endMs: number; text: string }[], s
 
 const timeRange = z.strictObject({ startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() });
 const manualLyrics = z.array(timeRange.extend({ text: z.string().trim().min(1).max(2000) })).min(1).max(200);
+const lyricScene = timeRange.extend({ id: z.string(), sourceStartMs: z.number().int().nonnegative(), sourceEndMs: z.number().int().positive(), text: z.string() });
 const savedVersion = z.object({
   timedLyrics: manualLyrics.optional(),
   versionId: z.uuid(), audioPath: z.string().min(1), lrcPath: z.string().optional(),
@@ -43,7 +45,9 @@ const savedVersion = z.object({
   durationMs: z.number().int().positive(), style: z.enum(["pixel", "paper", "editorial", "neon"]),
   treatment: z.number().int().min(0).max(3), parentVersionId: z.uuid().optional(),
   kind: z.enum(["preview", "export"]).optional(),
-  scenes: z.array(timeRange.extend({ id: z.string(), sourceStartMs: z.number().int().nonnegative(), sourceEndMs: z.number().int().positive(), text: z.string() })).min(1),
+  scenes: z.array(lyricScene).min(1),
+  selectionScenes: z.array(lyricScene).min(1).optional(),
+  renderPlan: renderPlanSchema.optional(),
 });
 type Version = z.infer<typeof savedVersion>;
 
@@ -85,8 +89,10 @@ export async function renderSongSceneEdit(workspace: string, { versionId, sceneI
   if (!source.scenes.some(scene => scene.id === sceneId)) {
     throw Object.assign(new Error("歌词场景不存在"), { status: 404 });
   }
-  const scenes = source.scenes.map(scene => scene.id === sceneId ? { ...scene, text } : scene);
-  return publishVersion(workspace, { ...source, parentVersionId: versionId, scenes }, source.kind ?? "preview", signal);
+  const update = (scene: z.infer<typeof lyricScene>) => scene.id === sceneId ? { ...scene, text } : scene;
+  return publishVersion(workspace, {
+    ...source, parentVersionId: versionId, scenes: source.scenes.map(update), selectionScenes: source.selectionScenes?.map(update),
+  }, source.kind ?? "preview", signal);
 }
 
 export const exportFields = versionFields.shape;
@@ -102,13 +108,16 @@ export async function renderSongExport(workspace: string, versionId: string, sig
   signal?.throwIfAborted();
   const source = await readVersion(workspace, versionId);
   const { range, selection, scenes } = source;
-  const analysis = await analyzeSong(workspace, { audioPath: source.audioPath, lrcPath: source.lrcPath, timedLyrics: source.timedLyrics, range: selection }, signal);
-  const tail = buildScenes(analysis.cues, range.endMs, selection.endMs).map(scene => ({
-    ...scene, startMs: scene.sourceStartMs - selection.startMs, endMs: scene.sourceEndMs - selection.startMs,
-  }));
+  let selectionScenes = source.selectionScenes;
+  if (!selectionScenes) {
+    const analysis = await analyzeSong(workspace, { audioPath: source.audioPath, lrcPath: source.lrcPath, timedLyrics: source.timedLyrics, range: selection }, signal);
+    selectionScenes = [...scenes, ...buildScenes(analysis.cues, range.endMs, selection.endMs).map(scene => ({
+      ...scene, startMs: scene.sourceStartMs - selection.startMs, endMs: scene.sourceEndMs - selection.startMs,
+    }))];
+  }
   return publishVersion(workspace, {
     ...source, range: selection, durationMs: selection.endMs - selection.startMs, parentVersionId: versionId,
-    scenes: [...scenes, ...tail],
+    scenes: selectionScenes, selectionScenes,
   }, "export", signal);
 }
 
@@ -123,10 +132,14 @@ export async function renderSongPreview(workspace: string, input: z.infer<typeof
   const analysis = await analyzeSong(workspace, input, signal);
   const startMs = analysis.range.startMs;
   const endMs = Math.min(analysis.range.endMs, startMs + 12_000);
+  const scenes = buildScenes(analysis.cues, startMs, endMs);
   return publishVersion(workspace, {
     audioPath: analysis.audioPath, lrcPath: analysis.lrcPath, timedLyrics: input.timedLyrics,
     range: { startMs, endMs }, selection: analysis.range, durationMs: endMs - startMs,
-    style: input.style, treatment: input.treatment, scenes: buildScenes(analysis.cues, startMs, endMs),
+    style: input.style, treatment: input.treatment, scenes,
+    selectionScenes: [...scenes, ...buildScenes(analysis.cues, endMs, analysis.range.endMs).map(scene => ({
+      ...scene, startMs: scene.sourceStartMs - startMs, endMs: scene.sourceEndMs - startMs,
+    }))],
   }, "preview", signal);
 }
 
@@ -140,6 +153,27 @@ async function respondWithVersion(res: Response, render: (signal: AbortSignal) =
   } finally {
     res.off("close", cancel);
   }
+}
+
+function buildLyricRenderPlan(input: Pick<Version, "range" | "scenes" | "audioPath" | "style" | "treatment">, versionId: string, output: string) {
+  const { startMs, endMs } = input.range;
+  const durationFrames = frameAt(endMs - startMs);
+  const scenes = input.scenes.map(scene => ({
+    ...scene, fromFrame: frameAt(scene.sourceStartMs - startMs), toFrame: frameAt(scene.sourceEndMs - startMs),
+  })).filter(scene => scene.fromFrame < scene.toFrame);
+  return renderPlanSchema.parse({
+    schemaVersion: 1, versionId, source: "lyricMv", fps: renderFrameRate, width: 1920, height: 1080, durationFrames,
+    video: scenes.map(({ id, fromFrame, toFrame, text }) => ({
+      sceneId: id, fromFrame, toFrame,
+      sceneRevision: createHash("sha256").update(JSON.stringify([input.style, input.treatment, text])).digest("hex"),
+      status: "ready", asset: { path: output, sourceInFrame: fromFrame },
+    })),
+    subtitles: scenes.filter(scene => scene.text).map(({ id, fromFrame, toFrame, text }) => ({
+      sceneId: id, fromFrame, toFrame, text, presentation: "burnedIn",
+    })),
+    audio: [{ fromFrame: 0, toFrame: durationFrames, path: input.audioPath, role: "music", sourceInMs: startMs }],
+    output: { container: "mp4", videoCodec: "h264", audioCodec: "aac" },
+  });
 }
 
 async function publishVersion(workspace: string, input: Omit<Version, "versionId" | "output" | "projectPath">, kind: "preview" | "export", cancel?: AbortSignal): Promise<Version> {
@@ -162,9 +196,9 @@ async function publishVersion(workspace: string, input: Omit<Version, "versionId
     const output = `lyricMv/${kind}-${versionId}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
     pending = (await resolveWorkspacePath(workspace, `lyricMv/pending-${versionId}.mp4`)).path;
-    await renderLyricPreview({ executable: ffmpeg, audio: audio.path, output: pending, startMs, endMs,
-      style: input.style, treatment: input.treatment,
-      cues: input.scenes.map(scene => ({ startMs: scene.sourceStartMs, endMs: scene.sourceEndMs, text: scene.text })), signal,
+    const renderPlan = buildLyricRenderPlan(input, versionId, output);
+    await renderLyricPreview({ executable: ffmpeg, audio: audio.path, output: pending, durationMs: endMs - startMs, plan: renderPlan,
+      style: input.style, treatment: input.treatment, signal,
       async sceneImage(key, capture) {
         const digest = createHash("sha256").update(key).digest("hex");
         const { path } = await resolveWorkspacePath(workspace, `lyricMv/sceneImages/${digest}.png`);
@@ -184,7 +218,7 @@ async function publishVersion(workspace: string, input: Omit<Version, "versionId
     signal.throwIfAborted();
     const projectPath = versionPath(versionId);
     const manifest = await resolveWorkspacePath(workspace, projectPath);
-    const version = { ...input, kind, versionId, output, projectPath };
+    const version = { ...input, kind, versionId, output, projectPath, renderPlan };
     await rename(pending, target.path);
     pending = undefined;
     await writeAtomic(manifest.path, JSON.stringify(version, null, 2));
