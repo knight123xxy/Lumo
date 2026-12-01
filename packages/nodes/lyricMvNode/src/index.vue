@@ -403,6 +403,19 @@ nodeTools.register({
 });
 
 nodeTools.register({
+  name: "getLyricMvSelection",
+  description: "只读查询节点上用户在两轮样品中实际选中的方案和当前选段。准备生成确认卡片前读取。selection 为空时等待用户在节点点选。",
+  parameters: z.strictObject({}),
+  execute(_args, { signal }) {
+    signal?.throwIfAborted();
+    const plan = activePlan.value;
+    return { song: audioSummary.value, range: { ...range.value }, selection: plan ? {
+      style: plan.style, styleName: plan.name, treatment: plan.treatment, treatmentName: plan.description,
+    } : null };
+  },
+});
+
+nodeTools.register({
   name: "pickLyricMvPlan",
   description: "按用户选定的风格与表现方式生成完整预览。style 取 pixel/paper/editorial/neon，treatment 为 0–3。",
   parameters: z.strictObject({
