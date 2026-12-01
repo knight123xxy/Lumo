@@ -351,7 +351,7 @@ const destinations = [
 ];
 const promptDestination = ref<"canvas" | "timeline">("canvas");
 // ACT: 算力渠道露出。地址为空时整块标识不渲染，避免出现指向无效链接的入口。
-const computePortalUrl = import.meta.env.VITE_COMPUTE_PORTAL_URL?.trim() || "https://suanlihui.com";
+const computePortalUrl = import.meta.env.VITE_COMPUTE_PORTAL_URL?.trim() || "https://api.ideamine.cn/";
 const heroModelLabel = computed(() => {
   const key = getDefaultModelKey("text", modelChoices.value);
   return modelChoices.value.find(model => model.value === key)?.label ?? "";
