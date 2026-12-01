@@ -345,6 +345,15 @@ export async function resumeShots(req: Request, res: Response) {
   const workspace = await resolveWorkspace(req, directory);
   const initial = await readDocument(workspace);
   assertConfirmedSample(initial, output);
+  const revision = proposalRevision(initial);
+  async function readCurrentBatch() {
+    const document = await readDocument(workspace);
+    assertConfirmedSample(document, output);
+    if (proposalRevision(document) !== revision) {
+      throw Object.assign(new Error("创作方案已更新，请重新发起制作"), { status: 409 });
+    }
+    return document;
+  }
   const controller = new AbortController();
   const cancel = () => { if (!res.writableFinished) controller.abort(); };
   res.once("close", cancel);
@@ -353,11 +362,7 @@ export async function resumeShots(req: Request, res: Response) {
     const rendered: string[] = [];
     for (const shot of [...initial.shots].sort((a, b) => a.startMs - b.startMs)) {
       controller.signal.throwIfAborted();
-      const document = await readDocument(workspace);
-      assertConfirmedSample(document, output);
-      if (JSON.stringify(document.shots) !== JSON.stringify(initial.shots)) {
-        throw Object.assign(new Error("镜头方案已更新，请重新发起制作"), { status: 409 });
-      }
+      const document = await readCurrentBatch();
       const ready = [...document.renders].reverse().find(item => item.shotId === shot.id);
       if (ready?.status === "ready" && ready.output && ready.durationMs === shot.endMs - shot.startMs
         && (ready.ratio ?? "16:9") === document.plan.ratio) {
@@ -370,6 +375,7 @@ export async function resumeShots(req: Request, res: Response) {
       await renderAndSaveShot(workspace, document, shot, controller.signal);
       rendered.push(shot.id);
     }
+    await readCurrentBatch();
     res.set("Cache-Control", "no-store").json(success({ reused, rendered }));
   } finally {
     res.off("close", cancel);
