@@ -402,6 +402,11 @@ nodeTools.register({
   },
 });
 
+let previewReview: { token: string; input: string } | undefined;
+function previewReviewInput() {
+  return JSON.stringify({ source: source.value, range: range.value, plan: activePlan.value });
+}
+
 nodeTools.register({
   name: "getLyricMvSelection",
   description: "只读查询节点上用户在两轮样品中实际选中的方案和当前选段。准备生成确认卡片前读取。selection 为空时等待用户在节点点选。",
@@ -409,7 +414,9 @@ nodeTools.register({
   execute(_args, { signal }) {
     signal?.throwIfAborted();
     const plan = activePlan.value;
-    return { song: audioSummary.value, range: { ...range.value }, selection: plan ? {
+    const reviewToken = plan && !busy.value ? crypto.randomUUID() : undefined;
+    previewReview = reviewToken ? { token: reviewToken, input: previewReviewInput() } : undefined;
+    return { song: audioSummary.value, range: { ...range.value }, reviewToken, selection: reviewToken && plan ? {
       style: plan.style, styleName: plan.name, treatment: plan.treatment, treatmentName: plan.description,
     } : null };
   },
@@ -421,14 +428,19 @@ nodeTools.register({
   parameters: z.strictObject({
     style: z.enum(["pixel", "paper", "editorial", "neon"]),
     treatment: z.number().int().min(0).max(3),
+    reviewToken: z.uuid(),
   }),
-  async execute({ style, treatment }, { signal }) {
+  async execute({ style, treatment, reviewToken }, { signal }) {
     signal?.throwIfAborted();
     if (!analysis.value) throw new Error("请先调用 prepareLyricMv 分析歌曲");
     if (busy.value) throw new Error("节点正在处理，请稍后重试");
     if (activePlan.value?.style !== style || activePlan.value.treatment !== treatment) {
       throw new Error("请先在画布完成两轮样品选择，并使用用户选中的方案");
     }
+    if (previewReview?.token !== reviewToken || previewReview.input !== previewReviewInput()) {
+      throw new Error("预览内容已变化，请重新读取选段和方案后确认");
+    }
+    previewReview = undefined;
     rendering.value = true;
     try {
       const preview = await request<Version>("preview", { ...source.value, range: range.value, style, treatment }, signal);
