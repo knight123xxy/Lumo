@@ -77,13 +77,21 @@ export async function confirmProposal(req: Request, res: Response) {
       throw Object.assign(new Error("请读取并审阅当前完整方案后再确认"), { status: 409 });
     }
     try {
-      validateShots(current.shots, current.plan.durationMs);
+      validateShots(current.shots, current.plan.durationMs, true);
       assertNarrationGrounding(current.script, current.facts, current.sources);
       const lines = new Set(current.script.map(line => line.id));
-      if (lines.size !== current.script.length || new Set(current.shots.map(shot => shot.id)).size !== current.shots.length
-        || current.shots.some(shot => shot.lineIds.some(id => !lines.has(id)))) {
-        throw new Error("镜头或脚本编号重复，或镜头引用了不存在的脚本");
+      if (lines.size !== current.script.length || new Set(current.shots.map(shot => shot.id)).size !== current.shots.length) {
+        throw new Error("镜头或脚本编号重复");
       }
+      const usedLines = new Set<string>();
+      for (const shot of current.shots) {
+        for (const id of shot.lineIds) {
+          if (!lines.has(id)) throw new Error(`镜头 ${shot.id} 引用了不存在的脚本 ${id}`);
+          usedLines.add(id);
+        }
+      }
+      const unused = current.script.find(line => !usedLines.has(line.id));
+      if (unused) throw new Error(`脚本 ${unused.id} 尚未安排镜头`);
     } catch (cause) {
       throw Object.assign(new Error(cause instanceof Error ? cause.message : "创作方案无效", { cause }), { status: 422 });
     }

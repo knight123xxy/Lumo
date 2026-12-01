@@ -9,7 +9,7 @@
 | `styles` | 无 | `styles`，每项包含配色、字体、质感、动效和文字样例。 |
 | `save` | 可选 `plan`、`sources`、`facts`、`script`、`style`、`shots` 和 `stages` | 保存后的工程及 `proposalRevision`。省略字段沿用原值，传入数组会替换对应数组。 |
 | `draftShots` | `styleId` | `style`、`shots`。使用已保存的逐句脚本和目标时长。审阅后用 `save` 保存。 |
-| `confirmProposal` | `proposalRevision` | 工程及确认后的 `confirmedProposal`。提交用户刚审阅的版本号。 |
+| `confirmProposal` | `proposalRevision` | 工程及确认后的 `confirmedProposal`。提交用户刚审阅的版本号。镜头须连续覆盖成片时长，每句脚本须关联至少一镜。 |
 | `renderShot` | `shotId` | `shotId`、`output`、`attempt`。生成样片前先渲染代表镜头。 |
 | `sample` | `shotIds`（1–6 个，按播放顺序传入）、可选 `narrationPaths` | `output`、`shotIds`、`durationMs`。生成新版后需重新确认，工程会清除当前整片引用。 |
 | `confirmSample` | 当前样片的 `output` | 工程，含 `sample.confirmedAt`。 |

@@ -136,14 +136,18 @@ export function emptyWorkflow(): WorkflowDocument {
 }
 
 /** 校验镜头时间轴：按顺序不重叠，且都在成片时长内。 */
-export function validateShots(shots: Shot[], durationMs: number) {
+export function validateShots(shots: Shot[], durationMs: number, continuous = false) {
   const sorted = [...shots].sort((a, b) => a.startMs - b.startMs);
   let cursor = 0;
   for (const shot of sorted) {
     if (shot.startMs < cursor) throw new Error(`镜头 ${shot.id} 与前一个镜头重叠`);
+    if (continuous && shot.startMs > cursor) throw new Error(`镜头 ${shot.id} 前有空档（${cursor}–${shot.startMs} 毫秒）`);
     if (shot.endMs <= shot.startMs) throw new Error(`镜头 ${shot.id} 的结束时间须晚于开始时间`);
     if (shot.endMs > durationMs) throw new Error(`镜头 ${shot.id} 超出成片时长`);
     cursor = shot.endMs;
+  }
+  if (continuous && cursor !== durationMs) {
+    throw new Error(`时间轴末尾有空档（${cursor}–${durationMs} 毫秒）`);
   }
 }
 
