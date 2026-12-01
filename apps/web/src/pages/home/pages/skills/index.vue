@@ -124,7 +124,7 @@
           <button class="heroAdd" type="button" :disabled="disabled" :aria-label="translate('上传素材')" @click="promptFileInput?.click()">
             <icon-plus :size="18" aria-hidden="true" />
           </button>
-          <modelPopover v-model="promptModel" :active="active" :showReasoning="false" :disabled="disabled" class="heroModel" />
+          <modelPopover v-model="promptModel" :active="active" :showReasoning="false" :showDiscount="true" :disabled="disabled" class="heroModel" />
           <span class="heroDestination" role="group" :aria-label="translate('创作落点')">
             <button v-for="item in destinations" :key="item.value" type="button" class="heroDestinationItem"
               :aria-pressed="promptDestination === item.value" :disabled="disabled"

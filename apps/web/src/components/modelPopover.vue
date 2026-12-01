@@ -33,8 +33,8 @@
                 <div class="modelOption">
                   <modelIcon :model="model.modelId" :size="16" />
                   <modelLabel class="modelOptionLabel" :label="modelName(model)" :providerId="showReasoning ? provider.id : undefined" />
-                   <span v-if="!showReasoning && provider.id === 'multiTenant'" class="modelDiscount">
-                     {{ model.discountPercent == null ? translate('未配置') : model.discountPercent === 100 ? translate('原价') : t`${model.discountPercent / 10} 折` }}
+                   <span v-if="showDiscount && provider.id === 'multiTenant'" class="modelDiscount">
+                     {{ discountLabel(model) }}
                    </span>
                 </div>
               </el-option>
@@ -72,12 +72,17 @@ import { getDefaultModelKey } from "./settings/panels/model/defaultModels";
 
 const selectedModel = defineModel<string>({ default: "" });
 const reasoningEffort = defineModel<string>("reasoningEffort", { default: "" });
-const props = withDefaults(defineProps<{ active?: boolean; disabled?: boolean; showReasoning?: boolean }>(), { active: true, disabled: false, showReasoning: true });
+// ACT: 折扣与思考强度分开控制——首页只要折扣，不暴露推理档位。
+const props = withDefaults(defineProps<{ active?: boolean; disabled?: boolean; showReasoning?: boolean; showDiscount?: boolean }>(), { active: true, disabled: false, showReasoning: true, showDiscount: false });
 const visible = ref(false);
 const openSettingsPanel = inject<(id: string) => void>("openSettingsPanel");
 const reasoningId = useId();
 const reasoningLabels: Record<ThinkingLevel, string> = { off: "关闭", minimal: "最小", low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高" };
 const selectedModelChoice = useNodeModelSelection(modelChoices, selectedModel);
+function discountLabel(model: (typeof modelChoices.value)[number]) {
+  if (model.discountPercent == null) return model.priceLabel || "";
+  return model.discountPercent === 100 ? translate("原价") : t`${model.discountPercent / 10} 折`;
+}
 function modelName(model: (typeof modelChoices.value)[number]) {
   if (props.showReasoning) return model.label;
   if (model.displayName) return model.displayName;
