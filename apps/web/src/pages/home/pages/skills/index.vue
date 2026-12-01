@@ -121,7 +121,11 @@
           <button class="heroAdd" type="button" :disabled="disabled" :aria-label="translate('上传素材')" @click="promptFileInput?.click()">
             <icon-plus :size="18" aria-hidden="true" />
           </button>
-          <span v-if="heroModelLabel" class="heroModel"><icon-sparkles :size="14" aria-hidden="true" />{{ heroModelLabel }}</span>
+          <span class="heroDestination" role="group" :aria-label="translate('创作落点')">
+            <button v-for="item in destinations" :key="item.value" type="button" class="heroDestinationItem"
+              :aria-pressed="promptDestination === item.value" :disabled="disabled"
+              @click="promptDestination = item.value">{{ translate(item.label) }}</button>
+          </span>
           <button class="heroSend" type="submit" :disabled="disabled || !promptText.trim()" :aria-label="translate('开始创作')">
             <icon-arrow-up :size="17" aria-hidden="true" />
           </button>
@@ -225,8 +229,6 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { IconArrowUp, IconChevronLeft, IconChevronRight, IconPlus, IconPuzzle, IconSparkles, IconX } from "@tabler/icons-vue";
 import http from "@/lib/http";
-import { modelChoices } from "@/stores/settings";
-import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute } from "vue-router";
 import { caseThemes, productPromoCase, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
@@ -241,7 +243,7 @@ const emit = defineEmits<{
   openTemplate: [item: TemplateStructure, theme?: CaseThemeId];
   copyProjectCase: [];
   startLyricMv: [];
-  startPrompt: [request: { text: string; files: File[] }];
+  startPrompt: [request: { text: string; files: File[]; destination: "canvas" | "timeline" }];
   createProductPromo: [request: { target: "canvas" | "edit" | "example"; title: string; sellingPoint: string; recording?: File }];
 }>();
 
@@ -336,10 +338,12 @@ const promptText = ref("");
 const promptFiles = ref<File[]>([]);
 const promptFileInput = ref<HTMLInputElement>();
 const hovering = ref("");
-const heroModelLabel = computed(() => {
-  const key = getDefaultModelKey("text", modelChoices.value);
-  return modelChoices.value.find(model => model.value === key)?.label ?? "";
-});
+// ACT: 首屏不展示模型名与价格，避免把选型成本暴露在创作入口。
+const destinations = [
+  { value: "canvas" as const, label: "画布" },
+  { value: "timeline" as const, label: "剪辑" },
+];
+const promptDestination = ref<"canvas" | "timeline">("canvas");
 const promptChips = [
   { label: "口播快剪", text: "帮我把这段口播剪快一点：去掉长停顿和口癖，加上逐句字幕，出片前给我确认。" },
   { label: "歌词 MV", text: "我想用一首歌做一支歌词 MV，先帮我分析歌曲并推荐一副歌选段。" },
@@ -362,7 +366,7 @@ function removePromptFile(file: File) {
 function submitPrompt() {
   const text = promptText.value.trim();
   if (props.disabled || !text) return;
-  emit("startPrompt", { text, files: [...promptFiles.value] });
+  emit("startPrompt", { text, files: [...promptFiles.value], destination: promptDestination.value });
   promptText.value = "";
   promptFiles.value = [];
 }
@@ -637,16 +641,29 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     &:disabled { cursor: not-allowed; opacity: .5; }
   }
 
-  .heroModel {
+  .heroDestination {
     display: inline-flex;
-    gap: 5px;
-    align-items: center;
+    gap: 2px;
     margin-left: auto;
-    overflow: hidden;
+    padding: 2px;
+    background: var(--el-fill-color-light);
+    border-radius: 8px;
+  }
+
+  .heroDestinationItem {
+    padding: 3px 11px;
     color: var(--el-text-color-secondary);
+    font: inherit;
     font-size: 12px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    transition: color .16s ease, background .16s ease;
+
+    &[aria-pressed="true"] { color: var(--el-text-color-primary); background: var(--el-bg-color-overlay); }
+    &:hover:not(:disabled):not([aria-pressed="true"]) { color: var(--el-text-color-primary); }
+    &:disabled { cursor: not-allowed; opacity: .5; }
   }
 
   .heroSend {
@@ -790,7 +807,6 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
 
     .heroComposer { padding: 12px 12px 8px; border-radius: 20px; }
     .heroBar { gap: 8px; }
-    .heroModel { display: none; }
     .heroSend { margin-left: auto; }
 
     .heroChips {

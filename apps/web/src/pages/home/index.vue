@@ -136,12 +136,12 @@ function startLyricMv() {
   });
 }
 
-// 首屏提示词：直接把用户这句话交给 Agent，附件随草稿带进工作区。
-function startPrompt({ text, files }: { text: string; files: File[] }) {
-  return createWorkspaceProject("canvas", "agent", async () => text, files);
+// 首屏提示词：用户点了发送即视为已提交，进工作区后直接由 Agent 开始执行，不用再点一次。
+function startPrompt({ text, files, destination }: { text: string; files: File[]; destination: "canvas" | "timeline" }) {
+  return createWorkspaceProject(destination === "timeline" ? "edit" : "canvas", "agent", async () => text, files, true);
 }
 
-async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>, draftFiles?: File[]) {
+async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>, draftFiles?: File[], autoSend = false) {
   if (creating.value || opening.value) return;
   // ACT: 不再让用户先起名——默认「未命名」，进工作区后由 Agent 总结或用户在顶栏改名。
   creating.value = true;
@@ -153,7 +153,18 @@ async function createWorkspaceProject(mode: ProjectMode, destination?: Workspace
     await nextTick();
     await saveSettings();
     if (draftText && !pageLifetime.signal.aborted && workspaceStore.project?.directory === project.directory) {
-      workspaceStore.pendingAgentDraft = { directory: project.directory, mode, text: draftText, ...(draftFiles?.length ? { images: draftFiles } : {}) };
+      if (autoSend) {
+        // ACT: 首屏附件以本地 File 交给输入框再上传，路径留空与会话内选取附件一致。
+        const attachments = draftFiles?.length
+          ? draftFiles.map(file => ({ name: file.name, path: "", mimeType: file.type.split(";")[0]!.trim().toLowerCase(), file }))
+          : undefined;
+        workspaceStore.pendingAgentMessage = {
+          directory: project.directory, prompt: draftText, ...(attachments ? { attachments } : {}),
+          model: getDefaultModelKey("text", modelChoices.value), reasoningEffort: "",
+        };
+      } else {
+        workspaceStore.pendingAgentDraft = { directory: project.directory, mode, text: draftText, ...(draftFiles?.length ? { images: draftFiles } : {}) };
+      }
     }
     await enterWorkspace(destination ?? (mode === "edit" ? "timeline" : "canvas"));
     return true;
