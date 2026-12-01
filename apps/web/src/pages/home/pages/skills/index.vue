@@ -112,6 +112,9 @@
     <p v-if="marketOffline" class="marketOffline">{{ translate('离线，展示随包内容') }}</p>
 
     <section class="homeHero" aria-labelledby="heroTitle">
+      <a v-if="computePortalUrl" class="heroProvider" :href="computePortalUrl" target="_blank" rel="noopener noreferrer">
+        <icon-bolt :size="13" aria-hidden="true" />{{ translate('算力由算力汇提供') }}
+      </a>
       <h1 id="heroTitle">{{ translate('今天想创作什么？') }}</h1>
       <form class="heroComposer" @submit.prevent="submitPrompt">
         <el-input v-model="promptText" class="heroInput" type="textarea" resize="none" :autosize="{ minRows: 2, maxRows: 6 }"
@@ -121,6 +124,7 @@
           <button class="heroAdd" type="button" :disabled="disabled" :aria-label="translate('上传素材')" @click="promptFileInput?.click()">
             <icon-plus :size="18" aria-hidden="true" />
           </button>
+          <span v-if="heroModelLabel" class="heroModel"><icon-sparkles :size="14" aria-hidden="true" />{{ heroModelLabel }}</span>
           <span class="heroDestination" role="group" :aria-label="translate('创作落点')">
             <button v-for="item in destinations" :key="item.value" type="button" class="heroDestinationItem"
               :aria-pressed="promptDestination === item.value" :disabled="disabled"
@@ -227,8 +231,10 @@
 import { computed, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
-import { IconArrowUp, IconChevronLeft, IconChevronRight, IconPlus, IconPuzzle, IconSparkles, IconX } from "@tabler/icons-vue";
+import { IconArrowUp, IconBolt, IconChevronLeft, IconChevronRight, IconPlus, IconPuzzle, IconSparkles, IconX } from "@tabler/icons-vue";
 import http from "@/lib/http";
+import { modelChoices } from "@/stores/settings";
+import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute } from "vue-router";
 import { caseThemes, productPromoCase, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
@@ -344,6 +350,12 @@ const destinations = [
   { value: "timeline" as const, label: "剪辑" },
 ];
 const promptDestination = ref<"canvas" | "timeline">("canvas");
+// ACT: 算力渠道露出。地址为空时整块标识不渲染，避免出现指向无效链接的入口。
+const computePortalUrl = import.meta.env.VITE_COMPUTE_PORTAL_URL?.trim() || "https://suanlihui.com";
+const heroModelLabel = computed(() => {
+  const key = getDefaultModelKey("text", modelChoices.value);
+  return modelChoices.value.find(model => model.value === key)?.label ?? "";
+});
 const promptChips = [
   { label: "口播快剪", text: "帮我把这段口播剪快一点：去掉长停顿和口癖，加上逐句字幕，出片前给我确认。" },
   { label: "歌词 MV", text: "我想用一首歌做一支歌词 MV，先帮我分析歌曲并推荐一副歌选段。" },
@@ -576,6 +588,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
 
   // ---------- 首屏提示词 ----------
   .homeHero {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -639,6 +652,36 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
 
     &:hover:not(:disabled) { color: var(--el-text-color-primary); border-color: var(--el-border-color-darker); }
     &:disabled { cursor: not-allowed; opacity: .5; }
+  }
+
+  .heroModel {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    overflow: hidden;
+    max-width: 40%;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .heroProvider {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    padding: 4px 9px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    text-decoration: none;
+    background: var(--el-fill-color-light);
+    border-radius: 999px;
+    transition: color .16s ease;
+
+    &:hover { color: var(--el-color-primary); }
   }
 
   .heroDestination {
