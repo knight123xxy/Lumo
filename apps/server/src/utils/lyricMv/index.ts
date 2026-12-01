@@ -272,6 +272,20 @@ async function detectChorusRange(ffmpeg: string, audioPath: string, durationMs: 
 
 export const analyzeSongSchema = analyzeSchema.omit({ directory: true });
 
+// 找与音频同名的 .lrc；没有就退到项目里第一个 LRC。
+async function findCompanionLrc(workspace: string, audioPath: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const sameName = `${audioPath.replace(/\.[^.]+$/, "")}.lrc`;
+  const direct = await resolveWorkspacePath(workspace, sameName).catch(() => undefined);
+  if (direct && (await stat(direct.path).catch(() => undefined))?.isFile()) return sameName;
+  const audioDirectory = audioPath.includes("/") ? audioPath.slice(0, audioPath.lastIndexOf("/") + 1) : "";
+  const directory = await resolveWorkspacePath(workspace, audioDirectory.replace(/\/$/, "") || ".").catch(() => undefined);
+  if (!directory) return undefined;
+  const entries = await readdir(directory.path, { withFileTypes: true }).catch(() => []);
+  const lrc = entries.find(entry => entry.isFile() && entry.name.toLowerCase().endsWith(".lrc"));
+  return lrc ? `${audioDirectory}${lrc.name}` : undefined;
+}
+
 // 在项目里递归找音频文件，供未显式指定路径时自动选用。
 async function findProjectAudio(workspace: string, signal?: AbortSignal) {
   const found: { path: string; name: string }[] = [];
@@ -321,6 +335,9 @@ export async function analyzeSong(workspace: string, input: z.infer<typeof analy
   if (input.lrcPath && input.timedLyrics) {
     throw Object.assign(new Error("LRC 和手动歌词时间码请选择一种"), { status: 400 });
   }
+  // 没给 lrcPath 时找同名 .lrc（歌曲同目录），再退到项目里任意 LRC，避免让用户指定路径。
+  const autoLrcPath = input.lrcPath || input.timedLyrics ? undefined : await findCompanionLrc(workspace, audioPath, cancel);
+  const effectiveLrcPath = input.lrcPath ?? autoLrcPath;
   if (input.timedLyrics) {
     const cues = [...input.timedLyrics].sort((a, b) => a.startMs - b.startMs);
     if (cues.some((cue, index) => cue.endMs <= cue.startMs || cue.endMs > durationMs
@@ -328,8 +345,8 @@ export async function analyzeSong(workspace: string, input: z.infer<typeof analy
       throw Object.assign(new Error("歌词时间码必须位于歌曲内且不能重叠"), { status: 400 });
     }
     lyrics = { offsetMs: 0, cues };
-  } else if (input.lrcPath) {
-    const lrc = await resolveWorkspacePath(workspace, input.lrcPath);
+  } else if (effectiveLrcPath) {
+    const lrc = await resolveWorkspacePath(workspace, effectiveLrcPath);
     const metadata = await stat(lrc.path);
     if (extname(lrc.path).toLowerCase() !== ".lrc" || !metadata.isFile() || metadata.size > 256 * 1024) {
       throw Object.assign(new Error("请选择不超过 256 KB 的项目内 LRC 文件"), { status: 400 });
@@ -344,7 +361,7 @@ export async function analyzeSong(workspace: string, input: z.infer<typeof analy
     throw Object.assign(new Error("选段必须在歌曲时长内，结束时间须晚于开始时间"), { status: 400 });
   }
   return {
-    audioPath, lrcPath: input.lrcPath, durationMs, range,
+    audioPath, lrcPath: effectiveLrcPath, durationMs, range,
     rangeSource: input.range ? "custom" : "suggested",
     lyricsStatus: lyrics ? "timed" : "missing",
     offsetMs: lyrics?.offsetMs ?? 0, cues: lyrics?.cues ?? [],
