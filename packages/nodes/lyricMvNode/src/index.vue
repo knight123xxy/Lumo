@@ -8,8 +8,8 @@
     :downloadName="version?.output?.split('/').at(-1)"
     :bottomWidth="760"
     :style="{ width: version ? '760px' : undefined }">
-    <div v-loading="busy" class="lyricContent nopan" :aria-busy="busy">
-      <video v-if="previewUrl" class="nodeVideo" :src="previewUrl" controls playsinline />
+    <div v-loading="busy" class="lyricContent nodrag nopan nowheel" :aria-busy="busy">
+      <video v-if="previewUrl" class="nodeVideo nodrag nopan nowheel" :src="previewUrl" controls playsinline @pointerdown.stop @mousedown.stop @dblclick.stop />
       <div v-else class="nodeEmpty" role="img" :aria-label="'暂无歌词 MV'">
         <icon-music :size="44" stroke="1.25" aria-hidden="true" />
         <p>{{ audioPath ? '选好段落与风格后生成预览' : '上传歌曲，或把音频节点连进来' }}</p>
@@ -57,7 +57,7 @@
         <div class="sampleGrid">
           <div v-for="item in samples" :key="item.key" class="sampleCard" :class="{ on: activeKey === item.key }">
             <button class="samplePick" type="button" :disabled="busy" @click="pickSample(item)">
-              <video v-if="item.url" class="sampleVideo" :src="item.url" muted loop playsinline autoplay />
+              <video v-if="item.url" class="sampleVideo nodrag nopan nowheel" :src="item.url" muted loop playsinline autoplay @pointerdown.stop @mousedown.stop />
               <span v-else class="sampleLoading">{{ item.pending ? '渲染中…' : '待生成' }}</span>
             </button>
             <strong>{{ item.name }}</strong>
@@ -114,7 +114,7 @@
 import { computed, ref, shallowRef, watch } from "vue";
 import { ElButton, ElCard, ElDialog, ElInput, ElSlider, ElMessage } from "element-plus";
 import { IconMusic } from "@tabler/icons-vue";
-import { nodeSkeleton, useNode, useNodeInputs, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
+import { nodeSkeleton, nodeTools, useNode, useNodeInputs, z, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
 import useWorkspaceFiles from "@lumo/nodes-scaffold/workspaceFiles";
 
 // 端口：音频必须，歌词可选（可以用文字节点接进来）。
@@ -325,6 +325,60 @@ function parseTimedLyrics(text: string) {
   return rows.map((line, index) => ({ startMs: Math.round(index * span), endMs: Math.round((index + 1) * span), text: line }));
 }
 
+// 把节点的关键动作暴露给 Agent：Agent 可以在画布上驱动这个节点，而不是只在对话里说。
+nodeTools.register({
+  name: "prepareLyricMv",
+  description: "分析当前节点接入或已上传的歌曲，返回时长、推荐高潮段与歌词状态。会写入节点参数，供后续生成方案使用。",
+  parameters: z.strictObject({}),
+  async execute(_args, { signal }) {
+    signal?.throwIfAborted();
+    if (!audioPath.value) throw new Error("歌词 MV 节点还没有歌曲，请用户上传或连接音频节点");
+    analyzing.value = true;
+    try {
+      const result = await request<Analysis & { plans?: Plan[] }>("analyze", { ...source.value, ...(parsedLyric.value ? { timedLyrics: parsedLyric.value } : {}) }, signal);
+      analysis.value = result;
+      range.value = { ...result.range };
+      return { durationMs: result.durationMs, range: result.range, lyricsStatus: result.lyricsStatus, cueCount: result.cues?.length ?? 0 };
+    } finally {
+      analyzing.value = false;
+    }
+  },
+});
+
+nodeTools.register({
+  name: "sampleLyricMvStyles",
+  description: "在节点上渲染四种画风的 3 秒样品并把它们显示给用户挑选。返回四个风格及其样品文件，供用户看片决定。",
+  parameters: z.strictObject({}),
+  async execute(_args, { signal }) {
+    signal?.throwIfAborted();
+    if (!audioPath.value || !analysis.value) throw new Error("请先调用 prepareLyricMv 分析歌曲");
+    await sampleStylesWithSignal(signal);
+    return { samples: samples.value.map(item => ({ style: item.plan.style, name: item.name, description: item.description, output: item.url ? item.plan.id : "" })) };
+  },
+});
+
+nodeTools.register({
+  name: "pickLyricMvPlan",
+  description: "按用户选定的风格与表现方式生成完整预览。style 取 pixel/paper/editorial/neon，treatment 为 0–3。",
+  parameters: z.strictObject({
+    style: z.enum(["pixel", "paper", "editorial", "neon"]),
+    treatment: z.number().int().min(0).max(3),
+  }),
+  async execute({ style, treatment }, { signal }) {
+    signal?.throwIfAborted();
+    if (!analysis.value) throw new Error("请先调用 prepareLyricMv 分析歌曲");
+    rendering.value = true;
+    try {
+      const preview = await request<Version>("preview", { ...source.value, range: range.value, style, treatment }, signal);
+      version.value = preview;
+      setPreview(preview.output);
+      return { output: preview.output, versionId: preview.versionId, durationMs: preview.durationMs, scenes: preview.scenes?.length ?? 0 };
+    } finally {
+      rendering.value = false;
+    }
+  },
+});
+
 // 两轮选择：先出四个风格的 3 秒样品，选定风格后再出该风格四种表现方式。
 const styleNames: Record<string, string> = { pixel: "像素街机", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨" };
 const styles = styleNames;
@@ -354,6 +408,14 @@ async function renderSamples(list: Plan[], tag: string) {
       samples.value = samples.value.map(item => item.key === sample.key ? { ...item, pending: false } : item);
     }
   }));
+}
+
+async function sampleStylesWithSignal(signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  chosenStyle.value = undefined;
+  const list = await loadPlans();
+  signal?.throwIfAborted();
+  await renderSamples(list, "style");
 }
 
 function sampleStyles() {
