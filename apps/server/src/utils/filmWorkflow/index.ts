@@ -11,6 +11,7 @@ import { stylePresets, styleToSheet } from "./styles";
 import { composeSample, renderShot } from "./render";
 import { buildShotPlan, shotDependencies, shotRevision } from "./shotPlan";
 import { renderFrameRate } from "./renderPlan";
+import { readFilmVersion, saveFilmVersion } from "./version";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
 
@@ -39,11 +40,11 @@ async function writeDocument(workspace: string, document: WorkflowDocument) {
   return saved;
 }
 
-async function updateDocument(workspace: string, change: (current: WorkflowDocument | null) => WorkflowDocument) {
+async function updateDocument(workspace: string, change: (current: WorkflowDocument | null) => WorkflowDocument | Promise<WorkflowDocument>) {
   const { path } = await resolveWorkspacePath(workspace, projectFile, true);
   const release = lockWorkspaceFiles([path]);
   try {
-    return await writeDocument(workspace, change(await readDocument(workspace)));
+    return await writeDocument(workspace, await change(await readDocument(workspace)));
   } finally {
     release();
   }
@@ -575,15 +576,26 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
           },
           stages: { ...document.stages, film: "draft" },
         };
-    await updateDocument(workspace, current => {
+    await updateDocument(workspace, async current => {
       signal.throwIfAborted();
       assertCurrentDocument(current, document);
+      await saveFilmVersion(workspace, current, renderPlan, kind, output, proposalRevision(current));
       return next;
     });
     res.set("Cache-Control", "no-store").json(success({ output, shotIds, durationMs, renderPlan }));
   } finally {
     res.off("close", cancel);
   }
+}
+
+const getVersionSchema = z.strictObject({ directory: directoryField, versionId: z.uuid() });
+export const getVersionFields = getVersionSchema.shape;
+
+export async function getVersion(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, versionId } = getVersionSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  res.set("Cache-Control", "no-store").json(success(await readFilmVersion(workspace, versionId)));
 }
 
 export const confirmSampleFields = { directory: directoryField, output: z.string().min(1).max(1024) };
