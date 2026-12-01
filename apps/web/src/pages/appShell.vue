@@ -101,6 +101,24 @@ const lifetime = new AbortController();
 onScopeDispose(() => lifetime.abort());
 
 const sidebarCollapsed = ref(false);
+// ACT: 窄窗口自动收起侧栏，避免内容区被挤到不可用；窗口变宽时若由自动收起则恢复。
+const narrowLayout = typeof window === "undefined" ? undefined : window.matchMedia("(max-width: 900px)");
+let sidebarAutoCollapsed = false;
+function syncNarrowLayout(narrow: boolean) {
+  if (narrow && !sidebarCollapsed.value) {
+    sidebarCollapsed.value = true;
+    sidebarAutoCollapsed = true;
+  } else if (!narrow && sidebarAutoCollapsed) {
+    sidebarCollapsed.value = false;
+    sidebarAutoCollapsed = false;
+  }
+}
+if (narrowLayout) {
+  syncNarrowLayout(narrowLayout.matches);
+  const onNarrowChange = (event: MediaQueryListEvent) => syncNarrowLayout(event.matches);
+  narrowLayout.addEventListener("change", onNarrowChange);
+  onScopeDispose(() => narrowLayout.removeEventListener("change", onNarrowChange));
+}
 const currentPage = shallowRef<Partial<WorkspaceAgentPage> & {
   navigationBusy: boolean;
   createSidebarProject(mode: ProjectMode): Promise<void | boolean>;
