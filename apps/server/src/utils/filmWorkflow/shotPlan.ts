@@ -1,6 +1,30 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { promisify } from "node:util";
 import type { Shot, ShotRender, WorkflowDocument } from "./model";
 import { frameAt, renderFrameRate, renderPlanSchema, type RenderPlan } from "./renderPlan";
+
+const execute = promisify(execFile);
+
+export async function probeAudioFrames(ffprobe: string, path: string, signal: AbortSignal) {
+  try {
+    const { stdout } = await execute(ffprobe, [
+      "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0",
+      "-show_entries", "stream=duration:format=duration", "-of", "json", path,
+    ], { signal, windowsHide: true, timeout: 15_000 });
+    const result = JSON.parse(stdout) as { streams?: { duration?: string }[]; format?: { duration?: string } };
+    const stream = result.streams?.[0];
+    const seconds = Number(stream?.duration === "N/A" || !stream?.duration ? result.format?.duration : stream.duration);
+    if (stream && Number.isFinite(seconds) && seconds > 0) {
+      // ACT: 亚帧音频仍保留一帧用于入轨，合成时按实际音频长度播放。
+      return Math.max(1, Math.floor(seconds * renderFrameRate + 1e-9));
+    }
+  } catch (error) {
+    signal.throwIfAborted();
+    throw Object.assign(new Error("无法读取音频素材时长", { cause: error }), { status: 422 });
+  }
+  throw Object.assign(new Error("无法读取音频素材时长"), { status: 422 });
+}
 
 export function shotDependencies(document: WorkflowDocument, shot: Shot) {
   const lines = shot.lineIds.map(id => document.script.find(line => line.id === id));
