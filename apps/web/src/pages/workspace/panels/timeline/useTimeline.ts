@@ -7,6 +7,7 @@ import { getNodeModelIdentity, useNodeAi } from "@lumo/nodes-scaffold/nodeAi";
 import { ElMessageBox } from "element-plus";
 import http from "@/lib/http";
 import { buildAutomaticFilm, type AutomaticFilmInput } from "./automaticFilm";
+import { buildVideoCodingImport, type VideoCodingPlan } from "./videoCodingImport";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import {
   applySpeed,
@@ -153,6 +154,35 @@ export function useTimeline(directory: string) {
       commit(label);
       project.value = next;
     });
+  }
+
+  async function appendVideoCodingPlan(plan: VideoCodingPlan) {
+    if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
+    if (timelineReadError) throw new Error(timelineReadError);
+    const draft = buildVideoCodingImport(plan);
+    busy.value = true;
+    let start = 0;
+    try {
+      await saveTimelineChange(() => {
+        const next = snapshot(project.value);
+        start = computeDuration(next);
+        if (!start) Object.assign(next, { width: plan.width, height: plan.height, fps: plan.fps });
+        else if (next.fps !== plan.fps || Math.abs(start * next.fps - Math.round(start * next.fps)) > 1e-6) {
+          throw new Error(translate("请使用相同帧率且结束位置对齐帧边界的时间线导入场景"));
+        }
+        for (const [type, clips] of [["video", draft.video], ["audio", draft.audio], ["subtitle", draft.subtitles]] as const) {
+          if (!clips.length) continue;
+          let track = next.tracks.find(item => item.type === type && !item.hidden && !item.muted);
+          if (!track) { track = createTrack(type); next.tracks.push(track); }
+          track.clips.push(...clips.map(clip => ({ ...clip, timelineStart: clip.timelineStart + start })));
+        }
+        next.assets.push(...draft.assets.filter(asset => !next.assets.some(item => item.path === asset.path)));
+        return next;
+      }, undefined, "导入分轨场景");
+      playing.value = false;
+      selection.value = null;
+      playhead.value = start;
+    } finally { busy.value = false; }
   }
 
   async function appendCanvasVideo(video: { path: string; name: string; mimeType: string }) {
@@ -869,6 +899,7 @@ export function useTimeline(directory: string) {
     importFiles,
     registerGeneratedAsset,
     appendCanvasVideo,
+    appendVideoCodingPlan,
     createAutomaticFilm,
     createFilmFromConversation,
     acknowledgeFilmImport,

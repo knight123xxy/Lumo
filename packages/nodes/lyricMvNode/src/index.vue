@@ -49,7 +49,7 @@
 
         <div class="section">
           <span class="sectionTitle">{{ '风格' }}</span>
-          <span class="lyricStatus">{{ chosenStyle ? `已选 ${styles[chosenStyle]?.name} · 再挑一种表现方式` : '先选风格，再挑表现方式' }}</span>
+          <span class="lyricStatus">{{ chosenStyle ? `已选 ${styles[chosenStyle]} · 再挑一种表现方式` : '先选风格，再挑表现方式' }}</span>
           <el-button v-if="chosenStyle" size="small" text :disabled="busy" @click="resetStyle">重选风格</el-button>
           <el-button v-else size="small" text :disabled="busy || !audioPath" :loading="sampling" @click="sampleStyles">{{ '生成 4 个风格样品' }}</el-button>
         </div>
@@ -64,7 +64,7 @@
             <small>{{ item.description }}</small>
           </div>
         </div>
-        <p v-if="activePlan" class="lyricHint">已选：{{ styles[activePlan.style]?.name }} · {{ activePlan.description }}</p>
+        <p v-if="activePlan" class="lyricHint">已选：{{ styles[activePlan.style] }} · {{ activePlan.description }}</p>
 
         <div class="footer">
           <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!activePlan || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
@@ -115,7 +115,6 @@ import { computed, ref, shallowRef, watch } from "vue";
 import { ElButton, ElCard, ElDialog, ElInput, ElSlider, ElMessage } from "element-plus";
 import { IconMusic } from "@tabler/icons-vue";
 import { nodeSkeleton, nodeTools, useNode, useNodeInputs, z, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
-import useWorkspaceFiles from "@lumo/nodes-scaffold/workspaceFiles";
 
 // 端口：音频必须，歌词可选（可以用文字节点接进来）。
 defineOptions({
@@ -134,11 +133,12 @@ const { node, nodeProps, outputs, files } = useNode({
 });
 // 上游值按端口读取：音频节点给 AUDIO，文字节点给 STRING 歌词。
 const { getTargetValues } = useNodeInputs();
+const nodeState = computed(() => node.data as typeof node.data & { lyricMvAudioPath?: string; lyricMvVersionId?: string });
 
 type Plan = { id: string; style: "pixel" | "paper" | "editorial" | "neon"; name: string; treatment: number; description: string; example?: { startMs: number; endMs: number; text?: string } };
 type Scene = { id: string; startMs: number; endMs: number; text: string };
 type Version = { versionId: string; output: string; durationMs: number; scenes?: Scene[] };
-type Analysis = { durationMs: number; range: { startMs: number; endMs: number }; rangeSource: string; lyricsStatus: string };
+type Analysis = { durationMs: number; range: { startMs: number; endMs: number }; rangeSource: string; lyricsStatus: string; cues?: unknown[] };
 
 // 预览地址直接从输出端口读，导出/改词写回端口后自动刷新。
 const previewUrl = files.useFileUrl(
@@ -171,7 +171,10 @@ const connectedAudio = computed(() => {
   const value = getTargetValues(node.id, "audio").find(item => item.dataType === "AUDIO")?.value;
   return value && typeof value === "object" && "url" in value && typeof value.url === "string" ? value.url : "";
 });
-const uploadedAudio = shallowRef<string>();
+const uploadedAudio = computed<string | undefined>({
+  get: () => typeof nodeState.value.lyricMvAudioPath === "string" ? nodeState.value.lyricMvAudioPath : undefined,
+  set: value => { nodeState.value.lyricMvAudioPath = value; },
+});
 const uploadingAudio = ref(false);
 const audioInput = ref<HTMLInputElement>();
 const audioPath = computed(() => connectedAudio.value || uploadedAudio.value || "");
@@ -183,7 +186,8 @@ const audioSummary = computed(() => {
 
 // 上传歌曲：存进节点素材目录，节点内即可直接出片。
 async function uploadAudio(event: Event) {
-  const input = event.target;
+  const input = event.currentTarget;
+  if (!(input instanceof HTMLInputElement)) return;
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
@@ -195,6 +199,7 @@ async function uploadAudio(event: Event) {
     analysis.value = undefined;
     plans.value = [];
     version.value = undefined;
+    nodeState.value.lyricMvVersionId = undefined;
     outputs.value.video = { dataType: "VIDEO", value: { url: "", mimeType: "video/mp4" } };
     error.value = "";
   } catch (failure) {
@@ -247,7 +252,8 @@ const source = computed(() => ({ directory: workspaceDirectory.value, audioPath:
 
 // 上传 LRC：存进节点素材目录，之后一直跟着这个节点。
 async function uploadLrc(event: Event) {
-  const input = event.target;
+  const input = event.currentTarget;
+  if (!(input instanceof HTMLInputElement)) return;
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
@@ -283,6 +289,18 @@ async function request<T>(path: string, data: unknown, signal?: AbortSignal) {
   if (payload.code !== 200 || payload.data === undefined) throw new Error(payload.message || "请求失败");
   return payload.data;
 }
+
+watch([workspaceDirectory, () => nodeState.value.lyricMvVersionId], async ([directory, versionId], _, cleanup) => {
+  if (!directory || typeof versionId !== "string" || version.value?.versionId === versionId) return;
+  const requestController = new AbortController();
+  cleanup(() => requestController.abort());
+  try {
+    const saved = await request<Version>("getVersion", { directory, versionId }, requestController.signal);
+    if (!requestController.signal.aborted && outputs.value.video?.value?.url === saved.output) version.value = saved;
+  } catch (failure) {
+    if (!requestController.signal.aborted) error.value = failure instanceof Error ? failure.message : "读取歌词 MV 版本失败";
+  }
+}, { immediate: true });
 
 async function run<T>(task: (signal: AbortSignal) => Promise<T>, start: () => void, label: string, done: (value: T) => void) {
   const controller = new AbortController();
@@ -500,6 +518,7 @@ function renderPreview() {
 }
 
 function setPreview(path: string) {
+  nodeState.value.lyricMvVersionId = version.value?.versionId;
   outputs.value.video = { dataType: "VIDEO", value: { url: path, mimeType: "video/mp4" } };
 }
 

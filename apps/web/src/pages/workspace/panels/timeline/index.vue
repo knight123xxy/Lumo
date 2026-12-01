@@ -112,6 +112,7 @@
               :directory="directory"
               :clip="previewClip"
               :underlays="previewUnderlays"
+              :audioClips="previewAudioClips"
               :effects="previewEffects"
               :aspect="project.width / project.height"
               :playhead="playhead"
@@ -337,7 +338,7 @@ import { formatTime, pixelsPerSecond, timelineAssetMime, trackGutter } from "./t
 import { buildStyleConstraint } from "./stylePrompt";
 import assetLibrary from "./components/assetLibrary.vue";
 import frameAnnotation from "./components/frameAnnotation.vue";
-import previewPlayer, { type PreviewClip } from "./components/previewPlayer.vue";
+import previewPlayer, { type PreviewAudioClip, type PreviewClip } from "./components/previewPlayer.vue";
 import trackRow from "./components/trackRow.vue";
 import timelineRuler from "./components/timelineRuler.vue";
 import propertyPanel from "./components/propertyPanel.vue";
@@ -904,10 +905,10 @@ const previewLayers = computed<PreviewClip[]>(() => project.value.tracks
     const toLayer = (clip: TimelineClip, opacity?: number): PreviewClip => ({
       id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint,
       timelineStart: clip.timelineStart, speed: clip.speed,
-      volume: track.muted ? 0 : clip.volume, opacity, transform: clip.transform,
+      muted: track.muted || clip.detachedAudio === true, volume: clip.volume, opacity, transform: clip.transform,
     });
     const current = track.clips.find(item => item.kind === "video"
-      && playhead.value >= item.timelineStart && playhead.value <= item.timelineStart + item.timelineDuration);
+      && playhead.value >= item.timelineStart && playhead.value < item.timelineStart + item.timelineDuration);
     if (current) layers.push(toLayer(current));
     // 转场窗口内把下一段提前叠上来，按进度给不透明度。
     for (const clip of track.clips) {
@@ -921,6 +922,13 @@ const previewLayers = computed<PreviewClip[]>(() => project.value.tracks
   }));
 const previewClip = computed<PreviewClip | null>(() => previewLayers.value.at(-1) ?? null);
 const previewUnderlays = computed(() => previewLayers.value.slice(0, -1));
+const previewAudioClips = computed<PreviewAudioClip[]>(() => tracks.value
+  .filter(track => track.type === "audio" && !track.hidden && !track.muted)
+  .flatMap(track => track.clips.filter(clip => clip.kind === "audio" && clip.source).map(clip => ({
+    id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint,
+    timelineStart: clip.timelineStart, timelineEnd: clip.timelineStart + clip.timelineDuration,
+    speed: clip.speed, volume: clip.volume,
+  }))));
 
 const previewEffects = computed(() => tracks.value.filter(track => track.type === "effect" && !track.hidden)
   .flatMap(track => track.clips).filter(clip => playhead.value >= clip.timelineStart && playhead.value < clip.timelineStart + clip.timelineDuration));

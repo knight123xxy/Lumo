@@ -81,6 +81,8 @@ import canvasPanel from "./panels/canvas/canvasHost.vue";
 import { isScriptDraftPath } from "./components/scriptBreakdown";
 import { timelineProjectFile } from "./panels/timeline/timelineModel";
 import { useTimeline } from "./panels/timeline/useTimeline";
+import type { VideoCodingPlan } from "./panels/timeline/videoCodingImport";
+import http from "@/lib/http";
 import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
 
 const documentPanel = defineAsyncComponent(() => import("./panels/document/index.vue"));
@@ -728,6 +730,18 @@ async function sendVideoToTimeline() {
     const signal = AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(20000)]);
     const timeline = await waitForControlValue(() => timelinePanelRef.value?.ready ? timelinePanelRef.value : undefined, signal);
     if (workspaceStore.project?.directory !== directory) throw new Error(translate("工作目录已切换"));
+    if (video.lyricMvVersionId) {
+      const version = await http<{ output: string; renderPlan?: VideoCodingPlan }>({
+        method: "POST", url: "/api/lyricMv/getVersion", data: { directory, versionId: video.lyricMvVersionId }, signal,
+      });
+      if (workspaceStore.project?.directory !== directory || timeline !== timelinePanelRef.value) throw new Error(translate("工作目录已切换"));
+      if (version.output !== video.path) throw new Error(translate("画布视频与歌词 MV 版本不一致"));
+      if (version.renderPlan) {
+        await timeline.getTemplateTimeline().appendVideoCodingPlan(version.renderPlan);
+        ElMessage.success(translate("场景与音频已分轨放入时间线"));
+        return;
+      }
+    }
     if (openFilmAvailable.value) {
       if (!timeline.openStudio(video.path)) ElMessage.warning(translate("未能发送到剪辑，请稍后重试"));
       return;

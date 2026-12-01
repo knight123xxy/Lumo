@@ -47,6 +47,7 @@ export interface TimelineClip {
   transitionIn?: ClipTransition; // 进入本镜头时与前一镜头的叠化
   linkedId?: string; // 与哪个片段联动（分离出来的音轨与原视频片段互相指向）
   detachedAudio?: boolean; // 该视频片段的声音已分离到音频轨，导出时不再取原声
+  videoCodingSource?: { workflow: "lyricMv" | "filmWorkflow"; versionId: string; sceneId: string; sceneRevision: string };
 }
 
 export interface TimelineTrack {

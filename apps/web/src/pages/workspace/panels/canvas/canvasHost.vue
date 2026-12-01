@@ -450,7 +450,8 @@ defineExpose({ canvasId, canvasReady, canvasListReady, activeKey, activateCanvas
     const data = selected[0]?.data;
     const video = data?.outputs?.video;
     if (video?.dataType !== "VIDEO" || typeof video.value?.url !== "string" || !video.value.url) return;
-    return { path: video.value.url, mimeType: typeof video.value.mimeType === "string" ? video.value.mimeType : "video/mp4",
+    const lyricMvVersionId = selected[0]?.type === "remote-lyricMvNode" && typeof data.lyricMvVersionId === "string" ? data.lyricMvVersionId : undefined;
+    return { path: video.value.url, mimeType: typeof video.value.mimeType === "string" ? video.value.mimeType : "video/mp4", lyricMvVersionId,
       name: typeof data.label === "string" && data.label.trim() ? data.label.trim() : "画布视频" };
   },
   get selectedTextNode() {
