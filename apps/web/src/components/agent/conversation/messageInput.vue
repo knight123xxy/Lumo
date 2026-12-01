@@ -27,7 +27,7 @@
       @keydown.down.prevent="setSenderHeight((sender?.chatElement.rollBox.clientHeight ?? 44) - 16)" />
     <attachmentList v-if="draftAttachments.length" class="draftAttachments" :attachments="draftAttachments" :directory="directory" removable restorable :disabled="locked" @remove="draftAttachments.splice($event, 1)" @restore="restoreTextAttachment" />
     <div class="senderInput" @pointerdown.capture="armVoiceInput" @contextmenu="voiceActive && $event.preventDefault()" @dragstart="voiceActive && $event.preventDefault()">
-      <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown"></div>
+      <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown" @keyup="refreshDraftState" @input="refreshDraftState" @paste="refreshDraftState"></div>
       <div v-if="voiceActive" class="voiceOverlay" role="status" aria-live="polite">
         <div class="voiceFeedback">
           <span class="voiceWave" aria-hidden="true"><span v-for="(level, index) in voiceBars" :key="index" :style="{ height: `${3 + level * 21}px` }" /></span>
@@ -84,9 +84,12 @@
         @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
         @skill="selectSkill" @annotate="startAnnotate" />
       <el-button class="voiceButton" :class="{ voiceActive }" text circle :disabled="!voiceSupported || (!voiceActive && locked)" :aria-label="voiceButtonLabel" :aria-pressed="voiceActive" :title="voiceButtonLabel" @click="voiceActive ? cancelVoiceInput() : startVoiceInput()"><icon-microphone :size="18" /></el-button>
-      <el-button v-if="running" class="stopButton" text circle :disabled="stopping" aria-label="停止生成" title="停止生成" @click="emit('stop')"><icon-player-stop-filled :size="14" /></el-button>
       </div>
-      <el-button class="sendButton" type="primary" circle :disabled="locked || (running && !!editingId)" :aria-label="sendLabel" :title="sendTitle" @click="submitDraft()"><icon-arrow-up :size="16" /></el-button>
+      <!-- 一个按钮两种形态：Agent 运行中且没输入时是停止，一旦有输入立刻变回发送。 -->
+      <el-button class="sendButton" :class="{ stopMode }" :type="stopMode ? 'default' : 'primary'" circle :disabled="locked && !stopMode" :aria-label="stopMode ? '停止生成' : sendLabel" :title="stopMode ? '停止生成' : sendTitle" @click="onPrimaryAction">
+        <icon-player-stop-filled v-if="stopMode" :size="15" />
+        <icon-arrow-up v-else :size="16" />
+      </el-button>
       </div>
     </div>
   </div>
@@ -94,7 +97,7 @@
 
 <script setup lang="ts">
 import { locale, t, translate } from "@lumo/i18n/vue";
-import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { IconArrowUp, IconAt, IconMicrophone, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
 import { ElMessage } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
@@ -159,6 +162,14 @@ function runWorkflow(workflow: { run: () => void }) {
   workflow.run();
 }
 const running = computed(() => props.busy || props.remoteRunning);
+// 输入框是否有内容：运行中为空才显示停止，有内容就是排队发送。
+const hasDraft = ref(false);
+const stopMode = computed(() => running.value && !hasDraft.value && !editingId.value);
+function refreshDraftState() { hasDraft.value = (sender?.isEmpty(true) ?? true) === false || draftAttachments.value.length > 0; }
+function onPrimaryAction() {
+  if (stopMode.value) return emit("stop");
+  submitDraft();
+}
 const locked = computed(() => props.disabled || props.submitting || props.stopping || props.deletingId !== undefined || restoringAttachment.value || voiceActive.value);
 const sendLabel = computed(() => running.value ? "排队发送" : editingId.value ? "重发消息" : "发送消息");
 const sendTitle = computed(() => running.value ? "排队发送，本轮完成后处理（Enter）；Ctrl/Cmd + Enter 引导当前任务" : `${sendLabel.value}（Enter）`);
@@ -198,6 +209,7 @@ watch(() => props.active, active => {
     plusOpen.value = false;
   }
 }, { flush: "sync" });
+watch([running, draftAttachments, () => sender], () => nextTick(refreshDraftState), { immediate: true });
 watch(running, value => {
   if (!value) return;
   resetAttachmentDrag();
