@@ -31,6 +31,15 @@
         <el-slider v-if="analysis" v-model="rangeLengthSeconds" :min="3" :max="15" :step="0.5" :disabled="busy" @change="applyRangeLength" />
 
         <div class="section">
+          <span class="sectionTitle">{{ '歌词' }}</span>
+          <span class="lyricStatus">{{ lyricSummary }}</span>
+          <el-button size="small" text :disabled="busy" @click="lyricInput?.click()">{{ '上传 LRC' }}</el-button>
+          <el-button size="small" text :disabled="busy" @click="openLyricEditor">{{ lyricDraft ? '修改歌词' : '粘贴歌词' }}</el-button>
+          <el-button v-if="lyricDraft || uploadedLrcPath" size="small" text :disabled="busy" @click="clearLyric">{{ '清除' }}</el-button>
+          <input ref="lyricInput" type="file" accept=".lrc,text/plain" hidden :aria-label="'选择 LRC 文件'" @change="uploadLrc" />
+        </div>
+
+        <div class="section">
           <span class="sectionTitle">{{ '风格' }}</span>
           <el-button size="small" text :disabled="busy || !audioPath" :loading="proposing" @click="loadPlans">{{ '换一批方案' }}</el-button>
         </div>
@@ -54,6 +63,15 @@
       </el-card>
     </template>
   </nodeSkeleton>
+
+  <el-dialog v-model="lyricOpen" :title="'粘贴歌词'" width="min(560px, calc(100vw - 32px))" alignCenter appendToBody>
+    <p class="lyricHint">每行一句，可带 LRC 时间码；不带时间码时按选段均分。</p>
+    <el-input v-model="lyricDraft" type="textarea" :rows="8" :maxlength="20000" :aria-label="'歌词内容'" placeholder="[00:12.00]第一句歌词" />
+    <template #footer>
+      <el-button @click="lyricOpen = false">取消</el-button>
+      <el-button type="primary" @click="applyLyricDraft">确定</el-button>
+    </template>
+  </el-dialog>
 
   <el-dialog v-model="editingOpen" :title="'修改这一句歌词'" width="min(520px, calc(100vw - 32px))" alignCenter appendToBody>
     <el-input v-model="editingText" type="textarea" :rows="3" :maxlength="2000" :aria-label="'歌词内容'" />
@@ -138,6 +156,11 @@ const lyricText = computed(() => {
   const value = getTargetValues(node.id, "lyric").find(item => item.dataType === "STRING")?.value;
   return typeof value === "string" ? value.trim() : "";
 });
+// 歌词来源优先级：连进来的文字节点 > 手动上传/粘贴 > 同名 LRC。
+const uploadedLrcPath = shallowRef<string>();
+const lyricDraft = ref("");
+const lyricOpen = ref(false);
+const lyricInput = ref<HTMLInputElement>();
 const lrcPath = shallowRef<string>();
 // 工作目录由工作区文件实例在首次 list 时返回，节点内用它拼项目内相对路径。
 const workspaceDirectory = ref("");
@@ -145,17 +168,56 @@ void (async () => {
   try { workspaceDirectory.value = (await files.getWorkspaceFiles().list("")).directory; }
   catch { workspaceDirectory.value = ""; }
 })();
+const fallbackLrc = shallowRef<string>();
 watch([audioPath, workspaceDirectory], async ([audio, directory]) => {
-  lrcPath.value = undefined;
+  fallbackLrc.value = undefined;
   if (!audio || !directory) return;
   const base = audio.replace(/\.[^.]+$/, "");
   try {
     const { entries } = await files.getWorkspaceFiles().list(base.split("/").slice(0, -1).join("/"));
-    if (entries.some(entry => entry.path === `${base}.lrc`)) lrcPath.value = `${base}.lrc`;
+    if (entries.some(entry => entry.path === `${base}.lrc`)) fallbackLrc.value = `${base}.lrc`;
   } catch { /* 没有同名 LRC 时按无歌词处理。 */ }
 }, { immediate: true });
 
+// 手动上传的 LRC 最可靠；粘贴的歌词走 timedLyrics；都没有才用同名文件。
+watch([uploadedLrcPath, lyricDraft, fallbackLrc], () => {
+  lrcPath.value = uploadedLrcPath.value || (!lyricDraft.value.trim() ? fallbackLrc.value : undefined);
+}, { immediate: true });
+const parsedLyric = computed(() => (lyricDraft.value.trim() ? parseTimedLyrics(lyricDraft.value) : undefined));
+const lyricSummary = computed(() => {
+  if (lyricText.value) return '来自文字节点';
+  if (uploadedLrcPath.value) return '已上传 LRC';
+  if (lyricDraft.value.trim()) return `已粘贴 ${parsedLyric.value?.length ?? 0} 句`;
+  if (fallbackLrc.value) return '同名 LRC';
+  return '未提供（可上传或粘贴）';
+});
+
 const source = computed(() => ({ directory: workspaceDirectory.value, audioPath: audioPath.value, ...(lrcPath.value ? { lrcPath: lrcPath.value } : {}) }));
+
+// 上传 LRC：存进节点素材目录，之后一直跟着这个节点。
+async function uploadLrc(event: Event) {
+  const input = event.target;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (!/\.lrc$/i.test(file.name) && !file.type.startsWith("text/")) {
+    error.value = '请选择 .lrc 或文本文件';
+    return;
+  }
+  if (file.size > 256 * 1024) { error.value = 'LRC 文件不能超过 256 KB'; return; }
+  try {
+    const path = await files.uploadFile(file);
+    uploadedLrcPath.value = path;
+    lyricDraft.value = "";
+    error.value = "";
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : '歌词上传失败';
+  }
+}
+
+function openLyricEditor() { lyricOpen.value = true; }
+function applyLyricDraft() { lyricOpen.value = false; uploadedLrcPath.value = undefined; }
+function clearLyric() { uploadedLrcPath.value = undefined; lyricDraft.value = ""; }
 
 // 节点运行在宿主页面里，直接调宿主接口；响应是 { code, data, message } 包装。
 async function request<T>(path: string, data: unknown, signal?: AbortSignal) {
@@ -188,18 +250,28 @@ async function run<T>(task: (signal: AbortSignal) => Promise<T>, start: () => vo
 function analyze() {
   if (!audioPath.value) return;
   void run(
-    signal => request<Analysis & { plans?: Plan[] }>("analyze", { ...source.value, ...(lyricText.value ? { timedLyrics: parseTimedLyrics(lyricText.value) } : {}) }, signal),
+    signal => request<Analysis & { plans?: Plan[] }>("analyze", { ...source.value, ...(lyricText.value ? { timedLyrics: parseTimedLyrics(lyricText.value) } : parsedLyric.value ? { timedLyrics: parsedLyric.value } : {}) }, signal),
     () => { analyzing.value = true; },
     "正在找高潮段…",
     value => { analysis.value = value; range.value = { ...value.range }; },
   );
 }
 
-// 文字节点给的歌词按「一行一句」均分选段，够用即可。
+// 带 [mm:ss.xx] 时间码的行按时间码解析；否则按「一行一句」均分选段。
 function parseTimedLyrics(text: string) {
-  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const span = 12_000 / Math.max(1, lines.length);
-  return lines.map((line, index) => ({ startMs: Math.round(index * span), endMs: Math.round((index + 1) * span), text: line }));
+  const rows = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const timed = rows.flatMap(line => {
+    const stamps = [...line.matchAll(/\[(\d{1,2}):(\d{1,2}(?:\.\d{1,3})?)\]/g)];
+    if (!stamps.length) return [];
+    const content = line.replace(/\[[^\]]*\]/g, "").trim();
+    return content ? stamps.map(match => ({ startMs: Math.round((Number(match[1]) * 60 + Number(match[2])) * 1000), text: content })) : [];
+  });
+  if (timed.length) {
+    const sorted = timed.sort((a, b) => a.startMs - b.startMs);
+    return sorted.map((row, index) => ({ startMs: row.startMs, endMs: sorted[index + 1]?.startMs ?? row.startMs + 4_000, text: row.text }));
+  }
+  const span = 12_000 / Math.max(1, rows.length);
+  return rows.map((line, index) => ({ startMs: Math.round(index * span), endMs: Math.round((index + 1) * span), text: line }));
 }
 
 function loadPlans() {
@@ -310,6 +382,8 @@ function formatMs(ms: number) {
   .section { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
   .sectionTitle { color: var(--el-text-color-secondary); font-size: 12px; }
   .rangeText { color: var(--el-text-color-regular); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .lyricStatus { color: var(--el-text-color-placeholder); font-size: 11.5px; }
+
   .badge {
     padding: 1px 6px;
     color: var(--el-color-primary);
