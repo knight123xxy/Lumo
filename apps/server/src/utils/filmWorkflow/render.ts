@@ -1,4 +1,5 @@
 import { executeSceneRender } from "./renderExecution";
+import { frameAt, renderFrameRate } from "./renderPlan";
 import type { FilmPlan, Shot, StyleSheet } from "./model";
 
 // 镜头配方：每种风格对应一套可运行的代码渲染，画面由数据驱动，不使用视频生成模型。
@@ -6,7 +7,7 @@ const dimensions = {
   "16:9": { width: 1920, height: 1080 },
   "9:16": { width: 1080, height: 1920 },
 } satisfies Record<FilmPlan["ratio"], { width: number; height: number }>;
-const fps = 30;
+const fps = renderFrameRate;
 
 const fontStack = "\"Hiragino Sans GB\", \"PingFang SC\", \"Noto Sans CJK SC\", sans-serif";
 const serifStack = "\"Songti SC\", \"Noto Serif CJK SC\", \"Hiragino Mincho ProN\", serif";
@@ -88,7 +89,8 @@ export async function renderShot({ executable, style, shot, ratio, output, signa
   const durationMs = shot.endMs - shot.startMs;
   if (durationMs <= 0) throw new Error("镜头时长无效");
   const markup = buildMarkup(style, shot, durationMs, ratio);
-  const frames = Math.max(1, Math.round(durationMs / 1000 * fps));
+  // 样片会重新排列镜头，素材用相对时长向上取整，覆盖两种时间线可能请求的帧数。
+  const frames = frameAt(durationMs);
   await executeSceneRender({
     executable, width, height, fps, durationFrames: frames, markup, output, signal,
     frameKey: frame => Math.min(1, frame / Math.max(1, frames * 0.28)),
