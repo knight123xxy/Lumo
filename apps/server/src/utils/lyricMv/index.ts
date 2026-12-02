@@ -130,6 +130,10 @@ export async function preview(req: Request, res: Response) {
 
 export async function renderSongPreview(workspace: string, input: z.infer<typeof previewSongSchema>, signal?: AbortSignal) {
   const analysis = await analyzeSong(workspace, input, signal);
+  // 歌词 MV 的主体是歌词；没有歌词时画面只剩背景色，必须先让用户补歌词。
+  if (analysis.lyricsStatus !== "timed" || !analysis.cues.length) {
+    throw Object.assign(new Error("还没有歌词。请先上传 LRC、粘贴歌词，或用「AI 找歌词」，再生成预览。"), { status: 400 });
+  }
   const startMs = analysis.range.startMs;
   const endMs = Math.min(analysis.range.endMs, startMs + 12_000);
   const scenes = buildScenes(analysis.cues, startMs, endMs);

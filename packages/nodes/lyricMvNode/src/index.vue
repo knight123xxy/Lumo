@@ -95,8 +95,9 @@
         </div>
 
         <div class="footer">
-          <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!chosenStyle || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
+          <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!chosenStyle || !hasLyrics || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
           <el-button :disabled="!version || busy" :loading="exporting" @click="exportSelection">{{ '导出完整选段' }}</el-button>
+          <span v-if="analysis && !hasLyrics" class="warnText">还没有歌词：先上传 LRC、粘贴歌词或用「AI 找歌词」，才能出片</span>
           <span v-if="status" class="statusText">{{ status }}</span>
           <span v-if="error" class="errorText" role="alert">{{ error }}</span>
         </div>
@@ -206,6 +207,8 @@ const rangeLengthSeconds = computed({
   set: (value: number) => { range.value = { startMs: range.value.startMs, endMs: range.value.startMs + Math.round(value * 1000) }; },
 });
 const chorusPicked = computed(() => analysis.value?.rangeSource === "suggested");
+// 歌词 MV 的主体是歌词：没有时间码歌词时不允许出片，否则成片只有背景色。
+const hasLyrics = computed(() => analysis.value?.lyricsStatus === "timed" && (analysis.value?.cues?.length ?? 0) > 0);
 function applyRangeLength(value: number | number[]) {
   rangeLengthSeconds.value = Number(value);
 }
@@ -852,5 +855,6 @@ function formatMs(ms: number) {
   .footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .statusText { color: var(--el-text-color-placeholder); font-size: 11.5px; }
   .errorText { color: var(--el-color-danger); font-size: 11.5px; overflow-wrap: anywhere; }
+  .warnText { color: var(--el-color-warning); font-size: 11.5px; overflow-wrap: anywhere; }
 }
 </style>
