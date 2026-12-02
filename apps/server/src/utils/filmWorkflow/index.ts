@@ -361,8 +361,23 @@ async function renderShotAttempt(workspace: string, document: WorkflowDocument, 
 async function saveShotResult(workspace: string, source: WorkflowDocument, result: WorkflowDocument["renders"][number]) {
   await updateDocument(workspace, current => {
     assertCurrentDocument(current, source);
-    const renders = [...current.renders, result].slice(-120);
-    return { ...current, renders };
+    const history = [...current.renders, result];
+    const currentShotIds = new Set(current.shots.map(shot => shot.id));
+    const reviewedPaths = new Set(current.sample.renderPlan?.video.map(clip => clip.asset?.path));
+    const latest = new Map<string, number>();
+    const latestReady = new Map<string, number>();
+    const reviewed = new Map<string, number>();
+    for (const [index, render] of history.entries()) {
+      if (!currentShotIds.has(render.shotId)) continue;
+      latest.set(render.shotId, index);
+      if (render.status !== "ready" || !render.output) continue;
+      latestReady.set(render.shotId, index);
+      if (reviewedPaths.has(render.output)) reviewed.set(render.output, index);
+    }
+    const keep = new Set([...latest.values(), ...latestReady.values(), ...reviewed.values()]);
+    // ACT: 最多保留 120 条，优先保留各镜头的状态、可用素材及样片已审素材。
+    for (let i = history.length - 1; i >= 0 && keep.size < 120; i--) keep.add(i);
+    return { ...current, renders: history.filter((_, index) => keep.has(index)) };
   });
 }
 
