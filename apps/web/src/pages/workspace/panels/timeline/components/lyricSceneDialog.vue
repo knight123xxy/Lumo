@@ -32,6 +32,9 @@
       <el-button v-if="readOnly && canReferFilmScene && filmScene && phase === 'editing'" type="primary" @click="emit('referFilmScene')">
         {{ translate('回到对话细改') }}
       </el-button>
+      <el-button v-if="readOnly && filmScene" :disabled="busy || phase !== 'editing'" @click="emit('applyFilmScene')">
+        {{ translate('应用当前成片中的新版镜头') }}
+      </el-button>
       <el-button v-if="!readOnly" type="primary" :loading="phase === 'rendering' || phase === 'applying'"
         :disabled="busy || phase !== 'editing' || !scene || text === scene.text || text.length > 2000" @click="emit('save', text)">
         {{ translate('渲染并应用') }}
@@ -66,7 +69,7 @@ const props = defineProps<{
   busy: boolean;
   error: string;
 }>();
-const emit = defineEmits<{ close: []; save: [text: string]; referFilmScene: [] }>();
+const emit = defineEmits<{ close: []; save: [text: string]; referFilmScene: []; applyFilmScene: [] }>();
 const text = ref("");
 function sourceTimecode(ms: number) {
   return `${formatTime(Math.floor(ms / 1000)).slice(0, -3)}.${String(ms % 1000).padStart(3, "0")}`;

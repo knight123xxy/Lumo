@@ -191,15 +191,19 @@ export function useTimeline(directory: string) {
   async function replaceVideoCodingScene(clipId: string, expected: NonNullable<TimelineClip["videoCodingSource"]>, plan: VideoCodingPlan) {
     if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
     if (timelineReadError) throw new Error(timelineReadError);
-    if (expected.workflow !== "lyricMv" || plan.source !== expected.workflow) throw new Error(translate("场景来源不匹配"));
+    if (plan.source !== expected.workflow) throw new Error(translate("场景来源不匹配"));
     busy.value = true;
     try {
+      const url = expected.workflow === "lyricMv" ? "/api/lyricMv/getVersion" : "/api/filmWorkflow/getVersion";
       const previous = await http<{ renderPlan?: VideoCodingPlan }>({
-        method: "POST", url: "/api/lyricMv/getVersion", data: { directory, versionId: expected.versionId }, signal: lifetime.signal,
+        method: "POST", url, data: { directory, versionId: expected.versionId }, signal: lifetime.signal,
       });
       const original = previous.renderPlan?.video.find(scene => scene.sceneId === expected.sceneId && scene.sceneRevision === expected.sceneRevision);
       const replacement = plan.video.find(scene => scene.sceneId === expected.sceneId);
-      if (!original?.asset || !replacement?.asset || previous.renderPlan?.fps !== plan.fps) throw new Error(translate("无法匹配原场景和新版场景"));
+      if (!original?.asset || !replacement?.asset || previous.renderPlan?.fps !== plan.fps
+        || previous.renderPlan.source !== expected.workflow || previous.renderPlan.versionId !== expected.versionId) {
+        throw new Error(translate("无法匹配原场景和新版场景"));
+      }
       const originalAsset = original.asset;
       const draft = buildVideoCodingImport({ ...plan, video: [replacement], audio: [], subtitles: [] });
       const rendered = draft.video[0]!;

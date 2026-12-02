@@ -289,7 +289,7 @@
     <lyricSceneDialog v-if="originalScene" :scene="originalScene.scene" :filmScene="originalScene.filmScene"
       :readOnly="originalScene.expected.workflow === 'filmWorkflow'" :phase="originalScene.phase" :error="originalScene.error"
       :busy="busy" :canReferFilmScene="!!explainShotDraft" @close="closeOriginalScene" @save="saveLyricScene"
-      @referFilmScene="referFilmScene" />
+      @referFilmScene="referFilmScene" @applyFilmScene="applyFilmScene" />
     <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" />
   </section>
 </template>
@@ -888,6 +888,45 @@ function referFilmScene() {
   const { versionId, sceneId, sceneRevision } = scene.expected;
   explainShotDraft(`${translate("请帮我细改以下科普镜头")}\n${JSON.stringify({ versionId, sceneId, sceneRevision })}`);
   closeOriginalScene();
+}
+
+async function applyFilmScene() {
+  const edit = originalScene.value;
+  if (edit?.expected.workflow !== "filmWorkflow" || !edit.filmScene || edit.phase !== "editing" || busy.value || !isCurrentOriginalScene(edit)) return;
+  const { directory, expected, clipId, controller } = edit;
+  edit.phase = "loading";
+  edit.error = "";
+  try {
+    const current = await http<{ export?: { renderPlan?: VideoCodingPlan } }>({
+      method: "POST", url: "/api/filmWorkflow/get", data: { directory }, signal: controller.signal,
+    });
+    if (!isCurrentOriginalScene(edit)) return;
+    const versionId = current.export?.renderPlan?.versionId;
+    if (!versionId) throw new Error(translate("请先导出包含该镜头的新版科普成片"));
+    const version = await http<FilmVersion>({
+      method: "POST", url: "/api/filmWorkflow/getVersion", data: { directory, versionId }, signal: controller.signal,
+    });
+    if (!isCurrentOriginalScene(edit)) return;
+    const plan = version.renderPlan;
+    const replacement = plan?.video.find(item => item.sceneId === expected.sceneId);
+    if (!plan || plan.versionId !== versionId || version.versionId !== versionId || replacement?.status !== "ready" || !replacement.asset) {
+      throw new Error(translate("当前成片没有此镜头的可用版本"));
+    }
+    if (replacement.sceneRevision === expected.sceneRevision && replacement.asset.path === edit.assetPath) {
+      throw new Error(translate("当前成片中的镜头没有变化"));
+    }
+    edit.phase = "applying";
+    await timeline.replaceVideoCodingScene(clipId, expected, plan);
+    if (originalScene.value === edit) {
+      closeOriginalScene();
+      ElMessage.success(translate("已应用新版科普镜头"));
+    }
+  } catch (error) {
+    if (originalScene.value !== edit) return;
+    if (!isCurrentOriginalScene(edit)) { closeOriginalScene(); return; }
+    edit.error = error instanceof Error ? error.message : translate("更新科普场景失败");
+    edit.phase = "editing";
+  }
 }
 
 async function saveLyricScene(text: string) {
