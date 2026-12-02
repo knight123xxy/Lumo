@@ -69,9 +69,9 @@
           <el-button v-if="chosenStyle" size="small" text :disabled="busy" @click="resetStyle">重选风格</el-button>
           <el-button v-else size="small" text :disabled="busy || !audioPath" :loading="sampling" @click="sampleStyles">{{ '生成 4 个风格样品' }}</el-button>
         </div>
-        <!-- 两轮：第一轮四个风格的 3 秒短片，第二轮该风格的四种表现方式。 -->
+        <!-- 第一轮选风格、第二轮选表现方式，两轮都是「点选只是选中，再按下方按钮确认」。 -->
         <div class="sampleGrid">
-          <div v-for="item in samples" :key="item.key" class="sampleCard" :class="{ on: activeKey === item.key }">
+          <div v-for="item in samples" :key="item.key" class="sampleCard" :class="{ on: chosenStyle ? activeKey === item.key : selectedKey === item.key }">
             <button class="samplePick" type="button" :disabled="busy || !item.url" @click="pickSample(item)">
               <video v-if="item.url" class="sampleVideo nodrag nopan nowheel" :src="item.url" muted loop playsinline autoplay @pointerdown.stop @mousedown.stop />
               <span v-else class="sampleLoading">{{ item.pending ? '渲染中…' : '待生成' }}</span>
@@ -91,6 +91,11 @@
             <strong>{{ item.name }}</strong>
             <small>{{ item.description }}</small>
           </div>
+        </div>
+        <div v-if="!chosenStyle && samples.length" class="confirmRow">
+          <el-button type="primary" size="small" :disabled="!selectedSample || busy || sampling" :loading="sampling" @click="confirmStyle">{{ '用这个风格挑表现方式' }}</el-button>
+          <span v-if="selectedSample" class="confirmHint">已选中 {{ selectedSample.name }}，确认后再进入下一步</span>
+          <span v-else class="confirmHint">先点一支样品选中，再确认</span>
         </div>
         <p v-if="activePlan" class="lyricHint">已选：{{ styles[activePlan.style] }} · {{ activePlan.description }}</p>
 
@@ -129,8 +134,9 @@
     </template>
   </el-dialog>
 
-  <el-dialog v-model="samplePreviewOpen" :title="samplePreview?.name" width="min(720px, calc(100vw - 32px))" alignCenter appendToBody class="samplePreviewDialog">
-    <!-- ACT: 弹窗 teleport 到 body，scoped 样式不生效，尺寸直接写在元素上。 -->
+  <!-- ACT: 弹窗 teleport 到 body，scoped 样式不生效，尺寸直接写在元素上。
+       destroyOnClose 让关闭时卸载 video，否则 loop+autoplay 会在后台继续出声。 -->
+  <el-dialog v-model="samplePreviewOpen" :title="samplePreview?.name" width="min(720px, calc(100vw - 32px))" alignCenter appendToBody destroyOnClose @closed="samplePreview = undefined">
     <video v-if="samplePreview" :src="samplePreview.url" controls loop playsinline autoplay style="display: block; width: 100%; max-height: 68vh; background: #000; border-radius: var(--ui-radius)" @pointerdown.stop />
     <p class="lyricHint">{{ samplePreview?.description }}</p>
     <template #footer>
@@ -593,21 +599,32 @@ function resetStyle() {
   activePlan.value = undefined;
 }
 
+// 点选只标记选中，真正生效靠下方确认按钮，避免误点直接跳下一步。
 function pickSample(sample: { key: string; plan: Plan }) {
-  if (activeKey.value === sample.key && activePlan.value?.id === sample.plan.id) return;
-  // 第一轮只选风格。完整预览需要第二轮的明确选择。
   if (!chosenStyle.value) {
-    activePlan.value = undefined;
-    chosenStyle.value = sample.plan.style;
-    sampling.value = true;
-    void loadPlans(sample.plan.style)
-      .then(async list => { await renderSamples(list, "treatment"); activeKey.value = ""; })
-      .catch(failure => { error.value = failure instanceof Error ? failure.message : "表现方式样品生成失败"; resetStyle(); })
-      .finally(() => { sampling.value = false; });
+    selectedKey.value = sample.key;
     return;
   }
+  if (activeKey.value === sample.key && activePlan.value?.id === sample.plan.id) return;
   activeKey.value = sample.key;
   activePlan.value = sample.plan;
+}
+
+const selectedKey = ref("");
+const selectedSample = computed(() => samples.value.find(item => item.key === selectedKey.value));
+
+function confirmStyle() {
+  const sample = selectedSample.value;
+  if (!sample || sampling.value) return;
+  activePlan.value = undefined;
+  chosenStyle.value = sample.plan.style;
+  activeKey.value = "";
+  selectedKey.value = "";
+  sampling.value = true;
+  void loadPlans(sample.plan.style)
+    .then(async list => { await renderSamples(list, "treatment"); activeKey.value = ""; })
+    .catch(failure => { error.value = failure instanceof Error ? failure.message : "表现方式样品生成失败"; resetStyle(); })
+    .finally(() => { sampling.value = false; });
 }
 
 // 样品放大：74px 缩略图看不出动效细节，放大后再决定选不选。
@@ -622,6 +639,7 @@ function pickSamplePreviewed() {
   const preview = samplePreview.value;
   if (!preview) return;
   samplePreviewOpen.value = false;
+  // 第一轮只落到「选中」，仍要用户按下方确认按钮；第二轮才直接选定表现方式。
   pickSample(preview);
 }
 
@@ -822,6 +840,16 @@ function formatMs(ms: number) {
   }
 
   .songPlayer { margin-bottom: 8px; }
+
+  // 第一轮的确认行：选中只高亮，确认才进入表现方式。
+  .confirmRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+    .confirmHint { color: var(--el-text-color-placeholder); font-size: 11.5px; }
+  }
 
   // 3 秒样品直接播放大片，动效差异一眼可见。
   .samplePick {
