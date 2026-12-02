@@ -520,7 +520,13 @@ export async function exportFilm(req: Request, res: Response) {
 
 async function composeWorkflow(res: Response, workspace: string, document: WorkflowDocument, shotIds: string[], narrationPaths: Record<string, string> | undefined, kind: "sample" | "export") {
   const clips = await Promise.all(shotIds.map(async shotId => {
-    const render = [...document.renders].reverse().find(item => item.shotId === shotId && item.status === "ready" && item.output);
+    const reviewedClip = kind === "export" ? document.sample.renderPlan?.video.find(clip => clip.sceneId === shotId) : undefined;
+    const reviewedPath = reviewedClip?.asset?.path;
+    const render = document.renders.findLast(item => item.shotId === shotId && item.status === "ready" && item.output
+      && (!reviewedClip || item.output === reviewedPath));
+    if (reviewedClip && !render) {
+      throw Object.assign(new Error(`镜头 ${shotId} 已确认的样片素材不可用，请重新生成并确认样片`), { status: 409 });
+    }
     const shot = document.shots.find(item => item.id === shotId);
     if (!render?.output || !render.durationMs || !shot || render.durationMs !== shot.endMs - shot.startMs
       || (render.ratio ?? "16:9") !== document.plan?.ratio) {
