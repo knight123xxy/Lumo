@@ -47,8 +47,8 @@ const pixelShell = `
       background: repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 2px, transparent 2px 6px); }
     .grid { position: fixed; inset: 0; pointer-events: none;
       background-image: radial-gradient(circle, rgba(204,255,104,.16) 1px, transparent 1px); background-size: 16px 16px; }
-    main { position: relative; display: grid; place-items: center; height: 100%; padding: 8%; box-sizing: border-box; }
-    .line { color: #ccff68; font-weight: 700; font-size: 96px; letter-spacing: .04em;
+    main { position: relative; display: flex; flex-direction: column; align-items: center; height: 100%; padding: 8%; box-sizing: border-box; }
+    .line { color: #ccff68; font-weight: 700; letter-spacing: .04em;
       /* 方块推进：文字按列裁切显形，同时整块向上滚动，余光随进度增强。 */
       clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0);
       transform: translateY(calc((.5 - var(--p)) * 60px)) scale(calc(.92 + var(--p) * .1));
@@ -69,8 +69,8 @@ const paperShell = `
       background: linear-gradient(180deg, #d9bf98, #c9a878); box-shadow: inset 0 0 60px rgba(58,33,25,.35); }
     .curtain.left { left: 0; transform: translateX(calc(var(--p) * -100%)); }
     .curtain.right { right: 0; transform: translateX(calc(var(--p) * 100%)); }
-    main { position: relative; display: grid; place-items: center; height: 100%; padding: 9%; box-sizing: border-box; }
-    .line { color: #3a2119; font-weight: 600; font-size: 88px;
+    main { position: relative; display: flex; flex-direction: column; align-items: center; height: 100%; padding: 9%; box-sizing: border-box; }
+    .line { color: #3a2119; font-weight: 600;
       opacity: clamp(0, calc((var(--p) - .45) * 3), 1);
       transform: translateY(calc((1 - var(--p)) * 24px)); }
   </style>
@@ -120,8 +120,8 @@ const neonShell = `
       background: linear-gradient(180deg, transparent, #85faff, transparent); }
     .beam { position: fixed; top: 0; bottom: 0; width: 26%; left: calc(var(--p) * 82% - 13%); pointer-events: none;
       background: linear-gradient(90deg, transparent, rgba(133,250,255,.35), transparent); filter: blur(14px); }
-    main { position: relative; display: grid; place-items: center; height: 100%; padding: 8%; box-sizing: border-box; }
-    .line { color: #85faff; font-weight: 700; font-size: 100px; letter-spacing: .02em;
+    main { position: relative; display: flex; flex-direction: column; align-items: center; height: 100%; padding: 8%; box-sizing: border-box; }
+    .line { color: #85faff; font-weight: 700; letter-spacing: .02em;
       opacity: clamp(0, calc(var(--p) * 2.4), 1);
       text-shadow: 0 0 calc(12px + var(--p) * 30px) #85faff, 0 0 calc(3px + var(--p) * 8px) #ffffff;
       transform: scale(calc(.86 + var(--p) * .14)); }
@@ -139,8 +139,8 @@ const shells: Record<LyricStyle, string> = {
 // 传 treatment 时锁定单一取向（兼容旧版本）；省略时按句序轮换。
 const layouts = [
   { align: "center", lineHeight: 1.3, maxWidth: "84%", justify: "center", size: 96, hue: 0, shift: "0" },
-  { align: "left", lineHeight: 1.35, maxWidth: "72%", justify: "flex-start", size: 104, hue: 18, shift: "-8%" },
-  { align: "right", lineHeight: 1.4, maxWidth: "72%", justify: "flex-end", size: 88, hue: -14, shift: "8%" },
+  { align: "left", lineHeight: 1.35, maxWidth: "72%", justify: "flex-start", size: 104, hue: 18, shift: "6%" },
+  { align: "right", lineHeight: 1.4, maxWidth: "72%", justify: "flex-end", size: 88, hue: -14, shift: "12%" },
   { align: "center", lineHeight: 1.75, maxWidth: "66%", justify: "center", size: 76, hue: 30, shift: "0" },
 ];
 export type LyricLayout = (typeof layouts)[number];
@@ -149,10 +149,14 @@ export function layoutFor(index: number, treatment?: number) {
   return treatment === undefined ? layouts[index % layouts.length] : layouts[Math.min(3, Math.max(0, treatment))];
 }
 
-function layoutCss(layout: LyricLayout) {
-  return `main { justify-content: ${layout.justify}; }
+export function layoutCss(layout: LyricLayout) {
+  // main 是纵向 flex：align-items 控横向、justify-content 控纵向，两者不能混用。
+  // 纵向用 padding 让位而不靠 justify-content，内容超高时不会被推到画面外。
+  return `main { align-items: ${layout.align === "center" ? "center" : layout.align === "left" ? "flex-start" : "flex-end"};
+      justify-content: center; padding-block: 12%; overflow: hidden; }
     #line { text-align: ${layout.align}; line-height: ${layout.lineHeight}; max-width: ${layout.maxWidth};
-      width: 100%; margin-inline: auto; font-size: ${layout.size}px; padding-inline: ${layout.shift};
+      max-height: 76vh; overflow: hidden;
+      width: 100%; flex: none; margin-inline-start: ${layout.shift}; font-size: ${layout.size}px;
       white-space: pre-wrap; overflow-wrap: anywhere; filter: hue-rotate(${layout.hue}deg); }`;
 }
 
