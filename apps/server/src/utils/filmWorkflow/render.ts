@@ -1,8 +1,4 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { pipeline } from "node:stream/promises";
-import { raceWithAbortSignal } from "@earendil-works/pi-ai/utils/abort";
-import { withChrome } from "@/utils/showcase/chrome";
+import { encodeRender, executeSceneRender } from "./renderExecution";
 import { renderFrameRate } from "./renderPlan";
 import type { FilmPlan, Shot, StyleSheet } from "./model";
 
@@ -94,40 +90,12 @@ export async function renderShot({ executable, style, shot, ratio, output, signa
   if (durationMs <= 0) throw new Error("镜头时长无效");
   const markup = buildMarkup(style, shot, durationMs, ratio);
   const frames = Math.max(1, Math.round(durationMs / 1000 * fps));
-  await withChrome({ width, height }, async page => {
-    await raceWithAbortSignal(page.navigate(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`), signal);
-    await raceWithAbortSignal(page.evaluate("document.fonts.ready.then(() => true)"), signal);
-    const child = spawn(executable, [
-      "-v", "error", "-nostdin", "-n", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "pipe:0",
-      "-an", "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20",
-      "-vf", "setsar=1", "-pix_fmt", "yuv420p", "-t", String(durationMs / 1000), "-movflags", "+faststart", output,
-    ], { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
-    let stderr = "";
-    child.stderr.on("data", chunk => { stderr = (stderr + String(chunk)).slice(-800); });
-    const finished = once(child, "close");
-    const stream = async function* () {
-      let previous = -1;
-      let image: Uint8Array | undefined;
-      for (let index = 0; index < frames; index++) {
-        signal.throwIfAborted();
-        // 动效只在开头一小段变化，其余帧复用上一张图，避免重复截图。
-        const ratio = Math.min(1, index / Math.max(1, frames * 0.28));
-        if (!image || ratio !== previous) {
-          await raceWithAbortSignal(page.evaluate(`window.renderAt(${ratio})`), signal);
-          image = await raceWithAbortSignal(page.screenshot("png"), signal);
-          previous = ratio;
-        }
-        yield image;
-      }
-    };
-    try {
-      await Promise.all([pipeline(stream(), child.stdin, { signal }), finished.then(([code]) => {
-        if (code !== 0) throw Object.assign(new Error(stderr.trim() || "镜头渲染失败"), { status: 422 });
-      })]);
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-      await finished.catch(() => {});
-    }
+  await executeSceneRender({
+    executable, width, height, fps, durationFrames: frames, markup, output, signal,
+    frameKey: frame => Math.min(1, frame / Math.max(1, frames * 0.28)),
+    draw: (page, progress) => page.evaluate(`window.renderAt(${progress})`),
+    outputArgs: ["-an", "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20",
+      "-vf", "setsar=1", "-pix_fmt", "yuv420p", "-t", String(frames / fps)],
   });
 }
 /** 把多个已渲染镜头按时间顺序拼接为一条样片，镜头缺少配音时只保留画面。 */
@@ -159,15 +127,10 @@ export async function composeSample(options: {
   });
   const concatInputs = clips.map((_, index) => `[v${index}][a${index}]`).join("");
   const filter = `${filters.join(";")};${concatInputs}concat=n=${clips.length}:v=1:a=1[vout][aout]`;
-  const child = spawn(executable, [
-    "-v", "error", "-nostdin", "-n", ...inputs,
-    "-filter_complex", filter, "-map", "[vout]", "-map", "[aout]",
-    "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20", "-pix_fmt", "yuv420p",
-    "-c:a", "aac", "-b:a", "128k", "-t", String(clips.reduce((sum, clip) => sum + clip.frameCount, 0) / renderFrameRate), "-movflags", "+faststart", output,
-  ], { cwd: workDirectory, signal, stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
-  let stderr = "";
-  child.stderr.on("data", chunk => { stderr = (stderr + String(chunk)).slice(-1000); });
-  const [code] = await once(child, "close");
-  if (code !== 0) throw Object.assign(new Error(stderr.trim() || "样片合成失败"), { status: 422 });
+  await encodeRender({ executable, inputs, output, signal, cwd: workDirectory,
+    outputArgs: ["-filter_complex", filter, "-map", "[vout]", "-map", "[aout]",
+      "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-b:a", "128k", "-t", String(clips.reduce((sum, clip) => sum + clip.frameCount, 0) / renderFrameRate)],
+  });
   return output;
 }
