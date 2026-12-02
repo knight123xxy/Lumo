@@ -2,8 +2,9 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { basename, extname } from "node:path";
-import { mkdir, readFile, rename, stat, unlink, writeAtomic } from "@lumo/file";
+import { mkdir, readdir, readFile, rename, stat, unlink, writeAtomic } from "@lumo/file";
 import { renderLyricPreview, type LyricStyle } from "./render";
+import { frameAt, renderFrameRate, renderPlanSchema } from "@/utils/filmWorkflow/renderPlan";
 import { z } from "zod";
 import type { Request, Response } from "express";
 import { success } from "@/lib/responseFormat";
@@ -36,6 +37,7 @@ function buildScenes(cues: { startMs: number; endMs: number; text: string }[], s
 
 const timeRange = z.strictObject({ startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() });
 const manualLyrics = z.array(timeRange.extend({ text: z.string().trim().min(1).max(2000) })).min(1).max(200);
+const lyricScene = timeRange.extend({ id: z.string(), sourceStartMs: z.number().int().nonnegative(), sourceEndMs: z.number().int().positive(), text: z.string() });
 const savedVersion = z.object({
   timedLyrics: manualLyrics.optional(),
   versionId: z.uuid(), audioPath: z.string().min(1), lrcPath: z.string().optional(),
@@ -43,7 +45,9 @@ const savedVersion = z.object({
   durationMs: z.number().int().positive(), style: z.enum(["pixel", "paper", "editorial", "neon"]),
   treatment: z.number().int().min(0).max(3), parentVersionId: z.uuid().optional(),
   kind: z.enum(["preview", "export"]).optional(),
-  scenes: z.array(timeRange.extend({ id: z.string(), sourceStartMs: z.number().int().nonnegative(), sourceEndMs: z.number().int().positive(), text: z.string() })).min(1),
+  scenes: z.array(lyricScene).min(1),
+  selectionScenes: z.array(lyricScene).min(1).optional(),
+  renderPlan: renderPlanSchema.optional(),
 });
 type Version = z.infer<typeof savedVersion>;
 
@@ -85,8 +89,10 @@ export async function renderSongSceneEdit(workspace: string, { versionId, sceneI
   if (!source.scenes.some(scene => scene.id === sceneId)) {
     throw Object.assign(new Error("歌词场景不存在"), { status: 404 });
   }
-  const scenes = source.scenes.map(scene => scene.id === sceneId ? { ...scene, text } : scene);
-  return publishVersion(workspace, { ...source, parentVersionId: versionId, scenes }, source.kind ?? "preview", signal);
+  const update = (scene: z.infer<typeof lyricScene>) => scene.id === sceneId ? { ...scene, text } : scene;
+  return publishVersion(workspace, {
+    ...source, parentVersionId: versionId, scenes: source.scenes.map(update), selectionScenes: source.selectionScenes?.map(update),
+  }, source.kind ?? "preview", signal);
 }
 
 export const exportFields = versionFields.shape;
@@ -102,13 +108,16 @@ export async function renderSongExport(workspace: string, versionId: string, sig
   signal?.throwIfAborted();
   const source = await readVersion(workspace, versionId);
   const { range, selection, scenes } = source;
-  const analysis = await analyzeSong(workspace, { audioPath: source.audioPath, lrcPath: source.lrcPath, timedLyrics: source.timedLyrics, range: selection }, signal);
-  const tail = buildScenes(analysis.cues, range.endMs, selection.endMs).map(scene => ({
-    ...scene, startMs: scene.sourceStartMs - selection.startMs, endMs: scene.sourceEndMs - selection.startMs,
-  }));
+  let selectionScenes = source.selectionScenes;
+  if (!selectionScenes) {
+    const analysis = await analyzeSong(workspace, { audioPath: source.audioPath, lrcPath: source.lrcPath, timedLyrics: source.timedLyrics, range: selection }, signal);
+    selectionScenes = [...scenes, ...buildScenes(analysis.cues, range.endMs, selection.endMs).map(scene => ({
+      ...scene, startMs: scene.sourceStartMs - selection.startMs, endMs: scene.sourceEndMs - selection.startMs,
+    }))];
+  }
   return publishVersion(workspace, {
     ...source, range: selection, durationMs: selection.endMs - selection.startMs, parentVersionId: versionId,
-    scenes: [...scenes, ...tail],
+    scenes: selectionScenes, selectionScenes,
   }, "export", signal);
 }
 
@@ -123,10 +132,14 @@ export async function renderSongPreview(workspace: string, input: z.infer<typeof
   const analysis = await analyzeSong(workspace, input, signal);
   const startMs = analysis.range.startMs;
   const endMs = Math.min(analysis.range.endMs, startMs + 12_000);
+  const scenes = buildScenes(analysis.cues, startMs, endMs);
   return publishVersion(workspace, {
     audioPath: analysis.audioPath, lrcPath: analysis.lrcPath, timedLyrics: input.timedLyrics,
     range: { startMs, endMs }, selection: analysis.range, durationMs: endMs - startMs,
-    style: input.style, treatment: input.treatment, scenes: buildScenes(analysis.cues, startMs, endMs),
+    style: input.style, treatment: input.treatment, scenes,
+    selectionScenes: [...scenes, ...buildScenes(analysis.cues, endMs, analysis.range.endMs).map(scene => ({
+      ...scene, startMs: scene.sourceStartMs - startMs, endMs: scene.sourceEndMs - startMs,
+    }))],
   }, "preview", signal);
 }
 
@@ -140,6 +153,27 @@ async function respondWithVersion(res: Response, render: (signal: AbortSignal) =
   } finally {
     res.off("close", cancel);
   }
+}
+
+function buildLyricRenderPlan(input: Pick<Version, "range" | "scenes" | "audioPath" | "style" | "treatment">, versionId: string, output: string) {
+  const { startMs, endMs } = input.range;
+  const durationFrames = frameAt(endMs - startMs);
+  const scenes = input.scenes.map(scene => ({
+    ...scene, fromFrame: frameAt(scene.sourceStartMs - startMs), toFrame: frameAt(scene.sourceEndMs - startMs),
+  })).filter(scene => scene.fromFrame < scene.toFrame);
+  return renderPlanSchema.parse({
+    schemaVersion: 1, versionId, source: "lyricMv", fps: renderFrameRate, width: 1920, height: 1080, durationFrames,
+    video: scenes.map(({ id, fromFrame, toFrame, text }) => ({
+      sceneId: id, fromFrame, toFrame,
+      sceneRevision: createHash("sha256").update(JSON.stringify([input.style, input.treatment, text])).digest("hex"),
+      status: "ready", asset: { path: output, sourceInFrame: fromFrame },
+    })),
+    subtitles: scenes.filter(scene => scene.text).map(({ id, fromFrame, toFrame, text }) => ({
+      sceneId: id, fromFrame, toFrame, text, presentation: "burnedIn",
+    })),
+    audio: [{ fromFrame: 0, toFrame: durationFrames, path: input.audioPath, role: "music", sourceInMs: startMs }],
+    output: { container: "mp4", videoCodec: "h264", audioCodec: "aac" },
+  });
 }
 
 async function publishVersion(workspace: string, input: Omit<Version, "versionId" | "output" | "projectPath">, kind: "preview" | "export", cancel?: AbortSignal): Promise<Version> {
@@ -162,9 +196,9 @@ async function publishVersion(workspace: string, input: Omit<Version, "versionId
     const output = `lyricMv/${kind}-${versionId}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
     pending = (await resolveWorkspacePath(workspace, `lyricMv/pending-${versionId}.mp4`)).path;
-    await renderLyricPreview({ executable: ffmpeg, audio: audio.path, output: pending, startMs, endMs,
-      style: input.style, treatment: input.treatment,
-      cues: input.scenes.map(scene => ({ startMs: scene.sourceStartMs, endMs: scene.sourceEndMs, text: scene.text })), signal,
+    const renderPlan = buildLyricRenderPlan(input, versionId, output);
+    await renderLyricPreview({ executable: ffmpeg, audio: audio.path, output: pending, durationMs: endMs - startMs, plan: renderPlan,
+      style: input.style, treatment: input.treatment, signal,
       async sceneImage(key, capture) {
         const digest = createHash("sha256").update(key).digest("hex");
         const { path } = await resolveWorkspacePath(workspace, `lyricMv/sceneImages/${digest}.png`);
@@ -184,7 +218,7 @@ async function publishVersion(workspace: string, input: Omit<Version, "versionId
     signal.throwIfAborted();
     const projectPath = versionPath(versionId);
     const manifest = await resolveWorkspacePath(workspace, projectPath);
-    const version = { ...input, kind, versionId, output, projectPath };
+    const version = { ...input, kind, versionId, output, projectPath, renderPlan };
     await rename(pending, target.path);
     pending = undefined;
     await writeAtomic(manifest.path, JSON.stringify(version, null, 2));
@@ -204,7 +238,8 @@ async function publishVersion(workspace: string, input: Omit<Version, "versionId
 
 const analyzeSchema = z.strictObject({
   directory: z.string().min(1).max(4096),
-  audioPath: z.string().min(1).max(1024),
+  // 不传音频路径时自动在项目内查找，避免让用户提供路径。
+  audioPath: z.string().min(1).max(1024).optional(),
   lrcPath: z.string().min(1).max(1024).optional(),
   timedLyrics: manualLyrics.optional(),
   range: z.strictObject({ startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() }).optional(),
@@ -271,9 +306,47 @@ async function detectChorusRange(ffmpeg: string, audioPath: string, durationMs: 
 
 export const analyzeSongSchema = analyzeSchema.omit({ directory: true });
 
+// 找与音频同名的 .lrc；没有就退到项目里第一个 LRC。
+async function findCompanionLrc(workspace: string, audioPath: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const sameName = `${audioPath.replace(/\.[^.]+$/, "")}.lrc`;
+  const direct = await resolveWorkspacePath(workspace, sameName).catch(() => undefined);
+  if (direct && (await stat(direct.path).catch(() => undefined))?.isFile()) return sameName;
+  const audioDirectory = audioPath.includes("/") ? audioPath.slice(0, audioPath.lastIndexOf("/") + 1) : "";
+  const directory = await resolveWorkspacePath(workspace, audioDirectory.replace(/\/$/, "") || ".").catch(() => undefined);
+  if (!directory) return undefined;
+  const entries = await readdir(directory.path, { withFileTypes: true }).catch(() => []);
+  const lrc = entries.find(entry => entry.isFile() && entry.name.toLowerCase().endsWith(".lrc"));
+  return lrc ? `${audioDirectory}${lrc.name}` : undefined;
+}
+
+// 在项目里递归找音频文件，供未显式指定路径时自动选用。
+async function findProjectAudio(workspace: string, signal?: AbortSignal) {
+  const found: { path: string; name: string }[] = [];
+  async function walk(relative: string, depth: number) {
+    if (depth > 3 || found.length >= 50) return;
+    signal?.throwIfAborted();
+    const directory = await resolveWorkspacePath(workspace, relative).catch(() => undefined);
+    if (!directory) return;
+    const entries = await readdir(directory.path, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
+      const child = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) { await walk(child, depth + 1); continue; }
+      if (audioExtensions.has(extname(entry.name).toLowerCase())) found.push({ path: child, name: entry.name });
+    }
+  }
+  await walk("assets", 0);
+  return found.sort((a, b) => a.path.localeCompare(b.path));
+}
+
 export async function analyzeSong(workspace: string, input: z.infer<typeof analyzeSongSchema>, cancel?: AbortSignal) {
   cancel?.throwIfAborted();
-  const audio = await resolveWorkspacePath(workspace, input.audioPath);
+  // 没给路径就自动在项目里找；多首时优先 assets/chat（用户刚上传的）最新那首。
+  const autoAudio = input.audioPath ? undefined : await findProjectAudio(workspace, cancel);
+  const audioPath = input.audioPath ?? autoAudio?.[0]?.path;
+  if (!audioPath) throw Object.assign(new Error("项目里还没有音频，请先在歌词 MV 节点里上传歌曲，或把歌曲拖进对话框"), { status: 400 });
+  const audio = await resolveWorkspacePath(workspace, audioPath);
   const info = await stat(audio.path);
   if (!audioExtensions.has(extname(audio.path).toLowerCase()) || !info.isFile() || !info.size) {
     throw Object.assign(new Error("请选择项目内有效的歌曲文件"), { status: 400 });
@@ -296,6 +369,9 @@ export async function analyzeSong(workspace: string, input: z.infer<typeof analy
   if (input.lrcPath && input.timedLyrics) {
     throw Object.assign(new Error("LRC 和手动歌词时间码请选择一种"), { status: 400 });
   }
+  // 没给 lrcPath 时找同名 .lrc（歌曲同目录），再退到项目里任意 LRC，避免让用户指定路径。
+  const autoLrcPath = input.lrcPath || input.timedLyrics ? undefined : await findCompanionLrc(workspace, audioPath, cancel);
+  const effectiveLrcPath = input.lrcPath ?? autoLrcPath;
   if (input.timedLyrics) {
     const cues = [...input.timedLyrics].sort((a, b) => a.startMs - b.startMs);
     if (cues.some((cue, index) => cue.endMs <= cue.startMs || cue.endMs > durationMs
@@ -303,8 +379,8 @@ export async function analyzeSong(workspace: string, input: z.infer<typeof analy
       throw Object.assign(new Error("歌词时间码必须位于歌曲内且不能重叠"), { status: 400 });
     }
     lyrics = { offsetMs: 0, cues };
-  } else if (input.lrcPath) {
-    const lrc = await resolveWorkspacePath(workspace, input.lrcPath);
+  } else if (effectiveLrcPath) {
+    const lrc = await resolveWorkspacePath(workspace, effectiveLrcPath);
     const metadata = await stat(lrc.path);
     if (extname(lrc.path).toLowerCase() !== ".lrc" || !metadata.isFile() || metadata.size > 256 * 1024) {
       throw Object.assign(new Error("请选择不超过 256 KB 的项目内 LRC 文件"), { status: 400 });
@@ -319,7 +395,7 @@ export async function analyzeSong(workspace: string, input: z.infer<typeof analy
     throw Object.assign(new Error("选段必须在歌曲时长内，结束时间须晚于开始时间"), { status: 400 });
   }
   return {
-    audioPath: input.audioPath, lrcPath: input.lrcPath, durationMs, range,
+    audioPath, lrcPath: effectiveLrcPath, durationMs, range,
     rangeSource: input.range ? "custom" : "suggested",
     lyricsStatus: lyrics ? "timed" : "missing",
     offsetMs: lyrics?.offsetMs ?? 0, cues: lyrics?.cues ?? [],
@@ -361,12 +437,52 @@ export async function proposeSong(workspace: string, input: z.infer<typeof propo
   const { range } = analysis;
   const cue = analysis.cues.find(item => item.startMs < range.endMs && item.endMs > range.startMs);
   const example = cue ? { startMs: Math.max(cue.startMs, range.startMs), endMs: Math.min(cue.endMs, range.endMs), text: cue.text } : range;
-  const plans = (input.style ? styleIds.map(() => input.style!) : styleIds).map((style, index) => {
-    const direction = styles[style];
-    const treatment = (input.round + (input.style ? index : 0)) % direction.treatments.length;
-    return { id: `${style}-${treatment}`, style, name: direction.name, treatment, description: direction.treatments[treatment], example };
-  });
+  // 指定风格时给出该风格的全部处理方式（第二轮比选）；未指定时每个风格各取一档（第一轮选风格）。
+  const chosenStyle = input.style;
+  const plans = chosenStyle
+    ? styles[chosenStyle].treatments.map((description, treatment) => ({
+        id: `${chosenStyle}-${treatment}`, style: chosenStyle, name: styles[chosenStyle].name, treatment, description, example,
+      }))
+    : styleIds.map(style => {
+        const direction = styles[style];
+        const treatment = input.round % direction.treatments.length;
+        return { id: `${style}-${treatment}`, style, name: direction.name, treatment, description: direction.treatments[treatment], example };
+      });
   return { ...analysis, plans };
+}
+
+// 歌词搜索：按歌名/歌手查 lrclib 的公开接口，返回带时间码的候选。
+// ACT: 只返回元数据与时间码，不写盘；用户选中的版本另走 uploadLrc 保存。
+const lyricSearchSchema = z.strictObject({
+  directory: z.string().min(1).max(4096),
+  query: z.string().trim().min(1).max(200),
+  durationMs: z.number().int().positive().optional(),
+});
+export const lyricSearchFields = lyricSearchSchema.shape;
+
+type LrclibRow = { id: number; trackName?: string; artistName?: string; albumName?: string; duration?: number; instrumental?: boolean; syncedLyrics?: string | null; plainLyrics?: string | null };
+
+export async function searchLyrics(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { query, durationMs } = lyricSearchSchema.parse(req.body);
+  const url = new URL("https://lrclib.net/api/search");
+  url.searchParams.set("q", query);
+  const response = await fetch(url, { headers: { "User-Agent": "Lumo/1.0 (lyric MV)" }, signal: AbortSignal.timeout(12_000) });
+  if (!response.ok) throw Object.assign(new Error("歌词服务暂时不可用，请稍后重试"), { status: 502 });
+  const rows = (await response.json()) as LrclibRow[];
+  if (!Array.isArray(rows)) throw Object.assign(new Error("歌词服务返回了无效数据"), { status: 502 });
+  // 有时长时优先接近的版本，避免时间轴和用户这首歌对不上。
+  const candidates = rows
+    .filter(row => typeof row.syncedLyrics === "string" && row.syncedLyrics.trim())
+    .map(row => ({
+      id: String(row.id), title: row.trackName ?? "", artist: row.artistName ?? "", album: row.albumName ?? "",
+      durationMs: Math.round((row.duration ?? 0) * 1000), instrumental: row.instrumental === true,
+      syncedLyrics: row.syncedLyrics!.trim(),
+      durationDelta: durationMs && row.duration ? Math.abs(row.duration * 1000 - durationMs) : undefined,
+    }))
+    .sort((a, b) => (a.durationDelta ?? Number.MAX_SAFE_INTEGER) - (b.durationDelta ?? Number.MAX_SAFE_INTEGER))
+    .slice(0, 8);
+  res.set("Cache-Control", "no-store").json(success({ query, candidates }));
 }
 
 export async function propose(req: Request, res: Response) {

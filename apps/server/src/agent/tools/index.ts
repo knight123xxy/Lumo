@@ -27,7 +27,7 @@ import { createMcpAgentTools } from "@/utils/mcp/servers";
 import { currentIdentity } from "@/utils/multiTenant/context";
 import { modelGateway, requireDirectModelAccess } from "@/utils/multiTenant/gateway";
 import { z } from "zod";
-import { productPromoOperations, studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, timelineOperations } from "@/agent/bridge/canvas";
+import { productPromoOperations, studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, importVideoCodingPlanSchema, timelineOperations } from "@/agent/bridge/canvas";
 import { renderTemplate, templateSlotsSchema } from "@/utils/showcase";
 import * as mediaTasks from "@/utils/media/tasks";
 
@@ -172,36 +172,81 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
   };
 }
 
+// 供确认卡片展示的中文名，与 render.ts 的风格保持一致。
+const lyricStyleNames: Record<string, string> = { pixel: "像素街机", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨" };
+const lyricStyleTreatments: Record<string, string[]> = {
+  pixel: ["像素逐字点亮", "街机字幕条滑入", "像素方块拼字", "像素残影逐行展开"],
+  paper: ["纸片从两侧合拢", "翻页揭示歌词", "剪纸幕布升起", "卡片叠放露出文字"],
+  editorial: ["粗体关键词先出现", "文字沿版心逐行展开", "双栏文字错拍进场", "边注先浮现再落主标题"],
+  neon: ["光线描出字形", "光束横扫揭开歌词", "轮廓字逐层叠亮", "发光文字沿纵深推进"],
+};
+
 export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
   tools.push({
     name: "analyzeLyricMvSong", label: "分析歌词 MV 歌曲",
-    description: "读取当前项目内歌曲的时长与可选 LRC 时间轴，或校验指定选段。输入项目内音频和 LRC 相对路径。时间单位为原曲毫秒。没有 LRC 时提示用户补充歌词或时间码。",
+    description: "读取当前项目内歌曲的时长与可选 LRC 时间轴，或校验指定选段。audioPath 和 lrcPath 都可省略：省略时自动使用项目里的音频。项目里没有音频时，请用户把歌曲拖进对话框或点歌词 MV 节点的上传按钮，不要向用户索要文件路径。时间单位为原曲毫秒。没有 LRC 时提示用户补充歌词或时间码。",
     parameters: z.toJSONSchema(analyzeSongSchema),
     async execute(_id, input, signal) {
       const result = await analyzeSong(cwd, analyzeSongSchema.parse(input), signal);
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });
-  tools.push({
+  if (!canvas) tools.push({
     name: "proposeLyricMvPlans", label: "生成歌词 MV 创意方案",
-    description: "根据用户已确认的原曲毫秒选段返回四个内置创意方案。输入当前项目内的音频和可选 LRC 相对路径。可指定一个预设风格，或用 round 轮换处理方式。返回共同歌词示例和各案的 style、treatment，供用户选案。",
+    description: "根据用户已确认的原曲毫秒选段返回四个内置创意方案。音频与歌词路径可省略，省略时自动使用项目里的音频；不要向用户索要路径。指定 style 时返回该风格的全部表现方式，用于第二轮比选。返回共同歌词示例和各案的 style、treatment，供用户选案。",
     parameters: z.toJSONSchema(proposeSongSchema),
     async execute(_id, input, signal) {
       const result = await proposeSong(cwd, proposeSongSchema.parse(input), signal);
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });
-  if (question) tools.push({
+  if (canvas && question) {
+    const nodeContext = createAgentToolContext(cwd, {}, canvas).canvas!;
+    const nodeSelectionSchema = z.strictObject({ nodeId: z.string().min(1).max(256) });
+    const selectionSchema = z.object({
+      song: z.string(), range: z.object({ startMs: z.number(), endMs: z.number() }), reviewToken: z.uuid(),
+      selection: z.object({ style: z.string(), styleName: z.string(), treatment: z.number().int(), treatmentName: z.string() }),
+    });
+    tools.push({
+      name: "renderLyricMvPreview", label: "在画布生成歌词 MV 预览",
+      description: "仅在用户在歌词 MV 节点完成两轮短片点选后调用。读取该节点的实际选段和方案，等待页面确认，然后把可播放预览写回同一节点。",
+      parameters: z.toJSONSchema(nodeSelectionSchema), executionMode: "sequential",
+      async execute(toolCallId, input, signal) {
+        const { nodeId } = nodeSelectionSchema.parse(input);
+        const selected = selectionSchema.safeParse(await nodeContext.call({ name: "nodeTools", args: { nodeId, name: "node:getLyricMvSelection", args: {} } }, signal));
+        if (!selected.success) throw new Error("请先在画布完成两轮样品选择");
+        const { song, range, selection, reviewToken } = selected.data;
+        const answer = await question.ask(toolCallId, {
+          title: "确认生成歌词 MV 预览",
+          question: `歌曲：${song}\n段落：原曲 ${range.startMs / 1000}–${range.endMs / 1000} 秒\n风格：${selection.styleName}\n表现方式：${selection.treatmentName}`,
+          fields: [{ field: "approved", title: "确认生成", type: "switch", required: true }],
+        }, signal);
+        signal?.throwIfAborted();
+        if (answer.skipped || answer.values?.approved !== true) {
+          const result = { rendered: false, reason: "userDeclined" };
+          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+        }
+        const result = z.object({ output: z.string().min(1), versionId: z.uuid(), durationMs: z.number().positive() }).parse(
+          await nodeContext.call({ name: "nodeTools", args: { nodeId, name: "node:pickLyricMvPlan", args: { style: selection.style, treatment: selection.treatment, reviewToken } } }, signal),
+        );
+        return { content: [{ type: "text", text: JSON.stringify({ ...result, nodeId, playback: "请在画布歌词 MV 节点播放预览" }) }], details: result };
+      },
+    });
+  }
+  if (!canvas && question) tools.push({
     name: "renderLyricMvPreview", label: "生成歌词 MV 有声预览",
     description: "按用户选定的歌词 MV 方案渲染最多 12 秒的有声预览。使用同一项目的音频、可选 LRC、原曲毫秒区间及方案的 style、treatment。经页面确认后返回 MP4 路径和可重开的版本。",
     parameters: z.toJSONSchema(previewSongSchema), executionMode: "sequential",
     async execute(toolCallId, input, signal) {
       const args = previewSongSchema.parse(input);
       const { startMs, endMs } = args.range;
+      // 确认卡片写清用户能看懂的信息：哪首歌、哪一段、什么风格与表现方式。
+      const styleName = lyricStyleNames[args.style] ?? args.style;
+      const treatmentName = lyricStyleTreatments[args.style]?.[args.treatment] ?? `方案 ${args.treatment + 1}`;
       const answer = await question.ask(toolCallId, {
-        title: "生成歌词 MV 有声预览",
-        question: `${args.audioPath}\n${startMs / 1000}–${Math.min(endMs, startMs + 12_000) / 1000} 秒 · ${args.style} · 方案 ${args.treatment + 1}`,
+        title: "确认生成歌词 MV 预览",
+        question: `歌曲：${(args.audioPath ?? "项目内音频").split("/").at(-1) ?? "项目内音频"}\n段落：原曲 ${(startMs / 1000).toFixed(1)}–${(Math.min(endMs, startMs + 12_000) / 1000).toFixed(1)} 秒\n风格：${styleName}\n表现方式：${treatmentName}`,
         fields: [{ field: "approved", title: "确认生成", type: "switch", required: true }],
       }, signal);
       signal?.throwIfAborted();
@@ -302,6 +347,15 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     parameters: z.toJSONSchema(studioDisabledSchema), executionMode: "sequential",
     async execute(_id, input, signal) {
       const result = await canvas.call({ name: "setStudioClipDisabled", args: studioDisabledSchema.parse(input) }, signal);
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
+  if (canvas?.videoCodingTimeline) tools.push({
+    name: "importVideoCodingPlan", label: "将已保存场景分轨入剪辑台",
+    description: "用户要求入轨时，将当前项目内明确选定的已保存歌词 MV 或知识讲解版本追加到内置时间线。使用真实返回的归档版本 ID 和工作流类型。镜头未完成时先完成渲染。",
+    parameters: z.toJSONSchema(importVideoCodingPlanSchema), executionMode: "sequential",
+    async execute(_id, input, signal) {
+      const result = await canvas.call({ name: "importVideoCodingPlan", args: importVideoCodingPlanSchema.parse(input) }, signal);
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });

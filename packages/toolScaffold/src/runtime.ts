@@ -73,6 +73,7 @@ export interface CanvasInfo {
   embeddedTimeline?: boolean;
   productPromo?: boolean;
   automaticFilm?: boolean;
+  videoCodingTimeline?: boolean;
   tools: NodeToolInfo[];
 }
 

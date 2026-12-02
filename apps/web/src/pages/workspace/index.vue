@@ -81,6 +81,8 @@ import canvasPanel from "./panels/canvas/canvasHost.vue";
 import { isScriptDraftPath } from "./components/scriptBreakdown";
 import { timelineProjectFile } from "./panels/timeline/timelineModel";
 import { useTimeline } from "./panels/timeline/useTimeline";
+import type { VideoCodingPlan } from "./panels/timeline/videoCodingImport";
+import http from "@/lib/http";
 import type { DocumentNodeOptions } from "./panels/canvas/canvasFiles";
 
 const documentPanel = defineAsyncComponent(() => import("./panels/document/index.vue"));
@@ -271,11 +273,17 @@ function getCanvasContext() {
     studioSelection,
     embeddedTimeline: activePanel.value === "timeline" && timeline?.embeddedTimelineAvailable() === true,
     automaticFilm: true,
+    videoCodingTimeline: activePanel.value === "canvas" || activePanel.value === "timeline",
     productPromo: true,
     call(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
       controlLifetime.signal.throwIfAborted();
       if (directory !== workspaceStore.project?.directory) throw new Error(translate("工作目录已切换"));
       if (productPromoCommands.includes(request.name)) return callProductPromo(directory, request, signal);
+      if (request.name === "importVideoCodingPlan") {
+        const { workflow, versionId } = request.args;
+        if ((workflow !== "lyricMv" && workflow !== "filmWorkflow") || typeof versionId !== "string") throw new Error(translate("场景版本参数无效"));
+        return importSavedVideoCodingPlan(directory, workflow, versionId, signal);
+      }
       if (request.name === "createAutomaticFilm") {
         const { topic, videoPaths } = request.args;
         if (typeof topic !== "string" || !Array.isArray(videoPaths) || !videoPaths.length || !videoPaths.every((path): path is string => typeof path === "string")) {
@@ -718,13 +726,39 @@ window.addEventListener("lumo:open-film-available", updateStudioAvailability);
 updateStudioAvailability();
 onScopeDispose(() => window.removeEventListener("lumo:open-film-available", updateStudioAvailability));
 
+async function importSavedVideoCodingPlan(directory: string, workflow: "lyricMv" | "filmWorkflow", versionId: string, requestSignal?: AbortSignal, expectedOutput?: string) {
+  const signal = AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(20000), ...(requestSignal ? [requestSignal] : [])]);
+  const version = await http<{ output: string; renderPlan?: VideoCodingPlan }>({
+    method: "POST", url: `/api/${workflow}/getVersion`, data: { directory, versionId }, signal,
+  });
+  if (expectedOutput && version.output !== expectedOutput) throw new Error(translate("画布视频与保存的场景版本不一致"));
+  const plan = version.renderPlan;
+  if (!plan && expectedOutput) return;
+  if (!plan || plan.versionId !== versionId || plan.source !== workflow) throw new Error(translate("保存的场景版本没有可用的分轨计划"));
+  signal.throwIfAborted();
+  if (workspaceStore.project?.directory !== directory || !await switchPanel("timeline")) throw new Error(translate("无法打开目标项目的剪辑台"));
+  const timeline = await waitForControlValue(() => timelinePanelRef.value?.ready ? timelinePanelRef.value : undefined, signal);
+  signal.throwIfAborted();
+  if (workspaceStore.project?.directory !== directory || timeline !== timelinePanelRef.value) throw new Error(translate("工作目录已切换"));
+  await timeline.getTemplateTimeline().appendVideoCodingPlan(plan, signal);
+  return { versionId, scenes: plan.video.length, audio: plan.audio.length };
+}
+
 async function sendVideoToTimeline() {
   const video = canvasPanelRef.value?.selectedVideoOutput;
   const directory = workspaceStore.project?.directory;
   if (!video || !directory || sendingVideo.value) return;
   sendingVideo.value = true;
   try {
-    if (!await switchPanel("timeline")) return;
+    const versionId = video.lyricMvVersionId ?? video.filmVersionId;
+    if (versionId) {
+      const workflow = video.lyricMvVersionId ? "lyricMv" : "filmWorkflow";
+      if (await importSavedVideoCodingPlan(directory, workflow, versionId, undefined, video.path)) {
+        ElMessage.success(translate("场景与音频已分轨放入时间线"));
+        return;
+      }
+    }
+    if (workspaceStore.project?.directory !== directory || !await switchPanel("timeline")) return;
     const signal = AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(20000)]);
     const timeline = await waitForControlValue(() => timelinePanelRef.value?.ready ? timelinePanelRef.value : undefined, signal);
     if (workspaceStore.project?.directory !== directory) throw new Error(translate("工作目录已切换"));
@@ -739,6 +773,19 @@ async function sendVideoToTimeline() {
   } finally {
     sendingVideo.value = false;
   }
+}
+
+provide("explainShotDraft", (text: string) => { void appendExplainShotDraft(text); });
+
+async function appendExplainShotDraft(text: string) {
+  const directory = workspaceStore.project?.directory;
+  if (!directory || !text.trim() || switchingProject.value) return;
+  if (activePanel.value !== "canvas" && !await switchPanel("canvas")) return;
+  if (controlLifetime.signal.aborted || workspaceStore.project?.directory !== directory || activePanel.value !== "canvas") return;
+  const pending = workspaceStore.pendingAgentDraft;
+  workspaceStore.pendingAgentDraft = pending?.directory === directory && pending.mode === "canvas"
+    ? { ...pending, text: `${pending.text}\n\n${text}` }
+    : { directory, mode: "canvas", text };
 }
 
 async function switchPanel(value: string | number | boolean) {

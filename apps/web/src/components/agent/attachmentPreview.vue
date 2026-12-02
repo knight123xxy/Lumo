@@ -1,5 +1,5 @@
 <template>
-  <div class="thumbnailItem" :class="{ fileAttachment: !isMedia }">
+  <div class="thumbnailItem" :class="{ fileAttachment: !isMedia || isAudio }">
     <template v-if="isText">
       <button class="textAttachmentButton" type="button" :title="attachment.name" :aria-label="`预览 ${attachment.name}`" @click="textPreviewVisible = true">
         <icon-file-text :size="18" />
@@ -7,6 +7,10 @@
       </button>
       <el-button v-if="restorable" class="restoreAttachment" text size="small" :disabled="disabled" @click="emit('restore')">还原到输入框</el-button>
     </template>
+    <div v-else-if="isAudio" class="audioAttachment" :title="attachment.name">
+      <icon-music :size="18" aria-hidden="true" />
+      <span>{{ attachment.name }}</span>
+    </div>
     <el-image
       v-else-if="attachment.mimeType.startsWith('image/')"
       ref="imageRef"
@@ -47,7 +51,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { ImageInstance } from "element-plus";
-import { IconFileText, IconPhoto, IconVideo, IconX } from "@tabler/icons-vue";
+import { IconFileText, IconMusic, IconPhoto, IconVideo, IconX } from "@tabler/icons-vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { useMediaPreview } from "@lumo/node-shared/mediaPreview";
 import type { AgentAttachment } from "./types";
@@ -57,6 +61,7 @@ const props = defineProps<{ attachment: AgentAttachment; directory?: string; rem
 const emit = defineEmits<{ remove: []; restore: [] }>();
 const isText = computed(() => props.attachment.mimeType === "text/plain");
 const isMedia = computed(() => /^(image|video)\//.test(props.attachment.mimeType));
+const isAudio = computed(() => props.attachment.mimeType.startsWith("audio/"));
 const textPreviewVisible = ref(false);
 const textContent = ref("");
 const textLoading = ref(false);

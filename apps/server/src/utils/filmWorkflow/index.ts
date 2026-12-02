@@ -1,0 +1,642 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import type { Request, Response } from "express";
+import { mkdir, readFile, stat, writeAtomic } from "@lumo/file";
+import { success } from "@/lib/responseFormat";
+import { assertAppRequest } from "@/utils/mcp/control";
+import { resolveWorkspace } from "@/utils/workspace";
+import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
+import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
+import { stylePresets, styleToSheet } from "./styles";
+import { composeSample, renderShot } from "./render";
+import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
+import { renderFrameRate } from "./renderPlan";
+import { readFilmVersion, saveFilmVersion } from "./version";
+import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
+import { generateMedia } from "@/utils/media/generation";
+
+const projectFile = "filmWorkflow/project.json";
+const directoryField = z.string().min(1).max(4096);
+const activeShots = new Map<string, Map<string, { revision: string; render: WorkflowDocument["renders"][number] }>>();
+
+async function readDocument(workspace: string) {
+  const { path } = await resolveWorkspacePath(workspace, projectFile, true);
+  const text = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (text === null) return null;
+  const parsed = workflowDocument.safeParse(JSON.parse(text));
+  if (!parsed.success) throw Object.assign(new Error("知识讲解工程文件无效"), { status: 422 });
+  return parsed.data;
+}
+
+async function writeDocument(workspace: string, document: WorkflowDocument) {
+  const folder = await resolveWorkspacePath(workspace, "filmWorkflow", true);
+  await mkdir(folder.path, { recursive: true });
+  const { path } = await resolveWorkspacePath(workspace, projectFile);
+  const saved = { ...document, updatedAt: new Date().toISOString() };
+  await writeAtomic(path, JSON.stringify(saved, null, 2));
+  return saved;
+}
+
+async function updateDocument(workspace: string, change: (current: WorkflowDocument | null) => WorkflowDocument | Promise<WorkflowDocument>) {
+  const { path } = await resolveWorkspacePath(workspace, projectFile, true);
+  const release = lockWorkspaceFiles([path]);
+  try {
+    return await writeDocument(workspace, await change(await readDocument(workspace)));
+  } finally {
+    release();
+  }
+}
+
+function assertCurrentDocument(current: WorkflowDocument | null, source: WorkflowDocument): asserts current is WorkflowDocument {
+  if (!current || JSON.stringify(current) !== JSON.stringify(source)) {
+    throw Object.assign(new Error("工程已更新，请重新读取后继续制作"), { status: 409 });
+  }
+}
+
+function proposalRevision({ plan, sources, facts, script, style, shots }: WorkflowDocument) {
+  return createHash("sha256").update(JSON.stringify({ plan, sources, facts, script, style, shots })).digest("hex");
+}
+
+function describeProposal(document: WorkflowDocument) {
+  return { ...document, proposalRevision: proposalRevision(document) };
+}
+
+function assertConfirmedProposal(document: WorkflowDocument | null): asserts document is WorkflowDocument {
+  if (!document || document.confirmedProposal !== proposalRevision(document)) {
+    throw Object.assign(new Error("请先审阅并确认当前创作方案"), { status: 409 });
+  }
+}
+
+export const confirmProposalFields = { directory: directoryField, proposalRevision: z.string().regex(/^[a-f0-9]{64}$/) };
+const confirmProposalSchema = z.strictObject(confirmProposalFields);
+
+export async function confirmProposal(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = confirmProposalSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  const saved = await updateDocument(workspace, current => {
+    if (!current?.plan || !current.style || !current.script.length || !current.shots.length || proposalRevision(current) !== input.proposalRevision) {
+      throw Object.assign(new Error("请读取并审阅当前完整方案后再确认"), { status: 409 });
+    }
+    try {
+      validateShots(current.shots, current.plan.durationMs, true);
+      assertNarrationGrounding(current.script, current.facts, current.sources);
+      const lines = new Set(current.script.map(line => line.id));
+      if (lines.size !== current.script.length || new Set(current.shots.map(shot => shot.id)).size !== current.shots.length) {
+        throw new Error("镜头或脚本编号重复");
+      }
+      const usedLines = new Set<string>();
+      for (const shot of current.shots) {
+        for (const id of shot.lineIds) {
+          if (!lines.has(id)) throw new Error(`镜头 ${shot.id} 引用了不存在的脚本 ${id}`);
+          usedLines.add(id);
+        }
+      }
+      const unused = current.script.find(line => !usedLines.has(line.id));
+      if (unused) throw new Error(`脚本 ${unused.id} 尚未安排镜头`);
+    } catch (cause) {
+      throw Object.assign(new Error(cause instanceof Error ? cause.message : "创作方案无效", { cause }), { status: 422 });
+    }
+    return { ...current, confirmedProposal: input.proposalRevision };
+  });
+  res.set("Cache-Control", "no-store").json(success(describeProposal(saved)));
+}
+
+// 每个项目一份知识讲解工程，首次读取时按空工程初始化，不写入占位内容。
+export const getFields = { directory: directoryField };
+export const getSchema = z.strictObject(getFields);
+
+export async function get(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory } = getSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  const current = document ?? emptyWorkflow();
+  const revision = proposalRevision(current);
+  const activeRenders = [...(activeShots.get(workspace)?.values() ?? [])]
+    .filter(entry => entry.revision === revision).map(entry => entry.render);
+  const latest = new Map([...current.renders, ...activeRenders].map(render => [render.shotId, render]));
+  const renderPlan = buildShotPlan(current, revision, current.shots.map(shot => {
+    const render = latest.get(shot.id);
+    return { shot, render, narrationPath: current.narrations[shot.id] ?? render?.narration };
+  }));
+  res.set("Cache-Control", "no-store").json(success({ ...describeProposal(current), activeRenders, renderPlan }));
+}
+
+/** 保存用户已确认的阶段性产物。未给出的字段保持原值。 */
+export const saveFields = {
+  directory: directoryField,
+  plan: workflowDocument.shape.plan,
+  sources: workflowDocument.shape.sources,
+  facts: workflowDocument.shape.facts,
+  script: workflowDocument.shape.script,
+  style: workflowDocument.shape.style,
+  shots: workflowDocument.shape.shots,
+};
+const saveSchema = z.strictObject({
+  directory: directoryField,
+  expectedProposalRevision: confirmProposalFields.proposalRevision.optional(),
+  plan: workflowDocument.shape.plan.optional(),
+  sources: workflowDocument.shape.sources.unwrap().optional(),
+  facts: workflowDocument.shape.facts.unwrap().optional(),
+  script: workflowDocument.shape.script.unwrap().optional(),
+  style: workflowDocument.shape.style.optional(),
+  shots: workflowDocument.shape.shots.unwrap().optional(),
+  stages: z.record(z.string(), z.enum(["empty", "draft", "confirmed", "failed"])).optional(),
+});
+export const saveSchemaFields = saveSchema.shape;
+
+export async function save(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = saveSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  let invalidatedShotIds: string[] = [];
+  let invalidatedNarrationShotIds: string[] = [];
+  const saved = await updateDocument(workspace, current => {
+    const previous = current ?? emptyWorkflow();
+    if (input.expectedProposalRevision && proposalRevision(previous) !== input.expectedProposalRevision) {
+      throw Object.assign(new Error("方案已变更，请重新读取镜头后再修改"), { status: 409 });
+    }
+    const { document, staleShots, staleNarrations } = applySave(previous, input);
+    invalidatedShotIds = [...staleShots];
+    invalidatedNarrationShotIds = [...staleNarrations];
+    return document;
+  });
+  res.set("Cache-Control", "no-store").json(success({ ...describeProposal(saved), invalidatedShotIds, invalidatedNarrationShotIds }));
+}
+
+function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>) {
+  const next: WorkflowDocument = {
+    ...previous,
+    ...(input.plan ? { plan: input.plan } : {}),
+    ...(input.sources ? { sources: input.sources } : {}),
+    ...(input.facts ? { facts: input.facts } : {}),
+    ...(input.script ? { script: input.script } : {}),
+    ...(input.style ? { style: input.style } : {}),
+    ...(input.shots ? { shots: input.shots } : {}),
+    ...(input.stages ? { stages: { ...previous.stages, ...input.stages } as WorkflowDocument["stages"] } : {}),
+  };
+  const changed = (before: unknown, after: unknown) => JSON.stringify(before) !== JSON.stringify(after);
+  const styleChanged = changed(previous.style, next.style) || previous.plan?.ratio !== next.plan?.ratio;
+  const nextShots = new Map(next.shots.map(shot => [shot.id, shot]));
+  const staleShots = new Set<string>();
+  const staleNarrations = new Set<string>();
+  for (const shot of previous.shots) {
+    const updated = nextShots.get(shot.id);
+    if (!updated || shotRevision(previous, shot) !== shotRevision(next, updated)) staleShots.add(shot.id);
+    const before = shotDependencies(previous, shot);
+    const after = updated && shotDependencies(next, updated);
+    if (!after || changed(before.facts, after.facts)
+      || changed(before.lines.map(line => line?.narration), after.lines.map(line => line?.narration))) {
+      staleNarrations.add(shot.id);
+    }
+  }
+  next.narrations = Object.fromEntries(Object.entries(next.narrations).filter(([id]) => !staleNarrations.has(id)));
+  if (staleShots.size) {
+    next.renders = next.renders.filter(render => !staleShots.has(render.shotId));
+    if (next.sample.shotIds.some(id => staleShots.has(id))) {
+      next.sample = { shotIds: [] };
+      next.stages = { ...next.stages, sample: "empty" };
+    }
+  }
+  if (staleShots.size || styleChanged || changed(previous.shots, next.shots) || previous.plan?.durationMs !== next.plan?.durationMs) {
+    next.export = {};
+    next.stages = { ...next.stages, film: "empty" };
+  }
+  if (proposalRevision(previous) !== proposalRevision(next)) {
+    delete next.confirmedProposal;
+    if (changed(previous.plan, next.plan) || changed(previous.sources, next.sources)) {
+      next.sample = { shotIds: [] };
+      next.export = {};
+      next.stages = { ...next.stages, sample: "empty", film: "empty" };
+    }
+  }
+  return { document: workflowDocument.parse(next), staleShots, staleNarrations };
+}
+
+// 选题：首版在未选题时给出一组候选，每项写明具体问题和一句画面讲法。
+const topics = [
+  { id: "lightning", title: "闪电离你有多远？", angle: "用数秒和除法把雷声延迟换算成距离", visuals: "纸城侧视，声波向观察者传播，两条距离尺并列", domain: "自然现象" },
+  { id: "moon-distance", title: "月亮离我们到底多远？", angle: "用激光往返时间和光速换算地月距离", visuals: "地球与月球之间拉出一条激光线，时间读数同步跳动", domain: "天文" },
+  { id: "ocean-pressure", title: "深海里为什么压不扁鱼？", angle: "用身体内外压力差解释深海生物的适应结构", visuals: "剖面下潜，压力数值随深度上升，鱼的体腔同步示意", domain: "生物" },
+  { id: "sleep-debt", title: "熬夜欠下的觉能补回来吗？", angle: "用睡眠周期和数据说明补觉的边界", visuals: "一条逐日累积的欠账柱状图，旁边是第二天的状态曲线", domain: "健康" },
+  { id: "money-inflation", title: "十年前的100块现在值多少？", angle: "用购买力变化解释通货膨胀", visuals: "同一篮商品在两个年份的价格牌并排变化", domain: "经济" },
+  { id: "coffee-half-life", title: "一杯咖啡能撑多久？", angle: "用半衰期的思路理解咖啡因代谢", visuals: "体内咖啡因浓度曲线，每过一个半衰期折半", domain: "健康" },
+];
+export const proposeTopicsFields = { directory: directoryField, domain: z.string().trim().max(60).optional() };
+const proposeTopicsSchema = z.strictObject(proposeTopicsFields);
+
+export async function proposeTopics(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { domain } = proposeTopicsSchema.parse(req.body);
+  const matched = domain ? topics.filter(topic => topic.domain.includes(domain)) : [];
+  const inDomain = matched.length >= 3;
+  const picked = (inDomain ? matched : topics).slice(0, 3);
+  res.set("Cache-Control", "no-store").json(success({ topics: picked, source: inDomain ? "domain" : "mixed" }));
+}
+export const stylePresetsFields = { directory: directoryField };
+const stylePresetsSchema = z.strictObject(stylePresetsFields);
+
+// 风格参考：返回可查看的配色与文字样例，用户选择后再写入工程。
+export async function listStyles(req: Request, res: Response) {
+  assertAppRequest(req);
+  stylePresetsSchema.parse(req.body);
+  res.set("Cache-Control", "no-store").json(success({ styles: stylePresets }));
+}
+
+/** 用风格卡和镜头表生成分镜草案：每镜给出画面动作与对应旁白。 */
+export function buildShotDraft(script: ScriptLine[], style: StyleSheet, totalMs: number): Shot[] {
+  if (!script.length) throw new Error("请先有逐句脚本再出分镜");
+  const perLine = Math.floor(totalMs / script.length);
+  let cursor = 0;
+  return script.map((line, index) => {
+    const startMs = cursor;
+    const endMs = index === script.length - 1 ? totalMs : startMs + perLine;
+    cursor = endMs;
+    return {
+      id: `shot-${index + 1}`,
+      lineIds: [line.id],
+      startMs,
+      endMs,
+      visual: line.onScreen?.trim() || line.narration.slice(0, 60),
+      recipe: style.id === "paper-cut" ? "paper-scene" : style.id === "dark-gold" ? "data-counter" : style.id === "blueprint" ? "diagram-trace" : "editorial-lines",
+      data: {},
+      ...(line.onScreen ? { text: line.onScreen } : {}),
+    };
+  });
+}
+
+export const draftShotsFields = {
+  directory: directoryField,
+  styleId: z.string().trim().min(1).max(64),
+};
+const draftShotsSchema = z.strictObject(draftShotsFields);
+
+export async function draftShots(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, styleId } = draftShotsSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = (await readDocument(workspace)) ?? emptyWorkflow();
+  if (!document.plan) throw Object.assign(new Error("请先确认题目与时长"), { status: 409 });
+  if (!document.script.length) throw Object.assign(new Error("请先有逐句脚本再出分镜"), { status: 409 });
+  const preset = stylePresets.find(item => item.id === styleId);
+  if (!preset) throw Object.assign(new Error("风格参考不存在"), { status: 404 });
+  const style = styleToSheet(preset);
+  const shots = buildShotDraft(document.script, style, document.plan.durationMs);
+  validateShots(shots, document.plan.durationMs);
+  res.set("Cache-Control", "no-store").json(success({ style, shots }));
+}
+
+export const renderShotFields = {
+  directory: directoryField,
+  shotId: z.string().trim().min(1).max(64),
+};
+const renderShotSchema = z.strictObject(renderShotFields);
+
+/** 渲染单镜并写回工程。只更新该镜的产物，其他镜头保持原状态。 */
+export async function renderShotHandler(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, shotId } = renderShotSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  if (!document?.plan || !document.style) throw Object.assign(new Error("请先确认方案与风格"), { status: 409 });
+  assertConfirmedProposal(document);
+  const shot = document.shots.find(item => item.id === shotId);
+  if (!shot) throw Object.assign(new Error("镜头不存在"), { status: 404 });
+
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const result = await renderAndSaveShot(workspace, document, shot, controller.signal);
+    res.set("Cache-Control", "no-store").json(success(result));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+async function renderAndSaveShot(workspace: string, document: WorkflowDocument, shot: Shot, cancel: AbortSignal) {
+  const { style, plan } = document;
+  if (!style || !plan) throw Object.assign(new Error("请先确认方案与风格"), { status: 409 });
+  const attempt = Math.max(0, ...document.renders.filter(item => item.shotId === shot.id).map(item => item.attempt)) + 1;
+  cancel.throwIfAborted();
+  const running = activeShots.get(workspace) ?? new Map();
+  if (running.has(shot.id)) throw Object.assign(new Error(`镜头 ${shot.id} 正在制作`), { status: 409 });
+  running.set(shot.id, {
+    revision: proposalRevision(document),
+    render: { shotId: shot.id, status: "rendering", attempt, ratio: plan.ratio, updatedAt: new Date().toISOString() },
+  });
+  activeShots.set(workspace, running);
+  try {
+    return await renderShotAttempt(workspace, document, shot, cancel, attempt, style, plan.ratio);
+  } finally {
+    running.delete(shot.id);
+    if (!running.size) activeShots.delete(workspace);
+  }
+}
+
+async function renderShotAttempt(workspace: string, document: WorkflowDocument, shot: Shot, cancel: AbortSignal, attempt: number, style: StyleSheet, ratio: NonNullable<WorkflowDocument["plan"]>["ratio"]) {
+  let output: string;
+  try {
+    const signal = AbortSignal.any([cancel, AbortSignal.timeout(120_000)]);
+    signal.throwIfAborted();
+    const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
+    const folder = await resolveWorkspacePath(workspace, "filmWorkflow/shots", true);
+    await mkdir(folder.path, { recursive: true });
+    output = `filmWorkflow/shots/${crypto.randomUUID()}.mp4`;
+    const target = await resolveWorkspacePath(workspace, output);
+    await renderShot({ executable: ffmpeg, style, shot, ratio, output: target.path, signal });
+    signal.throwIfAborted();
+  } catch (cause) {
+    cancel.throwIfAborted();
+    const message = cause instanceof Error ? cause.message : "镜头渲染失败";
+    await saveShotResult(workspace, document, { shotId: shot.id, status: "failed", attempt, error: message.slice(0, 1000), updatedAt: new Date().toISOString() });
+    if ((cause as Error)?.name === "TimeoutError") throw Object.assign(new Error("镜头渲染超时"), { status: 504 });
+    throw cause;
+  }
+  await saveShotResult(workspace, document, { shotId: shot.id, status: "ready", output, durationMs: shot.endMs - shot.startMs, ratio, attempt, updatedAt: new Date().toISOString() });
+  return { shotId: shot.id, output, attempt };
+}
+
+async function saveShotResult(workspace: string, source: WorkflowDocument, result: WorkflowDocument["renders"][number]) {
+  await updateDocument(workspace, current => {
+    assertCurrentDocument(current, source);
+    const renders = [...current.renders, result].slice(-120);
+    return { ...current, renders };
+  });
+}
+
+export async function resumeShots(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, output } = confirmSampleSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const initial = await readDocument(workspace);
+  assertConfirmedSample(initial, output);
+  const revision = proposalRevision(initial);
+  async function readCurrentBatch() {
+    const document = await readDocument(workspace);
+    assertConfirmedSample(document, output);
+    if (proposalRevision(document) !== revision) {
+      throw Object.assign(new Error("创作方案已更新，请重新发起制作"), { status: 409 });
+    }
+    return document;
+  }
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const reused: string[] = [];
+    const rendered: string[] = [];
+    for (const shot of [...initial.shots].sort((a, b) => a.startMs - b.startMs)) {
+      controller.signal.throwIfAborted();
+      const document = await readCurrentBatch();
+      const ready = [...document.renders].reverse().find(item => item.shotId === shot.id);
+      if (ready?.status === "ready" && ready.output && ready.durationMs === shot.endMs - shot.startMs
+        && (ready.ratio ?? "16:9") === document.plan.ratio) {
+        const { path } = await resolveWorkspacePath(workspace, ready.output);
+        const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+        });
+        if (info?.isFile() && info.size > 0) { reused.push(shot.id); continue; }
+      }
+      await renderAndSaveShot(workspace, document, shot, controller.signal);
+      rendered.push(shot.id);
+    }
+    await readCurrentBatch();
+    res.set("Cache-Control", "no-store").json(success({ reused, rendered }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+function assertConfirmedSample(document: WorkflowDocument | null, output: string): asserts document is WorkflowDocument & { plan: NonNullable<WorkflowDocument["plan"]> } {
+  if (!document?.plan || document.stages.sample !== "confirmed" || !document.sample.confirmedAt || document.sample.output !== output) {
+    throw Object.assign(new Error("请先确认当前样片"), { status: 409 });
+  }
+  assertConfirmedProposal(document);
+}
+
+export const voiceOverFields = {
+  directory: directoryField,
+  providerId: z.string().trim().min(1).max(120),
+  modelId: z.string().trim().min(1).max(200),
+  voice: z.string().trim().min(1).max(256),
+  shotIds: z.array(z.string().trim().min(1).max(64)).min(1).max(40).optional(),
+};
+const voiceOverSchema = z.strictObject(voiceOverFields);
+
+/** 按脚本旁白逐镜配音。仅在用户显式请求时调用，会使用已配置的语音模型并计入算力。 */
+export async function makeNarration(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = voiceOverSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  const document = await readDocument(workspace);
+  assertConfirmedProposal(document);
+  const lines = new Map(document.script.map(line => [line.id, line]));
+  const shots = document.shots
+    .filter(shot => !input.shotIds || input.shotIds.includes(shot.id))
+    .sort((a, b) => a.startMs - b.startMs);
+  if (!shots.length) throw Object.assign(new Error("没有需要配音的镜头"), { status: 400 });
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  const done: Record<string, string> = {};
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600_000)]);
+    for (const shot of shots) {
+      signal.throwIfAborted();
+      const text = shot.lineIds.map(id => lines.get(id)?.narration ?? "").join("").trim();
+      if (!text) throw Object.assign(new Error(`镜头 ${shot.id} 没有可配音的旁白`), { status: 409 });
+      const [media] = await generateMedia(workspace, "audio", {
+        providerId: input.providerId, modelId: input.modelId, prompt: text, voice: input.voice,
+        outputDirectory: "filmWorkflow/narration",
+      }, signal);
+      if (!media) throw Object.assign(new Error(`镜头 ${shot.id} 没有返回配音文件`), { status: 502 });
+      done[shot.id] = media.path;
+      await updateDocument(workspace, current => {
+        assertCurrentDocument(current, document);
+        return { ...current, narrations: { ...current.narrations, [shot.id]: media.path } };
+      });
+    }
+    res.set("Cache-Control", "no-store").json(success({ narrations: done }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+export const sampleFields = {
+  directory: directoryField,
+  shotIds: z.array(z.string().trim().min(1).max(64)).min(1).max(6).refine(ids => new Set(ids).size === ids.length, "镜头不能重复"),
+  narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
+};
+const sampleSchema = z.strictObject(sampleFields);
+
+/** 用已渲染镜头生成有声样片；只允许使用已成功渲染的镜头。 */
+export async function makeSample(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, shotIds, narrationPaths } = sampleSchema.parse(req.body);
+  if (Object.keys(narrationPaths ?? {}).some(id => !shotIds.includes(id))) {
+    throw Object.assign(new Error("旁白必须对应所选镜头"), { status: 400 });
+  }
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
+  assertConfirmedProposal(document);
+  await composeWorkflow(res, workspace, document, shotIds, narrationPaths, "sample");
+}
+
+export async function exportFilm(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, output, narrationPaths } = exportFilmSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  assertConfirmedSample(document, output);
+  const shots = [...document.shots].sort((a, b) => a.startMs - b.startMs);
+  let cursor = 0;
+  for (const shot of shots) {
+    if (shot.startMs !== cursor || shot.endMs <= cursor) throw Object.assign(new Error("请先调整镜头，使其连续覆盖成片时间轴"), { status: 409 });
+    cursor = shot.endMs;
+  }
+  if (cursor !== document.plan.durationMs || new Set(shots.map(shot => shot.id)).size !== shots.length) {
+    throw Object.assign(new Error("成片时间轴不完整或存在重复镜头"), { status: 409 });
+  }
+  const shotIds = shots.map(shot => shot.id);
+  if (Object.keys(narrationPaths ?? {}).some(id => !shotIds.includes(id))) {
+    throw Object.assign(new Error("旁白必须对应整片中的镜头"), { status: 400 });
+  }
+  const sampleNarration = document.sample.narrationPaths ?? {};
+  if (Object.entries(narrationPaths ?? {}).some(([id, path]) => document.sample.shotIds.includes(id) && sampleNarration[id] !== path)) {
+    throw Object.assign(new Error("样片中的旁白已确认，修改后请重新生成并确认样片"), { status: 409 });
+  }
+  await composeWorkflow(res, workspace, document, shotIds, { ...sampleNarration, ...narrationPaths }, "export");
+}
+
+async function composeWorkflow(res: Response, workspace: string, document: WorkflowDocument, shotIds: string[], narrationPaths: Record<string, string> | undefined, kind: "sample" | "export") {
+  const clips = await Promise.all(shotIds.map(async shotId => {
+    const render = [...document.renders].reverse().find(item => item.shotId === shotId && item.status === "ready" && item.output);
+    const shot = document.shots.find(item => item.id === shotId);
+    if (!render?.output || !render.durationMs || !shot || render.durationMs !== shot.endMs - shot.startMs
+      || (render.ratio ?? "16:9") !== document.plan?.ratio) {
+      throw Object.assign(new Error(`请先按当前时长和画幅渲染镜头 ${shotId}`), { status: 409 });
+    }
+    const narration = Object.hasOwn(narrationPaths ?? {}, shotId)
+      ? narrationPaths![shotId]
+      : kind === "export" && document.sample.shotIds.includes(shotId) ? undefined : document.narrations[shotId] ?? render.narration;
+    const effectPath = shot.sound?.path;
+    const effectAtMs = shot.sound?.atMs ?? 0;
+    if (effectPath && effectAtMs >= render.durationMs) {
+      throw Object.assign(new Error(`镜头 ${shotId} 的音效落点必须在镜头内`), { status: 422 });
+    }
+    return {
+      shotId,
+      shot,
+      render,
+      effectPath,
+      effectAtMs,
+      effect: effectPath ? (await resolveWorkspacePath(workspace, effectPath)).path : undefined,
+      startMs: shot.startMs,
+      endMs: shot.endMs,
+      videoPath: render.output,
+      narrationPath: narration,
+      output: (await resolveWorkspacePath(workspace, render.output)).path,
+      narration: narration ? (await resolveWorkspacePath(workspace, narration)).path : undefined,
+      durationMs: render.durationMs,
+    };
+  }));
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]);
+    const { ffmpeg, ffprobe } = await prepareWorkspaceFfmpeg(signal);
+    const versionId = crypto.randomUUID();
+    const output = `filmWorkflow/${kind}-${versionId}.mp4`;
+    const target = await resolveWorkspacePath(workspace, output);
+    const renderPlan = buildShotPlan(document, versionId, clips, kind === "sample");
+    if (!renderPlan || renderPlan.video.length !== clips.length) {
+      throw Object.assign(new Error("每个镜头至少需要占据一帧"), { status: 422 });
+    }
+    const audioFrames = new Map<string, number>();
+    const clipsById = new Map(clips.map(clip => [clip.shotId, clip]));
+    for (const track of renderPlan.audio) {
+      const clip = track.sceneId && clipsById.get(track.sceneId);
+      const path = clip ? (track.role === "effect" ? clip.effect : clip.narration) : undefined;
+      if (!path) throw new Error("渲染计划缺少音频素材");
+      let frames = audioFrames.get(path);
+      if (frames === undefined) {
+        frames = await probeAudioFrames(ffprobe, path, signal);
+        audioFrames.set(path, frames);
+      }
+      track.toFrame = Math.min(track.toFrame, track.fromFrame + frames);
+    }
+    const durationMs = clips.reduce((sum, clip) => sum + clip.durationMs, 0);
+    await composeSample({ executable: ffmpeg, clips: clips.map((clip, index) => {
+      const { fromFrame, toFrame } = renderPlan.video[index];
+      const effect = renderPlan.audio.find(track => track.sceneId === clip.shotId && track.role === "effect");
+      return { ...clip, frameCount: toFrame - fromFrame, effect: effect ? clip.effect : undefined,
+        effectAtMs: effect ? (effect.fromFrame - fromFrame) * 1000 / renderFrameRate : 0 };
+    }), workDirectory: workspace, signal, output: target.path });
+    signal.throwIfAborted();
+    const usedNarration = Object.fromEntries(clips.flatMap(clip => clip.narrationPath ? [[clip.shotId, clip.narrationPath]] : []));
+    const next: WorkflowDocument = kind === "sample"
+      ? { ...document, sample: { shotIds, output, narrationPaths: usedNarration, renderPlan }, export: {}, stages: { ...document.stages, sample: "draft", film: "empty" } }
+      : {
+          ...document,
+          export: {
+            output, exportedAt: new Date().toISOString(), narrationPaths: usedNarration, renderPlan,
+            clips: clips.map(({ shotId, startMs, endMs, videoPath, narrationPath, effectPath, effectAtMs }) => ({
+              shotId, startMs, endMs, videoPath, narrationPath,
+              effect: effectPath ? { path: effectPath, atMs: effectAtMs } : undefined,
+            })),
+          },
+          stages: { ...document.stages, film: "draft" },
+        };
+    await updateDocument(workspace, async current => {
+      signal.throwIfAborted();
+      assertCurrentDocument(current, document);
+      await saveFilmVersion(workspace, current, renderPlan, kind, output, proposalRevision(current));
+      return next;
+    });
+    res.set("Cache-Control", "no-store").json(success({ output, shotIds, durationMs, renderPlan }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+const getVersionSchema = z.strictObject({ directory: directoryField, versionId: z.uuid() });
+export const getVersionFields = getVersionSchema.shape;
+
+export async function getVersion(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, versionId } = getVersionSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  res.set("Cache-Control", "no-store").json(success(await readFilmVersion(workspace, versionId)));
+}
+
+export const confirmSampleFields = { directory: directoryField, output: z.string().min(1).max(1024) };
+const confirmSampleSchema = z.strictObject(confirmSampleFields);
+const exportFilmSchema = confirmSampleSchema.extend({ narrationPaths: sampleFields.narrationPaths });
+export const exportFilmFields = exportFilmSchema.shape;
+
+/** 用户确认样片后，才允许继续制作其余镜头。 */
+export async function confirmSample(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, output } = confirmSampleSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const next = await updateDocument(workspace, document => {
+    if (!document?.sample.output) throw Object.assign(new Error("还没有可确认的样片"), { status: 409 });
+    assertConfirmedProposal(document);
+    if (document.sample.output !== output) {
+      throw Object.assign(new Error("样片已更新，请预览当前版本后再确认"), { status: 409 });
+    }
+    return {
+      ...document,
+      sample: { ...document.sample, confirmedAt: new Date().toISOString() },
+      stages: { ...document.stages, sample: "confirmed" },
+    };
+  });
+  res.set("Cache-Control", "no-store").json(success(next));
+}

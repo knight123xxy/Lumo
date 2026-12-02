@@ -67,17 +67,13 @@ export async function exportTimeline(project: TimelineProject, options: ExportOp
   const fps = project.fps || 30;
   // 多条视频轨按轨道顺序叠加：数组靠后的轨道盖在靠前的之上。
   const videoTracks = project.tracks.filter(track => track.type === "video" && trackVisible(track));
-  const videoTrack = videoTracks[0];
-  const audioTrack = project.tracks.find(track => track.type === "audio");
-  const subtitleTrack = project.tracks.find(track => track.type === "subtitle");
-  const textTrack = project.tracks.find(track => track.type === "text");
   const videoClips = videoTracks.flatMap(track => [...track.clips].sort((a, b) => a.timelineStart - b.timelineStart));
-  const audioClips = audioTrack && trackVisible(audioTrack) && !audioTrack.muted ? [...audioTrack.clips].sort((a, b) => a.timelineStart - b.timelineStart) : [];
+  const audioClips = project.tracks.filter(track => track.type === "audio" && trackVisible(track) && !track.muted).flatMap(track => track.clips);
   // 任一条视频轨未被静音，就带入视频原声；静音轨道的声音单独排除。
   const mutedVideoClipIds = new Set(videoTracks.filter(track => track.muted).flatMap(track => track.clips.map(clip => clip.id)));
   const includeVideoAudio = videoTracks.some(track => !track.muted);
-  const subtitleClips = subtitleTrack && trackVisible(subtitleTrack) ? subtitleTrack.clips : [];
-  const textClips = textTrack && trackVisible(textTrack) ? textTrack.clips : [];
+  const subtitleClips = project.tracks.filter(track => track.type === "subtitle" && trackVisible(track)).flatMap(track => track.clips);
+  const textClips = project.tracks.filter(track => track.type === "text" && trackVisible(track)).flatMap(track => track.clips);
   if (!videoClips.length) throw new Error(translate("请先在视频轨添加至少一个片段"));
 
   const factory = await createBrowserFfmpeg(directory, signal);

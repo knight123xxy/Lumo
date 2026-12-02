@@ -8,12 +8,14 @@
     :downloadName="version?.output?.split('/').at(-1)"
     :bottomWidth="760"
     :style="{ width: version ? '760px' : undefined }">
-    <div v-loading="busy" class="lyricContent nopan" :aria-busy="busy">
-      <video v-if="previewUrl" class="nodeVideo" :src="previewUrl" controls playsinline />
+    <div v-loading="busy" class="lyricContent nodrag nopan nowheel" :aria-busy="busy">
+      <video v-if="previewUrl" class="nodeVideo nodrag nopan nowheel" :src="previewUrl" controls playsinline @pointerdown.stop @mousedown.stop @dblclick.stop />
       <div v-else class="nodeEmpty" role="img" :aria-label="'暂无歌词 MV'">
         <icon-music :size="44" stroke="1.25" aria-hidden="true" />
-        <p>{{ audioPath ? '选好段落与风格后生成预览' : '把音频节点连进来开始' }}</p>
+        <p>{{ audioPath ? '选好段落与风格后生成预览' : '上传歌曲，或把音频节点连进来' }}</p>
+        <el-button v-if="!audioPath" size="small" type="primary" :loading="uploadingAudio" :disabled="busy" @click="audioInput?.click()">上传歌曲</el-button>
       </div>
+      <input ref="audioInput" type="file" accept="audio/*" hidden :aria-label="'选择歌曲文件'" @change="uploadAudio" />
       <div v-if="version?.scenes?.length" class="sceneStrip">
         <button v-for="scene in version.scenes" :key="scene.id" class="sceneChip" type="button" :disabled="busy"
           :title="scene.text || '无歌词'" @click="startEdit(scene)">{{ formatMs(scene.startMs) }}</button>
@@ -23,6 +25,11 @@
     <template #bottom>
       <el-card class="lyricCard" shadow="never" :bodyStyle="{ padding: '12px 14px' }">
         <div class="section">
+          <span class="sectionTitle">{{ '歌曲' }}</span>
+          <span class="audioName">{{ audioSummary }}</span>
+          <el-button v-if="!connectedAudio" size="small" text :loading="uploadingAudio" :disabled="busy" @click="audioInput?.click()">{{ audioPath ? '更换' : '上传' }}</el-button>
+        </div>
+        <div class="section">
           <span class="sectionTitle">{{ '选段' }}</span>
           <span class="rangeText">{{ formatMs(range.startMs) }} → {{ formatMs(range.endMs) }}</span>
           <span v-if="chorusPicked" class="badge">{{ '高潮段' }}</span>
@@ -31,19 +38,33 @@
         <el-slider v-if="analysis" v-model="rangeLengthSeconds" :min="3" :max="15" :step="0.5" :disabled="busy" @change="applyRangeLength" />
 
         <div class="section">
+          <span class="sectionTitle">{{ '歌词' }}</span>
+          <span class="lyricStatus">{{ lyricSummary }}</span>
+          <el-button size="small" text :disabled="busy" @click="lyricInput?.click()">{{ '上传 LRC' }}</el-button>
+          <el-button size="small" text :disabled="busy || !audioPath" :loading="searchingLyric" @click="searchLyrics">{{ 'AI 找歌词' }}</el-button>
+          <el-button size="small" text :disabled="busy" @click="openLyricEditor">{{ lyricDraft ? '修改歌词' : '粘贴歌词' }}</el-button>
+          <el-button v-if="lyricDraft || uploadedLrcPath" size="small" text :disabled="busy" @click="clearLyric">{{ '清除' }}</el-button>
+          <input ref="lyricInput" type="file" accept=".lrc,text/plain" hidden :aria-label="'选择 LRC 文件'" @change="uploadLrc" />
+        </div>
+
+        <div class="section">
           <span class="sectionTitle">{{ '风格' }}</span>
-          <el-button size="small" text :disabled="busy || !audioPath" :loading="proposing" @click="loadPlans">{{ '换一批方案' }}</el-button>
+          <span class="lyricStatus">{{ chosenStyle ? `已选 ${styles[chosenStyle]} · 再挑一种表现方式` : '先选风格，再挑表现方式' }}</span>
+          <el-button v-if="chosenStyle" size="small" text :disabled="busy" @click="resetStyle">重选风格</el-button>
+          <el-button v-else size="small" text :disabled="busy || !audioPath" :loading="sampling" @click="sampleStyles">{{ '生成 4 个风格样品' }}</el-button>
         </div>
-        <div class="styleGrid">
-          <button v-for="plan in plans" :key="plan.id" class="styleCard" type="button" :class="{ on: activePlan?.id === plan.id }" :disabled="busy" @click="activePlan = plan">
-            <!-- 风格缩略图直接用该风格的背景/前景/字体/圆角预览，与成片一致。 -->
-            <span class="styleThumb" :style="thumbStyle(plan.style)">
-              <em>{{ previewText }}</em>
-            </span>
-            <strong>{{ plan.name }}</strong>
-            <small>{{ plan.description }}</small>
-          </button>
+        <!-- 两轮：第一轮四个风格的 3 秒短片，第二轮该风格的四种表现方式。 -->
+        <div class="sampleGrid">
+          <div v-for="item in samples" :key="item.key" class="sampleCard" :class="{ on: activeKey === item.key }">
+            <button class="samplePick" type="button" :disabled="busy || !item.url" @click="pickSample(item)">
+              <video v-if="item.url" class="sampleVideo nodrag nopan nowheel" :src="item.url" muted loop playsinline autoplay @pointerdown.stop @mousedown.stop />
+              <span v-else class="sampleLoading">{{ item.pending ? '渲染中…' : '待生成' }}</span>
+            </button>
+            <strong>{{ item.name }}</strong>
+            <small>{{ item.description }}</small>
+          </div>
         </div>
+        <p v-if="activePlan" class="lyricHint">已选：{{ styles[activePlan.style] }} · {{ activePlan.description }}</p>
 
         <div class="footer">
           <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!activePlan || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
@@ -55,6 +76,31 @@
     </template>
   </nodeSkeleton>
 
+  <el-dialog v-model="lyricPickerOpen" :title="'搜索歌词'" width="min(560px, calc(100vw - 32px))" alignCenter appendToBody>
+    <div class="searchRow">
+      <el-input v-model="lyricQuery" placeholder="输入歌名或「歌名 歌手」" :disabled="searchingLyric" @keyup.enter="searchLyrics" />
+      <el-button type="primary" :loading="searchingLyric" @click="searchLyrics">搜索</el-button>
+    </div>
+    <p class="lyricHint">歌词来自 lrclib.net，按你的歌曲时长优先匹配。</p>
+    <div class="candidateList">
+      <button v-for="item in lyricCandidates" :key="item.id" class="candidateRow" type="button" @click="useCandidate(item)">
+        <strong>{{ item.title }}</strong>
+        <span>{{ item.artist }}</span>
+        <em>{{ formatMs(item.durationMs) }}</em>
+      </button>
+      <p v-if="!lyricCandidates.length && !searchingLyric" class="lyricHint">还没有结果，输入歌名后搜索。</p>
+    </div>
+  </el-dialog>
+
+  <el-dialog v-model="lyricOpen" :title="'粘贴歌词'" width="min(560px, calc(100vw - 32px))" alignCenter appendToBody>
+    <p class="lyricHint">每行一句，可带 LRC 时间码；不带时间码时按选段均分。</p>
+    <el-input v-model="lyricDraft" type="textarea" :rows="8" :maxlength="20000" :aria-label="'歌词内容'" placeholder="[00:12.00]第一句歌词" />
+    <template #footer>
+      <el-button @click="lyricOpen = false">取消</el-button>
+      <el-button type="primary" @click="applyLyricDraft">确定</el-button>
+    </template>
+  </el-dialog>
+
   <el-dialog v-model="editingOpen" :title="'修改这一句歌词'" width="min(520px, calc(100vw - 32px))" alignCenter appendToBody>
     <el-input v-model="editingText" type="textarea" :rows="3" :maxlength="2000" :aria-label="'歌词内容'" />
     <template #footer>
@@ -65,11 +111,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { ElButton, ElCard, ElDialog, ElInput, ElSlider, ElMessage } from "element-plus";
 import { IconMusic } from "@tabler/icons-vue";
-import { nodeSkeleton, useNode, useNodeInputs, useNodeServer, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
-import useWorkspaceFiles from "@lumo/nodes-scaffold/workspaceFiles";
+import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
+import { nodeSkeleton, nodeTools, useNode, useNodeInputs, z, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
 
 // 端口：音频必须，歌词可选（可以用文字节点接进来）。
 defineOptions({
@@ -88,20 +134,12 @@ const { node, nodeProps, outputs, files } = useNode({
 });
 // 上游值按端口读取：音频节点给 AUDIO，文字节点给 STRING 歌词。
 const { getTargetValues } = useNodeInputs();
-const server = useNodeServer();
+const nodeState = computed(() => node.data as typeof node.data & { lyricMvAudioPath?: string; lyricMvLrcPath?: string; lyricMvVersionId?: string });
 
 type Plan = { id: string; style: "pixel" | "paper" | "editorial" | "neon"; name: string; treatment: number; description: string; example?: { startMs: number; endMs: number; text?: string } };
 type Scene = { id: string; startMs: number; endMs: number; text: string };
 type Version = { versionId: string; output: string; durationMs: number; scenes?: Scene[] };
-type Analysis = { durationMs: number; range: { startMs: number; endMs: number }; rangeSource: string; lyricsStatus: string };
-
-// 风格外观与 render.ts 的 looks 保持一致，缩略图即最终观感。
-const looks = {
-  pixel: { background: "#15102f", foreground: "#ccff68", font: "monospace", radius: 0 },
-  paper: { background: "#e8d2ae", foreground: "#3a2119", font: "serif", radius: 12 },
-  editorial: { background: "#f8f5ef", foreground: "#101010", font: "serif", radius: 0 },
-  neon: { background: "#080c22", foreground: "#85faff", font: "sans-serif", radius: 20 },
-};
+type Analysis = { durationMs: number; range: { startMs: number; endMs: number }; rangeSource: string; lyricsStatus: string; cues?: unknown[] };
 
 // 预览地址直接从输出端口读，导出/改词写回端口后自动刷新。
 const previewUrl = files.useFileUrl(
@@ -118,27 +156,71 @@ const analyzing = ref(false), proposing = ref(false), rendering = ref(false), ex
 const editingOpen = ref(false);
 const editingScene = shallowRef<Scene>();
 const editingText = ref("");
-const busy = computed(() => analyzing.value || proposing.value || rendering.value || exporting.value || editing.value);
+const busy = computed(() => analyzing.value || proposing.value || rendering.value || exporting.value || editing.value || sampling.value || uploadingAudio.value);
 const range = ref({ startMs: 0, endMs: 12_000 });
 const rangeLengthSeconds = computed({
   get: () => (range.value.endMs - range.value.startMs) / 1000,
   set: (value: number) => { range.value = { startMs: range.value.startMs, endMs: range.value.startMs + Math.round(value * 1000) }; },
 });
 const chorusPicked = computed(() => analysis.value?.rangeSource === "suggested");
-const previewText = computed(() => activePlan.value?.example?.text?.slice(0, 8) || "歌词");
 function applyRangeLength(value: number | number[]) {
   rangeLengthSeconds.value = Number(value);
 }
 
-// 音频路径来自连接的音频节点；歌词优先用连进来的文本，否则自动找同名 LRC。
-const audioPath = computed(() => {
+// 歌曲来源：优先上游音频节点；没有连线时允许节点内直接上传。
+const connectedAudio = computed(() => {
   const value = getTargetValues(node.id, "audio").find(item => item.dataType === "AUDIO")?.value;
   return value && typeof value === "object" && "url" in value && typeof value.url === "string" ? value.url : "";
 });
+const uploadedAudio = computed<string | undefined>({
+  get: () => typeof nodeState.value.lyricMvAudioPath === "string" ? nodeState.value.lyricMvAudioPath : undefined,
+  set: value => { nodeState.value.lyricMvAudioPath = value; },
+});
+const uploadingAudio = ref(false);
+const audioInput = ref<HTMLInputElement>();
+const audioPath = computed(() => connectedAudio.value || uploadedAudio.value || "");
+const audioSummary = computed(() => {
+  if (connectedAudio.value) return '来自音频节点';
+  if (uploadedAudio.value) return uploadedAudio.value.split('/').at(-1) ?? '已上传';
+  return '未选择（上传或连接音频节点）';
+});
+
+// 上传歌曲：存进节点素材目录，节点内即可直接出片。
+async function uploadAudio(event: Event) {
+  const input = event.currentTarget;
+  if (!(input instanceof HTMLInputElement)) return;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (!getMediaMimeType(file).startsWith("audio/")) { error.value = '请选择音频文件'; return; }
+  if (file.size > 100 * 1024 * 1024) { error.value = '歌曲文件不能超过 100 MB'; return; }
+  uploadingAudio.value = true;
+  try {
+    uploadedAudio.value = await files.uploadFile(file);
+    analysis.value = undefined;
+    plans.value = [];
+    version.value = undefined;
+    nodeState.value.lyricMvVersionId = undefined;
+    outputs.value.video = { dataType: "VIDEO", value: { url: "", mimeType: "video/mp4" } };
+    error.value = "";
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : '歌曲上传失败';
+  } finally {
+    uploadingAudio.value = false;
+  }
+}
 const lyricText = computed(() => {
   const value = getTargetValues(node.id, "lyric").find(item => item.dataType === "STRING")?.value;
   return typeof value === "string" ? value.trim() : "";
 });
+// 歌词来源优先级：连进来的文字节点 > 手动上传/粘贴 > 同名 LRC。
+const uploadedLrcPath = computed<string | undefined>({
+  get: () => nodeState.value.lyricMvLrcPath,
+  set: value => { nodeState.value.lyricMvLrcPath = value; },
+});
+const lyricDraft = ref("");
+const lyricOpen = ref(false);
+const lyricInput = ref<HTMLInputElement>();
 const lrcPath = shallowRef<string>();
 // 工作目录由工作区文件实例在首次 list 时返回，节点内用它拼项目内相对路径。
 const workspaceDirectory = ref("");
@@ -146,21 +228,87 @@ void (async () => {
   try { workspaceDirectory.value = (await files.getWorkspaceFiles().list("")).directory; }
   catch { workspaceDirectory.value = ""; }
 })();
+const fallbackLrc = shallowRef<string>();
 watch([audioPath, workspaceDirectory], async ([audio, directory]) => {
-  lrcPath.value = undefined;
+  fallbackLrc.value = undefined;
   if (!audio || !directory) return;
   const base = audio.replace(/\.[^.]+$/, "");
   try {
     const { entries } = await files.getWorkspaceFiles().list(base.split("/").slice(0, -1).join("/"));
-    if (entries.some(entry => entry.path === `${base}.lrc`)) lrcPath.value = `${base}.lrc`;
+    if (entries.some(entry => entry.path === `${base}.lrc`)) fallbackLrc.value = `${base}.lrc`;
   } catch { /* 没有同名 LRC 时按无歌词处理。 */ }
 }, { immediate: true });
 
-const source = computed(() => ({ directory: workspaceDirectory.value, audioPath: audioPath.value, ...(lrcPath.value ? { lrcPath: lrcPath.value } : {}) }));
+// 手动上传的 LRC 最可靠；粘贴的歌词走 timedLyrics；都没有才用同名文件。
+watch([uploadedLrcPath, lyricDraft, fallbackLrc], () => {
+  lrcPath.value = uploadedLrcPath.value || (!lyricDraft.value.trim() ? fallbackLrc.value : undefined);
+}, { immediate: true });
+const parsedLyric = computed(() => (lyricDraft.value.trim() ? parseTimedLyrics(lyricDraft.value) : undefined));
+const lyricSummary = computed(() => {
+  if (lyricText.value) return '来自文字节点';
+  if (uploadedLrcPath.value) return '已上传 LRC';
+  if (lyricDraft.value.trim()) return `已粘贴 ${parsedLyric.value?.length ?? 0} 句`;
+  if (fallbackLrc.value) return '同名 LRC';
+  return '未提供（可上传或粘贴）';
+});
 
-async function request<T>(path: string, data: unknown, signal?: AbortSignal) {
-  return server.post<T>(`/api/lyricMv/${path}`, { body: JSON.stringify(data), headers: { "content-type": "application/json" }, signal });
+const source = computed(() => {
+  const timedLyrics = lyricText.value ? parseTimedLyrics(lyricText.value) : parsedLyric.value;
+  return { directory: workspaceDirectory.value, audioPath: audioPath.value,
+    ...(timedLyrics?.length ? { timedLyrics } : lrcPath.value ? { lrcPath: lrcPath.value } : {}) };
+});
+
+// 上传 LRC：存进节点素材目录，之后一直跟着这个节点。
+async function uploadLrc(event: Event) {
+  const input = event.currentTarget;
+  if (!(input instanceof HTMLInputElement)) return;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (!/\.lrc$/i.test(file.name) && !file.type.startsWith("text/")) {
+    error.value = '请选择 .lrc 或文本文件';
+    return;
+  }
+  if (file.size > 256 * 1024) { error.value = 'LRC 文件不能超过 256 KB'; return; }
+  try {
+    const path = await files.uploadFile(file);
+    uploadedLrcPath.value = path;
+    lyricDraft.value = "";
+    error.value = "";
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : '歌词上传失败';
+  }
 }
+
+function openLyricEditor() { lyricOpen.value = true; }
+function applyLyricDraft() { lyricOpen.value = false; uploadedLrcPath.value = undefined; }
+function clearLyric() { uploadedLrcPath.value = undefined; lyricDraft.value = ""; }
+
+// 节点运行在宿主页面里，直接调宿主接口；响应是 { code, data, message } 包装。
+async function request<T>(path: string, data: unknown, signal?: AbortSignal) {
+  const response = await fetch(`/api/lyricMv/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-lumo-workspace": "1" },
+    body: JSON.stringify(data),
+    signal,
+  });
+  const payload = await response.json() as { code: number; data?: T; message?: string };
+  if (!response.ok || typeof payload?.code !== "number") throw new Error(payload?.message || `请求失败（${response.status}）`);
+  if (payload.code !== 200 || payload.data === undefined) throw new Error(payload.message || "请求失败");
+  return payload.data;
+}
+
+watch([workspaceDirectory, () => nodeState.value.lyricMvVersionId], async ([directory, versionId], _, cleanup) => {
+  if (!directory || typeof versionId !== "string" || version.value?.versionId === versionId) return;
+  const requestController = new AbortController();
+  cleanup(() => requestController.abort());
+  try {
+    const saved = await request<Version>("getVersion", { directory, versionId }, requestController.signal);
+    if (!requestController.signal.aborted && outputs.value.video?.value?.url === saved.output) version.value = saved;
+  } catch (failure) {
+    if (!requestController.signal.aborted) error.value = failure instanceof Error ? failure.message : "读取歌词 MV 版本失败";
+  }
+}, { immediate: true });
 
 async function run<T>(task: (signal: AbortSignal) => Promise<T>, start: () => void, label: string, done: (value: T) => void) {
   const controller = new AbortController();
@@ -179,28 +327,290 @@ async function run<T>(task: (signal: AbortSignal) => Promise<T>, start: () => vo
 function analyze() {
   if (!audioPath.value) return;
   void run(
-    signal => request<Analysis & { plans?: Plan[] }>("analyze", { ...source.value, ...(lyricText.value ? { timedLyrics: parseTimedLyrics(lyricText.value) } : {}) }, signal),
+    signal => request<Analysis>("analyze", source.value, signal),
     () => { analyzing.value = true; },
     "正在找高潮段…",
     value => { analysis.value = value; range.value = { ...value.range }; },
   );
 }
 
-// 文字节点给的歌词按「一行一句」均分选段，够用即可。
+// 带 [mm:ss.xx] 时间码的行按时间码解析；否则按「一行一句」均分选段。
 function parseTimedLyrics(text: string) {
-  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const span = 12_000 / Math.max(1, lines.length);
-  return lines.map((line, index) => ({ startMs: Math.round(index * span), endMs: Math.round((index + 1) * span), text: line }));
+  const rows = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const timed = rows.flatMap(line => {
+    const stamps = [...line.matchAll(/\[(\d{1,2}):(\d{1,2}(?:\.\d{1,3})?)\]/g)];
+    if (!stamps.length) return [];
+    const content = line.replace(/\[[^\]]*\]/g, "").trim();
+    return content ? stamps.map(match => ({ startMs: Math.round((Number(match[1]) * 60 + Number(match[2])) * 1000), text: content })) : [];
+  });
+  if (timed.length) {
+    const sorted = timed.sort((a, b) => a.startMs - b.startMs);
+    return sorted.map((row, index) => ({ startMs: row.startMs, endMs: sorted[index + 1]?.startMs ?? row.startMs + 4_000, text: row.text }));
+  }
+  const span = 12_000 / Math.max(1, rows.length);
+  return rows.map((line, index) => ({ startMs: Math.round(index * span), endMs: Math.round((index + 1) * span), text: line }));
 }
 
-function loadPlans() {
-  if (!audioPath.value || !analysis.value) return;
-  void run(
-    signal => request<{ plans: Plan[] }>("propose", { ...source.value, range: range.value }, signal),
-    () => { proposing.value = true; },
-    "正在生成方案…",
-    value => { plans.value = value.plans; activePlan.value = value.plans[0]; },
-  );
+// 把节点的关键动作暴露给 Agent：Agent 可以在画布上驱动这个节点，而不是只在对话里说。
+nodeTools.register({
+  name: "prepareLyricMv",
+  description: "分析节点歌曲，或传入本轮用户选定的歌曲附件在当前项目内的引用，以绑定到此节点并分析。可一并传入用户选定的 LRC 附件引用。不要向用户索要路径。返回时长、推荐选段和歌词状态。",
+  parameters: z.strictObject({ audioPath: z.string().min(1).max(1024).optional(), lrcPath: z.string().min(1).max(1024).optional() }),
+  async execute(args, { signal }) {
+    signal?.throwIfAborted();
+    if (busy.value || uploadingAudio.value || sampling.value) throw new Error("节点正在处理，请稍后重试");
+    if (!audioPath.value && !args.audioPath) throw new Error("歌词 MV 节点还没有歌曲，请上传歌曲");
+    if (args.audioPath && connectedAudio.value && args.audioPath !== connectedAudio.value) throw new Error("节点已连接其他歌曲，请先调整连线");
+    const changingSong = !!args.audioPath && args.audioPath !== audioPath.value;
+    const input = changingSong || args.lrcPath
+      ? { directory: workspaceDirectory.value, audioPath: args.audioPath ?? audioPath.value, lrcPath: args.lrcPath }
+      : source.value;
+    if (args.lrcPath && lyricText.value) throw new Error("节点已连接歌词，请先调整连线");
+    analyzing.value = true;
+    try {
+      const result = await request<Analysis>("analyze", input, signal);
+      signal?.throwIfAborted();
+      if (changingSong || args.lrcPath) {
+        if (changingSong) uploadedAudio.value = args.audioPath;
+        uploadedLrcPath.value = args.lrcPath;
+        lyricDraft.value = "";
+        version.value = undefined;
+        setPreview("");
+        resetStyle();
+        activePlan.value = undefined;
+        plans.value = [];
+      }
+      analysis.value = result;
+      range.value = { ...result.range };
+        return { audioPath: audioPath.value, durationMs: result.durationMs, range: result.range, lyricsStatus: result.lyricsStatus, cueCount: result.cues?.length ?? 0 };
+    } finally {
+      analyzing.value = false;
+    }
+  },
+});
+
+nodeTools.register({
+  name: "sampleLyricMvStyles",
+  description: "在节点上渲染四种画风的 3 秒样品并把它们显示给用户挑选。返回四个风格及其样品文件，供用户看片决定。",
+  parameters: z.strictObject({}),
+  async execute(_args, { signal }) {
+    signal?.throwIfAborted();
+    if (!audioPath.value || !analysis.value) throw new Error("请先调用 prepareLyricMv 分析歌曲");
+    if (busy.value) throw new Error("节点正在处理，请稍后重试");
+    await sampleStylesWithSignal(signal);
+    return { samples: samples.value.map(item => ({ style: item.plan.style, name: item.name, description: item.description, ready: !!item.url })) };
+  },
+});
+
+let previewReview: { token: string; input: string } | undefined;
+function previewReviewInput() {
+  return JSON.stringify({ source: source.value, range: range.value, plan: activePlan.value });
+}
+
+nodeTools.register({
+  name: "getLyricMvSelection",
+  description: "只读查询节点上用户在两轮样品中实际选中的方案和当前选段。准备生成确认卡片前读取。selection 为空时等待用户在节点点选。",
+  parameters: z.strictObject({}),
+  execute(_args, { signal }) {
+    signal?.throwIfAborted();
+    const plan = activePlan.value;
+    const reviewToken = plan && !busy.value ? crypto.randomUUID() : undefined;
+    previewReview = reviewToken ? { token: reviewToken, input: previewReviewInput() } : undefined;
+    const { startMs, endMs } = range.value;
+    return { song: audioSummary.value, range: { startMs, endMs: Math.min(endMs, startMs + 12_000) }, reviewToken, selection: reviewToken && plan ? {
+      style: plan.style, styleName: plan.name, treatment: plan.treatment, treatmentName: plan.description,
+    } : null };
+  },
+});
+
+nodeTools.register({
+  name: "pickLyricMvPlan",
+  description: "按用户选定的风格与表现方式生成完整预览。style 取 pixel/paper/editorial/neon，treatment 为 0–3。",
+  parameters: z.strictObject({
+    style: z.enum(["pixel", "paper", "editorial", "neon"]),
+    treatment: z.number().int().min(0).max(3),
+    reviewToken: z.uuid(),
+  }),
+  async execute({ style, treatment, reviewToken }, { signal }) {
+    signal?.throwIfAborted();
+    if (!analysis.value) throw new Error("请先调用 prepareLyricMv 分析歌曲");
+    if (busy.value) throw new Error("节点正在处理，请稍后重试");
+    if (activePlan.value?.style !== style || activePlan.value.treatment !== treatment) {
+      throw new Error("请先在画布完成两轮样品选择，并使用用户选中的方案");
+    }
+    if (previewReview?.token !== reviewToken || previewReview.input !== previewReviewInput()) {
+      throw new Error("预览内容已变化，请重新读取选段和方案后确认");
+    }
+    previewReview = undefined;
+    rendering.value = true;
+    try {
+      const preview = await request<Version>("preview", { ...source.value, range: range.value, style, treatment }, signal);
+      version.value = preview;
+      setPreview(preview.output);
+      return { output: preview.output, versionId: preview.versionId, durationMs: preview.durationMs, scenes: preview.scenes?.length ?? 0 };
+    } finally {
+      rendering.value = false;
+    }
+  },
+});
+
+// 两轮选择：先出四个风格的 3 秒样品，选定风格后再出该风格四种表现方式。
+const styleNames: Record<string, string> = { pixel: "像素街机", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨" };
+const styles = styleNames;
+const chosenStyle = shallowRef<Plan["style"]>();
+const samples = ref<{ key: string; plan: Plan; name: string; description: string; url: string; pending: boolean }[]>([]);
+const activeKey = ref("");
+const sampling = ref(false);
+const searchingLyric = ref(false);
+const sampleReleases: (() => void)[] = [];
+let sampleGeneration = 0;
+function releaseSampleUrls() {
+  sampleGeneration++;
+  for (const release of sampleReleases.splice(0)) release();
+}
+onScopeDispose(releaseSampleUrls);
+
+// 用预览接口按 3 秒区间渲染样品，四个并行跑，先到的先出画面。
+async function renderSamples(list: Plan[], tag: string, signal?: AbortSignal) {
+  releaseSampleUrls();
+  const generation = sampleGeneration;
+  const workspaceFiles = files.getWorkspaceFiles();
+  const sampleSource = source.value;
+  const selection = range.value;
+  const sampleStart = Math.max(selection.startMs, Math.min(list[0]?.example?.startMs ?? selection.startMs, selection.endMs - 3000));
+  const sampleRange = { startMs: sampleStart, endMs: Math.min(sampleStart + 3000, selection.endMs) };
+  samples.value = list.map(plan => ({ key: `${tag}-${plan.id}`, plan, name: plan.name, description: plan.description, url: "", pending: true }));
+  await Promise.all(samples.value.map(async sample => {
+    try {
+      const preview = await request<Version>("preview", {
+        ...sampleSource, range: sampleRange, style: sample.plan.style, treatment: sample.plan.treatment,
+      }, signal);
+      if (generation !== sampleGeneration || signal?.aborted) return;
+      const handle = workspaceFiles.acquireUrl?.(preview.output, "video/mp4");
+      if (handle) sampleReleases.push(() => handle.release());
+      const content = handle ? undefined : await workspaceFiles.read(preview.output);
+      if (generation !== sampleGeneration || signal?.aborted) return;
+      const url = handle ? await handle.url : URL.createObjectURL(new Blob([content!], { type: "video/mp4" }));
+      if (!handle) sampleReleases.push(() => URL.revokeObjectURL(url));
+      if (generation !== sampleGeneration || signal?.aborted) return;
+      samples.value = samples.value.map(item => item.key === sample.key
+        ? { ...item, pending: false, url }
+        : item);
+    } catch {
+      if (generation !== sampleGeneration) return;
+      samples.value = samples.value.map(item => item.key === sample.key ? { ...item, pending: false } : item);
+    }
+  }));
+}
+
+async function sampleStylesWithSignal(signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  resetStyle();
+  sampling.value = true;
+  try {
+    const list = await loadPlans(undefined, signal);
+    signal?.throwIfAborted();
+    await renderSamples(list, "style", signal);
+    signal?.throwIfAborted();
+    if (!samples.value.some(item => item.url)) throw new Error("风格样品生成失败，请重试");
+  } finally {
+    sampling.value = false;
+  }
+}
+
+function sampleStyles() {
+  if (busy.value || !audioPath.value || !analysis.value) return;
+  error.value = "";
+  void sampleStylesWithSignal().catch(failure => {
+    error.value = failure instanceof Error ? failure.message : "风格样品生成失败";
+  });
+}
+
+function resetStyle() {
+  releaseSampleUrls();
+  chosenStyle.value = undefined;
+  samples.value = [];
+  activeKey.value = "";
+  activePlan.value = undefined;
+}
+
+function pickSample(sample: { key: string; plan: Plan }) {
+  if (activeKey.value === sample.key && activePlan.value?.id === sample.plan.id) return;
+  // 第一轮只选风格。完整预览需要第二轮的明确选择。
+  if (!chosenStyle.value) {
+    activePlan.value = undefined;
+    chosenStyle.value = sample.plan.style;
+    sampling.value = true;
+    void loadPlans(sample.plan.style)
+      .then(async list => { await renderSamples(list, "treatment"); activeKey.value = ""; })
+      .catch(failure => { error.value = failure instanceof Error ? failure.message : "表现方式样品生成失败"; resetStyle(); })
+      .finally(() => { sampling.value = false; });
+    return;
+  }
+  activeKey.value = sample.key;
+  activePlan.value = sample.plan;
+}
+
+// AI 找歌词：按歌名查候选，选定后把时间码填进编辑器由用户确认。
+const lyricQuery = ref("");
+const lyricCandidates = shallowRef<{ id: string; title: string; artist: string; durationMs: number; syncedLyrics: string }[]>([]);
+const lyricPickerOpen = ref(false);
+nodeTools.register({
+  name: "searchLyricMvLyrics",
+  description: "按已知歌名和可选歌手搜索带时码的歌词，把匹配结果展示在当前歌词 MV 节点上供用户选择。",
+  parameters: z.strictObject({ query: z.string().trim().min(1).max(200) }),
+  async execute({ query }, { signal }) {
+    if (!audioPath.value || !analysis.value) throw new Error("请先绑定并分析歌曲");
+    if (searchingLyric.value) throw new Error("正在查找歌词，请稍后重试");
+    lyricQuery.value = query;
+    const candidates = await loadLyricCandidates(query, signal);
+    return { candidates: candidates.map(({ id, title, artist, durationMs }) => ({ id, title, artist, durationMs })) };
+  },
+});
+
+async function loadLyricCandidates(query: string, signal?: AbortSignal) {
+  searchingLyric.value = true;
+  lyricCandidates.value = [];
+  try {
+    const result = await request<{ candidates: typeof lyricCandidates.value }>("searchLyrics", { directory: workspaceDirectory.value, query, durationMs: analysis.value?.durationMs }, signal);
+    signal?.throwIfAborted();
+    lyricCandidates.value = result.candidates;
+    lyricPickerOpen.value = true;
+    error.value = result.candidates.length ? "" : "没有找到带时间码的歌词，可以换个歌名或手动粘贴";
+    return result.candidates;
+  } finally {
+    searchingLyric.value = false;
+  }
+}
+
+async function searchLyrics() {
+  const query = lyricQuery.value.trim();
+  if (!query) { lyricPickerOpen.value = true; return; }
+  if (searchingLyric.value) return;
+  try {
+    await loadLyricCandidates(query);
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : "歌词搜索失败";
+  }
+}
+
+function useCandidate(candidate: { syncedLyrics: string }) {
+  lyricDraft.value = candidate.syncedLyrics;
+  uploadedLrcPath.value = undefined;
+  lyricPickerOpen.value = false;
+}
+
+// 返回方案列表，供两轮选择复用；不传风格时四个风格各一档。
+async function loadPlans(style?: Plan["style"], signal?: AbortSignal) {
+  if (!audioPath.value || !analysis.value) return [] as Plan[];
+  proposing.value = true;
+  try {
+    const result = await request<{ plans: Plan[] }>("propose", { ...source.value, range: range.value, ...(style ? { style } : {}) }, signal);
+    plans.value = result.plans;
+    return result.plans;
+  } finally {
+    proposing.value = false;
+  }
 }
 
 function renderPreview() {
@@ -215,6 +625,7 @@ function renderPreview() {
 }
 
 function setPreview(path: string) {
+  nodeState.value.lyricMvVersionId = version.value?.versionId;
   outputs.value.video = { dataType: "VIDEO", value: { url: path, mimeType: "video/mp4" } };
 }
 
@@ -244,11 +655,6 @@ function exportSelection() {
     "正在导出完整选段…",
     value => { version.value = value; setPreview(value.output); ElMessage.success("已导出完整选段"); },
   );
-}
-
-function thumbStyle(style: Plan["style"]) {
-  const look = looks[style];
-  return { background: look.background, color: look.foreground, fontFamily: look.font, borderRadius: `${look.radius}px` };
 }
 
 function formatMs(ms: number) {
@@ -301,6 +707,9 @@ function formatMs(ms: number) {
   .section { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
   .sectionTitle { color: var(--el-text-color-secondary); font-size: 12px; }
   .rangeText { color: var(--el-text-color-regular); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .lyricStatus { color: var(--el-text-color-placeholder); font-size: 11.5px; }
+  .audioName { max-width: 220px; overflow: hidden; color: var(--el-text-color-regular); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+
   .badge {
     padding: 1px 6px;
     color: var(--el-color-primary);
@@ -309,33 +718,57 @@ function formatMs(ms: number) {
     border-radius: var(--ui-radius-small);
   }
 
-  .styleGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
-  .styleCard {
+  .sampleGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+  .sampleCard {
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding: 6px;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    background: transparent;
     border: 1px solid transparent;
     border-radius: var(--ui-radius);
-    cursor: pointer;
 
-    &:hover:not(:disabled) { border-color: var(--el-border-color); }
     &.on { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
     strong { font-size: 12px; }
     small { color: var(--el-text-color-placeholder); font-size: 11px; line-height: 1.4; }
   }
 
-  .styleThumb {
+  // 3 秒样品直接播放大片，动效差异一眼可见。
+  .samplePick {
     display: grid;
     place-items: center;
-    height: 56px;
+    height: 74px;
     overflow: hidden;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    background: var(--el-fill-color-lighter);
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    cursor: pointer;
+  }
 
-    em { font-size: 15px; font-style: normal; font-weight: 700; }
+  .sampleVideo { width: 100%; height: 100%; object-fit: cover; }
+  .sampleLoading { color: var(--el-text-color-placeholder); font-size: 11px; }
+
+  .searchRow { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .candidateList { display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+  .candidateRow {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 6px 8px;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: var(--ui-radius-small);
+    cursor: pointer;
+
+    &:hover { background: var(--el-fill-color-light); }
+    strong { font-size: 12.5px; }
+    span { color: var(--el-text-color-regular); font-size: 11.5px; }
+    em { margin-inline-start: auto; color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; }
   }
 
   .footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

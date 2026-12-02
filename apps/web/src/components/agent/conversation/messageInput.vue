@@ -27,7 +27,7 @@
       @keydown.down.prevent="setSenderHeight((sender?.chatElement.rollBox.clientHeight ?? 44) - 16)" />
     <attachmentList v-if="draftAttachments.length" class="draftAttachments" :attachments="draftAttachments" :directory="directory" removable restorable :disabled="locked" @remove="draftAttachments.splice($event, 1)" @restore="restoreTextAttachment" />
     <div class="senderInput" @pointerdown.capture="armVoiceInput" @contextmenu="voiceActive && $event.preventDefault()" @dragstart="voiceActive && $event.preventDefault()">
-      <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown"></div>
+      <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown" @keyup="refreshDraftState" @input="refreshDraftState" @paste="refreshDraftState"></div>
       <div v-if="voiceActive" class="voiceOverlay" role="status" aria-live="polite">
         <div class="voiceFeedback">
           <span class="voiceWave" aria-hidden="true"><span v-for="(level, index) in voiceBars" :key="index" :style="{ height: `${3 + level * 21}px` }" /></span>
@@ -48,9 +48,11 @@
       </div>
       <div class="senderRight">
       <div class="senderRightIcons">
-      <div class="addMenuWrap">
-        <el-button text circle :disabled="locked || running" :aria-label="translate('添加内容')" :title="translate('添加内容')" :aria-expanded="plusOpen" aria-haspopup="menu" @mousedown.prevent @click="plusOpen = !plusOpen"><icon-plus :size="18" /></el-button>
-        <div v-if="plusOpen" class="addMenu" role="menu" :aria-label="translate('添加内容')">
+      <el-popover v-model:visible="plusOpen" trigger="click" placement="top-start" :width="244" :showArrow="false" :disabled="locked">
+        <template #reference>
+          <el-button class="addMenuTrigger" text circle :disabled="locked" :aria-label="translate('添加内容')" :title="translate('添加内容')" :aria-expanded="plusOpen" aria-haspopup="menu" @mousedown.prevent><icon-plus :size="18" /></el-button>
+        </template>
+        <div class="addMenu" role="menu" :aria-label="translate('添加内容')">
           <button class="addMenuItem" type="button" role="menuitem" @click="chooseAttachment">
             <icon-paperclip :size="16" aria-hidden="true" />
             <span>{{ translate('上传附件') }}</span>
@@ -74,8 +76,8 @@
             </button>
           </template>
         </div>
-      </div>
-      <input ref="attachmentInput" type="file" :accept="attachmentAccept" multiple hidden :disabled="locked || running" @change="selectAttachments" />
+      </el-popover>
+      <input ref="attachmentInput" type="file" :accept="attachmentAccept" multiple hidden :disabled="locked" @change="selectAttachments" />
       <mentionMenu ref="mentionMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="mentionQuery" :editor="senderElement" :currentCanvasId="createCanvasContext?.()?.id" @open="captureMentionPosition" @select="insertMentions" @dismiss="mentionQuery = undefined" />
       <skillMenu ref="skillMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="skillQuery" :editor="senderElement" @select="selectSkill" @dismiss="skillQuery = undefined" />
       <contextUsagePopover v-if="contextUsage?.tokens != null" v-model:visible="contextMenuVisible" :usage="contextUsage" :stats="stats" :contextWindow="contextWindow" :disabled="voiceActive" />
@@ -84,9 +86,12 @@
         @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
         @skill="selectSkill" @annotate="startAnnotate" />
       <el-button class="voiceButton" :class="{ voiceActive }" text circle :disabled="!voiceSupported || (!voiceActive && locked)" :aria-label="voiceButtonLabel" :aria-pressed="voiceActive" :title="voiceButtonLabel" @click="voiceActive ? cancelVoiceInput() : startVoiceInput()"><icon-microphone :size="18" /></el-button>
-      <el-button v-if="running" class="stopButton" text circle :disabled="stopping" aria-label="停止生成" title="停止生成" @click="emit('stop')"><icon-player-stop-filled :size="14" /></el-button>
       </div>
-      <el-button class="sendButton" type="primary" circle :disabled="locked || (running && !!editingId)" :aria-label="sendLabel" :title="sendTitle" @click="submitDraft()"><icon-arrow-up :size="16" /></el-button>
+      <!-- 一个按钮两种形态：Agent 运行中且没输入时是停止，一旦有输入立刻变回发送。 -->
+      <el-button class="sendButton" :class="{ stopMode }" :type="stopMode ? 'default' : 'primary'" circle :disabled="locked && !stopMode" :aria-label="stopMode ? '停止生成' : sendLabel" :title="stopMode ? '停止生成' : sendTitle" @click="onPrimaryAction">
+        <icon-player-stop-filled v-if="stopMode" :size="15" />
+        <icon-arrow-up v-else :size="16" />
+      </el-button>
       </div>
     </div>
   </div>
@@ -94,9 +99,9 @@
 
 <script setup lang="ts">
 import { locale, t, translate } from "@lumo/i18n/vue";
-import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, ref, shallowRef, watch } from "vue";
 import { IconArrowUp, IconAt, IconMicrophone, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElPopover } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
 import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
 import type { AgentContext, AgentMention, AgentStats } from "@lumo/server/agent/types";
@@ -160,6 +165,14 @@ function runWorkflow(workflow: { run: () => void }) {
   workflow.run();
 }
 const running = computed(() => props.busy || props.remoteRunning);
+// 输入框是否有内容：运行中为空才显示停止，有内容就是排队发送。
+const hasDraft = ref(false);
+const stopMode = computed(() => running.value && !hasDraft.value && !editingId.value);
+function refreshDraftState() { hasDraft.value = (sender?.isEmpty(true) ?? true) === false || draftAttachments.value.length > 0; }
+function onPrimaryAction() {
+  if (stopMode.value) return emit("stop");
+  submitDraft();
+}
 const locked = computed(() => props.disabled || props.submitting || props.stopping || props.deletingId !== undefined || restoringAttachment.value || voiceActive.value);
 const sendLabel = computed(() => running.value ? "排队发送" : editingId.value ? "重发消息" : "发送消息");
 const sendTitle = computed(() => running.value ? "排队发送，本轮完成后处理（Enter）；Ctrl/Cmd + Enter 引导当前任务" : `${sendLabel.value}（Enter）`);
@@ -199,6 +212,7 @@ watch(() => props.active, active => {
     plusOpen.value = false;
   }
 }, { flush: "sync" });
+watch([running, () => draftAttachments.value.length], () => nextTick(refreshDraftState), { immediate: true });
 watch(running, value => {
   if (!value) return;
   resetAttachmentDrag();
@@ -214,7 +228,7 @@ function submitDraft(mode: "steer" | "followUp" = "followUp") {
   if (generationVisible.value) return;
   if (locked.value || !props.active || (running.value && editingId.value)) return;
   if (running.value && (draftAttachments.value.length || sender?.getTagData().mention.length)) {
-    ElMessage.warning("生成期间仅支持发送文字，请先移除附件和提及；当前草稿已保留");
+    ElMessage.warning("附件和引用已保留在草稿中，本轮结束后即可发送");
     return;
   }
   if (running.value) emit("submit", mode);
@@ -289,7 +303,7 @@ async function insertMentions(mentions: AgentMention[]) {
 // 加号菜单：把「上传附件 / 引用素材或画布 / 使用技能」收进一个入口，并复用既有的 @ 与 / 解析。
 function chooseAttachment() {
   plusOpen.value = false;
-  if (locked.value || running.value) return;
+  if (locked.value || !props.active) return;
   attachmentInput.value?.click();
 }
 
@@ -304,16 +318,6 @@ function openResourceMenu(kind: "mention" | "skill") {
     skillMenuRef.value?.openMenu();
   }
 }
-
-function closePlusMenu(event: PointerEvent) {
-  if (!plusOpen.value) return;
-  const target = event.target;
-  if (target instanceof Element && target.closest(".addMenuWrap")) return;
-  plusOpen.value = false;
-}
-
-onMounted(() => document.addEventListener("pointerdown", closePlusMenu, true));
-onBeforeUnmount(() => document.removeEventListener("pointerdown", closePlusMenu, true));
 
 async function removeDraftMention(id: string) {
   if (!locked.value) await sender?.removeMention([id]);
@@ -498,7 +502,7 @@ function dragOverAttachments(event: DragEvent) {
   if (!event.dataTransfer?.types.includes("Files")) return;
   event.preventDefault();
   event.stopPropagation();
-  draggingAttachments.value = !locked.value && !running.value && props.active;
+  draggingAttachments.value = !locked.value && props.active;
   if (draggingAttachments.value) attachmentDragDepth = Math.max(1, attachmentDragDepth);
   event.dataTransfer.dropEffect = draggingAttachments.value ? "copy" : "none";
 }
@@ -519,8 +523,7 @@ function dropAttachments(event: DragEvent) {
 }
 
 function addAttachments(files: File[]) {
-  if (locked.value) return;
-  if (running.value) return ElMessage.warning("生成期间仅支持发送文字，请在本轮完成后添加附件");
+  if (locked.value || !props.active) return;
   for (const file of files) {
     const readableMimeType = getReadableFileMimeType(file.name, file.type);
     const mimeType = readableMimeType ?? getMediaMimeType(file);
@@ -557,6 +560,7 @@ watch(senderElement, (element, _previous, onCleanup) => {
   if (!props.active || locked.value) instance.disable();
   instance.bus.on("agentConversation", xSender.EventSet.EVENT_COMMON_SEND, () => submitDraft());
   instance.bus.on("agentConversation", xSender.EventSet.EVENT_COMMON_CHANGE, () => {
+    refreshDraftState();
     skillQuery.value = /^\/([^\s/]*)$/.exec(instance.getText())?.[1];
     const targets: typeof draftMentionTargets.value = [];
     for (const line of instance.chatEditor.NODES) for (const tag of line.children) {
@@ -854,7 +858,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 
       // 统一控件高度，避免一排里 28/30/32/34 混用。
       .senderRight > .el-button,
-      .senderRight .addMenuWrap > .el-button {
+      .senderRight .addMenuTrigger {
         width: 28px;
         height: 28px;
         min-height: 28px;
@@ -940,53 +944,37 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   }
   .mentionMenu .mentionButton, .skillMenu .skillButton { display: none; }
 
-  .addMenuWrap {
-    position: relative;
-    display: inline-flex;
-    flex-shrink: 0;
+}
 
-    .addMenu {
-      position: absolute;
-      inset-block-end: calc(100% + 8px);
-      inset-inline-start: 0;
-      z-index: 20;
-      display: flex;
-      flex-direction: column;
-      min-width: 232px;
-      padding: 6px;
-      background: var(--el-bg-color-overlay);
-      border: 1px solid var(--el-border-color-light);
-      border-radius: 12px;
-      box-shadow: 0 12px 32px rgb(0 0 0 / 16%);
+.addMenu {
+  display: flex;
+  flex-direction: column;
 
-      .addMenuDivider { height: 1px; margin: 4px 6px; background: var(--el-border-color-lighter); }
+  .addMenuDivider { height: 1px; margin: 4px 6px; background: var(--el-border-color-lighter); }
 
-      .addMenuItem {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-        padding: 9px 10px;
-        color: var(--el-text-color-primary);
-        font: inherit;
-        font-size: 13px;
-        text-align: start;
-        background: transparent;
-        border: 0;
-        border-radius: 8px;
-        cursor: pointer;
+  .addMenuItem {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 9px 10px;
+    color: var(--el-text-color-primary);
+    font: inherit;
+    font-size: 13px;
+    text-align: start;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
 
-        &:hover, &:focus-visible { background: var(--el-fill-color-light); outline: none; }
+    &:hover, &:focus-visible { background: var(--el-fill-color-light); outline: none; }
 
-        span { flex: 1; }
+    span { flex: 1; }
 
-        em {
-          color: var(--el-text-color-secondary);
-          font-size: 11px;
-          font-style: normal;
-        }
-      }
+    em {
+      color: var(--el-text-color-secondary);
+      font-size: 11px;
+      font-style: normal;
     }
   }
-
 }
 </style>

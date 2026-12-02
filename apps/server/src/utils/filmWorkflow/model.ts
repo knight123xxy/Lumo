@@ -1,0 +1,180 @@
+import { z } from "zod";
+import { renderPlanSchema } from "./renderPlan";
+
+// 知识讲解流水线的共享数据结构。工作台、Agent 和渲染共用同一份项目产物。
+// ACT: 首版只保存已完成阶段的产物；未运行阶段留空，不做占位内容。
+
+export const timeRange = z.strictObject({ startMs: z.number().int().nonnegative(), endMs: z.number().int().positive() });
+export type TimeRange = z.infer<typeof timeRange>;
+
+export const factCard = z.strictObject({
+  id: z.string().min(1).max(64),
+  claim: z.string().trim().min(1).max(500),
+  numbers: z.array(z.strictObject({
+    value: z.string().trim().min(1).max(80),
+    unit: z.string().trim().max(40).optional(),
+    condition: z.string().trim().max(300).optional(),
+    sourceId: z.string().min(1).max(64),
+    status: z.enum(["verified", "unverified"]),
+  })).max(20),
+});
+export type FactCard = z.infer<typeof factCard>;
+
+export const source = z.strictObject({
+  id: z.string().min(1).max(64),
+  title: z.string().trim().min(1).max(300),
+  url: z.url().max(2048).optional(),
+  publisher: z.string().trim().max(200).optional(),
+  checkedAt: z.string().datetime(),
+});
+export type Source = z.infer<typeof source>;
+
+export const scriptLine = z.strictObject({
+  id: z.string().min(1).max(64),
+  narration: z.string().trim().min(1).max(2000),
+  onScreen: z.string().trim().max(500).optional(),
+  factIds: z.array(z.string().min(1).max(64)).max(10),
+});
+export type ScriptLine = z.infer<typeof scriptLine>;
+
+export const shot = z.strictObject({
+  id: z.string().min(1).max(64),
+  lineIds: z.array(z.string().min(1).max(64)).min(1).max(6),
+  startMs: z.number().int().nonnegative(),
+  endMs: z.number().int().positive(),
+  visual: z.string().trim().min(1).max(1000),
+  // 渲染入口：recipe 是已核验的可运行镜头配方，data 只保存本次计算输入。
+  recipe: z.string().min(1).max(80),
+  data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+  text: z.string().trim().max(500).optional(),
+  sound: z.strictObject({
+    cue: z.string().trim().max(300).optional(),
+    path: z.string().min(1).max(1024).optional(),
+    atMs: z.number().int().nonnegative().optional(),
+  }).optional(),
+});
+export type Shot = z.infer<typeof shot>;
+
+export const styleSheet = z.strictObject({
+  id: z.string().min(1).max(64),
+  name: z.string().trim().min(1).max(120),
+  colors: z.array(z.strictObject({ role: z.string().trim().min(1).max(40), value: z.string().regex(/^#[\da-f]{6}$/i) })).min(1).max(12),
+  typography: z.string().trim().max(300),
+  texture: z.string().trim().max(300),
+  motion: z.string().trim().max(300),
+  referenceFrame: z.string().trim().max(1024).optional(),
+  sourceId: z.string().min(1).max(64).optional(),
+  // 只有截图时，时长、转场和音乐落点需要核对；这里明确标出未确认项。
+  pendingChecks: z.array(z.string().trim().max(200)).max(10),
+});
+export type StyleSheet = z.infer<typeof styleSheet>;
+
+export const filmPlan = z.strictObject({
+  title: z.string().trim().min(1).max(300),
+  angle: z.string().trim().min(1).max(500),
+  audience: z.string().trim().min(1).max(200),
+  durationMs: z.number().int().min(15_000).max(180_000),
+  ratio: z.enum(["16:9", "9:16"]),
+});
+export type FilmPlan = z.infer<typeof filmPlan>;
+
+export const shotStatus = z.enum(["pending", "rendering", "ready", "failed"]);
+export type ShotStatus = z.infer<typeof shotStatus>;
+
+export const shotRender = z.strictObject({
+  shotId: z.string().min(1).max(64),
+  status: shotStatus,
+  output: z.string().max(1024).optional(),
+  durationMs: z.number().int().positive().optional(),
+  ratio: filmPlan.shape.ratio.optional(),
+  attempt: z.number().int().nonnegative(),
+  error: z.string().max(1000).optional(),
+  // 该镜旁白配音，可选：未配置语音模型时留空，样片以无声镜头合成。
+  narration: z.string().max(1024).optional(),
+  updatedAt: z.string().datetime(),
+});
+export type ShotRender = z.infer<typeof shotRender>;
+
+export const stageState = z.enum(["empty", "draft", "confirmed", "failed"]);
+export type StageState = z.infer<typeof stageState>;
+
+export const workflowDocument = z.strictObject({
+  version: z.literal(1),
+  confirmedProposal: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  plan: filmPlan.optional(),
+  sources: z.array(source).max(30).default([]),
+  facts: z.array(factCard).max(30).default([]),
+  script: z.array(scriptLine).max(80).default([]),
+  style: styleSheet.optional(),
+  shots: z.array(shot).max(40).default([]),
+  renders: z.array(shotRender).max(120).default([]),
+  // 逐镜旁白音频，键为镜头 ID；由配音接口写入，合成时优先使用。
+  narrations: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).default({}),
+  stages: z.strictObject({
+    facts: stageState, script: stageState, style: stageState, shots: stageState, sample: stageState, film: stageState,
+  }),
+  sample: z.strictObject({
+    shotIds: z.array(z.string().min(1).max(64)).max(6).default([]),
+    output: z.string().max(1024).optional(),
+    renderPlan: renderPlanSchema.optional(),
+    narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
+    confirmedAt: z.string().datetime().optional(),
+  }).default({ shotIds: [] }),
+  export: z.strictObject({
+    output: z.string().max(1024).optional(),
+    renderPlan: renderPlanSchema.optional(),
+    exportedAt: z.string().datetime().optional(),
+    clips: z.array(timeRange.extend({
+      shotId: z.string().min(1).max(64),
+      videoPath: z.string().min(1).max(1024),
+      narrationPath: z.string().min(1).max(1024).optional(),
+      effect: z.strictObject({ path: z.string().min(1).max(1024), atMs: z.number().int().nonnegative() }).optional(),
+    })).max(40).optional(),
+    narrationPaths: z.record(z.string().min(1).max(64), z.string().min(1).max(1024)).optional(),
+  }).default({}),
+  updatedAt: z.string().datetime(),
+});
+export type WorkflowDocument = z.infer<typeof workflowDocument>;
+
+export function emptyWorkflow(): WorkflowDocument {
+  return {
+    version: 1,
+    sources: [], facts: [], script: [], shots: [], renders: [], narrations: {},
+    stages: { facts: "empty", script: "empty", style: "empty", shots: "empty", sample: "empty", film: "empty" },
+    sample: { shotIds: [] }, export: {},
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** 校验镜头时间轴：按顺序不重叠，且都在成片时长内。 */
+export function validateShots(shots: Shot[], durationMs: number, continuous = false) {
+  const sorted = [...shots].sort((a, b) => a.startMs - b.startMs);
+  let cursor = 0;
+  for (const shot of sorted) {
+    if (shot.startMs < cursor) throw new Error(`镜头 ${shot.id} 与前一个镜头重叠`);
+    if (continuous && shot.startMs > cursor) throw new Error(`镜头 ${shot.id} 前有空档（${cursor}–${shot.startMs} 毫秒）`);
+    if (shot.endMs <= shot.startMs) throw new Error(`镜头 ${shot.id} 的结束时间须晚于开始时间`);
+    if (shot.endMs > durationMs) throw new Error(`镜头 ${shot.id} 超出成片时长`);
+    if (shot.sound?.path && (shot.sound.atMs ?? 0) >= shot.endMs - shot.startMs) {
+      throw new Error(`镜头 ${shot.id} 的音效落点必须在镜头内`);
+    }
+    cursor = shot.endMs;
+  }
+  if (continuous && cursor !== durationMs) {
+    throw new Error(`时间轴末尾有空档（${cursor}–${durationMs} 毫秒）`);
+  }
+}
+
+/** 未核实数字不能进入旁白：旁白引用的每条事实都必须有来源，且数字都已核实。 */
+export function assertNarrationGrounding(script: ScriptLine[], facts: FactCard[], sources: Source[]) {
+  const sourceIds = new Set(sources.map(item => item.id));
+  const factMap = new Map(facts.map(fact => [fact.id, fact]));
+  for (const line of script) {
+    for (const factId of line.factIds) {
+      const fact = factMap.get(factId);
+      if (!fact) throw new Error(`脚本 ${line.id} 引用了不存在的事实`);
+      const pending = fact.numbers.filter(number => number.status !== "verified" || !sourceIds.has(number.sourceId));
+      if (pending.length) throw new Error(`事实 ${fact.id} 仍有待核实或缺少来源的数字，不能直接写入旁白`);
+    }
+  }
+}

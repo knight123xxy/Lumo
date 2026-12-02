@@ -112,6 +112,8 @@
               :directory="directory"
               :clip="previewClip"
               :underlays="previewUnderlays"
+              :audioClips="previewAudioClips"
+              :subtitles="previewSubtitles"
               :effects="previewEffects"
               :aspect="project.width / project.height"
               :playhead="playhead"
@@ -145,6 +147,7 @@
           @update-range="onUpdateRange"
           @remove-clip="timeline.removeClip($event)"
           @split="timeline.splitSelected()"
+          @openOriginalScene="openOriginalScene"
           @generate-subtitles="onGenerateSubtitles" />
         </section>
       </div>
@@ -283,12 +286,18 @@
     </section>
     <templateDialog v-if="marketTemplate" v-model="marketTemplateVisible" :directory="directory" :assets="assets" :busy="busy"
       :initialTemplate="marketTemplate" :initialTheme="marketTheme" :importFiles="timeline.importFiles" :saveVideo="timeline.appendCanvasVideo" @closed="marketTemplate = undefined" />
+    <lyricSceneDialog v-if="originalScene" :scene="originalScene.scene" :filmScene="originalScene.filmScene"
+      :readOnly="originalScene.expected.workflow === 'filmWorkflow'" :phase="originalScene.phase" :error="originalScene.error"
+      :busy="busy" :canReferFilmScene="!!explainShotDraft" @close="closeOriginalScene" @save="saveLyricScene"
+      @referFilmScene="referFilmScene" />
     <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, ref, shallowRef, watch } from "vue";
+import { computed, inject, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
+import type { VideoCodingPlan } from "./videoCodingImport";
+import lyricSceneDialog, { type FilmScene, type LyricScene, type LyricScenePhase } from "./components/lyricSceneDialog.vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import http from "@/lib/http";
@@ -337,7 +346,7 @@ import { formatTime, pixelsPerSecond, timelineAssetMime, trackGutter } from "./t
 import { buildStyleConstraint } from "./stylePrompt";
 import assetLibrary from "./components/assetLibrary.vue";
 import frameAnnotation from "./components/frameAnnotation.vue";
-import previewPlayer, { type PreviewClip } from "./components/previewPlayer.vue";
+import previewPlayer, { type PreviewAudioClip, type PreviewClip } from "./components/previewPlayer.vue";
 import trackRow from "./components/trackRow.vue";
 import timelineRuler from "./components/timelineRuler.vue";
 import propertyPanel from "./components/propertyPanel.vue";
@@ -365,6 +374,7 @@ const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canv
 const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
 
 const workspaceStore = useWorkspaceStore();
+const explainShotDraft = inject<(text: string) => void>("explainShotDraft");
 const router = useRouter();
 const studioHost = window as Window & {
   lumoRequestOpenFilm?: (message: { directory: string; requestId: string; action: StudioAction; videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: FilmImportDraft; overlayAt?: number; projectId?: string; field?: StudioClipField; value?: StudioClipValue; expectedValue?: StudioClipValue; region?: StudioRegion; range?: StudioTimeRange }) => void;
@@ -787,6 +797,130 @@ const {
   canRedo,
 } = timeline;
 
+type LyricVersion = { versionId: string; parentVersionId?: string; scenes: LyricScene[]; renderPlan?: VideoCodingPlan };
+type FilmVersion = {
+  versionId: string;
+  renderPlan: VideoCodingPlan;
+  shots: (Omit<FilmScene, "script"> & { lineIds: string[] })[];
+  script: FilmScene["script"];
+};
+type OriginalScene = {
+  directory: string;
+  clipId: string;
+  assetPath: string;
+  expected: NonNullable<TimelineClip["videoCodingSource"]>;
+  controller: AbortController;
+  phase: LyricScenePhase;
+  scene?: LyricScene;
+  filmScene?: FilmScene;
+  error: string;
+};
+const originalScene = shallowRef<OriginalScene>();
+
+function closeOriginalScene() {
+  originalScene.value?.controller.abort();
+  originalScene.value = undefined;
+}
+
+function isCurrentOriginalScene(edit: OriginalScene) {
+  const clip = selectedClip.value;
+  const source = clip?.videoCodingSource;
+  const { expected, directory } = edit;
+  return originalScene.value === edit && !edit.controller.signal.aborted && !openFilmUrl.value
+    && props.directory === directory && workspaceStore.project?.directory === directory
+    && clip?.id === edit.clipId && clip.kind === "video" && clip.source === edit.assetPath && source?.workflow === expected.workflow
+    && source.versionId === expected.versionId && source.sceneId === expected.sceneId && source.sceneRevision === expected.sceneRevision;
+}
+
+watch([() => props.directory, () => workspaceStore.project?.directory, openFilmUrl], closeOriginalScene, { flush: "sync" });
+watch(() => originalScene.value && isCurrentOriginalScene(originalScene.value), current => {
+  if (!current && originalScene.value?.phase !== "applying") closeOriginalScene();
+}, { flush: "sync" });
+onDeactivated(closeOriginalScene);
+onScopeDispose(closeOriginalScene);
+
+async function openOriginalScene() {
+  const clip = selectedClip.value;
+  const directory = props.directory;
+  const source = clip?.videoCodingSource;
+  if (originalScene.value || busy.value || !timeline.ready.value || openFilmUrl.value
+    || !directory || workspaceStore.project?.directory !== directory || clip?.kind !== "video" || !source) return;
+  const edit = reactive<OriginalScene>({
+    directory, clipId: clip.id, assetPath: clip.source, expected: { ...source },
+    controller: new AbortController(), phase: "loading", error: "",
+  });
+  originalScene.value = edit;
+  const { workflow, versionId, sceneId, sceneRevision } = edit.expected;
+  const url = workflow === "lyricMv" ? "/api/lyricMv/getVersion" : "/api/filmWorkflow/getVersion";
+  try {
+    const version = await http<LyricVersion | FilmVersion>({
+      method: "POST", url, data: { directory, versionId }, signal: edit.controller.signal,
+    });
+    if (!isCurrentOriginalScene(edit)) return;
+    const plan = version.renderPlan;
+    const rendered = plan?.video.find(item => item.sceneId === sceneId && item.sceneRevision === sceneRevision);
+    if (!plan || version.versionId !== versionId || plan.versionId !== versionId || plan.source !== workflow || rendered?.asset?.path !== edit.assetPath) {
+      throw new Error(translate("无法匹配原场景"));
+    }
+    if (workflow === "lyricMv" && "scenes" in version) {
+      edit.scene = version.scenes.find(item => item.id === sceneId);
+      if (edit.scene) return;
+    }
+    if (workflow === "filmWorkflow" && "shots" in version) {
+      const shot = version.shots.find(item => item.id === sceneId);
+      if (shot) {
+        edit.filmScene = { ...shot, script: version.script.filter(line => shot.lineIds.includes(line.id)) };
+        return;
+      }
+    }
+    throw new Error(translate("无法匹配原场景"));
+  } catch (error) {
+    if (isCurrentOriginalScene(edit)) edit.error = error instanceof Error ? error.message : translate("读取原场景失败");
+  } finally {
+    if (isCurrentOriginalScene(edit)) edit.phase = "editing";
+  }
+}
+
+function referFilmScene() {
+  const scene = originalScene.value;
+  if (!explainShotDraft || !timelineActive.value || !scene?.filmScene || scene.phase !== "editing"
+    || scene.expected.workflow !== "filmWorkflow" || !isCurrentOriginalScene(scene)) return;
+  const { versionId, sceneId, sceneRevision } = scene.expected;
+  explainShotDraft(`${translate("请帮我细改以下科普镜头")}\n${JSON.stringify({ versionId, sceneId, sceneRevision })}`);
+  closeOriginalScene();
+}
+
+async function saveLyricScene(text: string) {
+  const edit = originalScene.value;
+  if (edit?.expected.workflow !== "lyricMv" || !edit.scene || edit.phase !== "editing"
+    || text === edit.scene.text || text.length > 2000 || busy.value || !isCurrentOriginalScene(edit)) return;
+  const { clipId, directory, expected, controller } = edit;
+  const { versionId, sceneId } = expected;
+  edit.phase = "rendering";
+  edit.error = "";
+  try {
+    const version = await http<LyricVersion>({
+      method: "POST", url: "/api/lyricMv/editScene", data: { directory, versionId, sceneId, text }, signal: controller.signal, timeout: 610_000,
+    });
+    if (!isCurrentOriginalScene(edit)) return;
+    const plan = version.renderPlan;
+    if (!plan || version.parentVersionId !== versionId || version.versionId === versionId || plan.versionId !== version.versionId) {
+      throw new Error(translate("新版歌词场景的渲染计划无效"));
+    }
+    edit.phase = "applying";
+    await timeline.replaceVideoCodingScene(clipId, expected, plan);
+    if (originalScene.value === edit) {
+      closeOriginalScene();
+      ElMessage.success(translate("已应用新版歌词场景"));
+    }
+  } catch (error) {
+    if (originalScene.value !== edit) return;
+    if (!isCurrentOriginalScene(edit)) { closeOriginalScene(); return; }
+    edit.error = error instanceof Error ? error.message : translate("更新歌词场景失败");
+    edit.phase = "editing";
+  }
+}
+
 const studioSilenceOutput = computed(() => {
   const clip = selectedClip.value;
   if (!clip || (clip.kind !== "video" && clip.kind !== "audio")) return "";
@@ -904,10 +1038,10 @@ const previewLayers = computed<PreviewClip[]>(() => project.value.tracks
     const toLayer = (clip: TimelineClip, opacity?: number): PreviewClip => ({
       id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint,
       timelineStart: clip.timelineStart, speed: clip.speed,
-      volume: track.muted ? 0 : clip.volume, opacity, transform: clip.transform,
+      muted: track.muted || clip.detachedAudio === true, volume: clip.volume, opacity, transform: clip.transform,
     });
     const current = track.clips.find(item => item.kind === "video"
-      && playhead.value >= item.timelineStart && playhead.value <= item.timelineStart + item.timelineDuration);
+      && playhead.value >= item.timelineStart && playhead.value < item.timelineStart + item.timelineDuration);
     if (current) layers.push(toLayer(current));
     // 转场窗口内把下一段提前叠上来，按进度给不透明度。
     for (const clip of track.clips) {
@@ -921,6 +1055,13 @@ const previewLayers = computed<PreviewClip[]>(() => project.value.tracks
   }));
 const previewClip = computed<PreviewClip | null>(() => previewLayers.value.at(-1) ?? null);
 const previewUnderlays = computed(() => previewLayers.value.slice(0, -1));
+const previewAudioClips = computed<PreviewAudioClip[]>(() => tracks.value
+  .filter(track => track.type === "audio" && !track.hidden && !track.muted)
+  .flatMap(track => track.clips.filter(clip => clip.kind === "audio" && clip.source).map(clip => ({
+    id: clip.id, source: clip.source, inPoint: clip.inPoint, outPoint: clip.outPoint,
+    timelineStart: clip.timelineStart, timelineEnd: clip.timelineStart + clip.timelineDuration,
+    speed: clip.speed, volume: clip.volume,
+  }))));
 
 const previewEffects = computed(() => tracks.value.filter(track => track.type === "effect" && !track.hidden)
   .flatMap(track => track.clips).filter(clip => playhead.value >= clip.timelineStart && playhead.value < clip.timelineStart + clip.timelineDuration));
@@ -1035,12 +1176,14 @@ async function toggleVoiceRecord() {
 
 // CC：字幕轨显示开关，直接复用轨道可见性，预览与导出一起生效。
 const subtitleTrack = computed(() => project.value.tracks.find(track => track.type === "subtitle"));
-const subtitleVisible = computed(() => !!subtitleTrack.value && !subtitleTrack.value.hidden);
+const subtitleVisible = computed(() => project.value.tracks.some(track => track.type === "subtitle" && !track.hidden));
+const previewSubtitles = computed(() => project.value.tracks
+  .filter(track => track.type === "subtitle" && !track.hidden)
+  .flatMap(track => track.clips.filter(clip => clip.kind === "text" && clip.text.trim()
+    && clip.timelineStart <= playhead.value && playhead.value < clip.timelineStart + clip.timelineDuration)));
 function toggleSubtitles() {
-  const track = subtitleTrack.value;
-  if (!track) return;
-  timeline.toggleTrackHidden(track.id);
-  void timeline.flushSave().catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
+  void timeline.setSubtitleTracksHidden(subtitleVisible.value)
+    .catch(error => ElMessage.error(error instanceof Error ? error.message : translate("保存失败")));
 }
 
 // 画幅预设与帧率：改工程设置，预览、导出、时码一起跟随。
