@@ -8,9 +8,9 @@ import { resolveWorkspace } from "@/utils/workspace";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
-import { composeSample, renderShot } from "./render";
+import { renderShot } from "./render";
 import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
-import { renderFrameRate } from "./renderPlan";
+import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion } from "./version";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
@@ -577,12 +577,9 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
       track.toFrame = Math.min(track.toFrame, track.fromFrame + frames);
     }
     const durationMs = clips.reduce((sum, clip) => sum + clip.durationMs, 0);
-    await composeSample({ executable: ffmpeg, clips: clips.map((clip, index) => {
-      const { fromFrame, toFrame } = renderPlan.video[index];
-      const effect = renderPlan.audio.find(track => track.sceneId === clip.shotId && track.role === "effect");
-      return { ...clip, frameCount: toFrame - fromFrame, effect: effect ? clip.effect : undefined,
-        effectAtMs: effect ? (effect.fromFrame - fromFrame) * 1000 / renderFrameRate : 0 };
-    }), workDirectory: workspace, signal, output: target.path });
+    await executeRenderPlan({ executable: ffmpeg, plan: renderPlan, output: target.path, signal,
+      resolveAsset: async path => (await resolveWorkspacePath(workspace, path)).path,
+    });
     signal.throwIfAborted();
     const usedNarration = Object.fromEntries(clips.flatMap(clip => clip.narrationPath ? [[clip.shotId, clip.narrationPath]] : []));
     const next: WorkflowDocument = kind === "sample"

@@ -15,7 +15,6 @@ export async function renderLyricPreview(options: {
 }) {
   const { executable, audio, output, durationMs, plan, style, treatment, signal } = options;
   const { width, height, fps, durationFrames, subtitles } = plan;
-  const startMs = plan.audio[0].sourceInMs;
   const { background, foreground, font, radius } = looks[style];
   const align = ["center", "left", "right", "center"][treatment];
   const markup = `<body style="margin:0;width:${width}px;height:${height}px;display:grid;place-items:center;background:${background};color:${foreground};font:700 100px ${font};text-align:${align}"><main style="box-sizing:border-box;width:80%;max-height:90%;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;border:8px solid;padding:96px;border-radius:${radius}px"></main></body>`;
@@ -29,8 +28,9 @@ export async function renderLyricPreview(options: {
     },
     draw: (page, text) => page.evaluate(`void (document.querySelector('main').textContent = ${JSON.stringify(text)})`),
     cache: (text, capture) => options.sceneImage(JSON.stringify([markup, text]), capture),
-    audioInputs: ["-protocol_whitelist", "file", "-ss", String(startMs / 1000), "-i", audio],
-    outputArgs: ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "veryfast", "-threads", "3",
-      "-pix_fmt", "yuv420p", "-c:a", "aac", "-af", `atrim=duration=${durationMs / 1000}`, "-t", String(durationFrames / fps)],
+    composition: { plan, resolveAsset: async path => {
+      if (path !== plan.audio[0]?.path) throw new Error("歌词 MV 音轨素材不匹配");
+      return audio;
+    }, musicDurationMs: durationMs },
   });
 }

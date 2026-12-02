@@ -1,5 +1,4 @@
-import { encodeRender, executeSceneRender } from "./renderExecution";
-import { renderFrameRate } from "./renderPlan";
+import { executeSceneRender } from "./renderExecution";
 import type { FilmPlan, Shot, StyleSheet } from "./model";
 
 // 镜头配方：每种风格对应一套可运行的代码渲染，画面由数据驱动，不使用视频生成模型。
@@ -97,40 +96,4 @@ export async function renderShot({ executable, style, shot, ratio, output, signa
     outputArgs: ["-an", "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20",
       "-vf", "setsar=1", "-pix_fmt", "yuv420p", "-t", String(frames / fps)],
   });
-}
-/** 把多个已渲染镜头按时间顺序拼接为一条样片，镜头缺少配音时只保留画面。 */
-export async function composeSample(options: {
-  executable: string;
-  clips: { output: string; narration?: string; effect?: string; effectAtMs: number; frameCount: number }[];
-  workDirectory: string;
-  signal: AbortSignal;
-  output: string;
-}) {
-  const { executable, clips, workDirectory, signal, output } = options;
-  if (!clips.length) throw new Error("没有已渲染的镜头");
-  const inputs: string[] = [];
-  for (const clip of clips) inputs.push("-protocol_whitelist", "file", "-i", clip.output);
-  let audioIndex = clips.length;
-  function audioInput(path: string) {
-    inputs.push("-protocol_whitelist", "file", "-i", path);
-    return `[${audioIndex++}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS`;
-  }
-  const filters = clips.map((clip, index) => {
-    const seconds = clip.frameCount / renderFrameRate;
-    const video = `[${index}:v]fps=${renderFrameRate},setsar=1,tpad=stop_mode=clone:stop=1,trim=end_frame=${clip.frameCount},setpts=PTS-STARTPTS[v${index}]`;
-    const base = clip.narration
-      ? `${audioInput(clip.narration)},apad,atrim=duration=${seconds}`
-      : `anullsrc=r=48000:cl=stereo:d=${seconds}`;
-    if (!clip.effect) return `${video};${base}[a${index}]`;
-    const effect = `${audioInput(clip.effect)},adelay=${clip.effectAtMs}:all=1,atrim=duration=${seconds}`;
-    return `${video};${base}[base${index}];${effect}[effect${index}];[base${index}][effect${index}]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false:latency=true[a${index}]`;
-  });
-  const concatInputs = clips.map((_, index) => `[v${index}][a${index}]`).join("");
-  const filter = `${filters.join(";")};${concatInputs}concat=n=${clips.length}:v=1:a=1[vout][aout]`;
-  await encodeRender({ executable, inputs, output, signal, cwd: workDirectory,
-    outputArgs: ["-filter_complex", filter, "-map", "[vout]", "-map", "[aout]",
-      "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20", "-pix_fmt", "yuv420p",
-      "-c:a", "aac", "-b:a", "128k", "-t", String(clips.reduce((sum, clip) => sum + clip.frameCount, 0) / renderFrameRate)],
-  });
-  return output;
 }
