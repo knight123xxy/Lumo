@@ -1,4 +1,5 @@
 import { executeSceneRender } from "./renderExecution";
+import { buildComponentMarkup } from "./components";
 import type { RenderPlan } from "./renderPlan";
 import type { FilmPlan, Shot, StyleSheet } from "./model";
 
@@ -15,17 +16,33 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
-function colorOf(style: StyleSheet, role: string, fallback: string) {
-  return style.colors.find(item => item.role === role)?.value ?? style.colors[0]?.value ?? fallback;
+/** 按角色优先级取色；都不命中才用兜底色。不能逐层回退到 colors[0]，否则底色和文字会撞成同一种颜色。 */
+function colorOf(style: StyleSheet, roles: string[], fallback: string) {
+  for (const role of roles) {
+    const value = style.colors.find(item => item.role === role)?.value;
+    if (value) return value;
+  }
+  return fallback;
+}
+
+/** 相对亮度，用于在撞色时挑对比色。 */
+function brightness(hex: string) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return ((value >> 16) * 299 + ((value >> 8) & 255) * 587 + (value & 255) * 114) / 255000;
 }
 
 /** 生成单个镜头的页面。时间轴用 CSS 动画驱动，按帧 seek 时暂停在指定时刻。 */
 function buildMarkup(style: StyleSheet, shot: Shot, durationMs: number, ratio: FilmPlan["ratio"]) {
   const { width, height } = dimensions[ratio];
   const inset = ratio === "9:16" ? 64 : 120;
-  const paper = colorOf(style, "纸底", colorOf(style, "底色", colorOf(style, "图纸", colorOf(style, "纸面", "#101014"))));
-  const ink = colorOf(style, "纸墨", colorOf(style, "文字", colorOf(style, "线稿", "#f5f5f5")));
-  const accent = colorOf(style, "闪电", colorOf(style, "数据", colorOf(style, "标注", colorOf(style, "强调", "#ffc857"))));
+  const paper = colorOf(style, ["纸底", "底色", "图纸", "纸面"], style.colors[0]?.value ?? "#101014");
+  // 前景撞到同色时按亮度反向取，避免整屏看不见字（305 报告的黑屏）。
+  const ink = colorOf(style, ["纸墨", "文字", "线稿", "正文"], brightness(paper) > 0.5 ? "#111111" : "#f5f5f5");
+  const accentFallback = brightness(paper) > 0.5 ? "#b9584d" : "#ffc857";
+  const accent = colorOf(style, ["闪电", "数据", "标注", "强调"], accentFallback);
+  // 显式配了同色时仍要让文字可读；这是兜底，不改变用户选定的配色角色。
+  const inkSafe = Math.abs(brightness(paper) - brightness(ink)) < 0.25 ? (brightness(paper) > 0.5 ? "#111111" : "#f5f5f5") : ink;
+  const accentSafe = Math.abs(brightness(paper) - brightness(accent)) < 0.15 ? accentFallback : accent;
   const title = escapeHtml(shot.text ?? "");
   const visual = escapeHtml(shot.visual);
   const font = style.id === "editorial" || style.id === "dark-gold" ? serifStack : fontStack;
@@ -34,19 +51,19 @@ function buildMarkup(style: StyleSheet, shot: Shot, durationMs: number, ratio: F
   const body = recipe === "data-counter"
     ? `<div class="stage"><div class="big" data-value="${escapeHtml(String(shot.data.value ?? ""))}">${escapeHtml(String(shot.data.value ?? ""))}</div><div class="sub">${escapeHtml(String(shot.data.label ?? title))}</div><div class="desc">${visual}</div></div>`
     : recipe === "diagram-trace"
-      ? `<div class="stage"><svg viewBox="0 0 1200 600" class="diagram"><path d="M60 480 L400 480 L400 200 L900 200" fill="none" stroke="${ink}" stroke-width="6" pathLength="1" class="trace"/><circle cx="400" cy="480" r="14" fill="${accent}"/><circle cx="900" cy="200" r="14" fill="${accent}"/></svg><div class="cap">${title || visual}</div></div>`
+      ? `<div class="stage"><svg viewBox="0 0 1200 600" class="diagram"><path d="M60 480 L400 480 L400 200 L900 200" fill="none" stroke="${inkSafe}" stroke-width="6" pathLength="1" class="trace"/><circle cx="400" cy="480" r="14" fill="${accentSafe}"/><circle cx="900" cy="200" r="14" fill="${accentSafe}"/></svg><div class="cap">${title || visual}</div></div>`
       : recipe === "editorial-lines"
         ? `<div class="stage"><div class="eyebrow">${escapeHtml(style.name)}</div><div class="headline">${title || visual}</div><div class="body">${visual}</div></div>`
         : `<div class="stage"><div class="card"><div class="kicker">${escapeHtml(style.name)}</div><div class="headline">${title || visual}</div><div class="body">${visual}</div></div><div class="grain"></div></div>`;
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-    html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:${paper};color:${ink};font-family:${font}}
+    html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:${paper};color:${inkSafe};font-family:${font}}
     .stage{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 ${inset}px;box-sizing:border-box}
     .headline{font-size:96px;line-height:1.16;font-weight:700;overflow-wrap:anywhere}
     .body{font-size:40px;line-height:1.5;margin-top:28px;opacity:.86;overflow-wrap:anywhere}
-    .kicker,.eyebrow{font-size:28px;letter-spacing:.16em;text-transform:uppercase;color:${accent};margin-bottom:26px}
-    .card{padding:72px;border:6px solid ${ink};border-radius:20px;background:${paper};box-shadow:0 26px 0 ${ink}}
-    .grain{position:absolute;inset:0;pointer-events:none;opacity:.16;background-image:radial-gradient(${ink} 1px, transparent 1px);background-size:7px 7px}
-    .big{font-size:${ratio === "9:16" ? 144 : 260}px;font-weight:800;letter-spacing:-.04em;color:${accent};font-variant-numeric:tabular-nums}
+    .kicker,.eyebrow{font-size:28px;letter-spacing:.16em;text-transform:uppercase;color:${accentSafe};margin-bottom:26px}
+    .card{padding:72px;border:6px solid ${inkSafe};border-radius:20px;background:${paper};box-shadow:0 26px 0 ${inkSafe}}
+    .grain{position:absolute;inset:0;pointer-events:none;opacity:.16;background-image:radial-gradient(${inkSafe} 1px, transparent 1px);background-size:7px 7px}
+    .big{font-size:${ratio === "9:16" ? 144 : 260}px;font-weight:800;letter-spacing:-.04em;color:${accentSafe};font-variant-numeric:tabular-nums}
     .big,.sub,.desc,.cap{overflow-wrap:anywhere}
     .sub{font-size:52px;margin-top:8px}
     .desc{font-size:34px;margin-top:26px;opacity:.78}
@@ -87,11 +104,25 @@ export type RenderShotOptions = {
 export async function renderShot({ executable, style, shot, plan, ratio, output, signal }: RenderShotOptions) {
   const durationMs = shot.endMs - shot.startMs;
   if (durationMs <= 0) throw new Error("镜头时长无效");
-  const markup = buildMarkup(style, shot, durationMs, ratio);
+  // 有场景规格时走组件渲染，旧工程继续用 recipe 排版。
+  const { width, height } = dimensions[ratio];
+  const markup = shot.sceneSpec
+    ? buildComponentMarkup(shot.sceneSpec, {
+      width, height,
+      paper: colorOf(style, ["纸底", "底色", "图纸", "纸面"], style.colors[0]?.value ?? "#101014"),
+      ink: colorOf(style, ["纸墨", "文字", "线稿"], brightness(style.colors[0]?.value ?? "#101014") > 0.5 ? "#111111" : "#f5f5f5"),
+      accent: colorOf(style, ["闪电", "数据", "标注", "强调"], brightness(style.colors[0]?.value ?? "#101014") > 0.5 ? "#b9584d" : "#ffc857"),
+      font: style.id === "editorial" || style.id === "dark-gold" ? serifStack : fontStack,
+    })
+    : buildMarkup(style, shot, durationMs, ratio);
   await executeSceneRender({
     executable, markup, output, signal,
-    frameKey: frame => Math.min(1, frame / Math.max(1, plan.durationFrames * 0.28)),
-    draw: (page, progress) => page.evaluate(`window.renderAt(${progress})`),
+    frameKey: frame => shot.sceneSpec
+      ? { ms: Math.min(plan.durationFrames - 1, frame) * 1000 / plan.fps }
+      : { progress: Math.min(1, frame / Math.max(1, plan.durationFrames * 0.28)) },
+    draw: (page, key) => page.evaluate(key.ms !== undefined
+      ? `window.renderAt(${key.ms})`
+      : `window.renderAt(${key.progress})`),
     composition: { plan, resolveAsset: async () => { throw new Error("单镜渲染计划不应包含外部素材"); } },
   });
 }
