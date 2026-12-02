@@ -1,9 +1,5 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { pipeline } from "node:stream/promises";
-import { raceWithAbortSignal } from "@earendil-works/pi-ai/utils/abort";
-import { withChrome } from "@/utils/showcase/chrome";
-import { renderFrameRate } from "./renderPlan";
+import { executeSceneRender } from "./renderExecution";
+import type { RenderPlan } from "./renderPlan";
 import type { FilmPlan, Shot, StyleSheet } from "./model";
 
 // 镜头配方：每种风格对应一套可运行的代码渲染，画面由数据驱动，不使用视频生成模型。
@@ -11,7 +7,6 @@ const dimensions = {
   "16:9": { width: 1920, height: 1080 },
   "9:16": { width: 1080, height: 1920 },
 } satisfies Record<FilmPlan["ratio"], { width: number; height: number }>;
-const fps = 30;
 
 const fontStack = "\"Hiragino Sans GB\", \"PingFang SC\", \"Noto Sans CJK SC\", sans-serif";
 const serifStack = "\"Songti SC\", \"Noto Serif CJK SC\", \"Hiragino Mincho ProN\", serif";
@@ -82,92 +77,21 @@ export type RenderShotOptions = {
   executable: string;
   style: StyleSheet;
   shot: Shot;
+  plan: RenderPlan;
   ratio: FilmPlan["ratio"];
   output: string;
   signal: AbortSignal;
 };
 
 /** 渲染单个镜头为无声视频，时长由镜头区间决定。 */
-export async function renderShot({ executable, style, shot, ratio, output, signal }: RenderShotOptions) {
-  const { width, height } = dimensions[ratio];
+export async function renderShot({ executable, style, shot, plan, ratio, output, signal }: RenderShotOptions) {
   const durationMs = shot.endMs - shot.startMs;
   if (durationMs <= 0) throw new Error("镜头时长无效");
   const markup = buildMarkup(style, shot, durationMs, ratio);
-  const frames = Math.max(1, Math.round(durationMs / 1000 * fps));
-  await withChrome({ width, height }, async page => {
-    await raceWithAbortSignal(page.navigate(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`), signal);
-    await raceWithAbortSignal(page.evaluate("document.fonts.ready.then(() => true)"), signal);
-    const child = spawn(executable, [
-      "-v", "error", "-nostdin", "-n", "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "pipe:0",
-      "-an", "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20",
-      "-vf", "setsar=1", "-pix_fmt", "yuv420p", "-t", String(durationMs / 1000), "-movflags", "+faststart", output,
-    ], { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
-    let stderr = "";
-    child.stderr.on("data", chunk => { stderr = (stderr + String(chunk)).slice(-800); });
-    const finished = once(child, "close");
-    const stream = async function* () {
-      let previous = -1;
-      let image: Uint8Array | undefined;
-      for (let index = 0; index < frames; index++) {
-        signal.throwIfAborted();
-        // 动效只在开头一小段变化，其余帧复用上一张图，避免重复截图。
-        const ratio = Math.min(1, index / Math.max(1, frames * 0.28));
-        if (!image || ratio !== previous) {
-          await raceWithAbortSignal(page.evaluate(`window.renderAt(${ratio})`), signal);
-          image = await raceWithAbortSignal(page.screenshot("png"), signal);
-          previous = ratio;
-        }
-        yield image;
-      }
-    };
-    try {
-      await Promise.all([pipeline(stream(), child.stdin, { signal }), finished.then(([code]) => {
-        if (code !== 0) throw Object.assign(new Error(stderr.trim() || "镜头渲染失败"), { status: 422 });
-      })]);
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-      await finished.catch(() => {});
-    }
+  await executeSceneRender({
+    executable, markup, output, signal,
+    frameKey: frame => Math.min(1, frame / Math.max(1, plan.durationFrames * 0.28)),
+    draw: (page, progress) => page.evaluate(`window.renderAt(${progress})`),
+    composition: { plan, resolveAsset: async () => { throw new Error("单镜渲染计划不应包含外部素材"); } },
   });
-}
-/** 把多个已渲染镜头按时间顺序拼接为一条样片，镜头缺少配音时只保留画面。 */
-export async function composeSample(options: {
-  executable: string;
-  clips: { output: string; narration?: string; effect?: string; effectAtMs: number; frameCount: number }[];
-  workDirectory: string;
-  signal: AbortSignal;
-  output: string;
-}) {
-  const { executable, clips, workDirectory, signal, output } = options;
-  if (!clips.length) throw new Error("没有已渲染的镜头");
-  const inputs: string[] = [];
-  for (const clip of clips) inputs.push("-protocol_whitelist", "file", "-i", clip.output);
-  let audioIndex = clips.length;
-  function audioInput(path: string) {
-    inputs.push("-protocol_whitelist", "file", "-i", path);
-    return `[${audioIndex++}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS`;
-  }
-  const filters = clips.map((clip, index) => {
-    const seconds = clip.frameCount / renderFrameRate;
-    const video = `[${index}:v]fps=${renderFrameRate},setsar=1,tpad=stop_mode=clone:stop=1,trim=end_frame=${clip.frameCount},setpts=PTS-STARTPTS[v${index}]`;
-    const base = clip.narration
-      ? `${audioInput(clip.narration)},apad,atrim=duration=${seconds}`
-      : `anullsrc=r=48000:cl=stereo:d=${seconds}`;
-    if (!clip.effect) return `${video};${base}[a${index}]`;
-    const effect = `${audioInput(clip.effect)},adelay=${clip.effectAtMs}:all=1,atrim=duration=${seconds}`;
-    return `${video};${base}[base${index}];${effect}[effect${index}];[base${index}][effect${index}]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false:latency=true[a${index}]`;
-  });
-  const concatInputs = clips.map((_, index) => `[v${index}][a${index}]`).join("");
-  const filter = `${filters.join(";")};${concatInputs}concat=n=${clips.length}:v=1:a=1[vout][aout]`;
-  const child = spawn(executable, [
-    "-v", "error", "-nostdin", "-n", ...inputs,
-    "-filter_complex", filter, "-map", "[vout]", "-map", "[aout]",
-    "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20", "-pix_fmt", "yuv420p",
-    "-c:a", "aac", "-b:a", "128k", "-t", String(clips.reduce((sum, clip) => sum + clip.frameCount, 0) / renderFrameRate), "-movflags", "+faststart", output,
-  ], { cwd: workDirectory, signal, stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
-  let stderr = "";
-  child.stderr.on("data", chunk => { stderr = (stderr + String(chunk)).slice(-1000); });
-  const [code] = await once(child, "close");
-  if (code !== 0) throw Object.assign(new Error(stderr.trim() || "样片合成失败"), { status: 422 });
-  return output;
 }

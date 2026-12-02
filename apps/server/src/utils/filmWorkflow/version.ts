@@ -1,7 +1,7 @@
 import { readFile, stat, writeAtomic } from "@lumo/file";
 import { z } from "zod";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
-import { filmPlan, scriptLine, shot, styleSheet, type WorkflowDocument } from "./model";
+import { factCard, filmPlan, scriptLine, shot, source, styleSheet, type WorkflowDocument } from "./model";
 import { renderPlanSchema, type RenderPlan } from "./renderPlan";
 import { probeAudioFrames } from "./shotPlan";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
@@ -11,6 +11,7 @@ const savedVersion = z.strictObject({
   proposalRevision: z.string(), renderPlan: renderPlanSchema,
   audioBoundsVerified: z.literal(true).optional(),
   plan: filmPlan, style: styleSheet, shots: z.array(shot), script: z.array(scriptLine),
+  facts: z.array(factCard).max(30).optional(), sources: z.array(source).max(30).optional(),
 });
 const versionPath = (id: string) => `filmWorkflow/version-${id}.json`;
 
@@ -18,8 +19,14 @@ export async function saveFilmVersion(workspace: string, document: WorkflowDocum
   const shotIds = new Set(renderPlan.video.map(clip => clip.sceneId));
   const shots = document.shots.filter(item => shotIds.has(item.id));
   const lineIds = new Set(shots.flatMap(item => item.lineIds));
+  const script = document.script.filter(line => lineIds.has(line.id));
+  const factIds = new Set(script.flatMap(line => line.factIds));
+  const facts = document.facts.filter(fact => factIds.has(fact.id));
+  const sourceIds = new Set(facts.flatMap(fact => fact.numbers.map(number => number.sourceId)));
+  if (document.style?.sourceId) sourceIds.add(document.style.sourceId);
+  const sources = document.sources.filter(item => sourceIds.has(item.id));
   const version = savedVersion.parse({ versionId: renderPlan.versionId, kind, output, proposalRevision, renderPlan,
-    audioBoundsVerified: true, plan: document.plan, style: document.style, shots, script: document.script.filter(line => lineIds.has(line.id)) });
+    audioBoundsVerified: true, plan: document.plan, style: document.style, shots, script, facts, sources });
   const { path } = await resolveWorkspacePath(workspace, versionPath(version.versionId));
   await writeAtomic(path, JSON.stringify(version, null, 2));
 }

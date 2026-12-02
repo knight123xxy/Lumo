@@ -8,9 +8,9 @@ import { resolveWorkspace } from "@/utils/workspace";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
-import { composeSample, renderShot } from "./render";
+import { renderShot } from "./render";
 import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
-import { renderFrameRate } from "./renderPlan";
+import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion } from "./version";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
@@ -138,7 +138,6 @@ export const saveFields = {
 };
 const saveSchema = z.strictObject({
   directory: directoryField,
-  expectedProposalRevision: confirmProposalFields.proposalRevision.optional(),
   plan: workflowDocument.shape.plan.optional(),
   sources: workflowDocument.shape.sources.unwrap().optional(),
   facts: workflowDocument.shape.facts.unwrap().optional(),
@@ -156,11 +155,7 @@ export async function save(req: Request, res: Response) {
   let invalidatedShotIds: string[] = [];
   let invalidatedNarrationShotIds: string[] = [];
   const saved = await updateDocument(workspace, current => {
-    const previous = current ?? emptyWorkflow();
-    if (input.expectedProposalRevision && proposalRevision(previous) !== input.expectedProposalRevision) {
-      throw Object.assign(new Error("方案已变更，请重新读取镜头后再修改"), { status: 409 });
-    }
-    const { document, staleShots, staleNarrations } = applySave(previous, input);
+    const { document, staleShots, staleNarrations } = applySave(current ?? emptyWorkflow(), input);
     invalidatedShotIds = [...staleShots];
     invalidatedNarrationShotIds = [...staleNarrations];
     return document;
@@ -348,7 +343,9 @@ async function renderShotAttempt(workspace: string, document: WorkflowDocument, 
     await mkdir(folder.path, { recursive: true });
     output = `filmWorkflow/shots/${crypto.randomUUID()}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
-    await renderShot({ executable: ffmpeg, style, shot, ratio, output: target.path, signal });
+    const plan = buildShotPlan(document, crypto.randomUUID(), [{ shot }], true);
+    if (!plan) throw Object.assign(new Error("镜头渲染计划不可用"), { status: 422 });
+    await renderShot({ executable: ffmpeg, style, shot, ratio, plan: { ...plan, audio: [] }, output: target.path, signal });
     signal.throwIfAborted();
   } catch (cause) {
     cancel.throwIfAborted();
@@ -364,8 +361,23 @@ async function renderShotAttempt(workspace: string, document: WorkflowDocument, 
 async function saveShotResult(workspace: string, source: WorkflowDocument, result: WorkflowDocument["renders"][number]) {
   await updateDocument(workspace, current => {
     assertCurrentDocument(current, source);
-    const renders = [...current.renders, result].slice(-120);
-    return { ...current, renders };
+    const history = [...current.renders, result];
+    const currentShotIds = new Set(current.shots.map(shot => shot.id));
+    const reviewedPaths = new Set(current.sample.renderPlan?.video.map(clip => clip.asset?.path));
+    const latest = new Map<string, number>();
+    const latestReady = new Map<string, number>();
+    const reviewed = new Map<string, number>();
+    for (const [index, render] of history.entries()) {
+      if (!currentShotIds.has(render.shotId)) continue;
+      latest.set(render.shotId, index);
+      if (render.status !== "ready" || !render.output) continue;
+      latestReady.set(render.shotId, index);
+      if (reviewedPaths.has(render.output)) reviewed.set(render.output, index);
+    }
+    const keep = new Set([...latest.values(), ...latestReady.values(), ...reviewed.values()]);
+    // ACT: 最多保留 120 条，优先保留各镜头的状态、可用素材及样片已审素材。
+    for (let i = history.length - 1; i >= 0 && keep.size < 120; i--) keep.add(i);
+    return { ...current, renders: history.filter((_, index) => keep.has(index)) };
   });
 }
 
@@ -435,33 +447,42 @@ export async function makeNarration(req: Request, res: Response) {
   const workspace = await resolveWorkspace(req, input.directory);
   const document = await readDocument(workspace);
   assertConfirmedProposal(document);
+  let snapshot = document;
   const lines = new Map(document.script.map(line => [line.id, line]));
   const shots = document.shots
     .filter(shot => !input.shotIds || input.shotIds.includes(shot.id))
     .sort((a, b) => a.startMs - b.startMs);
-  if (!shots.length) throw Object.assign(new Error("没有需要配音的镜头"), { status: 400 });
+  if (!shots.length || input.shotIds && shots.length !== input.shotIds.length) {
+    throw Object.assign(new Error("请选择存在且不重复的配音镜头"), { status: 400 });
+  }
   const controller = new AbortController();
   const cancel = () => { if (!res.writableFinished) controller.abort(); };
   res.once("close", cancel);
-  const done: Record<string, string> = {};
+  const done = new Map<string, string>();
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600_000)]);
     for (const shot of shots) {
       signal.throwIfAborted();
-      const text = shot.lineIds.map(id => lines.get(id)?.narration ?? "").join("").trim();
+      assertCurrentDocument(await readDocument(workspace), snapshot);
+      const text = shot.lineIds.map(id => lines.get(id)?.narration ?? "").join("\n").trim();
       if (!text) throw Object.assign(new Error(`镜头 ${shot.id} 没有可配音的旁白`), { status: 409 });
       const [media] = await generateMedia(workspace, "audio", {
         providerId: input.providerId, modelId: input.modelId, prompt: text, voice: input.voice,
         outputDirectory: "filmWorkflow/narration",
       }, signal);
       if (!media) throw Object.assign(new Error(`镜头 ${shot.id} 没有返回配音文件`), { status: 502 });
-      done[shot.id] = media.path;
-      await updateDocument(workspace, current => {
-        assertCurrentDocument(current, document);
-        return { ...current, narrations: { ...current.narrations, [shot.id]: media.path } };
+      snapshot = await updateDocument(workspace, current => {
+        signal.throwIfAborted();
+        assertCurrentDocument(current, snapshot);
+        const narrations = { ...current.narrations, [shot.id]: media.path };
+        const stages: WorkflowDocument["stages"] = { ...current.stages, film: "empty" };
+        const sample = current.sample.shotIds.includes(shot.id) ? { shotIds: [] } : current.sample;
+        if (sample !== current.sample) stages.sample = "empty";
+        return { ...current, narrations, sample, export: {}, stages };
       });
+      done.set(shot.id, media.path);
     }
-    res.set("Cache-Control", "no-store").json(success({ narrations: done }));
+    res.set("Cache-Control", "no-store").json(success({ narrations: Object.fromEntries(done) }));
   } finally {
     res.off("close", cancel);
   }
@@ -516,7 +537,13 @@ export async function exportFilm(req: Request, res: Response) {
 
 async function composeWorkflow(res: Response, workspace: string, document: WorkflowDocument, shotIds: string[], narrationPaths: Record<string, string> | undefined, kind: "sample" | "export") {
   const clips = await Promise.all(shotIds.map(async shotId => {
-    const render = [...document.renders].reverse().find(item => item.shotId === shotId && item.status === "ready" && item.output);
+    const reviewedClip = kind === "export" ? document.sample.renderPlan?.video.find(clip => clip.sceneId === shotId) : undefined;
+    const reviewedPath = reviewedClip?.asset?.path;
+    const render = document.renders.findLast(item => item.shotId === shotId && item.status === "ready" && item.output
+      && (!reviewedClip || item.output === reviewedPath));
+    if (reviewedClip && !render) {
+      throw Object.assign(new Error(`镜头 ${shotId} 已确认的样片素材不可用，请重新生成并确认样片`), { status: 409 });
+    }
     const shot = document.shots.find(item => item.id === shotId);
     if (!render?.output || !render.durationMs || !shot || render.durationMs !== shot.endMs - shot.startMs
       || (render.ratio ?? "16:9") !== document.plan?.ratio) {
@@ -573,12 +600,9 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
       track.toFrame = Math.min(track.toFrame, track.fromFrame + frames);
     }
     const durationMs = clips.reduce((sum, clip) => sum + clip.durationMs, 0);
-    await composeSample({ executable: ffmpeg, clips: clips.map((clip, index) => {
-      const { fromFrame, toFrame } = renderPlan.video[index];
-      const effect = renderPlan.audio.find(track => track.sceneId === clip.shotId && track.role === "effect");
-      return { ...clip, frameCount: toFrame - fromFrame, effect: effect ? clip.effect : undefined,
-        effectAtMs: effect ? (effect.fromFrame - fromFrame) * 1000 / renderFrameRate : 0 };
-    }), workDirectory: workspace, signal, output: target.path });
+    await executeRenderPlan({ executable: ffmpeg, plan: renderPlan, output: target.path, signal,
+      resolveAsset: async path => (await resolveWorkspacePath(workspace, path)).path,
+    });
     signal.throwIfAborted();
     const usedNarration = Object.fromEntries(clips.flatMap(clip => clip.narrationPath ? [[clip.shotId, clip.narrationPath]] : []));
     const next: WorkflowDocument = kind === "sample"
