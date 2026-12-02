@@ -181,8 +181,12 @@ type Version = { versionId: string; output: string; durationMs: number; scenes?:
 type Analysis = { durationMs: number; range: { startMs: number; endMs: number }; rangeSource: string; lyricsStatus: string; cues?: unknown[] };
 
 // 预览地址直接从输出端口读，导出/改词写回端口后自动刷新。
+// ACT: 未出片时端口是占位空地址，须判空后再读，否则会误报读取失败。
 const previewUrl = files.useFileUrl(
-  computed(() => outputs.value.video?.dataType === "VIDEO" ? outputs.value.video.value : undefined),
+  computed(() => {
+    const output = outputs.value.video;
+    return output?.dataType === "VIDEO" && output.value?.url ? output.value : undefined;
+  }),
   () => { ElMessage.error("歌词 MV 读取失败"); },
 );
 const analysis = shallowRef<Analysis>();
