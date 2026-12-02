@@ -343,7 +343,9 @@ async function renderShotAttempt(workspace: string, document: WorkflowDocument, 
     await mkdir(folder.path, { recursive: true });
     output = `filmWorkflow/shots/${crypto.randomUUID()}.mp4`;
     const target = await resolveWorkspacePath(workspace, output);
-    await renderShot({ executable: ffmpeg, style, shot, ratio, output: target.path, signal });
+    const plan = buildShotPlan(document, crypto.randomUUID(), [{ shot }], true);
+    if (!plan) throw Object.assign(new Error("镜头渲染计划不可用"), { status: 422 });
+    await renderShot({ executable: ffmpeg, style, shot, ratio, plan: { ...plan, audio: [] }, output: target.path, signal });
     signal.throwIfAborted();
   } catch (cause) {
     cancel.throwIfAborted();

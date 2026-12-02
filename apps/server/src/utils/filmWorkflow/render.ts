@@ -1,5 +1,5 @@
 import { executeSceneRender } from "./renderExecution";
-import { frameAt, renderFrameRate } from "./renderPlan";
+import type { RenderPlan } from "./renderPlan";
 import type { FilmPlan, Shot, StyleSheet } from "./model";
 
 // 镜头配方：每种风格对应一套可运行的代码渲染，画面由数据驱动，不使用视频生成模型。
@@ -7,7 +7,6 @@ const dimensions = {
   "16:9": { width: 1920, height: 1080 },
   "9:16": { width: 1080, height: 1920 },
 } satisfies Record<FilmPlan["ratio"], { width: number; height: number }>;
-const fps = renderFrameRate;
 
 const fontStack = "\"Hiragino Sans GB\", \"PingFang SC\", \"Noto Sans CJK SC\", sans-serif";
 const serifStack = "\"Songti SC\", \"Noto Serif CJK SC\", \"Hiragino Mincho ProN\", serif";
@@ -78,24 +77,21 @@ export type RenderShotOptions = {
   executable: string;
   style: StyleSheet;
   shot: Shot;
+  plan: RenderPlan;
   ratio: FilmPlan["ratio"];
   output: string;
   signal: AbortSignal;
 };
 
 /** 渲染单个镜头为无声视频，时长由镜头区间决定。 */
-export async function renderShot({ executable, style, shot, ratio, output, signal }: RenderShotOptions) {
-  const { width, height } = dimensions[ratio];
+export async function renderShot({ executable, style, shot, plan, ratio, output, signal }: RenderShotOptions) {
   const durationMs = shot.endMs - shot.startMs;
   if (durationMs <= 0) throw new Error("镜头时长无效");
   const markup = buildMarkup(style, shot, durationMs, ratio);
-  // 样片会重新排列镜头，素材用相对时长向上取整，覆盖两种时间线可能请求的帧数。
-  const frames = frameAt(durationMs);
   await executeSceneRender({
-    executable, width, height, fps, durationFrames: frames, markup, output, signal,
-    frameKey: frame => Math.min(1, frame / Math.max(1, frames * 0.28)),
+    executable, markup, output, signal,
+    frameKey: frame => Math.min(1, frame / Math.max(1, plan.durationFrames * 0.28)),
     draw: (page, progress) => page.evaluate(`window.renderAt(${progress})`),
-    outputArgs: ["-an", "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", "-crf", "20",
-      "-vf", "setsar=1", "-pix_fmt", "yuv420p", "-t", String(frames / fps)],
+    composition: { plan, resolveAsset: async () => { throw new Error("单镜渲染计划不应包含外部素材"); } },
   });
 }

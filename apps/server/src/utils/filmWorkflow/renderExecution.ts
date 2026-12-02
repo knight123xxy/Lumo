@@ -5,7 +5,7 @@ import { raceWithAbortSignal } from "@earendil-works/pi-ai/utils/abort";
 import { withChrome, type ChromePage } from "@/utils/showcase/chrome";
 import type { RenderPlan } from "./renderPlan";
 
-export async function encodeRender({ executable, inputs, outputArgs, output, signal, frames, cwd }: {
+async function encodeRender({ executable, inputs, outputArgs, output, signal, frames, cwd }: {
   executable: string; inputs: string[]; outputArgs: string[]; output: string; signal: AbortSignal;
   frames?: AsyncIterable<Uint8Array>; cwd?: string;
 }) {
@@ -74,21 +74,19 @@ export async function executeRenderPlan({ plan, executable, output, signal, reso
   await encodeRender({ executable, inputs, output, signal, frames, outputArgs: [
     ...(filters.length ? ["-filter_complex", filters.join(";")] : []), "-map", video,
     ...(audioMap ? ["-map", audioMap, "-c:a", "aac", ...(frames ? [] : ["-b:a", "128k"])] : ["-an"]),
-    "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", ...(frames ? [] : ["-crf", "20"]),
-    "-pix_fmt", "yuv420p", "-t", String(duration),
+    "-c:v", "libx264", "-preset", "veryfast", "-threads", "3", ...(plan.source === "filmWorkflow" ? ["-crf", "20"] : []),
+    ...(frames ? ["-vf", "setsar=1"] : []), "-pix_fmt", "yuv420p", "-t", String(duration),
   ] });
 }
 
-export async function executeSceneRender<T>({ executable, width, height, fps, durationFrames, markup, output, signal,
-  frameKey, draw, cache, outputArgs, composition,
-}: {
-  executable: string; width: number; height: number; fps: number; durationFrames: number; markup: string;
-  output: string; signal: AbortSignal; frameKey: (frame: number) => T;
+export async function executeSceneRender<T>({ executable, markup, output, signal, frameKey, draw, cache, composition }: {
+  executable: string; markup: string; output: string; signal: AbortSignal;
+  frameKey: (frame: number) => T;
   draw: (page: ChromePage, key: T) => Promise<unknown>;
   cache?: (key: T, capture: () => Promise<Uint8Array>) => Promise<Uint8Array>;
-  outputArgs?: string[];
-  composition?: Pick<Parameters<typeof executeRenderPlan>[0], "plan" | "resolveAsset" | "musicDurationMs">;
+  composition: Pick<Parameters<typeof executeRenderPlan>[0], "plan" | "resolveAsset" | "musicDurationMs">;
 }) {
+  const { width, height, durationFrames } = composition.plan;
   signal.throwIfAborted();
   await withChrome({ width, height }, async page => {
     await raceWithAbortSignal(page.navigate(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`), signal);
@@ -110,10 +108,6 @@ export async function executeSceneRender<T>({ executable, width, height, fps, du
         yield image;
       }
     }
-    if (composition) return executeRenderPlan({ ...composition, executable, output, signal, frames: frames() });
-    await encodeRender({ executable, output, signal, frames: frames(),
-      inputs: ["-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "pipe:0"],
-      outputArgs: outputArgs ?? [],
-    });
+    await executeRenderPlan({ ...composition, executable, output, signal, frames: frames() });
   });
 }

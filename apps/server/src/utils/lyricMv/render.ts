@@ -14,13 +14,13 @@ export async function renderLyricPreview(options: {
   sceneImage: (key: string, capture: () => Promise<Uint8Array>) => Promise<Uint8Array>;
 }) {
   const { executable, audio, output, durationMs, plan, style, treatment, signal } = options;
-  const { width, height, fps, durationFrames, subtitles } = plan;
+  const { width, height, subtitles } = plan;
   const { background, foreground, font, radius } = looks[style];
   const align = ["center", "left", "right", "center"][treatment];
   const markup = `<body style="margin:0;width:${width}px;height:${height}px;display:grid;place-items:center;background:${background};color:${foreground};font:700 100px ${font};text-align:${align}"><main style="box-sizing:border-box;width:80%;max-height:90%;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;border:8px solid;padding:96px;border-radius:${radius}px"></main></body>`;
   let subtitleIndex = 0;
   await executeSceneRender({
-    executable, width, height, fps, durationFrames, markup, output, signal,
+    executable, markup, output, signal,
     frameKey(frame) {
       while (subtitles[subtitleIndex]?.toFrame <= frame) subtitleIndex++;
       const subtitle = subtitles[subtitleIndex];
