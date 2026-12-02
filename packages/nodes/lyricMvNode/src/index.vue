@@ -27,8 +27,24 @@
         <div class="section">
           <span class="sectionTitle">{{ '歌曲' }}</span>
           <span class="audioName">{{ audioSummary }}</span>
+          <el-button
+            v-if="audioPath"
+            size="small"
+            text
+            :icon="auditionOpen ? IconPlayerPause : IconPlayerPlay"
+            :aria-pressed="auditionOpen"
+            :aria-label="auditionOpen ? '收起歌曲试听' : '试听歌曲'"
+            :title="auditionOpen ? '收起试听' : '试听歌曲'"
+            @click="toggleAudition">{{ auditionOpen ? '收起试听' : '试听' }}</el-button>
           <el-button v-if="!connectedAudio" size="small" text :loading="uploadingAudio" :disabled="busy" @click="audioInput?.click()">{{ audioPath ? '更换' : '上传' }}</el-button>
         </div>
+        <audioPlayer
+          v-if="auditionOpen && auditionUrl"
+          class="songPlayer"
+          :src="auditionUrl"
+          :mimeType="auditionMedia?.mimeType"
+          label="歌曲试听"
+          @loadedmetadata="updateNodeInternals" />
         <div class="section">
           <span class="sectionTitle">{{ '选段' }}</span>
           <span class="rangeText">{{ formatMs(range.startMs) }} → {{ formatMs(range.endMs) }}</span>
@@ -60,6 +76,18 @@
               <video v-if="item.url" class="sampleVideo nodrag nopan nowheel" :src="item.url" muted loop playsinline autoplay @pointerdown.stop @mousedown.stop />
               <span v-else class="sampleLoading">{{ item.pending ? '渲染中…' : '待生成' }}</span>
             </button>
+            <el-button
+              v-if="item.url"
+              class="sampleZoom nodrag nopan"
+              :icon="IconMaximize"
+              text
+              circle
+              size="small"
+              :aria-label="`放大查看 ${item.name}`"
+              :title="'放大查看'"
+              @pointerdown.stop
+              @mousedown.stop
+              @click.stop="openSamplePreview(item)" />
             <strong>{{ item.name }}</strong>
             <small>{{ item.description }}</small>
           </div>
@@ -101,6 +129,16 @@
     </template>
   </el-dialog>
 
+  <el-dialog v-model="samplePreviewOpen" :title="samplePreview?.name" width="min(720px, calc(100vw - 32px))" alignCenter appendToBody class="samplePreviewDialog">
+    <!-- ACT: 弹窗 teleport 到 body，scoped 样式不生效，尺寸直接写在元素上。 -->
+    <video v-if="samplePreview" :src="samplePreview.url" controls loop playsinline autoplay style="display: block; width: 100%; max-height: 68vh; background: #000; border-radius: var(--ui-radius)" @pointerdown.stop />
+    <p class="lyricHint">{{ samplePreview?.description }}</p>
+    <template #footer>
+      <el-button @click="samplePreviewOpen = false">{{ '关闭' }}</el-button>
+      <el-button type="primary" :disabled="busy || !samplePreview" @click="pickSamplePreviewed">{{ '选这个' }}</el-button>
+    </template>
+  </el-dialog>
+
   <el-dialog v-model="editingOpen" :title="'修改这一句歌词'" width="min(520px, calc(100vw - 32px))" alignCenter appendToBody>
     <el-input v-model="editingText" type="textarea" :rows="3" :maxlength="2000" :aria-label="'歌词内容'" />
     <template #footer>
@@ -113,8 +151,9 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { ElButton, ElCard, ElDialog, ElInput, ElSlider, ElMessage } from "element-plus";
-import { IconMusic } from "@tabler/icons-vue";
+import { IconMusic, IconPlayerPlay, IconPlayerPause, IconMaximize } from "@tabler/icons-vue";
 import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
+import audioPlayer from "@lumo/node-audio/audioPlayer";
 import { nodeSkeleton, nodeTools, useNode, useNodeInputs, z, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
 
 // 端口：音频必须，歌词可选（可以用文字节点接进来）。
@@ -128,7 +167,7 @@ defineOptions({
   ] satisfies NodeHandle[],
 });
 
-const { node, nodeProps, outputs, files } = useNode({
+const { node, nodeProps, outputs, files, updateNodeInternals } = useNode({
   label: "歌词 MV",
   outputs: { video: { dataType: "VIDEO", value: { url: "", mimeType: "video/mp4" } } },
 });
@@ -168,10 +207,11 @@ function applyRangeLength(value: number | number[]) {
 }
 
 // 歌曲来源：优先上游音频节点；没有连线时允许节点内直接上传。
-const connectedAudio = computed(() => {
+const connectedMedia = computed(() => {
   const value = getTargetValues(node.id, "audio").find(item => item.dataType === "AUDIO")?.value;
-  return value && typeof value === "object" && "url" in value && typeof value.url === "string" ? value.url : "";
+  return value && typeof value === "object" && "url" in value && typeof value.url === "string" && value.url ? value : undefined;
 });
+const connectedAudio = computed(() => connectedMedia.value?.url ?? "");
 const uploadedAudio = computed<string | undefined>({
   get: () => typeof nodeState.value.lyricMvAudioPath === "string" ? nodeState.value.lyricMvAudioPath : undefined,
   set: value => { nodeState.value.lyricMvAudioPath = value; },
@@ -184,6 +224,21 @@ const audioSummary = computed(() => {
   if (uploadedAudio.value) return uploadedAudio.value.split('/').at(-1) ?? '已上传';
   return '未选择（上传或连接音频节点）';
 });
+
+// 歌曲试听：直接播放节点绑定的原曲，不重新编码，选段前先确认听感。
+const auditionOpen = ref(false);
+const auditionMedia = computed(() => {
+  if (!audioPath.value) return undefined;
+  const source = connectedMedia.value?.url === audioPath.value ? connectedMedia.value.mimeType : getMediaMimeType({ name: audioPath.value, type: "" });
+  return { url: audioPath.value, mimeType: source || "audio/mpeg" };
+});
+const auditionUrl = files.useFileUrl(
+  computed(() => auditionMedia.value),
+  () => { ElMessage.error("歌曲试听读取失败"); },
+);
+function toggleAudition() {
+  auditionOpen.value = !auditionOpen.value;
+}
 
 // 上传歌曲：存进节点素材目录，节点内即可直接出片。
 async function uploadAudio(event: Event) {
@@ -551,6 +606,21 @@ function pickSample(sample: { key: string; plan: Plan }) {
   activePlan.value = sample.plan;
 }
 
+// 样品放大：74px 缩略图看不出动效细节，放大后再决定选不选。
+const samplePreviewOpen = ref(false);
+const samplePreview = shallowRef<{ key: string; plan: Plan; name: string; description: string; url: string }>();
+function openSamplePreview(item: { key: string; plan: Plan; name: string; description: string; url: string }) {
+  if (!item.url) return;
+  samplePreview.value = item;
+  samplePreviewOpen.value = true;
+}
+function pickSamplePreviewed() {
+  const preview = samplePreview.value;
+  if (!preview) return;
+  samplePreviewOpen.value = false;
+  pickSample(preview);
+}
+
 // AI 找歌词：按歌名查候选，选定后把时间码填进编辑器由用户确认。
 const lyricQuery = ref("");
 const lyricCandidates = shallowRef<{ id: string; title: string; artist: string; durationMs: number; syncedLyrics: string }[]>([]);
@@ -720,6 +790,7 @@ function formatMs(ms: number) {
 
   .sampleGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
   .sampleCard {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -731,6 +802,22 @@ function formatMs(ms: number) {
     strong { font-size: 12px; }
     small { color: var(--el-text-color-placeholder); font-size: 11px; line-height: 1.4; }
   }
+
+  // 放大入口压在看片按钮右上角，避免遮挡点选区域。
+  .sampleZoom {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    width: 22px;
+    height: 22px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.45);
+    border: 0;
+
+    &:hover { background: rgba(0, 0, 0, 0.65); }
+  }
+
+  .songPlayer { margin-bottom: 8px; }
 
   // 3 秒样品直接播放大片，动效差异一眼可见。
   .samplePick {
