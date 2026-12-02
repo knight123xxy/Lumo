@@ -290,9 +290,11 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     async execute(toolCallId, input, signal) {
       const args = previewSongSchema.parse(input);
       const { startMs, endMs } = args.range;
-      // 确认卡片写清用户能看懂的信息：哪首歌、哪一段、什么风格与表现方式。
+      // 确认卡片写清用户能看懂的信息：哪首歌、哪一段、什么风格。
       const styleName = lyricStyleNames[args.style] ?? args.style;
-      const treatmentName = lyricStyleTreatments[args.style]?.[args.treatment] ?? `方案 ${args.treatment + 1}`;
+      const treatmentName = args.treatment === undefined
+        ? "由 AI 按每句歌词规划"
+        : lyricStyleTreatments[args.style]?.[args.treatment] ?? `方案 ${args.treatment + 1}`;
       const answer = await question.ask(toolCallId, {
         title: "确认生成歌词 MV 预览",
         question: `歌曲：${(args.audioPath ?? "项目内音频").split("/").at(-1) ?? "项目内音频"}\n段落：原曲 ${(startMs / 1000).toFixed(1)}–${(Math.min(endMs, startMs + 12_000) / 1000).toFixed(1)} 秒\n风格：${styleName}\n表现方式：${treatmentName}`,

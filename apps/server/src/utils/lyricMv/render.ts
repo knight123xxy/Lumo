@@ -26,8 +26,15 @@ function renderAt(progress) {
   document.documentElement.style.setProperty("--p", String(progress));
   document.documentElement.style.setProperty("--pct", (progress * 100).toFixed(3) + "%");
 }
+// 逐句切换版式：覆盖同一份 style 标签，避免每句重建 DOM。
+function applyLayout(css) {
+  let tag = document.getElementById("layoutStyle");
+  if (!tag) { tag = document.createElement("style"); tag.id = "layoutStyle"; document.head.appendChild(tag); }
+  tag.textContent = css;
+}
 window.setText = setText;
 window.renderAt = renderAt;
+window.applyLayout = applyLayout;
 </script>`;
 
 // 像素街机：点阵底纹 + 扫描线，方块裁切从左向右推进，余光随进度增强。
@@ -128,18 +135,30 @@ const shells: Record<LyricStyle, string> = {
   neon: neonShell,
 };
 
-// treatment 在同一风格内改变版式取向：0 居中、1 左、2 右、3 拉宽行距。
-function treatmentCss(treatment: number) {
-  const align = ["center", "left", "right", "center"][treatment] ?? "center";
-  const lineHeight = [1.3, 1.35, 1.4, 1.75][treatment] ?? 1.3;
-  const maxWidth = ["84%", "88%", "88%", "72%"][treatment] ?? "84%";
-  return `#line { text-align: ${align}; line-height: ${lineHeight}; max-width: ${maxWidth}; margin-inline: auto; }
-    #line { white-space: pre-wrap; overflow-wrap: anywhere; }`;
+// 每句歌词换一种版式与配色取向：同一支 MV 内出现多种构图，而不是一张背景切字幕。
+// 传 treatment 时锁定单一取向（兼容旧版本）；省略时按句序轮换。
+const layouts = [
+  { align: "center", lineHeight: 1.3, maxWidth: "84%", justify: "center", size: 96, hue: 0, shift: "0" },
+  { align: "left", lineHeight: 1.35, maxWidth: "72%", justify: "flex-start", size: 104, hue: 18, shift: "-8%" },
+  { align: "right", lineHeight: 1.4, maxWidth: "72%", justify: "flex-end", size: 88, hue: -14, shift: "8%" },
+  { align: "center", lineHeight: 1.75, maxWidth: "66%", justify: "center", size: 76, hue: 30, shift: "0" },
+];
+export type LyricLayout = (typeof layouts)[number];
+
+export function layoutFor(index: number, treatment?: number) {
+  return treatment === undefined ? layouts[index % layouts.length] : layouts[Math.min(3, Math.max(0, treatment))];
+}
+
+function layoutCss(layout: LyricLayout) {
+  return `main { justify-content: ${layout.justify}; }
+    #line { text-align: ${layout.align}; line-height: ${layout.lineHeight}; max-width: ${layout.maxWidth};
+      width: 100%; margin-inline: auto; font-size: ${layout.size}px; padding-inline: ${layout.shift};
+      white-space: pre-wrap; overflow-wrap: anywhere; filter: hue-rotate(${layout.hue}deg); }`;
 }
 
 export async function renderLyricPreview(options: {
   executable: string; audio: string; output: string; durationMs: number; plan: RenderPlan;
-  style: LyricStyle; treatment: number; signal: AbortSignal;
+  style: LyricStyle; treatment?: number; signal: AbortSignal;
   sceneImage: (key: string, capture: () => Promise<Uint8Array>) => Promise<Uint8Array>;
 }) {
   const { executable, audio, output, durationMs, plan, style, treatment, signal } = options;
@@ -153,26 +172,28 @@ export async function renderLyricPreview(options: {
   const { width, height, fps, durationFrames, subtitles } = plan;
   const startMs = plan.audio[0].sourceInMs;
   const { background, font } = looks[style];
-  const shell = shells[style].replace("</style>", `${treatmentCss(treatment)}</style>`);
+  // 先渲染默认版式，逐句再按 draw 切换该句的版式，避免整片共用一种构图。
+  const shell = shells[style].replace("</style>", `${layoutCss(layoutFor(0, treatment))}</style>`);
   const base = `html, body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden;
     background: ${background}; font-family: ${font}; }`;
   const markup = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${base}</style></head>${shell}${runtime}</html>`;
+  // cueIndex 同时作为版式序号：每句换一种构图与配色取向。
   function cueAt(frame: number) {
     let index = 0;
     while (subtitles[index] && subtitles[index].toFrame <= frame) index++;
     const cue = subtitles[index];
-    return cue && cue.fromFrame <= frame ? cue : undefined;
+    return cue && cue.fromFrame <= frame ? { cue, index } : undefined;
   }
 >>>>>>> 69b97e6 (feat(lyricMv): confirm before advancing and give each style its own motion)
   await executeSceneRender({
     executable, markup, output, signal,
     frameKey(frame) {
-      const cue = cueAt(frame);
-      if (!cue) return "";
+      const hit = cueAt(frame);
+      if (!hit) return "";
       // ACT: 进度量化到 1/120 帧，兼顾动效平滑与截图缓存命中率。
-      const span = Math.max(1, cue.toFrame - cue.fromFrame);
-      const progress = Math.round(Math.min(1, Math.max(0, (frame - cue.fromFrame) / span)) * 120) / 120;
-      return `${cue.text}\u0000${progress}`;
+      const span = Math.max(1, hit.cue.toFrame - hit.cue.fromFrame);
+      const progress = Math.round(Math.min(1, Math.max(0, (frame - hit.cue.fromFrame) / span)) * 120) / 120;
+      return [hit.cue.text, progress, hit.index].join("\u0000");
     },
 <<<<<<< HEAD
     draw: (page, text) => page.evaluate(`void (document.querySelector('main').textContent = ${JSON.stringify(text)})`),
@@ -183,8 +204,11 @@ export async function renderLyricPreview(options: {
     }, musicDurationMs: durationMs },
 =======
     draw: (page, key) => {
-      const [text, progress] = String(key).split("\u0000");
-      return page.evaluate(`window.setText(${JSON.stringify(text ?? "")}); window.renderAt(${Number(progress ?? 0)}); true`);
+      const parts = String(key).split("\u0000");
+      const [text, progress, index] = parts;
+      const layout = layoutFor(Number(index ?? 0), treatment);
+      const css = layoutCss(layout).replace(/\\/g, "\\\\").replace(/`/g, "\\`");
+      return page.evaluate(`window.setText(${JSON.stringify(text ?? "")}); window.renderAt(${Number(progress ?? 0)}); window.applyLayout(${JSON.stringify(css)}); true`);
     },
     cache: (key, capture) => options.sceneImage(JSON.stringify([style, treatment, key]), capture),
     audioInputs: ["-protocol_whitelist", "file", "-ss", String(startMs / 1000), "-i", audio],

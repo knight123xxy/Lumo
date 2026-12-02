@@ -43,7 +43,7 @@ const savedVersion = z.object({
   versionId: z.uuid(), audioPath: z.string().min(1), lrcPath: z.string().optional(),
   output: z.string(), projectPath: z.string(), range: timeRange, selection: timeRange,
   durationMs: z.number().int().positive(), style: z.enum(["pixel", "paper", "editorial", "neon"]),
-  treatment: z.number().int().min(0).max(3), parentVersionId: z.uuid().optional(),
+  treatment: z.number().int().min(0).max(3).optional(), parentVersionId: z.uuid().optional(),
   kind: z.enum(["preview", "export"]).optional(),
   scenes: z.array(lyricScene).min(1),
   selectionScenes: z.array(lyricScene).min(1).optional(),
@@ -419,7 +419,8 @@ const styleIds = ["pixel", "paper", "editorial", "neon"] as const satisfies read
 const previewSchema = analyzeSchema.extend({
   range: analyzeSchema.shape.range.unwrap(),
   style: z.enum(styleIds),
-  treatment: z.number().int().min(0).max(3),
+  // 省略时由服务端按每句歌词规划表现方式，避免整片用同一种版式。
+  treatment: z.number().int().min(0).max(3).optional(),
 });
 export const previewFields = previewSchema.shape;
 export const previewSongSchema = previewSchema.omit({ directory: true });
@@ -437,7 +438,8 @@ export async function proposeSong(workspace: string, input: z.infer<typeof propo
   const { range } = analysis;
   const cue = analysis.cues.find(item => item.startMs < range.endMs && item.endMs > range.startMs);
   const example = cue ? { startMs: Math.max(cue.startMs, range.startMs), endMs: Math.min(cue.endMs, range.endMs), text: cue.text } : range;
-  // 指定风格时给出该风格的全部处理方式（第二轮比选）；未指定时每个风格各取一档（第一轮选风格）。
+  // 只出第一轮四个风格样品：表现方式由 render 按每句歌词轮换，不再有第二轮比选。
+  // 传 style 时仍返回该风格的四档，供 Agent 或旧调用方兼容使用。
   const chosenStyle = input.style;
   const plans = chosenStyle
     ? styles[chosenStyle].treatments.map((description, treatment) => ({

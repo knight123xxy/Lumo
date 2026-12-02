@@ -8,12 +8,13 @@
     :downloadName="version?.output?.split('/').at(-1)"
     :bottomWidth="760"
     :style="{ width: version ? '760px' : undefined }">
-    <div v-loading="busy" class="lyricContent nodrag nopan nowheel" :aria-busy="busy">
+    <!-- 整块内容默认可拖动节点；视频与按钮各自标记 nodrag 保持交互。 -->
+    <div v-loading="busy" class="lyricContent nopan nowheel" :aria-busy="busy">
       <video v-if="previewUrl" class="nodeVideo nodrag nopan nowheel" :src="previewUrl" controls playsinline @pointerdown.stop @mousedown.stop @dblclick.stop />
       <div v-else class="nodeEmpty" role="img" :aria-label="'暂无歌词 MV'">
         <icon-music :size="44" stroke="1.25" aria-hidden="true" />
         <p>{{ audioPath ? '选好段落与风格后生成预览' : '上传歌曲，或把音频节点连进来' }}</p>
-        <el-button v-if="!audioPath" size="small" type="primary" :loading="uploadingAudio" :disabled="busy" @click="audioInput?.click()">上传歌曲</el-button>
+        <el-button v-if="!audioPath" class="nodrag nopan" size="small" type="primary" :loading="uploadingAudio" :disabled="busy" @click="audioInput?.click()">上传歌曲</el-button>
       </div>
       <input ref="audioInput" type="file" accept="audio/*" hidden :aria-label="'选择歌曲文件'" @change="uploadAudio" />
       <div v-if="version?.scenes?.length" class="sceneStrip">
@@ -65,13 +66,13 @@
 
         <div class="section">
           <span class="sectionTitle">{{ '风格' }}</span>
-          <span class="lyricStatus">{{ chosenStyle ? `已选 ${styles[chosenStyle]} · 再挑一种表现方式` : '先选风格，再挑表现方式' }}</span>
+          <span class="lyricStatus">{{ chosenStyle ? `已选 ${styles[chosenStyle]}` : '选一种画风，表现方式由 AI 按每句歌词规划' }}</span>
           <el-button v-if="chosenStyle" size="small" text :disabled="busy" @click="resetStyle">重选风格</el-button>
           <el-button v-else size="small" text :disabled="busy || !audioPath" :loading="sampling" @click="sampleStyles">{{ '生成 4 个风格样品' }}</el-button>
         </div>
-        <!-- 第一轮选风格、第二轮选表现方式，两轮都是「点选只是选中，再按下方按钮确认」。 -->
+        <!-- 只选风格：表现方式由服务端按每句歌词规划，不再出第二轮样品。 -->
         <div class="sampleGrid">
-          <div v-for="item in samples" :key="item.key" class="sampleCard" :class="{ on: chosenStyle ? activeKey === item.key : selectedKey === item.key }">
+          <div v-for="item in samples" :key="item.key" class="sampleCard" :class="{ on: chosenStyle === item.plan.style }">
             <button class="samplePick" type="button" :disabled="busy || !item.url" @click="pickSample(item)">
               <video v-if="item.url" class="sampleVideo nodrag nopan nowheel" :src="item.url" muted loop playsinline autoplay @pointerdown.stop @mousedown.stop />
               <span v-else class="sampleLoading">{{ item.pending ? '渲染中…' : '待生成' }}</span>
@@ -92,15 +93,9 @@
             <small>{{ item.description }}</small>
           </div>
         </div>
-        <div v-if="!chosenStyle && samples.length" class="confirmRow">
-          <el-button type="primary" size="small" :disabled="!selectedSample || busy || sampling" :loading="sampling" @click="confirmStyle">{{ '用这个风格挑表现方式' }}</el-button>
-          <span v-if="selectedSample" class="confirmHint">已选中 {{ selectedSample.name }}，确认后再进入下一步</span>
-          <span v-else class="confirmHint">先点一支样品选中，再确认</span>
-        </div>
-        <p v-if="activePlan" class="lyricHint">已选：{{ styles[activePlan.style] }} · {{ activePlan.description }}</p>
 
         <div class="footer">
-          <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!activePlan || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
+          <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!chosenStyle || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
           <el-button :disabled="!version || busy" :loading="exporting" @click="exportSelection">{{ '导出完整选段' }}</el-button>
           <span v-if="status" class="statusText">{{ status }}</span>
           <span v-if="error" class="errorText" role="alert">{{ error }}</span>
@@ -197,7 +192,6 @@ const previewUrl = files.useFileUrl(
 );
 const analysis = shallowRef<Analysis>();
 const plans = shallowRef<Plan[]>([]);
-const activePlan = shallowRef<Plan>();
 const version = shallowRef<Version>();
 const error = ref("");
 const status = ref("");
@@ -442,7 +436,6 @@ nodeTools.register({
         version.value = undefined;
         setPreview("");
         resetStyle();
-        activePlan.value = undefined;
         plans.value = [];
       }
       analysis.value = result;
@@ -469,47 +462,46 @@ nodeTools.register({
 
 let previewReview: { token: string; input: string } | undefined;
 function previewReviewInput() {
-  return JSON.stringify({ source: source.value, range: range.value, plan: activePlan.value });
+  return JSON.stringify({ source: source.value, range: range.value, style: chosenStyle.value });
 }
 
 nodeTools.register({
   name: "getLyricMvSelection",
-  description: "只读查询节点上用户在两轮样品中实际选中的方案和当前选段。准备生成确认卡片前读取。selection 为空时等待用户在节点点选。",
+  description: "只读查询节点上用户选中的风格和当前选段。准备生成确认卡片前读取。selection 为空时等待用户在节点选风格。",
   parameters: z.strictObject({}),
   execute(_args, { signal }) {
     signal?.throwIfAborted();
-    const plan = activePlan.value;
-    const reviewToken = plan && !busy.value ? crypto.randomUUID() : undefined;
+    const style = chosenStyle.value;
+    const reviewToken = style && !busy.value ? crypto.randomUUID() : undefined;
     previewReview = reviewToken ? { token: reviewToken, input: previewReviewInput() } : undefined;
     const { startMs, endMs } = range.value;
-    return { song: audioSummary.value, range: { startMs, endMs: Math.min(endMs, startMs + 12_000) }, reviewToken, selection: reviewToken && plan ? {
-      style: plan.style, styleName: plan.name, treatment: plan.treatment, treatmentName: plan.description,
+    return { song: audioSummary.value, range: { startMs, endMs: Math.min(endMs, startMs + 12_000) }, reviewToken, selection: reviewToken && style ? {
+      style, styleName: styles[style],
     } : null };
   },
 });
 
 nodeTools.register({
   name: "pickLyricMvPlan",
-  description: "按用户选定的风格与表现方式生成完整预览。style 取 pixel/paper/editorial/neon，treatment 为 0–3。",
+  description: "按用户选定的风格生成完整预览，每句歌词的表现方式由服务端规划。style 取 pixel/paper/editorial/neon。",
   parameters: z.strictObject({
     style: z.enum(["pixel", "paper", "editorial", "neon"]),
-    treatment: z.number().int().min(0).max(3),
     reviewToken: z.uuid(),
   }),
-  async execute({ style, treatment, reviewToken }, { signal }) {
+  async execute({ style, reviewToken }, { signal }) {
     signal?.throwIfAborted();
     if (!analysis.value) throw new Error("请先调用 prepareLyricMv 分析歌曲");
     if (busy.value) throw new Error("节点正在处理，请稍后重试");
-    if (activePlan.value?.style !== style || activePlan.value.treatment !== treatment) {
-      throw new Error("请先在画布完成两轮样品选择，并使用用户选中的方案");
+    if (chosenStyle.value !== style) {
+      throw new Error("请先在画布选择风格，并使用用户选中的风格");
     }
     if (previewReview?.token !== reviewToken || previewReview.input !== previewReviewInput()) {
-      throw new Error("预览内容已变化，请重新读取选段和方案后确认");
+      throw new Error("预览内容已变化，请重新读取选段和风格后确认");
     }
     previewReview = undefined;
     rendering.value = true;
     try {
-      const preview = await request<Version>("preview", { ...source.value, range: range.value, style, treatment }, signal);
+      const preview = await request<Version>("preview", { ...source.value, range: range.value, style }, signal);
       version.value = preview;
       setPreview(preview.output);
       return { output: preview.output, versionId: preview.versionId, durationMs: preview.durationMs, scenes: preview.scenes?.length ?? 0 };
@@ -519,12 +511,11 @@ nodeTools.register({
   },
 });
 
-// 两轮选择：先出四个风格的 3 秒样品，选定风格后再出该风格四种表现方式。
+// 只选画风：四支 3 秒样品让用户直观比较，表现方式由服务端按每句歌词规划。
 const styleNames: Record<string, string> = { pixel: "像素街机", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨" };
 const styles = styleNames;
 const chosenStyle = shallowRef<Plan["style"]>();
 const samples = ref<{ key: string; plan: Plan; name: string; description: string; url: string; pending: boolean }[]>([]);
-const activeKey = ref("");
 const sampling = ref(false);
 const searchingLyric = ref(false);
 const sampleReleases: (() => void)[] = [];
@@ -595,42 +586,19 @@ function resetStyle() {
   releaseSampleUrls();
   chosenStyle.value = undefined;
   samples.value = [];
-  activeKey.value = "";
-  activePlan.value = undefined;
 }
 
-// 点选只标记选中，真正生效靠下方确认按钮，避免误点直接跳下一步。
-function pickSample(sample: { key: string; plan: Plan }) {
-  if (!chosenStyle.value) {
-    selectedKey.value = sample.key;
-    return;
-  }
-  if (activeKey.value === sample.key && activePlan.value?.id === sample.plan.id) return;
-  activeKey.value = sample.key;
-  activePlan.value = sample.plan;
-}
-
-const selectedKey = ref("");
-const selectedSample = computed(() => samples.value.find(item => item.key === selectedKey.value));
-
-function confirmStyle() {
-  const sample = selectedSample.value;
-  if (!sample || sampling.value) return;
-  activePlan.value = undefined;
+// 点选样品即选定风格，表现方式由服务端按每句歌词规划。
+type Sample = { key: string; plan: Plan; name: string; description: string; url: string };
+function pickSample(sample: Sample) {
+  if (busy.value || !sample.url) return;
   chosenStyle.value = sample.plan.style;
-  activeKey.value = "";
-  selectedKey.value = "";
-  sampling.value = true;
-  void loadPlans(sample.plan.style)
-    .then(async list => { await renderSamples(list, "treatment"); activeKey.value = ""; })
-    .catch(failure => { error.value = failure instanceof Error ? failure.message : "表现方式样品生成失败"; resetStyle(); })
-    .finally(() => { sampling.value = false; });
 }
 
 // 样品放大：74px 缩略图看不出动效细节，放大后再决定选不选。
 const samplePreviewOpen = ref(false);
-const samplePreview = shallowRef<{ key: string; plan: Plan; name: string; description: string; url: string }>();
-function openSamplePreview(item: { key: string; plan: Plan; name: string; description: string; url: string }) {
+const samplePreview = shallowRef<Sample>();
+function openSamplePreview(item: Sample) {
   if (!item.url) return;
   samplePreview.value = item;
   samplePreviewOpen.value = true;
@@ -706,10 +674,10 @@ async function loadPlans(style?: Plan["style"], signal?: AbortSignal) {
 }
 
 function renderPreview() {
-  const plan = activePlan.value;
-  if (!plan || !analysis.value) return;
+  const style = chosenStyle.value;
+  if (!style || !analysis.value) return;
   void run(
-    signal => request<Version>("preview", { ...source.value, range: range.value, style: plan.style, treatment: plan.treatment }, signal),
+    signal => request<Version>("preview", { ...source.value, range: range.value, style }, signal),
     () => { rendering.value = true; },
     "正在渲染预览…",
     value => { version.value = value; setPreview(value.output); },
@@ -841,15 +809,6 @@ function formatMs(ms: number) {
 
   .songPlayer { margin-bottom: 8px; }
 
-  // 第一轮的确认行：选中只高亮，确认才进入表现方式。
-  .confirmRow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 10px;
-    .confirmHint { color: var(--el-text-color-placeholder); font-size: 11.5px; }
-  }
 
   // 3 秒样品直接播放大片，动效差异一眼可见。
   .samplePick {
