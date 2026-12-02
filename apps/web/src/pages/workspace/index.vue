@@ -775,6 +775,19 @@ async function sendVideoToTimeline() {
   }
 }
 
+provide("explainShotDraft", (text: string) => { void appendExplainShotDraft(text); });
+
+async function appendExplainShotDraft(text: string) {
+  const directory = workspaceStore.project?.directory;
+  if (!directory || !text.trim() || switchingProject.value) return;
+  if (activePanel.value !== "canvas" && !await switchPanel("canvas")) return;
+  if (controlLifetime.signal.aborted || workspaceStore.project?.directory !== directory || activePanel.value !== "canvas") return;
+  const pending = workspaceStore.pendingAgentDraft;
+  workspaceStore.pendingAgentDraft = pending?.directory === directory && pending.mode === "canvas"
+    ? { ...pending, text: `${pending.text}\n\n${text}` }
+    : { directory, mode: "canvas", text };
+}
+
 async function switchPanel(value: string | number | boolean) {
   if (value !== "canvas" && value !== "document" && value !== "timeline") return false;
   if (value === "timeline" && generatingFilm && !timelinePanelRef.value) {

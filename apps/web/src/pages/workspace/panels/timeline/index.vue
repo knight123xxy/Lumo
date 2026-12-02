@@ -288,13 +288,14 @@
       :initialTemplate="marketTemplate" :initialTheme="marketTheme" :importFiles="timeline.importFiles" :saveVideo="timeline.appendCanvasVideo" @closed="marketTemplate = undefined" />
     <lyricSceneDialog v-if="originalScene" :scene="originalScene.scene" :filmScene="originalScene.filmScene"
       :readOnly="originalScene.expected.workflow === 'filmWorkflow'" :phase="originalScene.phase" :error="originalScene.error"
-      :busy="busy" @close="closeOriginalScene" @save="saveLyricScene" />
+      :busy="busy" :canReferFilmScene="!!explainShotDraft" @close="closeOriginalScene" @save="saveLyricScene"
+      @referFilmScene="referFilmScene" />
     <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
+import { computed, inject, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
 import type { VideoCodingPlan } from "./videoCodingImport";
 import lyricSceneDialog, { type FilmScene, type LyricScene, type LyricScenePhase } from "./components/lyricSceneDialog.vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
@@ -373,6 +374,7 @@ const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canv
 const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
 
 const workspaceStore = useWorkspaceStore();
+const explainShotDraft = inject<(text: string) => void>("explainShotDraft");
 const router = useRouter();
 const studioHost = window as Window & {
   lumoRequestOpenFilm?: (message: { directory: string; requestId: string; action: StudioAction; videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: FilmImportDraft; overlayAt?: number; projectId?: string; field?: StudioClipField; value?: StudioClipValue; expectedValue?: StudioClipValue; region?: StudioRegion; range?: StudioTimeRange }) => void;
@@ -877,6 +879,15 @@ async function openOriginalScene() {
   } finally {
     if (isCurrentOriginalScene(edit)) edit.phase = "editing";
   }
+}
+
+function referFilmScene() {
+  const scene = originalScene.value;
+  if (!explainShotDraft || !timelineActive.value || !scene?.filmScene || scene.phase !== "editing"
+    || scene.expected.workflow !== "filmWorkflow" || !isCurrentOriginalScene(scene)) return;
+  const { versionId, sceneId, sceneRevision } = scene.expected;
+  explainShotDraft(`${translate("请帮我细改以下科普镜头")}\n${JSON.stringify({ versionId, sceneId, sceneRevision })}`);
+  closeOriginalScene();
 }
 
 async function saveLyricScene(text: string) {

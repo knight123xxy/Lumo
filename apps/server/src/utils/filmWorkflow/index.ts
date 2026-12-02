@@ -138,6 +138,7 @@ export const saveFields = {
 };
 const saveSchema = z.strictObject({
   directory: directoryField,
+  expectedProposalRevision: confirmProposalFields.proposalRevision.optional(),
   plan: workflowDocument.shape.plan.optional(),
   sources: workflowDocument.shape.sources.unwrap().optional(),
   facts: workflowDocument.shape.facts.unwrap().optional(),
@@ -155,7 +156,11 @@ export async function save(req: Request, res: Response) {
   let invalidatedShotIds: string[] = [];
   let invalidatedNarrationShotIds: string[] = [];
   const saved = await updateDocument(workspace, current => {
-    const { document, staleShots, staleNarrations } = applySave(current ?? emptyWorkflow(), input);
+    const previous = current ?? emptyWorkflow();
+    if (input.expectedProposalRevision && proposalRevision(previous) !== input.expectedProposalRevision) {
+      throw Object.assign(new Error("方案已变更，请重新读取镜头后再修改"), { status: 409 });
+    }
+    const { document, staleShots, staleNarrations } = applySave(previous, input);
     invalidatedShotIds = [...staleShots];
     invalidatedNarrationShotIds = [...staleNarrations];
     return document;

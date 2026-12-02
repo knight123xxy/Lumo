@@ -29,6 +29,9 @@
     <p v-if="error" class="sceneError" role="alert">{{ error }}</p>
     <template #footer>
       <el-button :disabled="phase === 'applying'" @click="emit('close')">{{ translate('关闭') }}</el-button>
+      <el-button v-if="readOnly && canReferFilmScene && filmScene && phase === 'editing'" type="primary" @click="emit('referFilmScene')">
+        {{ translate('回到对话细改') }}
+      </el-button>
       <el-button v-if="!readOnly" type="primary" :loading="phase === 'rendering' || phase === 'applying'"
         :disabled="busy || phase !== 'editing' || !scene || text === scene.text || text.length > 2000" @click="emit('save', text)">
         {{ translate('渲染并应用') }}
@@ -58,11 +61,12 @@ const props = defineProps<{
   scene?: LyricScene;
   filmScene?: FilmScene;
   readOnly: boolean;
+  canReferFilmScene?: boolean;
   phase: LyricScenePhase;
   busy: boolean;
   error: string;
 }>();
-const emit = defineEmits<{ close: []; save: [text: string] }>();
+const emit = defineEmits<{ close: []; save: [text: string]; referFilmScene: [] }>();
 const text = ref("");
 function sourceTimecode(ms: number) {
   return `${formatTime(Math.floor(ms / 1000)).slice(0, -3)}.${String(ms % 1000).padStart(3, "0")}`;
