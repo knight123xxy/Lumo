@@ -15,6 +15,7 @@ export interface WorkspaceFiles {
   rename(path: string, target: string): Promise<void>;
   remove(path: string, recursive?: boolean): Promise<void>;
   mkdir(path: string): Promise<void>;
+  reveal?(path: string): Promise<void>;
 }
 
 function getNodeDirectory(nodeId: string) {

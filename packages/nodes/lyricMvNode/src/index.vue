@@ -41,6 +41,7 @@
         </div>
         <audioPlayer
           v-if="auditionOpen && auditionUrl"
+          ref="songPlayer"
           class="songPlayer"
           :src="auditionUrl"
           :mimeType="auditionMedia?.mimeType"
@@ -51,6 +52,13 @@
           <span class="rangeText">{{ formatMs(range.startMs) }} → {{ formatMs(range.endMs) }}</span>
           <span v-if="chorusPicked" class="badge">{{ '高潮段' }}</span>
           <el-button size="small" text :disabled="busy || !audioPath" :loading="analyzing" @click="analyze">{{ 'AI 选高潮' }}</el-button>
+        </div>
+        <!-- 播放头打点：试听到合适位置按下，用当前播放时间做起点或终点。 -->
+        <div class="section markRow">
+          <el-button size="small" :disabled="!auditionOpen || !auditionUrl || busy" @click="markStart">{{ '设为起点' }}</el-button>
+          <el-button size="small" :disabled="!auditionOpen || !auditionUrl || busy" @click="markEnd">{{ '设为终点' }}</el-button>
+          <span v-if="!auditionOpen" class="lyricStatus">展开试听后可在播放位置打点</span>
+          <span v-else-if="markHint" class="lyricStatus">{{ markHint }}</span>
         </div>
         <el-slider v-if="analysis" v-model="rangeLengthSeconds" :min="3" :max="15" :step="0.5" :disabled="busy" @change="applyRangeLength" />
 
@@ -97,6 +105,7 @@
         <div class="footer">
           <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!chosenStyle || !hasLyrics || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
           <el-button :disabled="!version || busy" :loading="exporting" @click="exportSelection">{{ '导出完整选段' }}</el-button>
+          <el-button v-if="version" :icon="IconFolderOpen" :disabled="busy" @click="revealExport">{{ '打开所在文件夹' }}</el-button>
           <span v-if="analysis && !hasLyrics" class="warnText">还没有歌词：先上传 LRC、粘贴歌词或用「AI 找歌词」，才能出片</span>
           <span v-if="status" class="statusText">{{ status }}</span>
           <span v-if="error" class="errorText" role="alert">{{ error }}</span>
@@ -153,7 +162,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { ElButton, ElCard, ElDialog, ElInput, ElSlider, ElMessage } from "element-plus";
-import { IconMusic, IconPlayerPlay, IconPlayerPause, IconMaximize } from "@tabler/icons-vue";
+import { IconMusic, IconPlayerPlay, IconPlayerPause, IconMaximize, IconFolderOpen } from "@tabler/icons-vue";
 import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
 import audioPlayer from "@lumo/node-audio/audioPlayer";
 import { nodeSkeleton, nodeTools, useNode, useNodeInputs, z, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
@@ -175,7 +184,7 @@ const { node, nodeProps, outputs, files, updateNodeInternals } = useNode({
 });
 // 上游值按端口读取：音频节点给 AUDIO，文字节点给 STRING 歌词。
 const { getTargetValues } = useNodeInputs();
-const nodeState = computed(() => node.data as typeof node.data & { lyricMvAudioPath?: string; lyricMvLrcPath?: string; lyricMvVersionId?: string });
+const nodeState = computed(() => node.data as typeof node.data & { lyricMvAudioPath?: string; lyricMvLrcPath?: string; lyricMvLyricDraft?: string; lyricMvVersionId?: string });
 
 type Plan = { id: string; style: "pixel" | "paper" | "editorial" | "neon"; name: string; treatment: number; description: string; example?: { startMs: number; endMs: number; text?: string } };
 type Scene = { id: string; startMs: number; endMs: number; text: string };
@@ -247,6 +256,33 @@ function toggleAudition() {
   auditionOpen.value = !auditionOpen.value;
 }
 
+// 播放头打点：把当前试听位置设为选段起点或终点。
+const songPlayer = ref<{ currentTime: number; duration: number }>();
+const markHint = ref("");
+// ACT: 单支选段上限 12 秒，由服务端 analyze 与渲染共用同一约束。
+const maxRangeMs = 12_000;
+function markStart() {
+  const player = songPlayer.value;
+  if (!player) return;
+  const at = Math.round(player.currentTime * 1000);
+  const end = Math.min(Math.max(range.value.endMs, at + 3000), at + maxRangeMs);
+  range.value = { startMs: at, endMs: end };
+  markHint.value = `起点 ${formatMs(at)}，终点默认 +${((end - at) / 1000).toFixed(1)}s`;
+}
+function markEnd() {
+  const player = songPlayer.value;
+  if (!player) return;
+  const at = Math.round(player.currentTime * 1000);
+  const start = Math.max(0, Math.min(range.value.startMs, at - 3000));
+  if (at - start > maxRangeMs) {
+    range.value = { startMs: Math.max(0, at - maxRangeMs), endMs: at };
+    markHint.value = `终点 ${formatMs(at)}，选段超过 12 秒已自动截到 12 秒内`;
+    return;
+  }
+  range.value = { startMs: start, endMs: at };
+  markHint.value = `选段 ${formatMs(start)} → ${formatMs(at)}（${((at - start) / 1000).toFixed(1)}s）`;
+}
+
 // 上传歌曲：存进节点素材目录，节点内即可直接出片。
 async function uploadAudio(event: Event) {
   const input = event.currentTarget;
@@ -280,7 +316,11 @@ const uploadedLrcPath = computed<string | undefined>({
   get: () => nodeState.value.lyricMvLrcPath,
   set: value => { nodeState.value.lyricMvLrcPath = value; },
 });
-const lyricDraft = ref("");
+// 歌词文本随节点保存：AI 找歌词、粘贴、编辑都写进节点，重开画布不丢。
+const lyricDraft = computed<string>({
+  get: () => typeof nodeState.value.lyricMvLyricDraft === "string" ? nodeState.value.lyricMvLyricDraft : "",
+  set: value => { nodeState.value.lyricMvLyricDraft = value; },
+});
 const lyricOpen = ref(false);
 const lyricInput = ref<HTMLInputElement>();
 const lrcPath = shallowRef<string>();
@@ -337,13 +377,18 @@ async function uploadLrc(event: Event) {
     uploadedLrcPath.value = path;
     lyricDraft.value = "";
     error.value = "";
+    void reanalyzeAfterLyric();
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : '歌词上传失败';
   }
 }
 
 function openLyricEditor() { lyricOpen.value = true; }
-function applyLyricDraft() { lyricOpen.value = false; uploadedLrcPath.value = undefined; }
+function applyLyricDraft() {
+  lyricOpen.value = false;
+  uploadedLrcPath.value = undefined;
+  void reanalyzeAfterLyric();
+}
 function clearLyric() { uploadedLrcPath.value = undefined; lyricDraft.value = ""; }
 
 // 节点运行在宿主页面里，直接调宿主接口；响应是 { code, data, message } 包装。
@@ -661,6 +706,22 @@ function useCandidate(candidate: { syncedLyrics: string }) {
   lyricDraft.value = candidate.syncedLyrics;
   uploadedLrcPath.value = undefined;
   lyricPickerOpen.value = false;
+  ElMessage.success(`已填入 ${parseTimedLyrics(candidate.syncedLyrics).length} 句歌词`);
+  // 歌词变化后重新分析，让出片校验看到带时间码的歌词。
+  void reanalyzeAfterLyric();
+}
+
+// 补完歌词后刷新分析结果（选段与歌词状态都来自 analyze）。
+async function reanalyzeAfterLyric() {
+  if (!audioPath.value || analyzing.value) return;
+  analyzing.value = true;
+  try {
+    analysis.value = await request<Analysis>("analyze", source.value);
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : "歌词已填入，但刷新分析失败";
+  } finally {
+    analyzing.value = false;
+  }
 }
 
 // 返回方案列表，供两轮选择复用；不传风格时四个风格各一档。
@@ -709,6 +770,9 @@ function submitEdit() {
   );
 }
 
+// 导出完成后记录产物路径，供「打开所在文件夹」直接定位。
+const exportedPath = ref("");
+
 function exportSelection() {
   const current = version.value;
   if (!current) return;
@@ -716,8 +780,23 @@ function exportSelection() {
     signal => request<Version>("export", { directory: workspaceDirectory.value, versionId: current.versionId }, signal),
     () => { exporting.value = true; },
     "正在导出完整选段…",
-    value => { version.value = value; setPreview(value.output); ElMessage.success("已导出完整选段"); },
+    value => {
+      version.value = value;
+      setPreview(value.output);
+      exportedPath.value = value.output;
+      ElMessage.success("已导出完整选段");
+    },
   );
+}
+
+async function revealExport() {
+  const path = exportedPath.value || version.value?.output;
+  if (!path) return;
+  try {
+    await files.getWorkspaceFiles().reveal?.(path);
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : "打开所在文件夹失败";
+  }
 }
 
 function formatMs(ms: number) {
