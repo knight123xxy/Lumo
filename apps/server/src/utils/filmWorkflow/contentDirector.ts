@@ -169,7 +169,7 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
         try {
           const { script, ...fields } = draft.data;
           validateScriptDraft(draft.data, maxChars, project);
-          return { status: "structured" as const, brief: previous, script,
+          return { status: "structured" as const, attempts: attempt + 1, brief: previous, script,
             contentPlan: contentPlan.parse({ directions: savedPlan.directions, selectedDirectionId: selected.id, ...fields }) };
         } catch (error) {
           repair = error instanceof Error ? error.message : "脚本校验失败。";
@@ -183,7 +183,7 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
       }
       const audience = previous?.audience.inferred === false ? previous.audience : { value: parsed.data.audience, inferred: true };
       const goal = previous?.goal.inferred === false ? previous.goal : { value: parsed.data.goal, inferred: true };
-      return { status: "structured" as const, brief: creativeBrief.parse({ topic: input.topic, userSpec: input.userSpec,
+      return { status: "structured" as const, attempts: attempt + 1, brief: creativeBrief.parse({ topic: input.topic, userSpec: input.userSpec,
         audience, goal, references: previous?.references ?? [], inferredFields: [audience.inferred && "audience", goal.inferred && "goal"].filter(Boolean) }), contentPlan: parsed.data.contentPlan };
     }
     return fallback();
