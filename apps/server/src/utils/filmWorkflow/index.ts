@@ -700,6 +700,7 @@ export async function runContentDraft(workspace: string, input: z.infer<typeof d
       return applySave(current ?? emptyWorkflow(), {
         directory: workspace, brief: result.brief, contentPlan: result.contentPlan,
         script: result.script,
+        stages: result.script ? { script: "draft" } : undefined,
       }).document;
     });
   }
