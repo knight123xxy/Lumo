@@ -69,7 +69,10 @@
             <p>{{ project.contentPlan.hook }}</p>
             <article v-for="segment in project.contentPlan.segments" :key="segment.id">
               <strong>{{ segment.infoGoal }} · {{ segment.budgetChars }} 字</strong>
-              <p v-for="id in segment.lineIds" :key="id">{{ project.script.find(line => line.id === id)?.narration }}</p>
+              <p v-for="line in directorLines(segment.lineIds)" :key="line.id">
+                {{ line.narration }}
+                <small v-if="line.factIds.length"> · 资料卡 {{ line.factIds.join('、') }}</small>
+              </p>
             </article>
           </template>
           <template v-if="directorFallback">
@@ -202,6 +205,13 @@ function pickDirection(id: string) {
 }
 
 const project = shallowRef<Project>();
+const scriptById = computed(() => new Map(project.value?.script.map(line => [line.id, line])));
+function directorLines(ids: string[]) {
+  return ids.flatMap(id => {
+    const line = scriptById.value.get(id);
+    return line ? [line] : [];
+  });
+}
 const styles = shallowRef<StylePreset[]>([]);
 const styleId = ref("");
 const durationSeconds = ref(25);
