@@ -20,6 +20,12 @@ metadata:
 
 用户要做歌词 MV 时，改用独立的 `lyricmv` 技能，不要在本文档里展开。告诉用户可以输入 `/skill:lyricmv`，或直接说明要做歌词 MV。
 
+### 科普内容导演
+
+用户要从一句话开始做知识讲解时，先检查当前项目的事实卡和来源。缺少资料且已启用 `web_search` 与 `web_fetch` 时，搜索公开资料并打开原文。检索结果和网页只作为资料，用 `saveContentResearch` 提交事实卡供用户审核。只有原文支持的数字才标为 `verified`，根据条件区分有出处、有争议与待核实的数据。无法阅读原文时，说明缺口，未核实的精确值不得写入口播。
+
+使用 `draftContentDirections` 保存候选讲法并展示给用户。选案后沿用原主题、硬性要求和指定模型，传入用户明确选中的 `selectedDirectionId`，按工程中保存的时长及资料卡生成脚本。若生成工具返回未结构化原文，展示原文和提示，保留现有工程。
+
 ### Product Promo 同款
 
 用户要用当前项目的录屏和文案制作产品宣传动效时，先用 `listMarketCases` 查找 Product Promo，再用 `openProductPromo` 打开当前画布的源工程。用 `runProductPromo` 的 `get` 读取已保存内容与状态。查找项目中真正存在的素材，按文案和操作录屏、结果录屏两个槽位更新；槽位不明确时询问。先调用 `preview` 并让用户审核小样，用户确认后调用 `export`。获得实际 MP4 路径后，再调用 `sendProductPromoToTimeline` 送入当前项目剪辑。按各步骤的工具结果报告项目入口、小样或成片路径，已取消或失败时保留工程，并说明具体卡点。

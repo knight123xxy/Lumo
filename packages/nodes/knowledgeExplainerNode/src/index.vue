@@ -53,6 +53,10 @@
           <summary>内容导演</summary>
           <el-input v-model="directorTopic" aria-label="主题" placeholder="用一句话描述想讲的内容" :maxlength="2000" :disabled="busy" />
           <el-input v-model="directorRequirements" type="textarea" aria-label="硬性要求" placeholder="硬性要求，每行一条" :disabled="busy" />
+          <el-select v-model="directorModelId" aria-label="内容导演模型" :disabled="busy">
+            <el-option label="DeepSeek V4.1 Flash" value="deepseek-v4.1-flash" />
+            <el-option label="DeepSeek V4.1 Flash 1017" value="deepseek-v4.1-flash-1017" />
+          </el-select>
           <el-button size="small" :loading="directing" :disabled="busy || !directorTopic.trim()" @click="draftContent()">生成候选讲法</el-button>
           <template v-if="project?.brief">
             <p>受众{{ project.brief.audience.inferred ? '（推断）' : '' }} · {{ project.brief.audience.value }}</p>
@@ -216,6 +220,7 @@ const styles = shallowRef<StylePreset[]>([]);
 const styleId = ref("");
 const durationSeconds = ref(25);
 const title = ref("");
+const directorModelId = ref("deepseek-v4.1-flash");
 const directorTopic = ref("");
 const directorRequirements = ref("");
 const directing = ref(false);
@@ -437,6 +442,7 @@ async function draftContent(selectedDirectionId?: string) {
       const result = await request<{ status: "structured" } | { status: "unstructured"; message: string; raw: string }>("draftContent", {
         topic: directorTopic.value,
         userSpec: directorUserSpec.value,
+        modelId: directorModelId.value,
         selectedDirectionId,
       });
       if (result.status === "unstructured") directorFallback.value = result;

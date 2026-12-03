@@ -189,8 +189,11 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
   if (question) tools.push({
     name: "draftContentDirections", label: "生成内容导演讲法或脚本",
     description: "根据当前项目、用户原话和硬性要求生成两到三个候选讲法。展示讲法并等用户明确选择。选案后沿用同一主题和硬性要求，传入用户选定的 selectedDirectionId，按项目已保存的时长和资料卡生成脚本。有效结果保存到项目，未结构化时展示原文并说明。",
-    promptGuidelines: ["用户要求科普内容导演时可调用此工具。只有用户明确选择了已展示的候选讲法，才传 selectedDirectionId。"],
-    parameters: z.toJSONSchema(directorInput.omit({ modelId: true })), executionMode: "sequential",
+    promptGuidelines: [
+      "用户要求科普内容导演时，复用当前项目已有资料。缺少资料时，若已启用 web_search 和 web_fetch，先搜索并阅读可靠原文，再用 saveContentResearch 提交来源和事实卡供用户审核。搜索摘要不能作为已核实的依据。检索工具不可用或未找到原文时，说明缺口并保留待核实状态。",
+      "用户指定 DeepSeek V4.1 Flash 1017 时传 modelId: deepseek-v4.1-flash-1017。只有用户明确选择了已展示的候选讲法，才传 selectedDirectionId。",
+    ],
+    parameters: z.toJSONSchema(directorInput, { io: "input" }), executionMode: "sequential",
     async execute(_id, input, signal) {
       const deadline = AbortSignal.timeout(120_000);
       const { runContentDraft } = await import("@/utils/filmWorkflow");
