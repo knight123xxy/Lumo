@@ -12,7 +12,8 @@ import { compileVisualDirection, visualOptions } from "./visualDirector";
 import { renderShot } from "./render";
 import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
 import { executeRenderPlan } from "./renderExecution";
-import { readFilmVersion, saveFilmVersion } from "./version";
+import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
+import { reviewRenderPlan } from "./review";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
 import { directorInput, draftContentDirections, validateSavedContentScript } from "./contentDirector";
@@ -674,6 +675,36 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
   }
 }
 
+export const reviewFields = {
+  directory: directoryField,
+  versionId: z.uuid(),
+  judgement: z.boolean().optional(),
+  modelId: directorInput.shape.modelId.optional(),
+};
+const reviewSchema = z.strictObject(reviewFields);
+
+export async function review(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = reviewSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  const version = await readFilmVersion(workspace, input.versionId);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
+    const review = await reviewRenderPlan(workspace, version.renderPlan, version.output, signal, {
+      document: { ...version, facts: version.facts ?? [] },
+      judgement: input.judgement ? { modelId: input.modelId, transport: res.locals.agentTextTransport } : undefined,
+    });
+    signal.throwIfAborted();
+    await saveVersionReview(workspace, review);
+    res.set("Cache-Control", "no-store").json(success({ review }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
 export async function readContentResearch(workspace: string) {
   const { plan, brief, contentPlan, sources, facts } = (await readDocument(workspace)) ?? emptyWorkflow();
   return { plan, brief, contentPlan, sources, facts };
@@ -755,7 +786,9 @@ export async function getVersion(req: Request, res: Response) {
   assertAppRequest(req);
   const { directory, versionId } = getVersionSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
-  res.set("Cache-Control", "no-store").json(success(await readFilmVersion(workspace, versionId)));
+  const version = await readFilmVersion(workspace, versionId);
+  const review = await readVersionReview(workspace, versionId);
+  res.set("Cache-Control", "no-store").json(success({ ...version, ...(review ? { review } : {}) }));
 }
 
 export const confirmSampleFields = { directory: directoryField, output: z.string().min(1).max(1024) };
