@@ -202,7 +202,18 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     },
   });
   if (question) {
-    const { contentResearchInput, saveContentResearch } = await import("@/utils/filmWorkflow");
+    const { contentResearchInput, readContentResearch, saveContentResearch } = await import("@/utils/filmWorkflow");
+    tools.push({
+      name: "readContentResearch", label: "读取科普简报与资料",
+      description: "读取当前工程已保存的时长、简报、候选讲法、来源和事实卡。开始调研或继续选案前使用。",
+      parameters: z.toJSONSchema(z.strictObject({})),
+      async execute(_id, _input, signal) {
+        signal?.throwIfAborted();
+        const result = await readContentResearch(cwd);
+        signal?.throwIfAborted();
+        return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+      },
+    });
     tools.push({
       name: "saveContentResearch", label: "审核并保存科普资料",
       description: "将当前工程调研得到的来源和事实卡追加到工程。先展示完整资料供用户审核。只有亲自核对了原文的数字才标为 verified。无法确认的数字标为 pending 或留空。",

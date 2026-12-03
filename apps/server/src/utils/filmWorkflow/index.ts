@@ -658,6 +658,11 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
   }
 }
 
+export async function readContentResearch(workspace: string) {
+  const { plan, brief, contentPlan, sources, facts } = (await readDocument(workspace)) ?? emptyWorkflow();
+  return { plan, brief, contentPlan, sources, facts };
+}
+
 export const contentResearchInput = z.strictObject({
   sources: workflowDocument.shape.sources.unwrap(),
   facts: workflowDocument.shape.facts.unwrap().min(1),
