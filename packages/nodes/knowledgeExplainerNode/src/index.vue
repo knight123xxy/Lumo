@@ -239,7 +239,7 @@ type Project = {
 type StylePreset = { id: string; name: string; colors: { value: string }[]; preview: { eyebrow: string; title: string; caption: string } };
 const directionSchema = z.strictObject({ styleId: z.string().min(1), title: z.string().trim().min(1).max(120), summary: z.string().trim().min(1).max(500) });
 const directionListSchema = z.array(directionSchema).min(1).max(3);
-const nodeState = computed(() => node.data as typeof node.data & { explainerDirections?: unknown; filmVersionId?: string });
+const nodeState = computed(() => node.data as typeof node.data & { explainerDirections?: unknown; filmVersionId?: string; reviewedFilmVersionId?: string });
 const directions = computed(() => {
   const saved = directionListSchema.safeParse(nodeState.value.explainerDirections);
   return saved.success ? saved.data.filter(direction => presetFor(direction.styleId)) : [];
@@ -369,7 +369,13 @@ const canEditSelectedShot = computed(() => {
 const reviewVersions = computed(() => {
   const sample = project.value?.sample.renderPlan?.versionId;
   const film = project.value?.export.renderPlan?.versionId;
-  return [...(sample && sample !== film ? [{ id: sample, label: "读取样片审片" }] : []), ...(film ? [{ id: film, label: "读取成片审片" }] : [])];
+  const lastReviewed = z.uuid().safeParse(nodeState.value.reviewedFilmVersionId);
+  return [
+    ...(sample && sample !== film ? [{ id: sample, label: "读取样片审片" }] : []),
+    ...(film ? [{ id: film, label: "读取成片审片" }] : []),
+    ...(lastReviewed.success && lastReviewed.data !== sample && lastReviewed.data !== film
+      ? [{ id: lastReviewed.data, label: "查看上次审片版本" }] : []),
+  ];
 });
 const archiveUrl = files.useFileUrl(computed(() => {
   const archive = reviewedVersion.value;
@@ -448,6 +454,7 @@ async function loadReview(versionId: string, signal?: AbortSignal) {
   if (archive.versionId !== versionId) throw new Error("审片来源版本不匹配");
   reviewLocation.value = undefined;
   reviewedVersion.value = archive;
+  if (archive.review) nodeState.value.reviewedFilmVersionId = archive.versionId;
   return archive;
 }
 
