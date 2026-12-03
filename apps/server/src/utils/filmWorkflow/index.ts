@@ -679,7 +679,8 @@ export const reviewFields = {
   directory: directoryField,
   versionId: z.uuid(),
   judgement: z.boolean().optional(),
-  modelId: directorInput.shape.modelId.optional(),
+  providerId: z.string().trim().min(1).max(128).optional(),
+  modelId: z.string().trim().min(1).max(128).optional(),
 };
 const reviewSchema = z.strictObject(reviewFields);
 
@@ -695,7 +696,7 @@ export async function review(req: Request, res: Response) {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
     const review = await reviewRenderPlan(workspace, version.renderPlan, version.output, signal, {
       document: { ...version, facts: version.facts ?? [] },
-      judgement: input.judgement ? { modelId: input.modelId, transport: res.locals.agentTextTransport } : undefined,
+      judgement: input.judgement ? { providerId: input.providerId, modelId: input.modelId, transport: res.locals.agentTextTransport } : undefined,
     });
     signal.throwIfAborted();
     await saveVersionReview(workspace, review);
