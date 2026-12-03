@@ -14,7 +14,7 @@ import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion } from "./version";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
-import { directorInput, draftContentDirections } from "./contentDirector";
+import { assertContentScriptGrounding, directorInput, draftContentDirections } from "./contentDirector";
 
 const projectFile = "filmWorkflow/project.json";
 const directoryField = z.string().min(1).max(4096);
@@ -84,7 +84,8 @@ export async function confirmProposal(req: Request, res: Response) {
     }
     try {
       validateShots(current.shots, current.plan.durationMs, true);
-      assertNarrationGrounding(current.script, current.facts, current.sources);
+      if (current.contentPlan?.segments) assertContentScriptGrounding(current.script, current);
+      else assertNarrationGrounding(current.script, current.facts, current.sources);
       const lines = new Set(current.script.map(line => line.id));
       if (lines.size !== current.script.length || new Set(current.shots.map(shot => shot.id)).size !== current.shots.length) {
         throw new Error("镜头或脚本编号重复");
@@ -295,6 +296,13 @@ export async function draftShots(req: Request, res: Response) {
   const document = (await readDocument(workspace)) ?? emptyWorkflow();
   if (!document.plan) throw Object.assign(new Error("请先确认题目与时长"), { status: 409 });
   if (!document.script.length) throw Object.assign(new Error("请先有逐句脚本再出分镜"), { status: 409 });
+  if (document.contentPlan?.segments) {
+    try {
+      assertContentScriptGrounding(document.script, document);
+    } catch (cause) {
+      throw Object.assign(new Error(cause instanceof Error ? cause.message : "内容脚本无效", { cause }), { status: 422 });
+    }
+  }
   const preset = stylePresets.find(item => item.id === styleId);
   if (!preset) throw Object.assign(new Error("风格参考不存在"), { status: 404 });
   const style = styleToSheet(preset);

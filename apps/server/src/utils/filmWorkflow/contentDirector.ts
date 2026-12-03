@@ -45,6 +45,10 @@ function validateScriptDraft({ hook, segments, script }: z.infer<typeof scriptDr
     || segments.some(segment => segment.lineIds.reduce((sum, id) => sum + count(lines.get(id)!.narration), 0) > segment.budgetChars)) {
     throw new Error("脚本超出分段或全片口播预算");
   }
+  assertContentScriptGrounding(script, project);
+}
+
+export function assertContentScriptGrounding(script: WorkflowDocument["script"], project: WorkflowDocument) {
   assertNarrationGrounding(script, project.facts, project.sources);
   const facts = new Map(project.facts.map(fact => [fact.id, fact]));
   const numbers = (text: string) => (text.normalize("NFKC").replace(/(?<=\d),(?=\d)/g, "").match(/\d+(?:\.\d+)?/g) ?? []);
