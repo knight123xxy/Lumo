@@ -198,6 +198,26 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });
+  if (question) {
+    const { contentResearchInput, saveContentResearch } = await import("@/utils/filmWorkflow");
+    tools.push({
+      name: "saveContentResearch", label: "审核并保存科普资料",
+      description: "将当前工程调研得到的来源和事实卡追加到工程。先展示完整资料供用户审核。只有亲自核对了原文的数字才标为 verified。无法确认的数字标为 pending 或留空。",
+      parameters: z.toJSONSchema(contentResearchInput), executionMode: "sequential",
+      async execute(toolCallId, input, signal) {
+        const research = contentResearchInput.parse(input);
+        const result = await saveContentResearch(cwd, research, async () => {
+          const answer = await question.ask(toolCallId, {
+            title: "审核科普资料",
+            question: JSON.stringify(research, null, 2),
+            fields: [{ field: "approved", title: "保存以上来源与事实卡", type: "switch", required: true }],
+          }, signal);
+          return !answer.skipped && answer.values?.approved === true;
+        }, signal);
+        return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+      },
+    });
+  }
   tools.push({
     name: "analyzeLyricMvSong", label: "分析歌词 MV 歌曲",
     description: "读取当前项目内歌曲的时长与可选 LRC 时间轴，或校验指定选段。audioPath 和 lrcPath 都可省略：省略时自动使用项目里的音频。项目里没有音频时，请用户把歌曲拖进对话框或点歌词 MV 节点的上传按钮，不要向用户索要文件路径。时间单位为原曲毫秒。没有 LRC 时提示用户补充歌词或时间码。",

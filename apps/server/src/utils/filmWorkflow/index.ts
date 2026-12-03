@@ -658,6 +658,36 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
   }
 }
 
+export const contentResearchInput = z.strictObject({
+  sources: workflowDocument.shape.sources.unwrap(),
+  facts: workflowDocument.shape.facts.unwrap().min(1),
+});
+
+export async function saveContentResearch(workspace: string, input: z.infer<typeof contentResearchInput>,
+  approve: () => Promise<boolean>, signal?: AbortSignal) {
+  const snapshot = await readDocument(workspace);
+  const previous = snapshot ?? emptyWorkflow();
+  const sources = [...previous.sources, ...input.sources];
+  const facts = [...previous.facts, ...input.facts];
+  const sourceIds = new Set(sources.map(source => source.id));
+  if (sourceIds.size !== sources.length || new Set(facts.map(fact => fact.id)).size !== facts.length) {
+    throw Object.assign(new Error("资料卡或来源编号重复，请为新增资料使用独立编号"), { status: 422 });
+  }
+  if (input.facts.some(fact => fact.numbers.some(number => !sourceIds.has(number.sourceId)))) {
+    throw Object.assign(new Error("资料卡引用了不存在的来源"), { status: 422 });
+  }
+  contentResearchInput.parse({ sources, facts });
+  signal?.throwIfAborted();
+  if (!await approve()) return { saved: false as const };
+  const saved = await updateDocument(workspace, current => {
+    signal?.throwIfAborted();
+    if (snapshot) assertCurrentDocument(current, snapshot);
+    else if (current) throw Object.assign(new Error("工程已更新，请重新读取后继续制作"), { status: 409 });
+    return applySave(previous, { directory: workspace, sources, facts, stages: { facts: "draft" } }).document;
+  });
+  return { saved: true as const, sourceCount: saved.sources.length, factCount: saved.facts.length };
+}
+
 export async function runContentDraft(workspace: string, input: z.infer<typeof directorInput>, signal: AbortSignal,
   transport?: Parameters<typeof draftContentDirections>[4]) {
   const snapshot = await readDocument(workspace);
