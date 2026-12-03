@@ -100,14 +100,14 @@ export type RenderShotOptions = {
   signal: AbortSignal;
 };
 
-export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["ratio"]) {
+export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["ratio"], bpm?: number) {
   const durationMs = shot.endMs - shot.startMs;
   if (durationMs <= 0) throw new Error("镜头时长无效");
   // 有场景规格时走组件渲染，旧工程继续用 recipe 排版。
   const { width, height } = dimensions[ratio];
   return shot.sceneSpec
     ? buildComponentMarkup(shot.sceneSpec, {
-      width, height,
+      width, height, bpm,
       paper: colorOf(style, ["纸底", "底色", "图纸", "纸面"], style.colors[0]?.value ?? "#101014"),
       ink: colorOf(style, ["纸墨", "文字", "线稿"], brightness(style.colors[0]?.value ?? "#101014") > 0.5 ? "#111111" : "#f5f5f5"),
       accent: colorOf(style, ["闪电", "数据", "标注", "强调"], brightness(style.colors[0]?.value ?? "#101014") > 0.5 ? "#b9584d" : "#ffc857"),
@@ -118,7 +118,7 @@ export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["
 
 /** 渲染单个镜头为无声视频，时长由镜头区间决定。 */
 export async function renderShot({ executable, style, shot, plan, ratio, output, signal }: RenderShotOptions) {
-  const markup = buildShotMarkup(style, shot, ratio);
+  const markup = buildShotMarkup(style, shot, ratio, plan.tempoMap?.[0].bpm);
   await executeSceneRender({
     executable, markup, output, signal,
     frameKey: frame => shot.sceneSpec

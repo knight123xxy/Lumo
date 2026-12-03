@@ -147,7 +147,7 @@ function checkAv(plan: RenderPlan, clip: RenderPlan["video"][number], shot: Shot
   if (hits.length !== 1 || effects.length !== 1) return checks.record("avDrift", "unverified", unknown("需要唯一对应的画面 hit 和音效。"));
   const hit = hits[0];
   const effect = effects[0];
-  const expected = clip.fromFrame + frameAt(cueMs(hit, shot.startMs));
+  const expected = clip.fromFrame + frameAt(cueMs(hit, shot.startMs, plan.tempoMap?.[0].bpm));
   if (expected < clip.fromFrame || expected >= clip.toFrame) return checks.record("avDrift", "unverified", unknown("画面 hit 未落在该镜的成片区间。"));
   if (!levels) return checks.record("avDrift", "error", unknown("FFmpeg 未能读取成片音轨。"));
   const from = Math.max(clip.fromFrame, Math.min(expected, effect.fromFrame) - 3);
@@ -278,7 +278,7 @@ function readRenderedText(): RenderedText[] {
 }
 
 async function checkText(page: ChromePage, plan: RenderPlan, clip: RenderPlan["video"][number], shot: Shot, document: ReviewDocument, checks: Checks, signal: AbortSignal) {
-  const markup = buildShotMarkup(document.style!, shot, document.plan!.ratio);
+  const markup = buildShotMarkup(document.style!, shot, document.plan!.ratio, plan.tempoMap?.[0].bpm);
   await raceWithAbortSignal(page.navigate(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`), signal);
   await raceWithAbortSignal(page.evaluate("document.fonts.ready.then(() => true)"), signal);
   // ACT: 起中末及关键事件抽样。未覆盖全镜，不把抽样结果展示成逐帧通过。
@@ -287,7 +287,7 @@ async function checkText(page: ChromePage, plan: RenderPlan, clip: RenderPlan["v
     : [0, Math.floor(length / 4), Math.floor(length / 2), length - 1]);
   if (shot.sceneSpec) {
     const times = [...shot.sceneSpec.tracks.flatMap(track => track.keyframes.map(keyframe => keyframe.atMs)),
-      ...shot.sceneSpec.cues.map(cue => cueMs(cue, shot.startMs))];
+      ...shot.sceneSpec.cues.map(cue => cueMs(cue, shot.startMs, plan.tempoMap?.[0].bpm))];
     for (const ms of times) sample.add(Math.min(length - 1, Math.max(0, frameAt(ms))));
   }
   const frames = [...sample].sort((a, b) => a - b);

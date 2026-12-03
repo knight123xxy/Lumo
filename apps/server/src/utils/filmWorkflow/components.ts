@@ -16,9 +16,9 @@ const easings: Record<string, string> = {
   "ease-in-out": "cubic-bezier(.4,0,.2,1)", spring: "cubic-bezier(.34,1.56,.64,1)",
 };
 
-/** 节拍网格：按 120 BPM 的拍与半拍换算，用于 snapTo 对齐。 */
-const beatMs = 500;
-export function cueMs(cue: SceneCue, sceneStartMs: number) {
+/** 使用全片原始时间坐标对齐，即使该镜在样片中被重新拼接。 */
+export function cueMs(cue: SceneCue, sceneStartMs: number, bpm = 120) {
+  const beatMs = 60_000 / bpm;
   const raw = sceneStartMs + cue.atMs;
   if (!cue.snapTo) return cue.atMs;
   const step = cue.snapTo === "bar" ? beatMs * 4 : cue.snapTo === "beat" ? beatMs : beatMs / 2;
@@ -52,10 +52,10 @@ export function specDurationMs(spec: SceneSpec) {
 }
 
 /** 生成组件页面。所有变量来自场景规格，宿主按帧调用 window.renderAt(ms)。 */
-export function buildComponentMarkup(spec: SceneSpec, options: { width: number; height: number; paper: string; ink: string; accent: string; font: string }) {
+export function buildComponentMarkup(spec: SceneSpec, options: { width: number; height: number; paper: string; ink: string; accent: string; font: string; bpm?: number }) {
   const { width, height, paper, ink, accent, font } = options;
   const duration = specDurationMs(spec);
-  const cueList = spec.cues.map(cue => ({ ...cue, atMs: cueMs(cue, spec.startMs) }));
+  const cueList = spec.cues.map(cue => ({ ...cue, atMs: cueMs(cue, spec.startMs, options.bpm) }));
   const layers = spec.layers.map(layer => {
     const box = `left:${(layer.box.x * 100).toFixed(3)}%;top:${(layer.box.y * 100).toFixed(3)}%;width:${(layer.box.width * 100).toFixed(3)}%;height:${(layer.box.height * 100).toFixed(3)}%`;
     const text = layer.kind === "text" || layer.kind === "annotation";

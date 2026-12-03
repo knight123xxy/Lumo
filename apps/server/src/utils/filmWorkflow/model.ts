@@ -153,6 +153,7 @@ export const filmPlan = z.strictObject({
   angle: z.string().trim().min(1).max(500),
   audience: z.string().trim().min(1).max(200),
   durationMs: z.number().int().min(15_000).max(180_000),
+  bpm: z.number().min(30).max(300).optional(),
   ratio: z.enum(["16:9", "9:16"]),
 });
 export type FilmPlan = z.infer<typeof filmPlan>;

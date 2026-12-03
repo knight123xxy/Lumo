@@ -17,6 +17,8 @@ export const renderPlanSchema = z.strictObject({
   width: z.int().positive(),
   height: z.int().positive(),
   durationFrames: z.int().positive(),
+  // B4 首版只支持全片单段节拍。没有节拍的旧归档继续按原计划读取。
+  tempoMap: z.tuple([z.strictObject({ fromMs: z.literal(0), bpm: z.number().min(30).max(300) })]).optional(),
   video: z.array(z.strictObject({
     ...frameSpan, sceneId: version, sceneRevision: version,
     status: z.enum(["pending", "rendering", "ready", "failed"]),

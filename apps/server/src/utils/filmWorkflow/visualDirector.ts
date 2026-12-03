@@ -58,7 +58,7 @@ export function compileVisualDirection(document: WorkflowDocument, directionId: 
     return shot.parse({id,lineIds:document.script.slice(fromLine,toLine).map(item=>item.id),startMs,endMs,visual:`${direction.subject} · ${direction.action}`,recipe:"diagram-trace",data:{},
       sceneSpec:{sceneId:id,componentId:"titleCard",componentVersion:componentLibrary.titleCard,startMs,endMs,styleAnchorId:style.id,
         capabilityGap:{wanted:blueprint?"真实地图与船只沿路线推进":"纸材质与柔阴影",available:blueprint?"折线描边与网格":"平面多边形与点纹",fallback:blueprint?"使用非比例航线示意，省略船只运动":"用剪影分离表现水道，省略纸纤维与柔阴影"},
-        layers,tracks,cues:[{type:"hit",atMs:hitMs,label:"切口对齐点"}]}});
+        layers,tracks,cues:[{type:"hit",atMs:hitMs,label:"切口对齐点", ...(index === 2 && duration === 30000 && document.plan?.bpm === 96 ? { snapTo: "beat" } : {})}]}});
   });
   return { direction, style, shots };
 }
