@@ -185,7 +185,14 @@ function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>
     ...(input.stages ? { stages: { ...previous.stages, ...input.stages } as WorkflowDocument["stages"] } : {}),
   };
   const changed = (before: unknown, after: unknown) => JSON.stringify(before) !== JSON.stringify(after);
-  if (!input.contentPlan && changed(previous.brief, next.brief)) delete next.contentPlan;
+  const briefChanged = changed(previous.brief, next.brief);
+  if (!input.contentPlan && briefChanged) delete next.contentPlan;
+  if (previous.contentPlan?.segments && !input.script
+    && (briefChanged || changed(previous.contentPlan, next.contentPlan))) {
+    next.script = [];
+    next.stages = { ...next.stages, script: "empty" };
+    if (next.contentPlan) next.contentPlan = { directions: next.contentPlan.directions };
+  }
   const styleChanged = changed(previous.style, next.style) || previous.plan?.ratio !== next.plan?.ratio;
   const nextShots = new Map(next.shots.map(shot => [shot.id, shot]));
   const staleShots = new Set<string>();
