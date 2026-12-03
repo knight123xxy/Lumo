@@ -92,6 +92,12 @@ export const sceneCue = z.strictObject({
 });
 export type SceneCue = z.infer<typeof sceneCue>;
 
+const capabilityGap = z.strictObject({
+  wanted: z.string().trim().min(1).max(300),
+  available: z.string().trim().min(1).max(300),
+  fallback: z.string().trim().min(1).max(500),
+});
+
 export const sceneSpec = z.strictObject({
   sceneId: z.string().min(1).max(64),
   componentId: z.string().min(1).max(80),
@@ -100,6 +106,8 @@ export const sceneSpec = z.strictObject({
   endMs: z.number().int().positive(),
   // 这一镜要让观众知道什么，来自内容导演的信息目标。
   intent: z.string().trim().max(500).optional(),
+  styleAnchorId: z.string().min(1).max(64).optional(),
+  capabilityGap: capabilityGap.optional(),
   layers: z.array(sceneLayer).min(1).max(12),
   tracks: z.array(sceneTrack).max(30).default([]),
   cues: z.array(sceneCue).max(30).default([]),

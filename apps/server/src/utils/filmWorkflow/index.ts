@@ -8,6 +8,7 @@ import { resolveWorkspace } from "@/utils/workspace";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
+import { compileVisualDirection, visualOptions } from "./visualDirector";
 import { renderShot } from "./render";
 import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
 import { executeRenderPlan } from "./renderExecution";
@@ -285,15 +286,24 @@ export function buildShotDraft(script: ScriptLine[], style: StyleSheet, totalMs:
   });
 }
 
+export async function listVisualDirections(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory } = z.strictObject({ directory: directoryField }).parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = (await readDocument(workspace)) ?? emptyWorkflow();
+  res.set("Cache-Control", "no-store").json(success({ ...visualOptions(document), proposalRevision: proposalRevision(document) }));
+}
+
 export const draftShotsFields = {
   directory: directoryField,
   styleId: z.string().trim().min(1).max(64),
+  visualDirector: z.boolean().optional(),
 };
 const draftShotsSchema = z.strictObject(draftShotsFields);
 
 export async function draftShots(req: Request, res: Response) {
   assertAppRequest(req);
-  const { directory, styleId } = draftShotsSchema.parse(req.body);
+  const { directory, styleId, visualDirector } = draftShotsSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = (await readDocument(workspace)) ?? emptyWorkflow();
   if (!document.plan) throw Object.assign(new Error("请先确认题目与时长"), { status: 409 });
@@ -304,6 +314,12 @@ export async function draftShots(req: Request, res: Response) {
     } catch (cause) {
       throw Object.assign(new Error(cause instanceof Error ? cause.message : "内容脚本无效", { cause }), { status: 422 });
     }
+  }
+  if (visualDirector) {
+    const draft = compileVisualDirection(document, styleId);
+    validateShots(draft.shots, document.plan.durationMs, true);
+    res.set("Cache-Control", "no-store").json(success({ ...draft, proposalRevision: proposalRevision(document) }));
+    return;
   }
   const preset = stylePresets.find(item => item.id === styleId);
   if (!preset) throw Object.assign(new Error("风格参考不存在"), { status: 404 });

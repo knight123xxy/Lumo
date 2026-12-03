@@ -100,13 +100,12 @@ export type RenderShotOptions = {
   signal: AbortSignal;
 };
 
-/** 渲染单个镜头为无声视频，时长由镜头区间决定。 */
-export async function renderShot({ executable, style, shot, plan, ratio, output, signal }: RenderShotOptions) {
+export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["ratio"]) {
   const durationMs = shot.endMs - shot.startMs;
   if (durationMs <= 0) throw new Error("镜头时长无效");
   // 有场景规格时走组件渲染，旧工程继续用 recipe 排版。
   const { width, height } = dimensions[ratio];
-  const markup = shot.sceneSpec
+  return shot.sceneSpec
     ? buildComponentMarkup(shot.sceneSpec, {
       width, height,
       paper: colorOf(style, ["纸底", "底色", "图纸", "纸面"], style.colors[0]?.value ?? "#101014"),
@@ -115,6 +114,11 @@ export async function renderShot({ executable, style, shot, plan, ratio, output,
       font: style.id === "editorial" || style.id === "dark-gold" ? serifStack : fontStack,
     })
     : buildMarkup(style, shot, durationMs, ratio);
+}
+
+/** 渲染单个镜头为无声视频，时长由镜头区间决定。 */
+export async function renderShot({ executable, style, shot, plan, ratio, output, signal }: RenderShotOptions) {
+  const markup = buildShotMarkup(style, shot, ratio);
   await executeSceneRender({
     executable, markup, output, signal,
     frameKey: frame => shot.sceneSpec
