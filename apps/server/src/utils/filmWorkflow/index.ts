@@ -14,7 +14,7 @@ import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion } from "./version";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
-import { assertContentScriptGrounding, directorInput, draftContentDirections } from "./contentDirector";
+import { directorInput, draftContentDirections, validateSavedContentScript } from "./contentDirector";
 
 const projectFile = "filmWorkflow/project.json";
 const directoryField = z.string().min(1).max(4096);
@@ -84,7 +84,7 @@ export async function confirmProposal(req: Request, res: Response) {
     }
     try {
       validateShots(current.shots, current.plan.durationMs, true);
-      if (current.contentPlan?.segments) assertContentScriptGrounding(current.script, current);
+      if (current.contentPlan?.segments) validateSavedContentScript(current);
       else assertNarrationGrounding(current.script, current.facts, current.sources);
       const lines = new Set(current.script.map(line => line.id));
       if (lines.size !== current.script.length || new Set(current.shots.map(shot => shot.id)).size !== current.shots.length) {
@@ -298,7 +298,7 @@ export async function draftShots(req: Request, res: Response) {
   if (!document.script.length) throw Object.assign(new Error("请先有逐句脚本再出分镜"), { status: 409 });
   if (document.contentPlan?.segments) {
     try {
-      assertContentScriptGrounding(document.script, document);
+      validateSavedContentScript(document);
     } catch (cause) {
       throw Object.assign(new Error(cause instanceof Error ? cause.message : "内容脚本无效", { cause }), { status: 422 });
     }

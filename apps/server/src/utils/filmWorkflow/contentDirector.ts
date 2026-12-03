@@ -48,7 +48,20 @@ function validateScriptDraft({ hook, segments, script }: z.infer<typeof scriptDr
   assertContentScriptGrounding(script, project);
 }
 
-export function assertContentScriptGrounding(script: WorkflowDocument["script"], project: WorkflowDocument) {
+export function validateSavedContentScript(project: WorkflowDocument) {
+  if (!project.contentPlan?.segments) return;
+  if (!project.plan) throw new Error("请先保存成片时长");
+  const draft = scriptDraft.safeParse({
+    title: project.contentPlan.title,
+    hook: project.contentPlan.hook,
+    segments: project.contentPlan.segments,
+    script: project.script,
+  });
+  if (!draft.success) throw new Error("请补齐内容方案的标题、钩子、分段和逐句脚本");
+  validateScriptDraft(draft.data, Math.floor(project.plan.durationMs * 3 / 1000), project);
+}
+
+function assertContentScriptGrounding(script: WorkflowDocument["script"], project: WorkflowDocument) {
   assertNarrationGrounding(script, project.facts, project.sources);
   const facts = new Map(project.facts.map(fact => [fact.id, fact]));
   const numbers = (text: string) => (text.normalize("NFKC").replace(/(?<=\d),(?=\d)/g, "").match(/\d+(?:\.\d+)?/g) ?? []);
