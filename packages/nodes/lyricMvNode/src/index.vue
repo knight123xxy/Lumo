@@ -6,8 +6,8 @@
     topWidth="max-content"
     :downloadUrl="previewUrl"
     :downloadName="version?.output?.split('/').at(-1)"
-    :bottomWidth="760"
-    :style="{ width: version ? '760px' : undefined }">
+    bottomWidth="100%"
+    style="width: 760px">
     <!-- 整块内容默认可拖动节点；视频与按钮各自标记 nodrag 保持交互。 -->
     <div v-loading="busy" class="lyricContent nopan nowheel" :aria-busy="busy">
       <video v-if="previewUrl" class="nodeVideo nodrag nopan nowheel" :src="previewUrl" controls playsinline @pointerdown.stop @mousedown.stop @dblclick.stop />
@@ -18,7 +18,7 @@
       </div>
       <input ref="audioInput" type="file" accept="audio/*" hidden :aria-label="'选择歌曲文件'" @change="uploadAudio" />
       <div v-if="version?.scenes?.length" class="sceneStrip">
-        <button v-for="scene in version.scenes" :key="scene.id" class="sceneChip" type="button" :disabled="busy"
+        <button v-for="scene in version.scenes" :key="scene.id" class="sceneChip nodrag nopan" type="button" :disabled="busy"
           :title="scene.text || '无歌词'" @click="startEdit(scene)">{{ formatMs(scene.startMs) }}</button>
       </div>
     </div>

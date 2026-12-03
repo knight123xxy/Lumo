@@ -667,6 +667,7 @@
       "name": "@lumo/node-lyric-mv",
       "version": "1.0.0",
       "dependencies": {
+        "@lumo/node-audio": "workspace:*",
         "@tabler/icons-vue": "^3.46.0",
       },
       "devDependencies": {
