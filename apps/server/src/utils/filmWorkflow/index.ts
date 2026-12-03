@@ -652,6 +652,7 @@ export async function runContentDraft(workspace: string, input: z.infer<typeof d
       else if (current) throw Object.assign(new Error("工程已更新，请重新读取后继续制作"), { status: 409 });
       return applySave(current ?? emptyWorkflow(), {
         directory: workspace, brief: result.brief, contentPlan: result.contentPlan,
+        script: result.script,
       }).document;
     });
   }

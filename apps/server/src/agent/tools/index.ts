@@ -187,8 +187,9 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
   textTransport?: AgentTextTransport): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
   if (question) tools.push({
-    name: "draftContentDirections", label: "生成内容导演候选讲法",
-    description: "根据当前项目、用户原话和硬性要求生成两到三个不同叙事模式的候选讲法。有效草案保存到项目，未结构化时展示原文并提示用户。等待用户选案。",
+    name: "draftContentDirections", label: "生成内容导演讲法或脚本",
+    description: "根据当前项目、用户原话和硬性要求生成两到三个候选讲法。展示讲法并等用户明确选择。选案后沿用同一主题和硬性要求，传入用户选定的 selectedDirectionId，按项目已保存的时长和资料卡生成脚本。有效结果保存到项目，未结构化时展示原文并说明。",
+    promptGuidelines: ["用户要求科普内容导演时可调用此工具。只有用户明确选择了已展示的候选讲法，才传 selectedDirectionId。"],
     parameters: z.toJSONSchema(directorInput.omit({ modelId: true })), executionMode: "sequential",
     async execute(_id, input, signal) {
       const deadline = AbortSignal.timeout(120_000);

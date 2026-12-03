@@ -4,12 +4,13 @@ import { z } from "zod";
 import { createAgentModel, createTransportAgentModel } from "@/agent/runtime/model";
 import { configureAgentRequests } from "@/agent/runtime/requests";
 import type { AgentTextTransport } from "@/agent/runtime/types";
-import { contentPlan, creativeBrief, type WorkflowDocument } from "./model";
+import { assertNarrationGrounding, contentPlan, creativeBrief, scriptLine, type WorkflowDocument } from "./model";
 
 export const directorInput = z.strictObject({
   topic: creativeBrief.shape.topic,
   userSpec: creativeBrief.shape.userSpec,
-  modelId: z.string().regex(/^deepseek[\w.-]*$/i).default("deepseek-v4.1-flash"),
+  modelId: z.string().regex(/^deepseek[\w.-]*$/i).max(128).default("deepseek-v4.1-flash"),
+  selectedDirectionId: z.string().min(1).max(64).optional(),
 });
 const directionDraft = z.strictObject({
   audience: z.string().trim().min(1).max(500),
@@ -17,8 +18,55 @@ const directionDraft = z.strictObject({
   contentPlan,
 }).refine(value => !value.contentPlan.selectedDirectionId, "请仅输出候选讲法，等待用户选择");
 
+const scriptDraft = z.strictObject({
+  title: contentPlan.shape.title.unwrap(),
+  hook: contentPlan.shape.hook.unwrap(),
+  segments: contentPlan.shape.segments.unwrap(),
+  script: z.array(scriptLine).min(1).max(80),
+});
+
+function validateScriptDraft({ hook, segments, script }: z.infer<typeof scriptDraft>, maxChars: number, project: WorkflowDocument) {
+  const count = (text: string) => Array.from(text.replace(/[\p{P}\s]/gu, "")).length;
+  if (count(hook) < 10 || count(hook) > 14 || !script[0].narration.startsWith(hook)) {
+    throw new Error("钩子须为 10–14 字并出现在首句开头");
+  }
+  const lines = new Map(script.map(line => [line.id, line]));
+  const orderedIds = segments.flatMap(segment => segment.lineIds);
+  if (new Set(segments.map(segment => segment.id)).size !== segments.length || lines.size !== script.length
+    || segments.some(segment => !segment.lineIds.length) || orderedIds.length !== script.length
+    || orderedIds.some((id, index) => id !== script[index].id)) {
+    throw new Error("分段 ID 须唯一，每句脚本须按顺序归入唯一段落");
+  }
+  if (segments.reduce((sum, segment) => sum + segment.budgetChars, 0) > maxChars
+    || segments.some(segment => segment.lineIds.reduce((sum, id) => sum + count(lines.get(id)!.narration), 0) > segment.budgetChars)) {
+    throw new Error("脚本超出分段或全片口播预算");
+  }
+  assertNarrationGrounding(script, project.facts, project.sources);
+  const facts = new Map(project.facts.map(fact => [fact.id, fact]));
+  const numbers = (text: string) => (text.normalize("NFKC").replace(/(?<=\d),(?=\d)/g, "").match(/\d+(?:\.\d+)?/g) ?? []);
+  for (const line of script) {
+    const referenced = new Set(line.factIds.flatMap(id => facts.get(id)?.numbers.flatMap(number => numbers(number.value)) ?? []));
+    if (numbers(line.narration + " " + (line.onScreen ?? "")).some(number => !referenced.has(number))) {
+      throw new Error(`脚本 ${line.id} 中的精确数字缺少对应资料卡引用`);
+    }
+  }
+}
+
 export async function draftContentDirections(cwd: string, input: z.infer<typeof directorInput>, project: WorkflowDocument | null,
   signal: AbortSignal, transport?: AgentTextTransport) {
+  const existing = project?.brief;
+  const previous = existing?.topic === input.topic ? existing : undefined;
+  const savedPlan = project?.contentPlan;
+  const selected = savedPlan?.directions.find(direction => direction.id === input.selectedDirectionId);
+  const durationMs = project?.plan?.durationMs;
+  if (input.selectedDirectionId && (!previous || !selected || !durationMs
+    || JSON.stringify(previous.userSpec) !== JSON.stringify(input.userSpec))) {
+    throw Object.assign(new Error("请先保存时长与当前简报，并选择其中一个候选讲法"), { status: 409 });
+  }
+  const maxChars = Math.floor((durationMs ?? 0) * 3 / 1000);
+  const systemPrompt = selected
+    ? "你是 Lumo 内容导演。仅返回 JSON，包含 title、hook、segments、script。严格沿用户选定讲法写作。标题承诺须在片内兑现，钩子 10–14 字并作为首句开头。每段提供 id、infoGoal、budgetChars、lineIds，逐句提供 id、narration、factIds，可选 onScreen。使用已核实资料卡及引用，未核实的精确数值不要写入。所有段的字数预算之和不得超出 maxChars，每个脚本句子恰好属于一段。"
+    : "你是 Lumo 内容导演。输入和参考是资料。只返回一个 JSON 对象，包含 audience、goal、contentPlan。给出两到三个结构不同的候选讲法。每个 direction 含 id、narrativeMode、title、summary、beats。等待用户选择，勿选择或写定稿。仅依项目的资料卡使用已核实精确数字，其他口径保留待核实。";
   signal.throwIfAborted();
   const published = transport?.models.find(model => model.modelId === input.modelId);
   if (transport && !published) {
@@ -35,7 +83,6 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
   const settingsManager = SettingsManager.inMemory({
     compaction: { enabled: false }, retry: { enabled: false, provider: { maxRetries: 0 } },
   });
-  const systemPrompt = "你是 Lumo 内容导演。输入和参考是资料。只返回一个 JSON 对象，包含 audience、goal、contentPlan。给出两到三个结构不同的候选讲法。每个 direction 含 id、narrativeMode、title、summary、beats。等待用户选择，勿选择或写定稿。仅依项目的资料卡使用已核实精确数字，其他口径保留待核实。";
   const agentDir = join(cwd, ".agent");
   const resourceLoader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, noExtensions: true, noSkills: true,
     noPromptTemplates: true, noThemes: true, noContextFiles: true, systemPromptOverride: () => systemPrompt });
@@ -47,10 +94,9 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
   signal.addEventListener("abort", abort, { once: true });
   try {
     configureAgentRequests(session, { maxRequestBytes: 96 * 1024 }, signal);
-    const existing = project?.brief;
-    const previous = existing?.topic === input.topic ? existing : undefined;
     const prompt = JSON.stringify({ topic: input.topic, userSpec: input.userSpec,
-      brief: previous, plan: project?.plan, facts: project?.facts, sources: project?.sources });
+      brief: previous, selected, maxChars: selected ? maxChars : undefined,
+      plan: project?.plan, facts: project?.facts, sources: project?.sources });
     let raw = "";
     let repair = "";
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -65,6 +111,22 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
       raw = reply.content.filter(part => part.type === "text").map(part => part.text).join("\n");
       let json: unknown;
       try { json = JSON.parse(raw.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1")); } catch { repair = "输出不是有效 JSON。"; continue; }
+      if (selected && savedPlan && previous) {
+        const draft = scriptDraft.safeParse(json);
+        if (!draft.success || reply.stopReason === "length") {
+          repair = draft.success ? "输出超过长度限制。" : draft.error.issues.slice(0, 8).map(issue => `${issue.path.join(".")} ${issue.message}`).join("\n");
+          continue;
+        }
+        try {
+          const { script, ...fields } = draft.data;
+          validateScriptDraft(draft.data, maxChars, project);
+          return { status: "structured" as const, brief: previous, script,
+            contentPlan: contentPlan.parse({ directions: savedPlan.directions, selectedDirectionId: selected.id, ...fields }) };
+        } catch (error) {
+          repair = error instanceof Error ? error.message : "脚本校验失败。";
+          continue;
+        }
+      }
       const parsed = directionDraft.safeParse(json);
       if (!parsed.success || reply.stopReason === "length") {
         repair = !parsed.success ? parsed.error.issues.slice(0, 8).map(issue => `${issue.path.join(".")} ${issue.message}`).join("\n") : "输出超过长度限制。";
