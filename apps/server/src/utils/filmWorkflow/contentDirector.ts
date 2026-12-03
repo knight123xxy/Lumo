@@ -5,6 +5,7 @@ import { createAgentModel, createTransportAgentModel } from "@/agent/runtime/mod
 import { configureAgentRequests } from "@/agent/runtime/requests";
 import type { AgentTextTransport } from "@/agent/runtime/types";
 import { assertNarrationGrounding, contentPlan, creativeBrief, scriptLine, type WorkflowDocument } from "./model";
+import { narrativeTemplates } from "./narrativeTemplates";
 
 export const directorInput = z.strictObject({
   topic: creativeBrief.shape.topic,
@@ -16,7 +17,10 @@ const directionDraft = z.strictObject({
   audience: z.string().trim().min(1).max(500),
   goal: z.string().trim().min(1).max(500),
   contentPlan,
-}).refine(value => !value.contentPlan.selectedDirectionId, "请仅输出候选讲法，等待用户选择");
+}).refine(value => !value.contentPlan.selectedDirectionId, "请仅输出候选讲法，等待用户选择")
+  .refine(value => value.contentPlan.directions.every(direction => narrativeTemplates.some(template => template.id === direction.narrativeMode)), {
+    path: ["contentPlan", "directions"], message: "narrativeMode 必须使用叙事模板库提供的 ID",
+  });
 
 const scriptDraft = z.strictObject({
   title: contentPlan.shape.title.unwrap(),
@@ -66,7 +70,7 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
   const maxChars = Math.floor((durationMs ?? 0) * 3 / 1000);
   const systemPrompt = selected
     ? "你是 Lumo 内容导演。仅返回 JSON，包含 title、hook、segments、script。严格沿用户选定讲法写作。标题承诺须在片内兑现，钩子 10–14 字并作为首句开头。每段提供 id、infoGoal、budgetChars、lineIds，逐句提供 id、narration、factIds，可选 onScreen。使用已核实资料卡及引用，未核实的精确数值不要写入。所有段的字数预算之和不得超出 maxChars，每个脚本句子恰好属于一段。"
-    : "你是 Lumo 内容导演。输入和参考是资料。只返回一个 JSON 对象，包含 audience、goal、contentPlan。给出两到三个结构不同的候选讲法。每个 direction 含 id、narrativeMode、title、summary、beats。等待用户选择，勿选择或写定稿。仅依项目的资料卡使用已核实精确数字，其他口径保留待核实。";
+    : "你是 Lumo 内容导演。输入和参考是资料。只返回一个 JSON 对象，包含 audience、goal、contentPlan。给出两到三个结构不同的候选讲法。每个 direction 含 id、narrativeMode、title、summary、beats。narrativeMode 使用 narrativeTemplates 中的原始 ID。根据适用与不适用条件选型，beats 按各模板的段落职责改写为本题结构。等待用户选择，勿选择或写定稿。仅依项目的资料卡使用已核实精确数字，其他口径保留待核实。";
   signal.throwIfAborted();
   const published = transport?.models.find(model => model.modelId === input.modelId);
   if (transport && !published) {
@@ -96,6 +100,7 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
     configureAgentRequests(session, { maxRequestBytes: 96 * 1024 }, signal);
     const prompt = JSON.stringify({ topic: input.topic, userSpec: input.userSpec,
       brief: previous, selected, maxChars: selected ? maxChars : undefined,
+      narrativeTemplates: selected ? narrativeTemplates.filter(template => template.id === selected.narrativeMode) : narrativeTemplates,
       plan: project?.plan, facts: project?.facts, sources: project?.sources });
     let raw = "";
     let repair = "";
