@@ -49,6 +49,34 @@
             <el-button size="small" :loading="drafting" :disabled="busy || !project?.script.length" @click="draftShots">生成分镜</el-button>
           </div>
         </details>
+        <details class="contentDirector nodrag">
+          <summary>内容导演</summary>
+          <el-input v-model="directorTopic" aria-label="主题" placeholder="用一句话描述想讲的内容" :maxlength="2000" :disabled="busy" />
+          <el-input v-model="directorRequirements" type="textarea" aria-label="硬性要求" placeholder="硬性要求，每行一条" :disabled="busy" />
+          <el-button size="small" :loading="directing" :disabled="busy || !directorTopic.trim()" @click="draftContent()">生成候选讲法</el-button>
+          <template v-if="project?.brief">
+            <p>受众{{ project.brief.audience.inferred ? '（推断）' : '' }} · {{ project.brief.audience.value }}</p>
+            <p>目标{{ project.brief.goal.inferred ? '（推断）' : '' }} · {{ project.brief.goal.value }}</p>
+          </template>
+          <article v-for="direction in project?.contentPlan?.directions ?? []" :key="direction.id">
+            <strong>{{ direction.title }}</strong>
+            <p>{{ direction.summary }}</p>
+            <ol><li v-for="(beat, index) in direction.beats" :key="index">{{ beat }}</li></ol>
+            <el-button size="small" :disabled="busy || !project?.plan || !directorInputsMatch" @click="draftContent(direction.id)">用此讲法生成脚本</el-button>
+          </article>
+          <template v-if="project?.contentPlan?.selectedDirectionId && project.contentPlan.segments">
+            <strong>{{ project.contentPlan.title }}</strong>
+            <p>{{ project.contentPlan.hook }}</p>
+            <article v-for="segment in project.contentPlan.segments" :key="segment.id">
+              <strong>{{ segment.infoGoal }} · {{ segment.budgetChars }} 字</strong>
+              <p v-for="id in segment.lineIds" :key="id">{{ project.script.find(line => line.id === id)?.narration }}</p>
+            </article>
+          </template>
+          <template v-if="directorFallback">
+            <p role="status">{{ directorFallback.message }}</p>
+            <pre>{{ directorFallback.raw }}</pre>
+          </template>
+        </details>
         <div class="section">
           <span class="sectionTitle">{{ '方案' }}</span>
           <span class="sectionValue">{{ confirmed ? '已确认' : '待确认' }}</span>
@@ -96,7 +124,7 @@
 
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import { ElButton, ElCard, ElInputNumber, ElMessage, ElOption, ElSelect } from "element-plus";
+import { ElButton, ElCard, ElInput, ElInputNumber, ElMessage, ElOption, ElSelect } from "element-plus";
 import { IconMicroscope } from "@tabler/icons-vue";
 import { nodeSkeleton, nodeTools, useNode, z, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
 
@@ -121,7 +149,15 @@ type Project = {
   confirmedProposal?: string;
   renderPlan?: { video: { sceneId: string; sceneRevision: string }[] };
   plan?: { title: string; angle: string; audience: string; durationMs: number; ratio: "16:9" | "9:16" };
-  script: { id: string; narration: string }[];
+  brief?: { topic: string; userSpec: string[]; audience: { value: string; inferred: boolean }; goal: { value: string; inferred: boolean } };
+  contentPlan?: {
+    directions: { id: string; title: string; summary: string; beats: string[] }[];
+    selectedDirectionId?: string;
+    title?: string;
+    hook?: string;
+    segments?: { id: string; infoGoal: string; budgetChars: number; lineIds: string[] }[];
+  };
+  script: { id: string; narration: string; factIds: string[] }[];
   shots: { id: string; startMs: number; endMs: number; visual: string; text?: string; data: Record<string, string | number | boolean> }[];
   renders: Render[];
   activeRenders?: Render[];
@@ -170,6 +206,15 @@ const styles = shallowRef<StylePreset[]>([]);
 const styleId = ref("");
 const durationSeconds = ref(25);
 const title = ref("");
+const directorTopic = ref("");
+const directorRequirements = ref("");
+const directing = ref(false);
+const directorFallback = shallowRef<{ message: string; raw: string }>();
+const directorUserSpec = computed(() => directorRequirements.value.split(/\r?\n/).filter(line => line.trim()));
+const directorInputsMatch = computed(() => {
+  const brief = project.value?.brief;
+  return brief?.topic === directorTopic.value && JSON.stringify(brief.userSpec) === JSON.stringify(directorUserSpec.value);
+});
 const saving = ref(false);
 const drafting = ref(false);
 const sampling = ref(false);
@@ -178,7 +223,7 @@ const exporting = ref(false);
 const error = ref("");
 const workspaceDirectory = ref("");
 
-const busy = computed(() => saving.value || drafting.value || sampling.value || rendering.value || exporting.value);
+const busy = computed(() => directing.value || saving.value || drafting.value || sampling.value || rendering.value || exporting.value);
 const confirmed = computed(() => !!project.value?.confirmedProposal && project.value.confirmedProposal === project.value.proposalRevision);
 const readyShots = computed(() => project.value?.shots.filter(shot => project.value!.renders.some(render => render.shotId === shot.id && render.status === "ready")) .map(shot => shot.id) ?? []);
 function shotStatus(id: string) {
@@ -336,6 +381,10 @@ async function run<T>(label: string, task: () => Promise<T>, done?: (value: T) =
 }
 
 function applyProject(value: Project) {
+  if (!project.value || JSON.stringify(project.value.brief) !== JSON.stringify(value.brief)) {
+    directorTopic.value = value.brief?.topic ?? value.plan?.title ?? "";
+    directorRequirements.value = value.brief?.userSpec.join("\n") ?? "";
+  }
   project.value = value;
   durationSeconds.value = Math.round((value.plan?.durationMs ?? 25000) / 1000);
   title.value = value.plan?.title ?? "";
@@ -366,6 +415,26 @@ async function savePlan() {
     applyProject(await request<Project>("save", { plan, stages: { facts: "draft" } }));
   });
   saving.value = false;
+}
+
+async function draftContent(selectedDirectionId?: string) {
+  if (busy.value || !directorTopic.value.trim() || !workspaceDirectory.value) return;
+  if (selectedDirectionId && (!project.value?.plan || !directorInputsMatch.value)) return;
+  directing.value = true;
+  directorFallback.value = undefined;
+  try {
+    await run("内容导演正在生成", async () => {
+      const result = await request<{ status: "structured" } | { status: "unstructured"; message: string; raw: string }>("draftContent", {
+        topic: directorTopic.value,
+        userSpec: directorUserSpec.value,
+        selectedDirectionId,
+      });
+      if (result.status === "unstructured") directorFallback.value = result;
+      else applyProject(await request<Project>("get", {}));
+    });
+  } finally {
+    directing.value = false;
+  }
 }
 
 async function draftShots() {
