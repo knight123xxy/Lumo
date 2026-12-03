@@ -78,6 +78,55 @@ export const filmPlan = z.strictObject({
 });
 export type FilmPlan = z.infer<typeof filmPlan>;
 
+const briefValue = z.strictObject({ value: z.string().trim().min(1).max(500), inferred: z.boolean() });
+const referenceMethod = z.string().trim().min(1).max(500).optional();
+export const creativeBrief = z.strictObject({
+  topic: z.string().min(1).max(2000),
+  userSpec: z.array(z.string().min(1).max(1000)).max(30),
+  audience: briefValue,
+  goal: briefValue,
+  references: z.array(z.strictObject({
+    id: z.string().min(1).max(64),
+    kind: z.enum(["video", "image", "text", "styleCard"]),
+    borrow: z.strictObject({
+      narrative: referenceMethod, composition: referenceMethod, motion: referenceMethod,
+      texture: referenceMethod, rhythm: referenceMethod,
+    }),
+    replace: z.array(z.string().min(1).max(500)).max(20),
+  })).max(20),
+  inferredFields: z.array(z.string().min(1).max(64)).max(30),
+});
+
+const contentDirection = z.strictObject({
+  id: z.string().min(1).max(64),
+  narrativeMode: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(300),
+  summary: z.string().trim().min(1).max(500),
+  beats: z.array(z.string().trim().min(1).max(300)).min(2).max(10),
+});
+export const contentPlan = z.strictObject({
+  directions: z.array(contentDirection).min(2).max(3),
+  selectedDirectionId: z.string().min(1).max(64).optional(),
+  title: z.string().trim().min(1).max(300).optional(),
+  hook: z.string().trim().min(1).max(300).optional(),
+  segments: z.array(z.strictObject({
+    id: z.string().min(1).max(64),
+    infoGoal: z.string().trim().min(1).max(500),
+    budgetChars: z.int().positive().max(2000),
+    lineIds: z.array(z.string().min(1).max(64)).max(80),
+  })).min(1).max(40).optional(),
+}).superRefine((plan, context) => {
+  const ids = new Set(plan.directions.map(direction => direction.id));
+  const modes = new Set(plan.directions.map(direction => direction.narrativeMode));
+  if (ids.size !== plan.directions.length || modes.size !== plan.directions.length) {
+    context.addIssue({ code: "custom", path: ["directions"], message: "候选讲法需有唯一 ID 和不同叙事模式" });
+  }
+  if ((plan.selectedDirectionId && !ids.has(plan.selectedDirectionId))
+    || (!plan.selectedDirectionId && (plan.title || plan.hook || plan.segments))) {
+    context.addIssue({ code: "custom", path: ["selectedDirectionId"], message: "请选择有效讲法再填写标题、钩子或分段" });
+  }
+});
+
 export const shotStatus = z.enum(["pending", "rendering", "ready", "failed"]);
 export type ShotStatus = z.infer<typeof shotStatus>;
 
@@ -102,6 +151,8 @@ export const workflowDocument = z.strictObject({
   version: z.literal(1),
   confirmedProposal: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   plan: filmPlan.optional(),
+  brief: creativeBrief.optional(),
+  contentPlan: contentPlan.optional(),
   sources: z.array(source).max(30).default([]),
   facts: z.array(factCard).max(30).default([]),
   script: z.array(scriptLine).max(80).default([]),

@@ -140,6 +140,8 @@ const saveSchema = z.strictObject({
   directory: directoryField,
   expectedProposalRevision: confirmProposalFields.proposalRevision.optional(),
   plan: workflowDocument.shape.plan.optional(),
+  brief: workflowDocument.shape.brief,
+  contentPlan: workflowDocument.shape.contentPlan,
   sources: workflowDocument.shape.sources.unwrap().optional(),
   facts: workflowDocument.shape.facts.unwrap().optional(),
   script: workflowDocument.shape.script.unwrap().optional(),
@@ -172,6 +174,8 @@ function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>
   const next: WorkflowDocument = {
     ...previous,
     ...(input.plan ? { plan: input.plan } : {}),
+    ...(input.brief ? { brief: input.brief } : {}),
+    ...(input.contentPlan ? { contentPlan: input.contentPlan } : {}),
     ...(input.sources ? { sources: input.sources } : {}),
     ...(input.facts ? { facts: input.facts } : {}),
     ...(input.script ? { script: input.script } : {}),
@@ -180,6 +184,7 @@ function applySave(previous: WorkflowDocument, input: z.infer<typeof saveSchema>
     ...(input.stages ? { stages: { ...previous.stages, ...input.stages } as WorkflowDocument["stages"] } : {}),
   };
   const changed = (before: unknown, after: unknown) => JSON.stringify(before) !== JSON.stringify(after);
+  if (!input.contentPlan && changed(previous.brief, next.brief)) delete next.contentPlan;
   const styleChanged = changed(previous.style, next.style) || previous.plan?.ratio !== next.plan?.ratio;
   const nextShots = new Map(next.shots.map(shot => [shot.id, shot]));
   const staleShots = new Set<string>();
