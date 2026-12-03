@@ -175,8 +175,8 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
       res.locals.officialTextModels = await readOfficialModels(req);
       next();
     });
-    officialTextRouter.post("/api/agent", requireSession, express.json({ limit: "8mb" }), async (req, res, next) => {
-      if (req.body?.providerId !== "multiTenant") return next();
+    officialTextRouter.post(["/api/agent", "/api/filmWorkflow/draftContent"], requireSession, express.json({ limit: "8mb" }), async (req, res, next) => {
+      if (req.path === "/api/agent" && req.body?.providerId !== "multiTenant") return next();
       const models = await readOfficialModels(req);
       if (!models.length) return void res.status(503).json({ code: 503, message: translateMessage("平台尚未发布文本模型，请联系管理员") });
       const session = readLocalSession(req);

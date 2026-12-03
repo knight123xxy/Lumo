@@ -14,6 +14,7 @@ import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion } from "./version";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
+import { directorInput, draftContentDirections } from "./contentDirector";
 
 const projectFile = "filmWorkflow/project.json";
 const directoryField = z.string().min(1).max(4096);
@@ -635,6 +636,43 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
       return next;
     });
     res.set("Cache-Control", "no-store").json(success({ output, shotIds, durationMs, renderPlan }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+export async function runContentDraft(workspace: string, input: z.infer<typeof directorInput>, signal: AbortSignal,
+  transport?: Parameters<typeof draftContentDirections>[4]) {
+  const snapshot = await readDocument(workspace);
+  const result = await draftContentDirections(workspace, input, snapshot, signal, transport);
+  if (result.status === "structured") {
+    await updateDocument(workspace, current => {
+      signal.throwIfAborted();
+      if (snapshot) assertCurrentDocument(current, snapshot);
+      else if (current) throw Object.assign(new Error("工程已更新，请重新读取后继续制作"), { status: 409 });
+      return applySave(current ?? emptyWorkflow(), {
+        directory: workspace, brief: result.brief, contentPlan: result.contentPlan,
+      }).document;
+    });
+  }
+  return result;
+}
+
+const draftContentSchema = directorInput.extend({ directory: directoryField });
+export const draftContentFields = draftContentSchema.shape;
+
+export async function draftContent(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = draftContentSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  res.once("close", cancel);
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
+  try {
+    signal.throwIfAborted();
+    const result = await runContentDraft(workspace, input, signal, res.locals.agentTextTransport);
+    res.set("Cache-Control", "no-store").json(success(result));
   } finally {
     res.off("close", cancel);
   }

@@ -30,6 +30,8 @@ import { z } from "zod";
 import { productPromoOperations, studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, importVideoCodingPlanSchema, timelineOperations } from "@/agent/bridge/canvas";
 import { renderTemplate, templateSlotsSchema } from "@/utils/showcase";
 import * as mediaTasks from "@/utils/media/tasks";
+import { directorInput } from "@/utils/filmWorkflow/contentDirector";
+import type { AgentTextTransport } from "@/agent/runtime/types";
 
 export function createAgentToolContext(cwd: string, config: Record<string, unknown> = {}, canvas?: CanvasContext, question?: QuestionContext, workspaceAvailable = true): ToolContext {
   const actor = currentIdentity();
@@ -181,8 +183,20 @@ const lyricStyleTreatments: Record<string, string[]> = {
   neon: ["光线描出字形", "光束横扫揭开歌词", "轮廓字逐层叠亮", "发光文字沿纵深推进"],
 };
 
-export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true): Promise<ToolDefinition[]> {
+export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true,
+  textTransport?: AgentTextTransport): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
+  if (question) tools.push({
+    name: "draftContentDirections", label: "生成内容导演候选讲法",
+    description: "根据当前项目、用户原话和硬性要求生成两到三个不同叙事模式的候选讲法。有效草案保存到项目，未结构化时展示原文并提示用户。等待用户选案。",
+    parameters: z.toJSONSchema(directorInput.omit({ modelId: true })), executionMode: "sequential",
+    async execute(_id, input, signal) {
+      const deadline = AbortSignal.timeout(120_000);
+      const { runContentDraft } = await import("@/utils/filmWorkflow");
+      const result = await runContentDraft(cwd, directorInput.parse(input), signal ? AbortSignal.any([signal, deadline]) : deadline, textTransport);
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
   tools.push({
     name: "analyzeLyricMvSong", label: "分析歌词 MV 歌曲",
     description: "读取当前项目内歌曲的时长与可选 LRC 时间轴，或校验指定选段。audioPath 和 lrcPath 都可省略：省略时自动使用项目里的音频。项目里没有音频时，请用户把歌曲拖进对话框或点歌词 MV 节点的上传按钮，不要向用户索要文件路径。时间单位为原曲毫秒。没有 LRC 时提示用户补充歌词或时间码。",
