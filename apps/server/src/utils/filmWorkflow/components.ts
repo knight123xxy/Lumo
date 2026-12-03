@@ -57,10 +57,12 @@ export function buildComponentMarkup(spec: SceneSpec, options: { width: number; 
   const duration = specDurationMs(spec);
   const cueList = spec.cues.map(cue => ({ ...cue, atMs: cueMs(cue, spec.startMs) }));
   const layers = spec.layers.map(layer => {
-    const track = spec.tracks.find(item => item.layerId === layer.id);
     const box = `left:${(layer.box.x * 100).toFixed(3)}%;top:${(layer.box.y * 100).toFixed(3)}%;width:${(layer.box.width * 100).toFixed(3)}%;height:${(layer.box.height * 100).toFixed(3)}%`;
     const text = layer.kind === "text" || layer.kind === "annotation";
-    return `<div class="layer layer-${layer.kind}" data-layer="${escapeAttr(layer.id)}" style="${box};${text ? `color:${layer.kind === "annotation" ? accent : ink};` : ""}">${text ? `<span class="layerText">${escapeHtml(layer.content)}</span>` : `<div class="layerFill"></div>`}</div>`;
+    const backdrop = layer.kind === "background" && layer.graphic;
+    const style = backdrop ? backdropStyle(backdrop, paper, ink) : text ? `color:${layer.kind === "annotation" ? accent : ink};` : layer.graphic ? "" : layer.kind === "background" ? `background:${paper};` : layer.kind === "subject" ? `background:${accent};` : "";
+    const content = layer.graphic ? backdrop ? "" : graphicMarkup(layer.graphic) : text ? `<span class="layerText">${escapeHtml(layer.content)}</span>` : "";
+    return `<div class="layer layer-${layer.kind}" data-layer="${escapeHtml(layer.id)}" style="${box};${style}">${content}</div>`;
   }).join("");
   const reveal = cuesOf(cueList, "textIn", "textOut");
   // 先在服务端序列化并转义，避免把 .replace 作用到对象字面量上。
@@ -69,16 +71,14 @@ export function buildComponentMarkup(spec: SceneSpec, options: { width: number; 
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:${paper};color:${ink};font-family:${font}}
 .layer{position:absolute;box-sizing:border-box;display:flex;align-items:center;overflow:hidden}
-.layerFill{width:100%;height:100%;background:currentColor;opacity:.12}
+.graphicSvg{display:block;width:100%;height:100%}
 .layer-text .layerText,.layer-annotation .layerText{font-size:96px;line-height:1.14;font-weight:700;overflow-wrap:anywhere}
 .layer-annotation .layerText{font-size:36px;font-weight:600;letter-spacing:.04em}
-.layer-background .layerFill{opacity:1}
-.layer-subject .layerFill{opacity:.9}
 .trackLine{position:absolute;left:6%;right:6%;height:6px;background:${ink};opacity:.2}
 .playhead{position:absolute;width:10px;background:${accent};top:calc(50% - 60px);height:120px}
 .dot{position:absolute;width:26px;height:26px;border-radius:50%;background:${ink};top:calc(50% - 13px);opacity:.35}
 .dot.on{background:${accent};opacity:1}
-</style></head><body><div id="scene">${layers}<div class="trackLine" style="top:50%"></div><div class="playhead" data-playhead></div><div data-dots></div></div>
+</style></head><body><div id="scene">${layers}${spec.componentId === "timelineAdvance" ? '<div class="trackLine" style="top:50%"></div><div class="playhead" data-playhead></div><div data-dots></div>' : ""}</div>
 <script>
 const spec=${specJson};
 const easeMap=${JSON.stringify(easings)};
@@ -99,7 +99,7 @@ function valueAt(track,prop,at,fallback){
 window.renderAt=ms=>{
   const at=Math.max(0,Math.min(spec.duration-1,ms));
   for(const layer of spec.layers){
-    const node=document.querySelector('[data-layer="'+layer.id+'"]');
+    const node=document.querySelector('[data-layer="'+CSS.escape(layer.id)+'"]');
     if(!node)continue;
     const track=spec.tracks.find(t=>t.layerId===layer.id);
     node.style.opacity=String(valueAt(track,'opacity',at,1));
@@ -110,6 +110,11 @@ window.renderAt=ms=>{
     node.style.filter=blur?('blur('+blur+'px)'):'none';
     const color=valueAt(track,'color',at,'');
     if(color)node.style.color=String(color);
+    const progress=Math.max(0,Math.min(1,Number(valueAt(track,'strokeProgress',at,1))||0));
+    for(const shape of node.querySelectorAll('.graphicSvg > *')){
+      const length=shape.getTotalLength();
+      if(length){shape.style.strokeDasharray=String(length);shape.style.strokeDashoffset=String(length*(1-progress));}
+    }
   }
   const head=document.querySelector('[data-playhead]');
   if(head)head.style.left='calc('+(at/spec.duration*88+6)+'%)';
@@ -119,7 +124,7 @@ window.renderAt=ms=>{
     dots.innerHTML=cues.map((c,i)=>'<div class="dot'+(at>=c.atMs?' on':'')+'" style="left:calc('+(i/Math.max(1,cues.length-1)*88+6)+'%)"></div>').join('');
   }
   for(const item of spec.reveal){
-    const node=document.querySelector('[data-layer="'+item.layerId+'"]');
+    const node=document.querySelector('[data-layer="'+CSS.escape(item.layerId)+'"]');
     if(!node)continue;
     if(at<item.inMs){node.style.visibility='hidden';}
     else if(item.outMs!==null&&at>=item.outMs){node.style.visibility='hidden';}
@@ -128,6 +133,52 @@ window.renderAt=ms=>{
 };
 window.renderAt(0);
 </script></body></html>`;
+}
+
+function backdropStyle(graphic: NonNullable<SceneSpec["layers"][number]["graphic"]>, paper: string, ink: string) {
+  const { gradient, texture } = graphic;
+  const images: string[] = [], sizes: string[] = [];
+  if (texture === "grid") {
+    images.push(`linear-gradient(${ink}22 1px,transparent 1px)`, `linear-gradient(90deg,${ink}22 1px,transparent 1px)`);
+    sizes.push("32px 32px", "32px 32px");
+  } else if (texture === "dots") {
+    images.push(`radial-gradient(circle at 1px 1px,${ink}33 1px,transparent 1.5px)`);
+    sizes.push("12px 12px");
+  }
+  if (gradient) {
+    images.push(gradient.type === "linear"
+      ? `linear-gradient(${gradient.angle ?? 135}deg,${gradient.from},${gradient.to})`
+      : `radial-gradient(circle,${gradient.from},${gradient.to})`);
+    sizes.push("100% 100%");
+  }
+  const base = graphic.fill === "none" ? "transparent" : graphic.fill ?? paper;
+  return `background-color:${base};${images.length ? `background-image:${images.join(",")};background-size:${sizes.join(",")};` : ""}`;
+}
+
+function graphicMarkup(graphic: NonNullable<SceneSpec["layers"][number]["graphic"]>) {
+  const fill = graphic.fill ?? "none";
+  const stroke = graphic.stroke ?? "none";
+  const strokeWidth = graphic.strokeWidth ?? 0;
+  const openSvg = '<svg class="graphicSvg" viewBox="0 0 1000 1000" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">';
+  if (graphic.type === "circle") {
+    return `${openSvg}<circle cx="500" cy="500" r="460" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"/></svg>`;
+  }
+  if (graphic.type === "rect") {
+    const radius = (graphic.radius ?? 0) * 500;
+    return `${openSvg}<rect x="24" y="24" width="952" height="952" rx="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"/></svg>`;
+  }
+  if (graphic.type === "path" || graphic.type === "polyline") {
+    const points = graphic.points ?? [];
+    if (points.length < 2) throw Object.assign(new Error("图形路径至少需要两个点"), { status: 422 });
+    const serialized = points.map(point => `${point.x * 1000},${point.y * 1000}`).join(" ");
+    const close = graphic.type === "path" ? " Z" : "";
+    const path = `M ${serialized.replaceAll(" ", " L ")}${close}`;
+    return `${openSvg}<path d="${path}" fill="${graphic.type === "path" ? fill : "none"}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  const columns = graphic.columns ?? 8, rows = graphic.rows ?? 5;
+  const lines = [...Array.from({ length: columns + 1 }, (_, i) => `M ${i * 1000 / columns} 0 V 1000`),
+    ...Array.from({ length: rows + 1 }, (_, i) => `M 0 ${i * 1000 / rows} H 1000`)].join(" ");
+  return `${openSvg}<path d="${lines}" fill="none" stroke="${stroke}" stroke-width="${Math.max(strokeWidth, 1)}"/></svg>`;
 }
 
 function cuesOf(cues: SceneSpec["cues"], inType: string, outType: string) {

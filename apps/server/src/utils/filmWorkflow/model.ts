@@ -46,6 +46,25 @@ export const sceneLayer = z.strictObject({
   kind: layerKind,
   // 文本或组件内绘制单元的键；不写绝对路径与字体文件路径。
   content: z.string().max(1000),
+  graphic: z.strictObject({
+    type: z.enum(["rect", "circle", "path", "polyline", "grid"]),
+    fill: z.union([z.string().regex(/^#[\da-f]{6}$/i), z.literal("none")]).optional(),
+    stroke: z.string().regex(/^#[\da-f]{6}$/i).optional(),
+    strokeWidth: z.number().min(0).max(64).optional(),
+    radius: z.number().min(0).max(1).optional(),
+    points: z.array(z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).max(80).optional(),
+    columns: z.number().int().min(1).max(24).optional(),
+    rows: z.number().int().min(1).max(24).optional(),
+    gradient: z.strictObject({
+      type: z.enum(["linear", "radial"]),
+      from: z.string().regex(/^#[\da-f]{6}$/i),
+      to: z.string().regex(/^#[\da-f]{6}$/i),
+      angle: z.number().min(0).max(360).optional(),
+    }).optional(),
+    texture: z.enum(["none", "grid", "dots"]).optional(),
+  }).refine(graphic => !["path", "polyline"].includes(graphic.type) || (graphic.points?.length ?? 0) >= 2, {
+    path: ["points"], message: "图形路径至少需要两个点",
+  }).optional(),
   box: z.strictObject({
     x: z.number().min(0).max(1), y: z.number().min(0).max(1),
     width: z.number().positive().max(1), height: z.number().positive().max(1),
