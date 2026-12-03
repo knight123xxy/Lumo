@@ -1,5 +1,5 @@
 import { componentLibrary } from "./components";
-import { shot, type SceneLayer, type SceneTrack, type WorkflowDocument } from "./model";
+import { shot, type SceneLayer, type SceneTrack, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
 
 export const componentsAvailable = [...Object.keys(componentLibrary), "rect", "circle", "path", "polyline", "grid", "gradient", "strokeProgress"];
@@ -9,6 +9,22 @@ const languages = [
   { id: "blueprint", title: "蓝图路线对照", subject: "两条示意航线", action: "从同一视野依次描出两条路线" },
   { id: "paper-cut", title: "纸片切口", subject: "两块陆地剪影与水道", action: "两块剪影向两侧退开，显出水道" },
 ];
+
+export function assertSceneCapabilities(shots: Shot[], style: StyleSheet) {
+  for (const { id, startMs, endMs, sceneSpec } of shots) {
+    if (!sceneSpec) continue;
+    const component = sceneSpec.componentId as keyof typeof componentLibrary;
+    if (!Object.hasOwn(componentLibrary, component) || componentLibrary[component] !== sceneSpec.componentVersion) {
+      throw new Error(`镜头 ${id} 的组件或版本不可用，请声明能力缺口并选用可运行的替代组件`);
+    }
+    if (sceneSpec.sceneId !== id || sceneSpec.startMs !== startMs || sceneSpec.endMs !== endMs) {
+      throw new Error(`镜头 ${id} 的场景编号或时间区间与分镜不一致`);
+    }
+    if (sceneSpec.styleAnchorId !== undefined && sceneSpec.styleAnchorId !== style.id) {
+      throw new Error(`镜头 ${id} 的视觉锚点与当前风格不一致`);
+    }
+  }
+}
 
 export function visualOptions(document: WorkflowDocument) {
   if (!document.plan || !document.script.length || !document.contentPlan?.selectedDirectionId) {

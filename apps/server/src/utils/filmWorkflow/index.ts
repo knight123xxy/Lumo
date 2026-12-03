@@ -8,7 +8,7 @@ import { resolveWorkspace } from "@/utils/workspace";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
-import { compileVisualDirection, visualOptions } from "./visualDirector";
+import { assertSceneCapabilities, compileVisualDirection, visualOptions } from "./visualDirector";
 import { renderShot } from "./render";
 import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
 import { executeRenderPlan } from "./renderExecution";
@@ -88,6 +88,7 @@ export async function confirmProposal(req: Request, res: Response) {
     }
     try {
       validateShots(current.shots, current.plan.durationMs, true);
+      assertSceneCapabilities(current.shots, current.style);
       if (current.contentPlan?.segments) validateSavedContentScript(current);
       else assertNarrationGrounding(current.script, current.facts, current.sources);
       const lines = new Set(current.script.map(line => line.id));
