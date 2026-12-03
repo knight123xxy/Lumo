@@ -9,7 +9,7 @@
     :bottomWidth="760"
     :style="{ width: filmPath || reviewPath ? '760px' : undefined }">
     <div v-loading="busy" class="explainerContent nopan" :aria-busy="busy">
-      <video v-if="displayUrl" :key="displayUrl" class="nodeVideo nodrag nopan nowheel" :src="displayUrl" controls playsinline @pointerdown.stop @mousedown.stop />
+      <video v-if="displayUrl" ref="previewPlayer" :key="displayUrl" @loadedmetadata="seekReviewFrame" class="nodeVideo nodrag nopan nowheel" :src="displayUrl" controls playsinline @pointerdown.stop @mousedown.stop />
       <div v-else class="nodeEmpty" role="img" :aria-label="'暂无成片'">
         <icon-microscope :size="44" stroke="1.25" aria-hidden="true" />
         <p>{{ reviewPath ? '正在加载预览…' : selectedShot ? '确认方案后，点击「生成样片」制作这一镜' : project?.plan ? '选定方向后，审阅分镜并生成样片' : '在对话里说说想讲什么，以及希望观众看到什么' }}</p>
@@ -85,6 +85,24 @@
             <pre v-if="directorFallback.raw">{{ directorFallback.raw }}</pre>
           </template>
         </details>
+        <details class="nodrag">
+          <summary>视觉导演</summary>
+          <el-button size="small" :disabled="busy || !project?.contentPlan?.selectedDirectionId || !project.script.length" @click="run('读取视觉方案', () => loadVisualDirections())">查看视觉方案</el-button>
+          <div v-if="visualOptions?.proposalRevision === project?.proposalRevision" class="directionGrid">
+            <button v-for="direction in visualOptions?.directions" :key="direction.id" type="button" class="directionCard nodrag" :disabled="busy" @click="run('保存视觉方案', () => selectVisualDirection(direction.id, visualOptions!.proposalRevision))">
+              <strong>{{ direction.title }}</strong>
+              <span>{{ direction.subject }} · {{ direction.action }}</span>
+            </button>
+          </div>
+          <ul v-if="gapShots.length">
+            <li v-for="shot in gapShots" :key="shot.id">
+              <strong>{{ shotLabel(shot) }}</strong>
+              <p>需要 {{ shot.sceneSpec?.capabilityGap?.wanted }}</p>
+              <p>现有能力 {{ shot.sceneSpec?.capabilityGap?.available }}</p>
+              <p>替代方案 {{ shot.sceneSpec?.capabilityGap?.fallback }}</p>
+            </li>
+          </ul>
+        </details>
         <div class="section">
           <span class="sectionTitle">{{ '方案' }}</span>
           <span class="sectionValue">{{ confirmed ? '已确认' : '待确认' }}</span>
@@ -98,15 +116,23 @@
           <span class="sectionTitle">{{ '样片' }}</span>
           <span class="sectionValue">{{ sampleText }}</span>
           <el-button size="small" :loading="sampling" :disabled="busy || !confirmed || !project?.shots.length" @click="makeSample">生成样片</el-button>
-          <el-button v-if="project?.sample.output" size="small" @click="selectedShotId = ''; showSample = true">播放样片</el-button>
+          <el-button v-if="project?.sample.output" size="small" @click="selectedShotId = ''; reviewLocation = undefined; showSample = true">播放样片</el-button>
           <el-button size="small" :disabled="busy || !project?.sample?.output || project?.stages?.sample === 'confirmed'" @click="confirmSample">{{ '确认样片' }}</el-button>
         </div>
         <div v-if="reviewShots.length" class="shotReview" aria-label="样片镜头">
-          <button v-for="shot in reviewShots" :key="shot.id" class="shotButton nodrag" type="button" :aria-pressed="selectedShotId === shot.id" @click="selectedShotId = shot.id; showSample = false">
+          <button v-for="shot in reviewShots" :key="shot.id" class="shotButton nodrag" type="button" :aria-pressed="selectedShotId === shot.id" @click="selectedShotId = shot.id; selectedLayerId = ''; reviewLocation = undefined; showSample = false">
             {{ shotLabel(shot) }} · {{ shotStatus(shot.id) }}
           </button>
+          <p v-if="invalidatedShots.length" role="status">待重新预览的镜头：{{ invalidatedShots.join('、') }}</p>
           <template v-if="selectedShot">
-            <el-button v-if="appendShotDraft" size="small" @click="editSelectedShot">用对话修改此镜头</el-button>
+            <el-select v-if="editableLayers.length && !reviewLocation" v-model="selectedLayerId" aria-label="要修改的图层" placeholder="选择文字图层" :disabled="busy" size="small">
+              <el-option v-for="layer in editableLayers" :key="layer.id" :value="layer.id" :label="layer.id" />
+            </el-select>
+            <template v-if="selectedLayer && canEditSelectedShot">
+              <el-input v-model="layerDraft" aria-label="图层文字" :maxlength="1000" :disabled="busy" />
+              <el-button size="small" :disabled="busy || layerDraft === selectedLayer.content" @click="saveSelectedLayer">保存图层文字</el-button>
+            </template>
+            <el-button v-if="appendShotDraft && !reviewLocation" size="small" :disabled="busy" @click="editSelectedShot">用对话修改此镜头</el-button>
             <details>
               <summary>镜头细节</summary>
               <p>{{ selectedShot.visual }}</p>
@@ -124,6 +150,32 @@
           <span class="sectionValue">{{ filmText }}</span>
           <el-button size="small" type="primary" :loading="exporting" :disabled="busy || project?.stages?.sample !== 'confirmed' || !project?.sample?.output" @click="exportFilm">{{ '导出整片' }}</el-button>
         </div>
+        <details v-if="reviewVersions.length || reviewedVersion" class="nodrag">
+          <summary>制作审片</summary>
+          <el-button v-for="version in reviewVersions" :key="version.id" size="small" :disabled="busy" @click="run('读取审片报告', () => loadReview(version.id))">{{ version.label }}</el-button>
+          <template v-if="reviewedVersion">
+            <p>来源版本 {{ reviewedVersion.versionId }}</p>
+            <el-button v-if="!reviewedVersion.review" size="small" :loading="reviewing" :disabled="busy" @click="run('正在程序审片', () => runProgramReview(reviewedVersion!.versionId))">运行程序审片</el-button>
+            <p v-if="reviewLocation" role="status">镜头 {{ reviewLocation.shotId }} · 第 {{ reviewLocation.frame }} 帧{{ reviewLocation.layerId ? ` · 图层 ${reviewLocation.layerId}` : '' }}</p>
+            <el-button v-if="reviewLocation && appendShotDraft" size="small" :disabled="busy || !canEditSelectedShot" @click="editSelectedShot">用对话修改审片镜头</el-button>
+            <p v-if="reviewLocation && !canEditSelectedShot">来源镜头与当前方案不同。请返回当前预览并重新选择镜头后修改。</p>
+            <template v-if="reviewedVersion.review">
+              <p>AI 审片 · {{ reviewedVersion.review.judgement.evidence }}</p>
+              <details v-for="shot in reviewedVersion.review.shots" :key="shot.sceneId">
+                <summary>镜头 {{ shot.sceneId }} · 帧 {{ shot.fromFrame }}–{{ shot.toFrame - 1 }}</summary>
+                <p v-for="check in shot.checks" :key="check.code">{{ checkLabels[check.code] ?? check.code }} · {{ checkStatuses[check.status] }} · {{ check.evidence }}</p>
+                <article v-for="(finding, index) in shot.findings" :key="index">
+                  <strong>{{ finding.kind === 'auto' ? '程序发现' : 'AI 建议' }} · {{ finding.issue }}</strong>
+                  <p>{{ finding.evidence }}</p>
+                  <p>{{ finding.suggestion }}</p>
+                  <el-button size="small" :disabled="busy" @click="run('定位审片画面', async () => locateReviewFinding(shot.sceneId, finding))">查看帧 {{ finding.frames[0] }}–{{ finding.frames[1] - 1 }}{{ finding.layerId ? ` · 图层 ${finding.layerId}` : '' }}</el-button>
+                </article>
+              </details>
+            </template>
+            <p v-else>该版本暂无审片报告</p>
+            <el-button v-if="reviewLocation" size="small" @click="reviewLocation = undefined">返回当前预览</el-button>
+          </template>
+        </details>
         <p v-if="error" class="errorText" role="alert">{{ error }}</p>
       </el-card>
     </template>
@@ -152,6 +204,16 @@ const { node, nodeProps, outputs, files } = useNode({
 
 type Stage = "empty" | "draft" | "confirmed" | "failed";
 type Render = { shotId: string; status: string; output?: string; attempt: number; error?: string };
+type Finding = { kind: 'auto' | 'judgement'; frames: [number, number]; layerId?: string; issue: string; evidence: string; suggestion: string };
+type ReviewVersion = {
+  versionId: string; output: string;
+  renderPlan: { video: { sceneId: string; sceneRevision: string; fromFrame: number; toFrame: number }[] };
+  review?: { fps: number; judgement: { evidence: string }; shots: { sceneId: string; fromFrame: number; toFrame: number; findings: Finding[];
+    checks: { code: string; status: keyof typeof checkStatuses; evidence: string }[] }[] };
+};
+type VisualOptions = { proposalRevision: string; directions: { id: string; title: string; subject: string; action: string }[] };
+const checkStatuses = { passed: '通过', finding: '发现问题', unverified: '未能验证', error: '检查失败' };
+const checkLabels: Record<string, string> = { numberMismatch: '数字一致性', subtitleSafeArea: '字幕安全区', unreadableText: '文字对比度', emptyFrame: '空帧', avDrift: '音画偏差', missingGlyph: '缺字' };
 type Project = {
   proposalRevision: string;
   confirmedProposal?: string;
@@ -166,7 +228,8 @@ type Project = {
     segments?: { id: string; infoGoal: string; budgetChars: number; lineIds: string[] }[];
   };
   script: { id: string; narration: string; factIds: string[] }[];
-  shots: { id: string; startMs: number; endMs: number; visual: string; text?: string; data: Record<string, string | number | boolean> }[];
+  shots: { id: string; startMs: number; endMs: number; visual: string; text?: string; data: Record<string, string | number | boolean>;
+    sceneSpec?: { capabilityGap?: { wanted: string; available: string; fallback: string }; layers: { id: string; kind: string; content: string }[] } }[];
   renders: Render[];
   activeRenders?: Render[];
   stages: Record<"sample" | "film", Stage>;
@@ -183,9 +246,16 @@ const directions = computed(() => {
 });
 const appendShotDraft = inject<(text: string) => void>("explainShotDraft");
 const selectedShotId = ref("");
+const invalidatedShots = ref<string[]>([]);
 const showSample = ref(false);
+const project = shallowRef<Project>();
 const reviewShots = computed(() => project.value?.shots ?? []);
 const selectedShot = computed(() => reviewShots.value.find(shot => shot.id === selectedShotId.value));
+const selectedLayerId = ref("");
+const editableLayers = computed(() => selectedShot.value?.sceneSpec?.layers.filter(layer => ["text", "annotation"].includes(layer.kind)) ?? []);
+const selectedLayer = computed(() => editableLayers.value.find(layer => layer.id === selectedLayerId.value));
+const layerDraft = ref("");
+watch(selectedLayer, layer => { layerDraft.value = layer?.content ?? ""; });
 
 function shotLabel(shot: Project["shots"][number]) {
   return `镜头 ${reviewShots.value.indexOf(shot) + 1} · ${shot.startMs / 1000}–${shot.endMs / 1000} 秒`;
@@ -194,8 +264,10 @@ function shotLabel(shot: Project["shots"][number]) {
 function editSelectedShot() {
   const shot = selectedShot.value;
   const current = project.value;
-  if (!shot || !current) return;
-  appendShotDraft?.(`修改知识讲解的${shotLabel(shot)}（镜头 ID ${shot.id}，方案版本 ${current.proposalRevision}，节点 ${node.id}）。我的修改要求：`);
+  if (!shot || !current || busy.value || !canEditSelectedShot.value) return;
+  const location = reviewLocation.value;
+  const source = location ? `，来源版本 ${location.versionId}，成片第 ${location.frame} 帧${location.layerId ? `，图层 ${location.layerId}` : ""}` : "";
+  appendShotDraft?.(`修改知识讲解的${shotLabel(shot)}（镜头 ID ${shot.id}，方案版本 ${current.proposalRevision}，节点 ${node.id}${source}）。我的修改要求：`);
 }
 
 function presetFor(id: string) { return styles.value.find(item => item.id === id); }
@@ -209,7 +281,6 @@ function pickDirection(id: string) {
   if (project.value?.script.length) void draftShots();
 }
 
-const project = shallowRef<Project>();
 const scriptById = computed(() => new Map(project.value?.script.map(line => [line.id, line])));
 function directorLines(ids: string[]) {
   return ids.flatMap(id => {
@@ -240,7 +311,8 @@ const exporting = ref(false);
 const error = ref("");
 const workspaceDirectory = ref("");
 
-const busy = computed(() => directing.value || saving.value || drafting.value || sampling.value || rendering.value || exporting.value);
+const reviewing = ref(false);
+const busy = computed(() => directing.value || saving.value || drafting.value || sampling.value || rendering.value || exporting.value || reviewing.value);
 const confirmed = computed(() => !!project.value?.confirmedProposal && project.value.confirmedProposal === project.value.proposalRevision);
 const readyShots = computed(() => project.value?.shots.filter(shot => project.value!.renders.some(render => render.shotId === shot.id && render.status === "ready")) .map(shot => shot.id) ?? []);
 function shotStatus(id: string) {
@@ -266,7 +338,10 @@ const progressText = computed(() => {
 const filmText = computed(() => project.value?.export?.output ? "已导出" : "未导出");
 
 const previewUrl = files.useFileUrl(
-  computed(() => outputs.value.video?.dataType === "VIDEO" ? outputs.value.video.value : undefined),
+  computed(() => {
+    const output = outputs.value.video;
+    return output?.dataType === "VIDEO" && output.value.url ? output.value : undefined;
+  }),
   () => { ElMessage.error("知识讲解成片读取失败"); },
 );
 
@@ -277,7 +352,127 @@ const reviewPath = computed(() => {
 });
 const reviewUrl = files.useFileUrl(computed(() => reviewPath.value ? { url: reviewPath.value, mimeType: "video/mp4" } : undefined),
   () => { error.value = "样片读取失败"; });
-const displayUrl = computed(() => selectedShotId.value || showSample.value || !filmPath.value ? reviewUrl.value : previewUrl.value);
+const visualOptions = shallowRef<VisualOptions>();
+const gapShots = computed(() => reviewShots.value.filter(shot => shot.sceneSpec?.capabilityGap));
+const reviewedVersion = shallowRef<ReviewVersion>();
+const reviewLocation = shallowRef<{ versionId: string; shotId: string; frame: number; fps: number; layerId?: string }>();
+const previewPlayer = ref<HTMLVideoElement>();
+const canEditSelectedShot = computed(() => {
+  const shot = selectedShot.value;
+  if (!shot) return false;
+  const location = reviewLocation.value;
+  if (!location) return true;
+  const source = reviewedVersion.value?.renderPlan.video.find(scene => scene.sceneId === shot.id);
+  const target = project.value?.renderPlan?.video.find(scene => scene.sceneId === shot.id);
+  return !!source && source.sceneRevision === target?.sceneRevision;
+});
+const reviewVersions = computed(() => {
+  const sample = project.value?.sample.renderPlan?.versionId;
+  const film = project.value?.export.renderPlan?.versionId;
+  return [...(sample && sample !== film ? [{ id: sample, label: "读取样片审片" }] : []), ...(film ? [{ id: film, label: "读取成片审片" }] : [])];
+});
+const archiveUrl = files.useFileUrl(computed(() => {
+  const archive = reviewedVersion.value;
+  if (archive && reviewLocation.value?.versionId === archive.versionId) return { url: archive.output, mimeType: "video/mp4" };
+}), () => { error.value = "审片来源视频读取失败"; });
+const displayUrl = computed(() => reviewLocation.value ? archiveUrl.value : selectedShotId.value || showSample.value || !filmPath.value ? reviewUrl.value : previewUrl.value);
+
+async function loadVisualDirections(signal?: AbortSignal) {
+  const options = await request<VisualOptions>("visualDirections", {}, signal);
+  signal?.throwIfAborted();
+  visualOptions.value = options;
+  return options;
+}
+
+async function selectVisualDirection(styleId: string, proposalRevision: string, signal?: AbortSignal) {
+  if (busy.value) throw new Error("节点正在处理");
+  drafting.value = true;
+  try {
+    const draft = await request<{ style: unknown; shots: unknown[]; proposalRevision: string }>("draftShots", { visualDirector: true, styleId }, signal);
+    if (draft.proposalRevision !== proposalRevision) throw new Error("方案已更新，请重新查看视觉方案");
+    signal?.throwIfAborted();
+    const next = await request<Project & { invalidatedShotIds: string[] }>("save", { style: draft.style, shots: draft.shots, expectedProposalRevision: proposalRevision, stages: { shots: "draft" } }, signal);
+    applyProject(next);
+    visualOptions.value = undefined;
+    return { proposalRevision: next.proposalRevision, shotCount: next.shots.length, invalidatedShotIds: next.invalidatedShotIds,
+      gaps: next.shots.flatMap(shot => shot.sceneSpec?.capabilityGap ? [{ shotId: shot.id, ...shot.sceneSpec.capabilityGap }] : []) };
+  } finally { drafting.value = false; }
+}
+
+async function runProgramReview(versionId: string, signal?: AbortSignal) {
+  if (busy.value) throw new Error("节点正在处理");
+  reviewing.value = true;
+  try {
+    await request("review", { versionId }, signal);
+    return await loadReview(versionId, signal);
+  } finally { reviewing.value = false; }
+}
+
+nodeTools.register({
+  name: "readExplainerVisualDirections",
+  description: "读取并展示已选讲法的视觉候选，返回方案 ID 与当前方案版本。由用户明确选择方向。",
+  parameters: z.strictObject({}),
+  execute(_input, { signal }) { return loadVisualDirections(signal); },
+});
+nodeTools.register({
+  name: "selectExplainerVisualDirection",
+  description: "按用户明确选择的视觉候选 ID 和读回的方案版本保存分镜草稿，返回各镜能力缺口。请用户审阅后在画布确认方案。",
+  parameters: z.strictObject({ styleId: z.string().min(1).max(64), proposalRevision: z.string().regex(/^[a-f0-9]{64}$/) }),
+  execute({ styleId, proposalRevision }, { signal }) { return selectVisualDirection(styleId, proposalRevision, signal); },
+});
+nodeTools.register({
+  name: "readExplainerReview",
+  description: "按样片或成片的实际版本读取审片报告。只有用户明确要求程序检查时传 runProgramChecks；使用已有报告，避免覆盖 AI 建议。",
+  parameters: z.strictObject({ versionId: z.uuid(), runProgramChecks: z.boolean().optional() }),
+  async execute({ versionId, runProgramChecks }, { signal }) {
+    const archive = await loadReview(versionId, signal);
+    if (runProgramChecks && !archive.review) return runProgramReview(versionId, signal);
+    return archive;
+  },
+});
+nodeTools.register({
+  name: "locateExplainerReviewFinding",
+  description: "定位当前已读报告中的指定镜头与发现项。findingIndex 为该镜 findings 数组从 0 起的下标。",
+  parameters: z.strictObject({ versionId: z.uuid(), shotId: z.string().min(1).max(64), findingIndex: z.int().nonnegative() }),
+  async execute({ versionId, shotId, findingIndex }, { signal }) {
+    const archive = await loadReview(versionId, signal);
+    const finding = archive.review?.shots.find(shot => shot.sceneId === shotId)?.findings[findingIndex];
+    if (!finding) throw new Error("该审片发现项不存在");
+    return locateReviewFinding(shotId, finding);
+  },
+});
+
+async function loadReview(versionId: string, signal?: AbortSignal) {
+  const archive = await request<ReviewVersion>("getVersion", { versionId }, signal);
+  signal?.throwIfAborted();
+  if (archive.versionId !== versionId) throw new Error("审片来源版本不匹配");
+  reviewLocation.value = undefined;
+  reviewedVersion.value = archive;
+  return archive;
+}
+
+function locateReviewFinding(shotId: string, finding: Finding) {
+  const archive = reviewedVersion.value;
+  const scene = archive?.renderPlan.video.find(clip => clip.sceneId === shotId);
+  const frame = finding.frames[0];
+  if (!archive?.review || !scene || frame < scene.fromFrame || finding.frames[1] <= frame || finding.frames[1] > scene.toFrame) {
+    throw new Error("审片区间与来源镜头不匹配");
+  }
+  selectedShotId.value = shotId;
+  selectedLayerId.value = finding.layerId ?? "";
+  reviewLocation.value = { versionId: archive.versionId, shotId, frame, fps: archive.review.fps, layerId: finding.layerId };
+  seekReviewFrame();
+  return reviewLocation.value;
+}
+
+function seekReviewFrame() {
+  const player = previewPlayer.value;
+  const location = reviewLocation.value;
+  if (location && player?.readyState && archiveUrl.value && player.currentSrc === new URL(archiveUrl.value, document.baseURI).href) {
+    player.pause();
+    player.currentTime = location.frame / location.fps;
+  }
+}
 
 nodeTools.register({
   name: "showExplainerDirections",
@@ -338,37 +533,63 @@ nodeTools.register({
 
 nodeTools.register({
   name: "reviseExplainerShot",
-  description: "把用户的自然语言要求落实为指定科普镜头的画面说明、屏显文字或已有配方参数。只更新当前方案指定镜头。先读取工程及方案版本，保存后由用户在节点审阅新版方案并重新生成所选镜头的样片。",
+  description: "把用户的自然语言要求落实为指定科普镜头的画面说明、屏显文字、已有配方参数或指定 SceneSpec 文字图层（layerText）。只更新当前方案指定镜头。先读取工程及方案版本，保存后由用户在节点审阅新版方案并重新生成所选镜头的样片。",
   parameters: z.strictObject({
     shotId: z.string().min(1).max(64), proposalRevision: z.string().regex(/^[a-f0-9]{64}$/),
     sourceVersionId: z.uuid().optional(),
     visual: z.string().trim().min(1).max(1000).optional(), text: z.string().trim().max(500).optional(),
     data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+    layerText: z.strictObject({ layerId: z.string().min(1).max(64), content: z.string().max(1000) }).optional(),
   }),
-  async execute({ shotId, proposalRevision, sourceVersionId, ...changes }, { signal }) {
-    if (busy.value) throw new Error("节点正在处理");
-    if (!Object.keys(changes).length) throw new Error("没有镜头修改内容");
-    saving.value = true;
-    try {
-      const current = await request<Project>("get", {}, signal);
-      if (current.proposalRevision !== proposalRevision || !current.shots.some(shot => shot.id === shotId)) {
-        throw new Error("方案或镜头已变更，请重新读取后修改");
-      }
-      if (sourceVersionId) {
-        const archived = await request<{ renderPlan: NonNullable<Project["renderPlan"]> }>("getVersion", { versionId: sourceVersionId }, signal);
-        const source = archived.renderPlan.video.find(scene => scene.sceneId === shotId);
-        const target = current.renderPlan?.video.find(scene => scene.sceneId === shotId);
-        if (!source || source.sceneRevision !== target?.sceneRevision) throw new Error("归档镜头与当前方案已不同，请在画布重新选择要修改的镜头");
-      }
-      const shots = current.shots.map(shot => shot.id === shotId ? { ...shot, ...changes, ...(changes.data ? { data: { ...shot.data, ...changes.data } } : {}) } : shot);
-      const next = await request<Project & { invalidatedShotIds: string[] }>("save", { expectedProposalRevision: proposalRevision, shots }, signal);
-      applyProject(next);
-      selectedShotId.value = shotId;
-      showSample.value = false;
-      return { shotId, proposalRevision: next.proposalRevision, invalidatedShotIds: next.invalidatedShotIds };
-    } finally { saving.value = false; }
+  execute({ shotId, proposalRevision, sourceVersionId, ...changes }, { signal }) {
+    return reviseShot(shotId, proposalRevision, sourceVersionId, changes, signal);
   },
 });
+
+async function saveSelectedLayer() {
+  const shot = selectedShot.value, layer = selectedLayer.value, current = project.value;
+  if (!shot || !layer || !current || busy.value || !canEditSelectedShot.value) return;
+  const sourceVersionId = reviewLocation.value?.versionId;
+  const layerText = { layerId: layer.id, content: layerDraft.value };
+  await run("保存图层文字", () => reviseShot(shot.id, current.proposalRevision, sourceVersionId, { layerText }));
+}
+
+async function reviseShot(shotId: string, proposalRevision: string, sourceVersionId: string | undefined, changes: {
+  visual?: string; text?: string; data?: Project["shots"][number]["data"]; layerText?: { layerId: string; content: string };
+}, signal?: AbortSignal) {
+  if (busy.value) throw new Error("节点正在处理");
+  const { layerText, ...shotChanges } = changes;
+  if (!layerText && !Object.keys(shotChanges).length) throw new Error("没有镜头修改内容");
+  saving.value = true;
+  try {
+    const current = await request<Project>("get", {}, signal);
+    if (current.proposalRevision !== proposalRevision || !current.shots.some(shot => shot.id === shotId)) {
+      throw new Error("方案或镜头已变更，请重新读取后修改");
+    }
+    if (sourceVersionId) {
+      const archived = await request<{ renderPlan: NonNullable<Project["renderPlan"]> }>("getVersion", { versionId: sourceVersionId }, signal);
+      const source = archived.renderPlan.video.find(scene => scene.sceneId === shotId);
+      const target = current.renderPlan?.video.find(scene => scene.sceneId === shotId);
+      if (!source || source.sceneRevision !== target?.sceneRevision) throw new Error("归档镜头与当前方案已不同，请在画布重新选择要修改的镜头");
+    }
+    const shots = current.shots.map(shot => {
+      if (shot.id !== shotId) return shot;
+      const next = { ...shot, ...shotChanges, data: { ...shot.data, ...shotChanges.data } };
+      if (!layerText) return next;
+      const spec = shot.sceneSpec;
+      if (!spec?.layers.some(layer => layer.id === layerText.layerId && ["text", "annotation"].includes(layer.kind))) {
+        throw new Error("指定的文字图层不存在");
+      }
+      return { ...next, sceneSpec: { ...spec, layers: spec.layers.map(layer => layer.id === layerText.layerId ? { ...layer, content: layerText.content } : layer) } };
+    });
+    const next = await request<Project & { invalidatedShotIds: string[] }>("save", { expectedProposalRevision: proposalRevision, shots }, signal);
+    applyProject(next);
+    invalidatedShots.value = next.invalidatedShotIds;
+    selectedShotId.value = shotId;
+    showSample.value = false;
+    return { shotId, proposalRevision: next.proposalRevision, invalidatedShotIds: next.invalidatedShotIds };
+  } finally { saving.value = false; }
+}
 
 // 节点运行在宿主页面里，直接调宿主接口；响应是 { code, data, message } 包装。
 async function request<T>(path: string, data: object, signal?: AbortSignal): Promise<T> {
@@ -484,6 +705,8 @@ async function makeSample() {
     await request("sample", { shotIds: [shotId] });
     const next = await request<Project>("get", {});
     applyProject(next);
+    invalidatedShots.value = invalidatedShots.value.filter(id => id !== shotId);
+    reviewLocation.value = undefined;
     selectedShotId.value = "";
     showSample.value = true;
   });
