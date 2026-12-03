@@ -15,7 +15,8 @@ export const factCard = z.strictObject({
     unit: z.string().trim().max(40).optional(),
     condition: z.string().trim().max(300).optional(),
     sourceId: z.string().min(1).max(64),
-    status: z.enum(["verified", "unverified"]),
+    // 保留旧归档的 unverified。新增状态用于区分待查、带出处与有争议的数字。
+    status: z.enum(["verified", "attributed", "disputed", "pending", "unverified"]),
   })).max(20),
 });
 export type FactCard = z.infer<typeof factCard>;
