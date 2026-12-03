@@ -166,15 +166,7 @@ export async function renderLyricPreview(options: {
   sceneImage: (key: string, capture: () => Promise<Uint8Array>) => Promise<Uint8Array>;
 }) {
   const { executable, audio, output, durationMs, plan, style, treatment, signal } = options;
-<<<<<<< HEAD
   const { width, height, subtitles } = plan;
-  const { background, foreground, font, radius } = looks[style];
-  const align = ["center", "left", "right", "center"][treatment];
-  const markup = `<body style="margin:0;width:${width}px;height:${height}px;display:grid;place-items:center;background:${background};color:${foreground};font:700 100px ${font};text-align:${align}"><main style="box-sizing:border-box;width:80%;max-height:90%;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;border:8px solid;padding:96px;border-radius:${radius}px"></main></body>`;
-  let subtitleIndex = 0;
-=======
-  const { width, height, fps, durationFrames, subtitles } = plan;
-  const startMs = plan.audio[0].sourceInMs;
   const { background, font } = looks[style];
   // 先渲染默认版式，逐句再按 draw 切换该句的版式，避免整片共用一种构图。
   const shell = shells[style].replace("</style>", `${layoutCss(layoutFor(0, treatment))}</style>`);
@@ -188,7 +180,6 @@ export async function renderLyricPreview(options: {
     const cue = subtitles[index];
     return cue && cue.fromFrame <= frame ? { cue, index } : undefined;
   }
->>>>>>> 69b97e6 (feat(lyricMv): confirm before advancing and give each style its own motion)
   await executeSceneRender({
     executable, markup, output, signal,
     frameKey(frame) {
@@ -199,14 +190,6 @@ export async function renderLyricPreview(options: {
       const progress = Math.round(Math.min(1, Math.max(0, (frame - hit.cue.fromFrame) / span)) * 120) / 120;
       return [hit.cue.text, progress, hit.index].join("\u0000");
     },
-<<<<<<< HEAD
-    draw: (page, text) => page.evaluate(`void (document.querySelector('main').textContent = ${JSON.stringify(text)})`),
-    cache: (text, capture) => options.sceneImage(JSON.stringify([markup, text]), capture),
-    composition: { plan, resolveAsset: async path => {
-      if (path !== plan.audio[0]?.path) throw new Error("歌词 MV 音轨素材不匹配");
-      return audio;
-    }, musicDurationMs: durationMs },
-=======
     draw: (page, key) => {
       const parts = String(key).split("\u0000");
       const [text, progress, index] = parts;
@@ -214,10 +197,10 @@ export async function renderLyricPreview(options: {
       const css = layoutCss(layout).replace(/\\/g, "\\\\").replace(/`/g, "\\`");
       return page.evaluate(`window.setText(${JSON.stringify(text ?? "")}); window.renderAt(${Number(progress ?? 0)}); window.applyLayout(${JSON.stringify(css)}); true`);
     },
-    cache: (key, capture) => options.sceneImage(JSON.stringify([style, treatment, key]), capture),
-    audioInputs: ["-protocol_whitelist", "file", "-ss", String(startMs / 1000), "-i", audio],
-    outputArgs: ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "veryfast", "-threads", "3",
-      "-pix_fmt", "yuv420p", "-c:a", "aac", "-af", `atrim=duration=${durationMs / 1000}`, "-t", String(durationFrames / fps)],
->>>>>>> 69b97e6 (feat(lyricMv): confirm before advancing and give each style its own motion)
+    cache: (key, capture) => options.sceneImage(JSON.stringify([markup, key]), capture),
+    composition: { plan, resolveAsset: async path => {
+      if (path !== plan.audio[0]?.path) throw new Error("歌词 MV 音轨素材不匹配");
+      return audio;
+    }, musicDurationMs: durationMs },
   });
 }
