@@ -36,6 +36,7 @@ export function shotDependencies(document: WorkflowDocument, shot: Shot) {
 export function shotRevision(document: WorkflowDocument, shot: Shot) {
   return createHash("sha256").update(JSON.stringify([
     document.plan?.ratio, document.style, shot, shotDependencies(document, shot),
+    ...(shot.sceneSpec?.cues.some(cue => cue.snapTo) && document.plan?.bpm !== undefined ? [document.plan.bpm] : []),
   ])).digest("hex");
 }
 
@@ -68,6 +69,7 @@ export function buildShotPlan(document: WorkflowDocument, versionId: string, ent
   const portrait = document.plan.ratio === "9:16";
   return renderPlanSchema.parse({ schemaVersion: 1, versionId, source: "filmWorkflow", fps: renderFrameRate,
     width: portrait ? 1080 : 1920, height: portrait ? 1920 : 1080,
+    tempoMap: document.plan.bpm === undefined ? undefined : [{ fromMs: 0, bpm: document.plan.bpm }],
     durationFrames: frameAt(packed ? cursor : Math.max(document.plan.durationMs, ...entries.map(({ shot }) => shot.endMs))),
     video, subtitles, audio, output: { container: "mp4", videoCodec: "h264", audioCodec: "aac" } });
 }

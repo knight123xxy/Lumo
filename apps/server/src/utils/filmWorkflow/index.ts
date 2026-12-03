@@ -8,10 +8,12 @@ import { resolveWorkspace } from "@/utils/workspace";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
+import { assertSceneCapabilities, compileVisualDirection, visualOptions } from "./visualDirector";
 import { renderShot } from "./render";
 import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
 import { executeRenderPlan } from "./renderExecution";
-import { readFilmVersion, saveFilmVersion } from "./version";
+import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
+import { reviewRenderPlan } from "./review";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
 import { directorInput, draftContentDirections, validateSavedContentScript } from "./contentDirector";
@@ -86,6 +88,7 @@ export async function confirmProposal(req: Request, res: Response) {
     }
     try {
       validateShots(current.shots, current.plan.durationMs, true);
+      assertSceneCapabilities(current.shots, current.style);
       if (current.contentPlan?.segments) validateSavedContentScript(current);
       else assertNarrationGrounding(current.script, current.facts, current.sources);
       const lines = new Set(current.script.map(line => line.id));
@@ -285,15 +288,24 @@ export function buildShotDraft(script: ScriptLine[], style: StyleSheet, totalMs:
   });
 }
 
+export async function listVisualDirections(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory } = z.strictObject({ directory: directoryField }).parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = (await readDocument(workspace)) ?? emptyWorkflow();
+  res.set("Cache-Control", "no-store").json(success({ ...visualOptions(document), proposalRevision: proposalRevision(document) }));
+}
+
 export const draftShotsFields = {
   directory: directoryField,
   styleId: z.string().trim().min(1).max(64),
+  visualDirector: z.boolean().optional(),
 };
 const draftShotsSchema = z.strictObject(draftShotsFields);
 
 export async function draftShots(req: Request, res: Response) {
   assertAppRequest(req);
-  const { directory, styleId } = draftShotsSchema.parse(req.body);
+  const { directory, styleId, visualDirector } = draftShotsSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = (await readDocument(workspace)) ?? emptyWorkflow();
   if (!document.plan) throw Object.assign(new Error("请先确认题目与时长"), { status: 409 });
@@ -304,6 +316,12 @@ export async function draftShots(req: Request, res: Response) {
     } catch (cause) {
       throw Object.assign(new Error(cause instanceof Error ? cause.message : "内容脚本无效", { cause }), { status: 422 });
     }
+  }
+  if (visualDirector) {
+    const draft = compileVisualDirection(document, styleId);
+    validateShots(draft.shots, document.plan.durationMs, true);
+    res.set("Cache-Control", "no-store").json(success({ ...draft, proposalRevision: proposalRevision(document) }));
+    return;
   }
   const preset = stylePresets.find(item => item.id === styleId);
   if (!preset) throw Object.assign(new Error("风格参考不存在"), { status: 404 });
@@ -658,6 +676,37 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
   }
 }
 
+export const reviewFields = {
+  directory: directoryField,
+  versionId: z.uuid(),
+  judgement: z.boolean().optional(),
+  providerId: z.string().trim().min(1).max(128).optional(),
+  modelId: z.string().trim().min(1).max(128).optional(),
+};
+const reviewSchema = z.strictObject(reviewFields);
+
+export async function review(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = reviewSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  const version = await readFilmVersion(workspace, input.versionId);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
+    const review = await reviewRenderPlan(workspace, version.renderPlan, version.output, signal, {
+      document: { ...version, facts: version.facts ?? [] },
+      judgement: input.judgement ? { providerId: input.providerId, modelId: input.modelId, transport: res.locals.agentTextTransport } : undefined,
+    });
+    signal.throwIfAborted();
+    await saveVersionReview(workspace, review);
+    res.set("Cache-Control", "no-store").json(success({ review }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
 export async function readContentResearch(workspace: string) {
   const { plan, brief, contentPlan, sources, facts } = (await readDocument(workspace)) ?? emptyWorkflow();
   return { plan, brief, contentPlan, sources, facts };
@@ -739,7 +788,9 @@ export async function getVersion(req: Request, res: Response) {
   assertAppRequest(req);
   const { directory, versionId } = getVersionSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
-  res.set("Cache-Control", "no-store").json(success(await readFilmVersion(workspace, versionId)));
+  const version = await readFilmVersion(workspace, versionId);
+  const review = await readVersionReview(workspace, versionId);
+  res.set("Cache-Control", "no-store").json(success({ ...version, ...(review ? { review } : {}) }));
 }
 
 export const confirmSampleFields = { directory: directoryField, output: z.string().min(1).max(1024) };

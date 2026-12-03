@@ -46,7 +46,8 @@ export async function withChrome<T>(options: ChromeOptions, run: (page: ChromePa
   const profile = await mkdtemp(join(process.env.TMPDIR || "/tmp", "lumo-chrome-"));
   const timeout = options.timeout ?? 20000;
   const chrome = spawn(executable, [
-    "--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio", "--no-first-run", "--no-default-browser-check",
+    // ACT: 容器与 CI 常以 root 或受限沙箱运行，headless Chrome 需要 --no-sandbox 才能起渲染进程。
+    "--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--hide-scrollbars", "--mute-audio", "--no-first-run", "--no-default-browser-check",
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--force-device-scale-factor=1",
     `--window-size=${options.width},${options.height}`, "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
   ], { stdio: "ignore" });
