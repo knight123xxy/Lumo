@@ -64,7 +64,7 @@ export function buildComponentMarkup(spec: SceneSpec, options: { width: number; 
     const content = layer.graphic ? backdrop ? "" : graphicMarkup(layer.graphic) : text ? `<span class="layerText">${escapeHtml(layer.content)}</span>` : "";
     return `<div class="layer layer-${layer.kind}" data-layer="${escapeHtml(layer.id)}" style="${box};${style}">${content}</div>`;
   }).join("");
-  const reveal = cuesOf(cueList, "textIn", "textOut");
+  const reveal = visibilityCues(cueList);
   // 先在服务端序列化并转义，避免把 .replace 作用到对象字面量上。
   const specJson = JSON.stringify({ componentId: spec.componentId, duration, cues: cueList, layers: spec.layers, tracks: spec.tracks, reveal })
     .replace(/</g, "\\u003c");
@@ -123,12 +123,12 @@ window.renderAt=ms=>{
     const cues=spec.cues.filter(c=>c.type==='beat'||c.type==='hit');
     dots.innerHTML=cues.map((c,i)=>'<div class="dot'+(at>=c.atMs?' on':'')+'" style="left:calc('+(i/Math.max(1,cues.length-1)*88+6)+'%)"></div>').join('');
   }
-  for(const item of spec.reveal){
-    const node=document.querySelector('[data-layer="'+CSS.escape(item.layerId)+'"]');
+  for(const [layerId, cues] of spec.reveal){
+    const node=document.querySelector('[data-layer="'+CSS.escape(layerId)+'"]');
     if(!node)continue;
-    if(at<item.inMs){node.style.visibility='hidden';}
-    else if(item.outMs!==null&&at>=item.outMs){node.style.visibility='hidden';}
-    else node.style.visibility='visible';
+    let visible=cues[0].visible===false;
+    for(const cue of cues){if(cue.atMs>at)break;visible=cue.visible;}
+    node.style.visibility=visible?'visible':'hidden';
   }
 };
 window.renderAt(0);
@@ -181,11 +181,15 @@ function graphicMarkup(graphic: NonNullable<SceneSpec["layers"][number]["graphic
   return `${openSvg}<path d="${lines}" fill="none" stroke="${stroke}" stroke-width="${Math.max(strokeWidth, 1)}"/></svg>`;
 }
 
-function cuesOf(cues: SceneSpec["cues"], inType: string, outType: string) {
-  return cues.filter(cue => cue.type === inType || cue.type === outType).map(cue => ({
-    layerId: cue.label ?? "", inMs: cue.type === inType ? cue.atMs : 0,
-    outMs: cue.type === outType ? cue.atMs : null,
-  }));
+function visibilityCues(cues: SceneSpec["cues"]) {
+  const byLayer = new Map<string, { atMs: number; visible: boolean }[]>();
+  for (const cue of cues) {
+    if (!cue.label || (cue.type !== "textIn" && cue.type !== "textOut")) continue;
+    const events = byLayer.get(cue.label) ?? [];
+    events.push({ atMs: cue.atMs, visible: cue.type === "textIn" });
+    byLayer.set(cue.label, events);
+  }
+  return [...byLayer].map(([layerId, events]) => [layerId, events.sort((a, b) => a.atMs - b.atMs)] as const);
 }
 
 function escapeHtml(value: string) {
