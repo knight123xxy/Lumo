@@ -39,7 +39,7 @@
           <div class="section">
             <span class="sectionTitle">时长</span>
             <el-input-number v-model="durationSeconds" :min="15" :max="180" :step="5" :disabled="busy" size="small" />
-            <el-button size="small" type="primary" :loading="saving" :disabled="busy || !project?.plan" @click="savePlan">保存时长</el-button>
+            <el-button size="small" type="primary" :loading="saving" :disabled="busy || (!project?.plan && !directorTopic.trim())" @click="savePlan">保存时长</el-button>
           </div>
           <div class="section">
             <span class="sectionTitle">风格</span>
@@ -406,7 +406,7 @@ async function savePlan() {
   await run("保存方案", async () => {
     const current = project.value;
     const plan = {
-      title: title.value.trim() || current?.plan?.title || "未命名讲解",
+      title: title.value.trim() || current?.plan?.title || directorTopic.value.trim().slice(0, 300) || "未命名讲解",
       angle: current?.plan?.angle ?? "用一组可核验的数据讲清一个具体问题",
       audience: current?.plan?.audience ?? "好奇的普通人",
       durationMs: durationSeconds.value * 1000,
