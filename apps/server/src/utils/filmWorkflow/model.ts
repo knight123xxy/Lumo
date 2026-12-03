@@ -38,6 +38,82 @@ export const scriptLine = z.strictObject({
 });
 export type ScriptLine = z.infer<typeof scriptLine>;
 
+// 场景规格：一个镜头一份，随工程保存并参与局部更新。四个字段组各管一件事。
+// ACT: 全部为可选字段，旧工程没有 sceneSpec 时继续走原 recipe 渲染路径。
+const layerKind = z.enum(["background", "subject", "text", "annotation", "foreground"]);
+export const sceneLayer = z.strictObject({
+  id: z.string().min(1).max(64),
+  kind: layerKind,
+  // 文本或组件内绘制单元的键；不写绝对路径与字体文件路径。
+  content: z.string().max(1000),
+  graphic: z.strictObject({
+    type: z.enum(["rect", "circle", "path", "polyline", "grid"]),
+    fill: z.union([z.string().regex(/^#[\da-f]{6}$/i), z.literal("none")]).optional(),
+    stroke: z.string().regex(/^#[\da-f]{6}$/i).optional(),
+    strokeWidth: z.number().min(0).max(64).optional(),
+    radius: z.number().min(0).max(1).optional(),
+    points: z.array(z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).max(80).optional(),
+    columns: z.number().int().min(1).max(24).optional(),
+    rows: z.number().int().min(1).max(24).optional(),
+    gradient: z.strictObject({
+      type: z.enum(["linear", "radial"]),
+      from: z.string().regex(/^#[\da-f]{6}$/i),
+      to: z.string().regex(/^#[\da-f]{6}$/i),
+      angle: z.number().min(0).max(360).optional(),
+    }).optional(),
+    texture: z.enum(["none", "grid", "dots"]).optional(),
+  }).refine(graphic => !["path", "polyline"].includes(graphic.type) || (graphic.points?.length ?? 0) >= 2, {
+    path: ["points"], message: "图形路径至少需要两个点",
+  }).optional(),
+  box: z.strictObject({
+    x: z.number().min(0).max(1), y: z.number().min(0).max(1),
+    width: z.number().positive().max(1), height: z.number().positive().max(1),
+  }),
+});
+export type SceneLayer = z.infer<typeof sceneLayer>;
+
+export const sceneKeyframe = z.strictObject({
+  atMs: z.number().int().nonnegative(),
+  props: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
+  easing: z.enum(["linear", "ease-in", "ease-out", "ease-in-out", "spring"]).optional(),
+});
+export const sceneTrack = z.strictObject({
+  layerId: z.string().min(1).max(64),
+  keyframes: z.array(sceneKeyframe).min(1).max(60),
+});
+export type SceneTrack = z.infer<typeof sceneTrack>;
+
+export const sceneCue = z.strictObject({
+  type: z.enum(["beat", "hit", "chapter", "textIn", "textOut"]),
+  atMs: z.number().int().nonnegative(),
+  // 对齐到全片节拍网格的重拍或半拍。
+  snapTo: z.enum(["bar", "beat", "halfBeat"]).optional(),
+  label: z.string().trim().max(120).optional(),
+});
+export type SceneCue = z.infer<typeof sceneCue>;
+
+const capabilityGap = z.strictObject({
+  wanted: z.string().trim().min(1).max(300),
+  available: z.string().trim().min(1).max(300),
+  fallback: z.string().trim().min(1).max(500),
+});
+
+export const sceneSpec = z.strictObject({
+  sceneId: z.string().min(1).max(64),
+  componentId: z.string().min(1).max(80),
+  componentVersion: z.number().int().positive(),
+  startMs: z.number().int().nonnegative(),
+  endMs: z.number().int().positive(),
+  // 这一镜要让观众知道什么，来自内容导演的信息目标。
+  intent: z.string().trim().max(500).optional(),
+  styleAnchorId: z.string().min(1).max(64).optional(),
+  capabilityGap: capabilityGap.optional(),
+  layers: z.array(sceneLayer).min(1).max(12),
+  tracks: z.array(sceneTrack).max(30).default([]),
+  cues: z.array(sceneCue).max(30).default([]),
+});
+export type SceneSpec = z.infer<typeof sceneSpec>;
+
 export const shot = z.strictObject({
   id: z.string().min(1).max(64),
   lineIds: z.array(z.string().min(1).max(64)).min(1).max(6),
@@ -48,6 +124,8 @@ export const shot = z.strictObject({
   recipe: z.string().min(1).max(80),
   data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   text: z.string().trim().max(500).optional(),
+  // 视觉导演产出的场景规格；旧工程缺省时按 recipe 渲染。
+  sceneSpec: sceneSpec.optional(),
   sound: z.strictObject({
     cue: z.string().trim().max(300).optional(),
     path: z.string().min(1).max(1024).optional(),
@@ -75,6 +153,7 @@ export const filmPlan = z.strictObject({
   angle: z.string().trim().min(1).max(500),
   audience: z.string().trim().min(1).max(200),
   durationMs: z.number().int().min(15_000).max(180_000),
+  bpm: z.number().min(30).max(300).optional(),
   ratio: z.enum(["16:9", "9:16"]),
 });
 export type FilmPlan = z.infer<typeof filmPlan>;
