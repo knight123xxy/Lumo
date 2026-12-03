@@ -57,8 +57,10 @@ function assertCurrentDocument(current: WorkflowDocument | null, source: Workflo
   }
 }
 
-function proposalRevision({ plan, sources, facts, script, style, shots }: WorkflowDocument) {
-  return createHash("sha256").update(JSON.stringify({ plan, sources, facts, script, style, shots })).digest("hex");
+function proposalRevision({ plan, sources, facts, script, style, shots, contentPlan }: WorkflowDocument) {
+  // 保留旧工程的确认指纹。选案后已进入脚本阶段的内容方案也参与确认。
+  const selectedContent = contentPlan?.segments ? contentPlan : undefined;
+  return createHash("sha256").update(JSON.stringify({ plan, sources, facts, script, style, shots, contentPlan: selectedContent })).digest("hex");
 }
 
 function describeProposal(document: WorkflowDocument) {
