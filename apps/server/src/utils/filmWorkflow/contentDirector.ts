@@ -126,19 +126,32 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
       return context;
     });
     let raw = "";
+    const retryFallback = () => ({ status: "unstructured" as const, raw, message: "模型重试失败，可查看首次未结构化的原文" });
     let repair = "";
     for (let attempt = 0; attempt < 2; attempt++) {
       signal.throwIfAborted();
       const messageCount = session.messages.length;
-      await session.prompt(attempt === 0 ? prompt : `上次输出校验失败。请返回完整且符合要求的 JSON。${repair}`, { expandPromptTemplates: false });
+      try {
+        await session.prompt(attempt === 0 ? prompt : `上次输出校验失败。请返回完整且符合要求的 JSON。${repair}`, { expandPromptTemplates: false });
+      } catch (cause) {
+        signal.throwIfAborted();
+        if (attempt > 0 && raw.trim()) {
+          return retryFallback();
+        }
+        throw cause;
+      }
       signal.throwIfAborted();
       const reply = session.messages.slice(messageCount).findLast(message => message.role === "assistant");
       if (!reply || reply.role !== "assistant" || reply.stopReason === "error" || reply.stopReason === "aborted") {
+        if (attempt > 0 && raw.trim()) {
+          return retryFallback();
+        }
         throw Object.assign(new Error(reply?.errorMessage || "内容导演未返回结果"), { status: 502 });
       }
-      raw = reply.content.filter(part => part.type === "text").map(part => part.text).join("\n");
+      const text = reply.content.filter(part => part.type === "text").map(part => part.text).join("\n");
+      if (text.trim()) raw = text;
       let json: unknown;
-      try { json = JSON.parse(raw.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1")); } catch { repair = "输出不是有效 JSON。"; continue; }
+      try { json = JSON.parse(text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1")); } catch { repair = "输出不是有效 JSON。"; continue; }
       if (selected && savedPlan && previous) {
         const draft = scriptDraft.safeParse(json);
         if (!draft.success || reply.stopReason === "length") {
