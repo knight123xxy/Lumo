@@ -17,6 +17,10 @@
 - `POST /api/filmWorkflow/review`：输入 `directory`、`versionId`，需要 AI 时再传 `judgement: true` 和已授权路由的 `providerId`、`modelId`。通过 `getVersion` 读回同版本的 `review`。每项程序检查保留证据和状态，不能验证时不标通过。参见[隔离合并快照报告](<../../jointHttp308.Edt9RB/workspaces/suez/filmWorkflow/review-39f29794-09f2-41db-9728-68cbc711f3d5.json>)。
 - 节拍成片证据：[96 BPM](<../../tempoAv308.Cw1YEp/bpm96.mp4>) 与 [120 BPM](<../../tempoAv308.Cw1YEp/bpm120.mp4>) 的显字和音效分别同落第 57、60 帧。程序轨另用明确画面切换验证了 [0 帧通过](<../../hitReview308.5gPKc1/report57.json>) 和 [5 帧偏差](<../../hitReview308.5gPKc1/report62.json>)。
 
+## 工作台参考帧
+
+两种方案的参考图均从已解码样片的镜内第 90 帧提取，分辨率为 1920 × 1080。[蓝图参考帧](<../../visualRefs308.SWhDPK/blueprint.png>) · [剪纸参考帧](<../../visualRefs308.SWhDPK/paper-cut.png>)
+
 ## 仍待验收
 
 B3 已用真实成片和受控回包验证抽帧、建议定位、越界重试与按版本归档；缺少模型凭据时返回 `unverified`。**真实视觉模型的成功回包尚未取得**。下一次验收在已有授权且支持 JPEG 输入的路由上，针对苏伊士版本请求 AI 审片；核对返回 `judgement.status: completed`，如有建议，检查抽样帧证据与镜头、半开帧段匹配，并读回相同报告。B5、桌面自然语言改镜及同包联合验收单独记录，不用服务端回执替代。
