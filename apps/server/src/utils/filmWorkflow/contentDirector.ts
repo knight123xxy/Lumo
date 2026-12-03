@@ -126,8 +126,16 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
       return context;
     });
     let raw = "";
-    const retryFallback = () => ({ status: "unstructured" as const, raw, message: "模型重试失败，可查看首次未结构化的原文" });
     let repair = "";
+    const fallback = (retryFailed = false) => ({
+      status: "unstructured" as const,
+      raw,
+      attempts: 2,
+      validationError: repair,
+      message: retryFailed ? "模型重试失败，已保留首次返回的原文。" : raw.trim()
+        ? "模型重试后仍未通过结构化校验，可查看原文。"
+        : "模型重试后仍未返回可读正文。",
+    });
     for (let attempt = 0; attempt < 2; attempt++) {
       signal.throwIfAborted();
       const messageCount = session.messages.length;
@@ -136,7 +144,7 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
       } catch (cause) {
         signal.throwIfAborted();
         if (attempt > 0 && raw.trim()) {
-          return retryFallback();
+          return fallback(true);
         }
         throw cause;
       }
@@ -144,7 +152,7 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
       const reply = session.messages.slice(messageCount).findLast(message => message.role === "assistant");
       if (!reply || reply.role !== "assistant" || reply.stopReason === "error" || reply.stopReason === "aborted") {
         if (attempt > 0 && raw.trim()) {
-          return retryFallback();
+          return fallback(true);
         }
         throw Object.assign(new Error(reply?.errorMessage || "内容导演未返回结果"), { status: 502 });
       }
@@ -178,7 +186,7 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
       return { status: "structured" as const, brief: creativeBrief.parse({ topic: input.topic, userSpec: input.userSpec,
         audience, goal, references: previous?.references ?? [], inferredFields: [audience.inferred && "audience", goal.inferred && "goal"].filter(Boolean) }), contentPlan: parsed.data.contentPlan };
     }
-    return { status: "unstructured" as const, raw, message: "模型输出未通过结构化校验，可查看原文" };
+    return fallback();
   } finally {
     signal.removeEventListener("abort", abort);
     session.dispose();

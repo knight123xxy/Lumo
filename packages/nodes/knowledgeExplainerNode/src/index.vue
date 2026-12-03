@@ -81,7 +81,8 @@
           </template>
           <template v-if="directorFallback">
             <p role="status">{{ directorFallback.message }}</p>
-            <pre>{{ directorFallback.raw }}</pre>
+            <p v-if="directorFallback.validationError">{{ directorFallback.validationError }}</p>
+            <pre v-if="directorFallback.raw">{{ directorFallback.raw }}</pre>
           </template>
         </details>
         <div class="section">
@@ -224,7 +225,8 @@ const directorModelId = ref("deepseek-v4.1-flash");
 const directorTopic = ref("");
 const directorRequirements = ref("");
 const directing = ref(false);
-const directorFallback = shallowRef<{ message: string; raw: string }>();
+type DirectorFallback = { status: "unstructured"; message: string; raw: string; validationError?: string };
+const directorFallback = shallowRef<DirectorFallback>();
 const directorUserSpec = computed(() => directorRequirements.value.split(/\r?\n/).filter(line => line.trim()));
 const directorInputsMatch = computed(() => {
   const brief = project.value?.brief;
@@ -439,7 +441,7 @@ async function draftContent(selectedDirectionId?: string) {
   directorFallback.value = undefined;
   try {
     await run("内容导演正在生成", async () => {
-      const result = await request<{ status: "structured" } | { status: "unstructured"; message: string; raw: string }>("draftContent", {
+      const result = await request<{ status: "structured" } | DirectorFallback>("draftContent", {
         topic: directorTopic.value,
         userSpec: directorUserSpec.value,
         modelId: directorModelId.value,
