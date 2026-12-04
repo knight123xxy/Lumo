@@ -11,7 +11,7 @@ import { getRuntimePlatform } from "@/lib/platform";
 import initializePlugins from "@/utils/plugins/initialize";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
-import { ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
+import { ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, minimaxAudioProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
 
 export async function createApp({
   webRoot,
@@ -67,6 +67,11 @@ export async function createApp({
   if (!(await lstat(siliconflowAudioProviderPath).catch(() => null))) {
     await mkdir(providerDirectory, { recursive: true });
     await writeAtomicSync(siliconflowAudioProviderPath, siliconflowAudioProviderSource);
+  }
+  const minimaxAudioProviderPath = resolve(providerDirectory, "minimaxAudio.ts");
+  if (!(await lstat(minimaxAudioProviderPath).catch(() => null))) {
+    await mkdir(providerDirectory, { recursive: true });
+    await writeAtomicSync(minimaxAudioProviderPath, minimaxAudioProviderSource);
   }
   // ACT: AI 文本系统（对话/Agent）读 settings.customProviders，不读 media providers 目录；预置算力汇文本供应商让文本模型开箱可用。
   const textProviders = Array.isArray(conf.get("settings", {}).customProviders)
