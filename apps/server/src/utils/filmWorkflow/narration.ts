@@ -29,6 +29,14 @@ export type VoiceScriptLineResult = {
   lineId: string; path?: string; durationMs?: number; cached: boolean; attempts: number; error?: string;
 };
 
+// ACT: 上游超时要给用户可读原因，不直接透出 AbortSignal 的英文原文。
+function lineFailure(cause: unknown) {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  const name = cause instanceof Error ? cause.name : "";
+  if (name === "TimeoutError" || /timed out|aborted/i.test(message)) return `单句合成超过 ${lineTimeoutMs / 1000} 秒上限`;
+  return message;
+}
+
 async function probeAudioMs(ffprobe: string, path: string, signal: AbortSignal) {
   const { stdout } = await execute(ffprobe, ["-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0",
     "-show_entries", "stream=duration:format=duration", "-of", "json", path], { signal, windowsHide: true, timeout: 15_000 });
@@ -99,7 +107,7 @@ export async function synthesizeVoiceScript(workspace: string, raw: unknown, sig
         break;
       } catch (cause) {
         signal.throwIfAborted();
-        failure = cause instanceof Error ? cause.message : String(cause);
+        failure = lineFailure(cause);
       }
     }
     results.push(done
