@@ -331,12 +331,6 @@ export async function draftShots(req: Request, res: Response) {
       throw Object.assign(new Error(cause instanceof Error ? cause.message : "内容脚本无效", { cause }), { status: 422 });
     }
   }
-  if (document.contentPlan?.segments?.length) {
-    const missingPoints = document.contentPlan.segments.filter(segment => !segment.point?.trim()).map(segment => segment.id);
-    if (missingPoints.length) {
-      throw Object.assign(new Error(`分段 ${missingPoints.join("、")} 缺一句看点，补齐后才能出分镜`), { status: 422 });
-    }
-  }
   if (visualDirector) {
     const draft = compileVisualDirection(document, styleId);
     validateShots(draft.shots, document.plan.durationMs, true);
