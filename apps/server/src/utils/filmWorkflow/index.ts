@@ -16,6 +16,7 @@ import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
 import { reviewRenderPlan } from "./review";
 import { previewVoices, quoteVoiceScript, synthesizeVoiceScript, voiceScriptInput } from "./narration";
+import { renderShotCard, shotCardFields, shotCardRunnerStatus } from "./shotCardRunner";
 import { readGlobalVoice, readVoiceSettings as readVoiceSettingsFile, resolveVoice, saveGlobalVoice, saveVoiceSettings as saveVoiceSettingsFile, voiceSettings } from "./voiceSettings";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
@@ -640,6 +641,32 @@ export async function readVoiceScriptQuote(req: Request, res: Response) {
   const { directory, ...input } = voiceScriptSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   res.set("Cache-Control", "no-store").json(success(await quoteVoiceScript(workspace, await applyVoiceSettings(workspace, input))));
+}
+
+export const shotCardRunnerFields = shotCardFields;
+const shotCardSchema = z.strictObject(shotCardFields);
+
+/** 用外部 Remotion 工程渲染镜头卡；产物落到工作区，供时间线直接入轨。 */
+export async function renderShotCardCard(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = shotCardSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(660_000)]);
+    const card = await renderShotCard(workspace, input, signal);
+    signal.throwIfAborted();
+    res.set("Cache-Control", "no-store").json(success(card));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+export async function readShotCardRunner(req: Request, res: Response) {
+  assertAppRequest(req);
+  res.set("Cache-Control", "no-store").json(success(await shotCardRunnerStatus()));
 }
 
 export const sampleFields = {
