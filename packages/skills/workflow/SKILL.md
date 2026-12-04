@@ -26,6 +26,12 @@ metadata:
 
 使用 `draftContentDirections` 保存候选讲法并展示给用户。选案后沿用原主题、硬性要求和指定模型，传入用户明确选中的 `selectedDirectionId`，按工程中保存的时长及资料卡生成脚本。若生成工具返回未结构化原文，展示原文和提示，保留现有工程。
 
+### 科普视觉导演与制作审片
+
+逐句脚本保存后，在当前知识讲解节点调用 `readExplainerVisualDirections`。用真实返回的候选和方案版本向用户展示方向，等用户明确选定，再调用 `selectExplainerVisualDirection`。报告各镜的能力缺口及替代方案，请用户在节点确认方案后生成样片。
+
+用 `readExplainerProject` 读取真实样片或成片版本，调用 `readExplainerReview` 读取该版本的审片报告。只有用户明确要求程序检查时传 `runProgramChecks`。区分程序结果、未能验证和 AI 建议。用 `locateExplainerReviewFinding` 按版本、镜头和发现项定位来源画面。用户明确要求修改时，先读当前方案与来源版本，再用 `reviseExplainerShot` 提交指定镜头的改动。修改实际文字图层时传 `layerText`（图层 ID 和新文字）。保存后报告实际失效的镜头，请用户确认新版并重新预览。
+
 ### Product Promo 同款
 
 用户要用当前项目的录屏和文案制作产品宣传动效时，先用 `listMarketCases` 查找 Product Promo，再用 `openProductPromo` 打开当前画布的源工程。用 `runProductPromo` 的 `get` 读取已保存内容与状态。查找项目中真正存在的素材，按文案和操作录屏、结果录屏两个槽位更新；槽位不明确时询问。先调用 `preview` 并让用户审核小样，用户确认后调用 `export`。获得实际 MP4 路径后，再调用 `sendProductPromoToTimeline` 送入当前项目剪辑。按各步骤的工具结果报告项目入口、小样或成片路径，已取消或失败时保留工程，并说明具体卡点。
