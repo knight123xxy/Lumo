@@ -11,7 +11,7 @@ export type ChromePage = {
   screenshot(format: "jpeg" | "png", quality?: number): Promise<Uint8Array>;
 };
 
-export type ChromeOptions = { width: number; height: number; executable?: string; timeout?: number; webgl?: boolean };
+export type ChromeOptions = { width: number; height: number; executable?: string; timeout?: number; webgl?: boolean; transparent?: boolean };
 
 const platformChrome = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -98,6 +98,8 @@ export async function withChrome<T>(options: ChromeOptions, run: (page: ChromePa
     await send("Page.enable");
     await send("Runtime.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: options.width, height: options.height, deviceScaleFactor: 1, mobile: false });
+    // ACT: 叠加类动效要透明通道，用 CDP 覆盖默认背景色（启动参数在部分 Chrome 版本会让页面不可用）。
+    if (options.transparent) await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
 
     const page: ChromePage = {
       async navigate(url) {

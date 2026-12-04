@@ -1,4 +1,8 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { raceWithAbortSignal } from "@earendil-works/pi-ai/utils/abort";
 import { executeSceneRender } from "../renderExecution";
+import { withChrome } from "@/utils/showcase/chrome";
 import type { ChromePage } from "@/utils/showcase/chrome";
 import type { RenderPlan } from "../renderPlan";
 import { gsapScript } from "./gsap";
@@ -135,5 +139,41 @@ export async function renderTransitionBlock(options: {
     draw: (page, frame) => drawTransitionFrame(page, id, frame / 30),
     composition: { plan, resolveAsset: async () => { throw new Error("转场块不引用外部素材"); } },
     webgl: true,
+  });
+}
+
+/** 叠加类块（光斑、闪白等）需要透明通道，渲染成 ProRes 4444 素材供合成。 */
+export async function renderOverlayBlock(options: {
+  id: TransitionBlockId; executable: string; output: string; signal: AbortSignal;
+  width?: number; height?: number;
+}) {
+  const { id, executable, output, signal } = options;
+  const width = options.width ?? 1920;
+  const height = options.height ?? 1080;
+  const frames = Math.round(transitionBlockSeconds(id) * 30);
+  const markup = buildTransitionBlockMarkup(id, { width, height });
+  await withChrome({ width, height, webgl: true, transparent: true }, async page => {
+    await raceWithAbortSignal(page.navigate(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`), signal);
+    await raceWithAbortSignal(page.evaluate("document.fonts.ready.then(() => true)"), signal);
+    const child = spawn(executable, [
+      "-v", "error", "-nostdin", "-n", "-f", "image2pipe", "-framerate", "30", "-c:v", "png", "-i", "pipe:0",
+      "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-t", String(frames / 30), output,
+    ], { stdio: ["pipe", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr!.on("data", chunk => { stderr = (stderr + String(chunk)).slice(-800); });
+    const finished = once(child, "close").then(([code]) => {
+      if (code !== 0) throw Object.assign(new Error(stderr.trim() || "透明素材编码失败"), { status: 422 });
+    });
+    try {
+      for (let frame = 0; frame < frames; frame++) {
+        signal.throwIfAborted();
+        await drawTransitionFrame(page, id, frame / 30);
+        child.stdin!.write(await page.screenshot("png"));
+      }
+      child.stdin!.end();
+      await raceWithAbortSignal(finished, signal);
+    } finally {
+      if (child.pid && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    }
   });
 }
