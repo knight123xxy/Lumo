@@ -791,6 +791,9 @@ export const reviewFields = {
   judgement: z.boolean().optional(),
   providerId: z.string().trim().min(1).max(128).optional(),
   modelId: z.string().trim().min(1).max(128).optional(),
+  // ACT: 构图门禁的读字窗口与章界必须显式登记；不传即按全部计入，不给「方便比较」开口子。
+  readWindows: z.array(z.tuple([z.number().finite().nonnegative(), z.number().finite().positive()])).max(200).optional(),
+  cuts: z.array(z.number().finite().nonnegative()).max(200).optional(),
 };
 const reviewSchema = z.strictObject(reviewFields);
 const lyricVersion = z.object({ output: z.string().min(1).max(1024), renderPlan: renderPlanSchema.optional() });
@@ -823,6 +826,7 @@ export async function review(req: Request, res: Response) {
     const review = await reviewRenderPlan(workspace, target.plan, target.output, signal, {
       document: target.document,
       judgement: input.judgement ? { providerId: input.providerId, modelId: input.modelId, transport: res.locals.agentTextTransport } : undefined,
+      readWindows: input.readWindows, cuts: input.cuts,
     });
     signal.throwIfAborted();
     await saveVersionReview(workspace, review);

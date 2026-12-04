@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { stat } from "@lumo/file";
+import { readFile, rm, stat } from "@lumo/file";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { raceWithAbortSignal } from "@earendil-works/pi-ai/utils/abort";
 import { z } from "zod";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
@@ -37,6 +39,15 @@ const shotReview = z.strictObject({
   checks: z.array(z.strictObject({ code: checkCode, status: checkStatus, evidence: reviewText })).length(reviewCodes.length),
 });
 export type ShotReview = z.infer<typeof shotReview>;
+export const stillnessReport = z.strictObject({
+  status: z.enum(["通过", "未通过", "无法测量"]),
+  ratio: z.number().finite(), longestSec: z.number().finite(),
+  compHoldShare: z.number().finite(), compLongestSec: z.number().finite(),
+  cuts: z.number().int().nonnegative(), registeredCuts: z.number().int().nonnegative(),
+  readWindows: z.array(z.tuple([z.number().finite(), z.number().finite()])), reportPath: z.string().min(1).max(1024).optional(),
+  reasons: z.array(z.string().min(1).max(500)).max(40),
+});
+export type StillnessReport = z.infer<typeof stillnessReport>;
 export const workflowReview = z.strictObject({
   versionId: z.string().min(1), output: z.string().min(1).max(1024),
   fps: z.int().positive(), durationFrames: z.int().positive(), checkedFrames: frameNumber,
@@ -45,6 +56,8 @@ export const workflowReview = z.strictObject({
     status: z.enum(["notRequested", "completed", "unverified", "error"]), evidence: reviewText, modelId: z.string().min(1).max(128).optional(),
     raw: z.string().max(12_000).optional(),
   }),
+  // ACT: 308 §11.2 构图门禁是整片指标，按可选字段加入，旧归档报告仍可解析。
+  stillness: stillnessReport.optional(),
 });
 export type WorkflowReview = z.infer<typeof workflowReview>;
 
@@ -53,6 +66,8 @@ export type ReviewOptions = {
   document?: ReviewDocument;
   invalidates?: Readonly<Record<string, readonly string[]>>;
   judgement?: ReviewJudgementOptions;
+  readWindows?: readonly (readonly [number, number])[];
+  cuts?: readonly number[];
 };
 
 type Check = ShotReview["checks"][number];
@@ -332,6 +347,49 @@ async function checkText(page: ChromePage, plan: RenderPlan, clip: RenderPlan["v
     ? `${coverage}，可测字符未命中浏览器缺字位图。` : unknown(`${coverage}，${!seen ? "无可测文字" : unknownGlyphs ? "部分字符需要组合字形、彩字或扩大检查范围" : "样本未命中缺字位图，未覆盖全镜"}。`));
 }
 
+
+// ACT: 构图门禁复用 stillness.mjs（MIT），与 308 §11.2 同一口径；不另写一套算法避免两套读数。
+function stillnessScript() {
+  const candidates = [join(import.meta.dir, "stillness.mjs"), join(import.meta.dir, "filmWorkflow", "stillness.mjs")];
+  const found = candidates.find(path => existsSync(path));
+  if (!found) throw Object.assign(new Error("构图门禁脚本缺失，请重新安装 Lumo"), { status: 503 });
+  return found;
+}
+
+type StillnessRaw = {
+  status: string; reasons?: string[]; review?: string[];
+  measured: { ratio: number; longestSec: number; composition: { holdShare: number; longestHoldSec: number };
+    cuts: number[]; registeredCuts?: number[] };
+};
+
+/** 整片跑一次构图门禁，报告落到 workspace 的 review 目录。读字窗口与章界须显式登记。 */
+async function measureStillness(workspace: string, videoPath: string, versionId: string, ffmpeg: string | undefined,
+  signal: AbortSignal, readWindows: readonly (readonly [number, number])[] = [], cuts: readonly number[] = []): Promise<StillnessReport> {
+  const folder = `review/stillness-${versionId}`;
+  const out = await resolveWorkspacePath(workspace, folder, true);
+  // ACT: 脚本拒绝写非空目录；这里是本模块自己的成片度量产物，重跑前清掉，避免读到上一次读数。
+  if (await stat(out.path).catch(() => null)) await rm(out.path, { recursive: true, force: true });
+  const args = [stillnessScript(), "--video", videoPath, "--out", out.path];
+  if (ffmpeg) args.push("--ffmpeg", ffmpeg);
+  if (readWindows.length) args.push("--reading", readWindows.map(([from, to]) => `${from}:${to}`).join(","));
+  if (cuts.length) args.push("--cut", cuts.join(","));
+  const result = await execute(process.execPath, args, { signal, windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 300_000 }).catch((error: { code?: number; stdout?: string }) => error);
+  const empty: StillnessReport = { status: "无法测量", ratio: 0, longestSec: 0, compHoldShare: 0, compLongestSec: 0, cuts: 0, registeredCuts: 0,
+    readWindows: readWindows.map(([from, to]) => [from, to]), reasons: ["构图门禁未能测量，见服务端日志"] };
+  const raw = await readFile(join(out.path, "stillness.json"), "utf8").catch(() => null);
+  if (!raw) return empty;
+  const parsed = JSON.parse(raw) as StillnessRaw;
+  const reportPath = `${folder}/stillness.json`;
+  const reasons = [...(parsed.reasons ?? []), ...(parsed.review ?? [])].slice(0, 40).map(reason => reason.slice(0, 500));
+  return {
+    status: parsed.status === "通过" ? "通过" : parsed.status === "未通过" ? "未通过" : "无法测量",
+    ratio: parsed.measured.ratio, longestSec: parsed.measured.longestSec,
+    compHoldShare: parsed.measured.composition.holdShare, compLongestSec: parsed.measured.composition.longestHoldSec,
+    cuts: parsed.measured.cuts.length, registeredCuts: parsed.measured.registeredCuts?.length ?? 0,
+    readWindows: readWindows.map(([from, to]) => [from, to]), reportPath, reasons,
+  };
+}
+
 /** 对指定成片及其冻结版本取证。帧区间采用 [from, to)。审片只返回结果。 */
 export async function reviewRenderPlan(workspace: string, plan: RenderPlan, output: string, signal: AbortSignal, options: ReviewOptions = {}): Promise<WorkflowReview> {
   const app = await resolveWorkspacePath(workspace, output, true);
@@ -394,7 +452,11 @@ export async function reviewRenderPlan(workspace: string, plan: RenderPlan, outp
     entry?.findings.push({ ...finding, invalidates: entry.invalidates });
   }
   signal.throwIfAborted();
+  const stillness = await measureStillness(workspace, app.path, plan.versionId, tools?.ffmpeg, signal, options.readWindows, options.cuts)
+    .catch((error: Error) => { signal.throwIfAborted(); return { status: "无法测量" as const, ratio: 0, longestSec: 0, compHoldShare: 0,
+      compLongestSec: 0, cuts: 0, registeredCuts: 0, readWindows: [], reasons: [error.message.slice(0, 500)] }; });
+  signal.throwIfAborted();
   return workflowReview.parse({ versionId: plan.versionId, output, fps: plan.fps, durationFrames: plan.durationFrames,
     checkedFrames: video?.length ?? 0, reviewedAt: new Date().toISOString(), shots,
-    judgement: advice?.result ?? { status: "notRequested", evidence: "未请求 AI 审片建议。" } });
+    judgement: advice?.result ?? { status: "notRequested", evidence: "未请求 AI 审片建议。" }, stillness });
 }
