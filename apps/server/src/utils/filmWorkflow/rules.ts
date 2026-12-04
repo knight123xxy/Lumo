@@ -1,0 +1,208 @@
+import { z } from "zod";
+import type { WorkflowDocument } from "./model";
+import type { WorkflowReview } from "./review";
+
+// 322 §一：一条规则必须同时写清「该怎么做」和「怎么证明做到了」。
+// 只有生成规则、没有检查规则的条目不允许进入验收。
+export const ruleShape = z.strictObject({
+  id: z.string().trim().min(1).max(80).regex(/^[a-z][\w.-]*$/, "规则 ID 用点分小写"),
+  layer: z.enum(["L0", "type", "platform"]),
+  scope: z.string().trim().min(1).max(80),
+  statement: z.string().trim().min(1).max(500),
+  check: z.strictObject({
+    kind: z.enum(["auto", "human"]),
+    metric: z.string().trim().min(1).max(120),
+    threshold: z.string().trim().min(1).max(200),
+    method: z.string().trim().min(1).max(300),
+  }),
+  onFail: z.enum(["block", "warn"]),
+  why: z.string().trim().min(1).max(500),
+});
+export type Rule = z.infer<typeof ruleShape>;
+
+/** 同一 ID 重复或缺少检查项的规则表视为无效，直接拒绝。 */
+export function validateRules(rules: Rule[]) {
+  const seen = new Set<string>();
+  for (const rule of rules) {
+    if (seen.has(rule.id)) throw Object.assign(new Error(`规则 ${rule.id} 重复`), { status: 500 });
+    seen.add(rule.id);
+    if (!rule.check.metric || !rule.check.threshold || !rule.check.method) {
+      throw Object.assign(new Error(`规则 ${rule.id} 缺少可执行的检查方法，不允许进入验收`), { status: 500 });
+    }
+  }
+  return rules;
+}
+
+// L0 通用层：所有题材共用，不可关（322 §二）。
+const commonRules_: Rule[] = [
+  { id: "tech.decode", layer: "L0", scope: "*", statement: "输出标准 MP4（H.264/AAC）", onFail: "block",
+    check: { kind: "auto", metric: "全片解码", threshold: "解码无错误", method: "ffmpeg -v error -i <file> -f null -" },
+    why: "文件放不出来，其它检查都没有意义。" },
+  { id: "tech.spec", layer: "L0", scope: "*", statement: "画幅、帧率、时长符合项目设定", onFail: "block",
+    check: { kind: "auto", metric: "容器与流参数", threshold: "与 plan 一致", method: "ffprobe 比对 width/height/avg_frame_rate/duration" },
+    why: "平台对分辨率与时长有硬要求。" },
+  { id: "audio.loudness", layer: "L0", scope: "*", statement: "成片响度 −14~−16 LUFS", onFail: "warn",
+    check: { kind: "auto", metric: "integrated loudness", threshold: "−16 ≤ x ≤ −14 LUFS", method: "ffmpeg loudnorm=print_format=json" },
+    why: "响度不稳会让人反复调音量。" },
+  { id: "audio.peak", layer: "L0", scope: "*", statement: "真峰值不超过 −1.5 dBFS", onFail: "warn",
+    check: { kind: "auto", metric: "true peak", threshold: "≤ −1.5 dBFS", method: "ffmpeg ebur128 峰值扫描" },
+    why: "削波在耳机上很刺耳。" },
+  { id: "frame.first-not-black", layer: "L0", scope: "*", statement: "首帧不能是黑帧", onFail: "block",
+    check: { kind: "auto", metric: "首帧平均亮度", threshold: "> 20 / 255", method: "抽首帧算均值" },
+    why: "首帧黑屏会让观众以为没加载出来。" },
+  { id: "light.consistency", layer: "L0", scope: "*", statement: "同段内相邻镜头亮度差不超过 20%", onFail: "warn",
+    check: { kind: "auto", metric: "相邻镜头亮度差", threshold: "≤ 20%", method: "每镜抽帧测均值后算相邻差" },
+    why: "亮度跳变会显得拼接感重。" },
+  { id: "color.warmth", layer: "L0", scope: "*", statement: "同段内色温方向一致", onFail: "warn",
+    check: { kind: "auto", metric: "色温方向", threshold: "同段同向", method: "同批抽帧估计色温" },
+    why: "冷暖来回切会破坏连续感。" },
+  { id: "rhythm.no-three-equal", layer: "L0", scope: "*", statement: "不得连续 3 个镜头等长（题材档另有规定除外）", onFail: "warn",
+    check: { kind: "auto", metric: "镜头时长序列", threshold: "最长连续等长 < 3", method: "读工程镜头时间区间" },
+    why: "三个等长镜头会让节奏发死。" },
+  { id: "cut.one-frame", layer: "L0", scope: "*", statement: "一帧换场只允许出现在章节界且已登记", onFail: "block",
+    check: { kind: "auto", metric: "一帧换场位置", threshold: "0 处未登记", method: "逐帧帧差 + 登记表对照" },
+    why: "一闪而过的镜头看起来像出错。" },
+  { id: "still.registered", layer: "L0", scope: "*", statement: "静默与读字必须登记，未登记按超标计", onFail: "warn",
+    check: { kind: "auto", metric: "静止区间", threshold: "未登记静止 = 0", method: "构图逐帧比对 + 登记窗口对照" },
+    why: "整屏不动的段落观众会走神。" },
+  { id: "text.legible", layer: "L0", scope: "*", statement: "屏显文字在安全区、对比度达标、不遮挡主体", onFail: "warn",
+    check: { kind: "auto", metric: "文字版面与对比度", threshold: "安全区内且对比度达标", method: "抽帧 + 版面检查" },
+    why: "看不清的字等于没写。" },
+  { id: "review.one-pass", layer: "L0", scope: "*", statement: "交付前必须有人 1 倍速完整看一遍", onFail: "block",
+    check: { kind: "human", metric: "完整观看记录", threshold: "有记录", method: "审核记录确认" },
+    why: "抽帧和渲染成功都不能代替实际观看。" },
+  { id: "review.unverified", layer: "L0", scope: "*", statement: "没亲眼看过的项必须标「未验证」", onFail: "block",
+    check: { kind: "human", metric: "交付分三段", threshold: "已验／未验／需人看三段齐全", method: "检查交付说明结构" },
+    why: "把没验过的说成通过，是最伤的失信。" },
+  { id: "content.promise-kept", layer: "L0", scope: "*", statement: "标题与开头的承诺必须在片内兑现", onFail: "block",
+    check: { kind: "human", metric: "承诺兑现段落", threshold: "能指出具体段落", method: "人工核对标题与成片" },
+    why: "开头勾住人、后面不兑现，会掉完播。" },
+];
+export const commonRules = validateRules(commonRules_);
+
+export type RuleStatus = "pass" | "fail" | "warn" | "unverified";
+
+/** 调用方能提供的实测数据；缺哪项就诚实地把该规则标为未验证。 */
+export type RuleMetrics = {
+  decoded?: boolean;
+  spec?: { width: number; height: number; fps: number; durationMs: number };
+  loudnessLufs?: number;
+  truePeakDbfs?: number;
+  firstFrameLuma?: number;
+  shotLuma?: number[];
+  oneFrameCuts?: { atFrame: number; registered: boolean }[];
+  unregisteredStillMs?: number;
+  textLegible?: boolean;
+};
+
+export type RuleResult = {
+  id: string; layer: Rule["layer"]; onFail: Rule["onFail"];
+  status: RuleStatus; measured: string; evidence: string;
+};
+
+function result(rule: Rule, status: RuleStatus, measured: string, evidence: string): RuleResult {
+  return { id: rule.id, layer: rule.layer, onFail: rule.onFail, status, measured, evidence };
+}
+
+const unverified = (rule: Rule, reason: string) => result(rule, "unverified", "未测量", `未能验证：${reason}`);
+
+/** 连续等长镜头：返回最长连续段长度。 */
+function longestEqualRun(shots: { startMs: number; endMs: number }[]) {
+  let best = 1;
+  let run = 1;
+  for (let index = 1; index < shots.length; index++) {
+    run = shots[index].endMs - shots[index].startMs === shots[index - 1].endMs - shots[index - 1].startMs ? run + 1 : 1;
+    best = Math.max(best, run);
+  }
+  return shots.length ? best : 0;
+}
+
+/**
+ * 逐条评估 L0 规则。规则表本身是唯一事实来源，这里只负责把可测的量填进去；
+ * 测不到的一律标 unverified，不猜。
+ */
+export function evaluateCommonRules(input: {
+  document: Pick<WorkflowDocument, "plan" | "shots">;
+  review?: WorkflowReview;
+  metrics?: RuleMetrics;
+}): RuleResult[] {
+  const { document, metrics = {} } = input;
+  return commonRules.map(rule => {
+    switch (rule.id) {
+      case "tech.decode":
+        return metrics.decoded === undefined ? unverified(rule, "未提供解码结果") : result(rule, metrics.decoded ? "pass" : "fail", metrics.decoded ? "解码通过" : "解码失败", "ffmpeg 全片解码");
+      case "tech.spec": {
+        if (!metrics.spec) return unverified(rule, "未提供 ffprobe 参数");
+        const { width, height, fps, durationMs } = metrics.spec;
+        const plan = document.plan;
+        if (!plan) return unverified(rule, "工程尚未确认题目与时长");
+        const expected = plan.ratio === "9:16" ? [1080, 1920] : [1920, 1080];
+        const ok = width === expected[0] && height === expected[1] && fps === 30 && Math.abs(durationMs - plan.durationMs) <= 100;
+        return result(rule, ok ? "pass" : "fail", `${width}×${height} @${fps}fps ${Math.round(durationMs / 1000)}s`, ok ? "与项目设定一致" : `与设定不一致：期望 ${expected[0]}×${expected[1]} @30fps ${plan.durationMs / 1000}s`);
+      }
+      case "audio.loudness": {
+        const lufs = metrics.loudnessLufs;
+        if (lufs === undefined) return unverified(rule, "未提供响度测量");
+        const ok = lufs >= -16 && lufs <= -14;
+        return result(rule, ok ? "pass" : "warn", `${lufs.toFixed(1)} LUFS`, ok ? "在 −16~−14 区间" : "超出 −16~−14 区间");
+      }
+      case "audio.peak": {
+        const peak = metrics.truePeakDbfs;
+        if (peak === undefined) return unverified(rule, "未提供真峰值测量");
+        const ok = peak <= -1.5;
+        return result(rule, ok ? "pass" : "warn", `${peak.toFixed(1)} dBFS`, ok ? "未超 −1.5 dBFS" : "超过 −1.5 dBFS，有削波风险");
+      }
+      case "frame.first-not-black": {
+        const luma = metrics.firstFrameLuma;
+        if (luma === undefined) return unverified(rule, "未提供首帧亮度");
+        const ok = luma > 20;
+        return result(rule, ok ? "pass" : "fail", `首帧亮度 ${luma.toFixed(0)}`, ok ? "非黑帧" : "首帧接近全黑");
+      }
+      case "light.consistency": {
+        const luma = metrics.shotLuma;
+        if (!luma || luma.length < 2) return unverified(rule, "未提供逐镜亮度");
+        let worst = 0;
+        for (let index = 1; index < luma.length; index++) {
+          const base = Math.max(1, Math.min(luma[index - 1], luma[index]));
+          worst = Math.max(worst, Math.abs(luma[index] - luma[index - 1]) / base);
+        }
+        const ok = worst <= 0.2;
+        return result(rule, ok ? "pass" : "warn", `最大相邻差 ${(worst * 100).toFixed(1)}%`, ok ? "在 20% 内" : "超过 20%，亮度有跳变");
+      }
+      case "rhythm.no-three-equal": {
+        if (!document.shots.length) return unverified(rule, "工程还没有镜头");
+        const run = longestEqualRun(document.shots);
+        const ok = run < 3;
+        return result(rule, ok ? "pass" : "warn", `最长连续等长 ${run} 镜`, ok ? "没有连续 3 个等长镜头" : "连续 3 个及以上镜头时长相同");
+      }
+      case "cut.one-frame": {
+        const cuts = metrics.oneFrameCuts;
+        if (!cuts) return unverified(rule, "未提供一帧换场检测结果");
+        const bad = cuts.filter(cut => !cut.registered);
+        return bad.length
+          ? result(rule, "fail", `${bad.length} 处未登记`, `未登记位置：第 ${bad.map(cut => cut.atFrame).join("、")} 帧`)
+          : result(rule, "pass", "0 处未登记", "一帧换场都在已登记章节界");
+      }
+      case "still.registered": {
+        const still = metrics.unregisteredStillMs;
+        if (still === undefined) return unverified(rule, "未提供静止区间统计");
+        return still > 0
+          ? result(rule, "warn", `未登记静止 ${(still / 1000).toFixed(1)}s`, "存在未登记的静止段落")
+          : result(rule, "pass", "0s 未登记", "静止段落都已登记");
+      }
+      case "text.legible":
+        return metrics.textLegible === undefined
+          ? unverified(rule, "未提供屏显文字检查结果")
+          : result(rule, metrics.textLegible ? "pass" : "warn", metrics.textLegible ? "版面检查通过" : "存在不可读文字", "抽帧版面检查");
+      default:
+        // 人判项没有机器测量值，始终留给人工确认。
+        return result(rule, "unverified", "需人工确认", `人判项：${rule.check.method}`);
+    }
+  });
+}
+
+/** 有 block 级失败时不允许放行。 */
+export function ruleGate(results: RuleResult[]) {
+  const blocking = results.filter(item => item.status === "fail" && item.onFail === "block");
+  return { passed: blocking.length === 0, blocking };
+}

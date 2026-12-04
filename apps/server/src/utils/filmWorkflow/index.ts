@@ -6,6 +6,7 @@ import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
+import { commonRules, evaluateCommonRules, ruleGate } from "./rules";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
@@ -818,6 +819,25 @@ export async function getVersion(req: Request, res: Response) {
   const version = await readFilmVersion(workspace, versionId);
   const review = await readVersionReview(workspace, versionId);
   res.set("Cache-Control", "no-store").json(success({ ...version, ...(review ? { review } : {}) }));
+}
+
+export const rulesFields = { directory: directoryField, versionId: z.uuid().optional() };
+const rulesSchema = z.strictObject(rulesFields);
+
+/** 返回 L0 规则表，并对指定工程（可选指定成片版本）逐条给出实测状态。 */
+export async function rules(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, versionId } = rulesSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = (await readDocument(workspace)) ?? emptyWorkflow();
+  // 有版本时用它推出容器参数，其余指标仍需调用方实测后回填。
+  const version = versionId ? await readFilmVersion(workspace, versionId) : undefined;
+  const spec = version
+    ? { width: version.renderPlan.width, height: version.renderPlan.height, fps: version.renderPlan.fps,
+        durationMs: Math.round(version.renderPlan.durationFrames * 1000 / version.renderPlan.fps) }
+    : undefined;
+  const results = evaluateCommonRules({ document, metrics: { spec } });
+  res.set("Cache-Control", "no-store").json(success({ rules: commonRules, results, gate: ruleGate(results) }));
 }
 
 export const lockFilmFields = { directory: directoryField, versionId: z.uuid() };
