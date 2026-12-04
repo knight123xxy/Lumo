@@ -6,8 +6,8 @@ import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
-import { commonRules, evaluateCommonRules, evaluateExemptions, evaluateProfileRules, measureCommonMetrics, ruleGate } from "./rules";
-import { resolveProfile, typeProfiles } from "./profiles";
+import { commonRules, evaluateCommonRules, evaluateExemptions, measureCommonMetrics, ruleGate, rulesForCreation, rulesForReview } from "./rules";
+import { getProduceProfile } from "./profiles";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
@@ -987,13 +987,17 @@ export async function getVersion(req: Request, res: Response) {
   res.set("Cache-Control", "no-store").json(success({ ...version, ...(review ? { review } : {}) }));
 }
 
-export const rulesFields = { directory: directoryField, versionId: z.uuid().optional(), profileId: z.string().trim().min(1).max(60).optional() };
+export const rulesFields = {
+  directory: directoryField, versionId: z.uuid().optional(),
+  profileId: z.string().trim().min(1).max(60).optional(),
+  phase: z.enum(["creation", "review"]).optional(),
+};
 const rulesSchema = z.strictObject(rulesFields);
 
 /** 返回 L0 规则表，并对指定工程（可选指定成片版本）逐条给出实测状态。 */
 export async function rules(req: Request, res: Response) {
   assertAppRequest(req);
-  const { directory, versionId, profileId: profileIdOverride } = rulesSchema.parse(req.body);
+  const { directory, versionId, profileId: profileIdOverride, phase: phaseOverride } = rulesSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = (await readDocument(workspace)) ?? emptyWorkflow();
   // 有版本时用它推出容器参数，其余指标仍需调用方实测后回填。
@@ -1015,17 +1019,20 @@ export async function rules(req: Request, res: Response) {
       if (measured) metrics = { ...metrics, ...measured };
     }
   }
-  const results = evaluateCommonRules({ document, metrics });
-  // 题材档：选定后叠加 L1 规则；尚未接线规则的档位如实说明。
+  // 324：创作期只回 block+advice（硬约束最多 3 条），审片期才回全部含诊断项。
+  const phase = phaseOverride ?? "review";
+  const visible = phase === "creation" ? rulesForCreation().hard.concat(rulesForCreation().advice) : rulesForReview();
+  const evaluated = evaluateCommonRules({ document, metrics });
+  const results = evaluated.filter(result => visible.some(rule => rule.id === result.id));
   const profileId = profileIdOverride ?? document.typeProfileId;
-  const profile = resolveProfile(profileId);
-  const profileResults = profile ? evaluateProfileRules(profile.rules, document) : [];
-  const all = [...results, ...profileResults];
+  const profile = profileId ? getProduceProfile(profileId) : undefined;
   const exemptions = evaluateExemptions(document.exemptions ?? [], document.plan?.durationMs ?? 0);
   res.set("Cache-Control", "no-store").json(success({
-    rules: commonRules, results, gate: ruleGate(all),
-    profile: profile ? { id: profile.id, name: profile.name, rulesReady: profile.rules.length > 0 } : undefined,
-    profileResults, exemptions,
+    phase, rules: visible, results, gate: ruleGate(results),
+    profile: profile ? { id: profile.id, label: profile.label, timelineBasis: profile.timelineBasis,
+      checks: profile.checks, hardLimit: 3 } : undefined,
+    profileBlockCount: profile ? profile.checks.filter(check => check.level === "block").length : 0,
+    exemptions,
   }));
 }
 
