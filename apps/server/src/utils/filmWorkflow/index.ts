@@ -15,7 +15,7 @@ import { renderPlanSchema } from "./renderPlan";
 import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
 import { reviewRenderPlan } from "./review";
-import { synthesizeVoiceScript, voiceScriptInput } from "./narration";
+import { previewVoices, quoteVoiceScript, synthesizeVoiceScript, voiceScriptInput } from "./narration";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
 import { directorInput, draftContentDirections, validateSavedContentScript } from "./contentDirector";
@@ -558,6 +558,41 @@ export async function makeVoiceScript(req: Request, res: Response) {
   } finally {
     res.off("close", cancel);
   }
+}
+
+export const voicePreviewFields = {
+  directory: directoryField,
+  providerId: z.string().trim().min(1).max(120),
+  modelId: z.string().trim().min(1).max(200),
+  speed: z.number().finite().min(0.4).max(2.5).optional(),
+  voices: z.array(z.string().trim().min(1).max(256)).min(1).max(32),
+};
+const voicePreviewSchema = z.strictObject(voicePreviewFields);
+
+/** 音色试听：固定短句预生成并缓存，失败只标记该音色，不阻断选择。 */
+export async function makeVoicePreview(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = voicePreviewSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]);
+    const voices = await previewVoices(workspace, input, signal);
+    signal.throwIfAborted();
+    res.set("Cache-Control", "no-store").json(success({ voices }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+/** 提交前用量报价：按句统计缓存命中与需计费字符，不编造单价。 */
+export async function readVoiceScriptQuote(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = voiceScriptSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  res.set("Cache-Control", "no-store").json(success(await quoteVoiceScript(workspace, input)));
 }
 
 export const sampleFields = {
