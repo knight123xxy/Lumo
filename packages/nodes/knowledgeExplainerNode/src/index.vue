@@ -118,7 +118,7 @@
           </el-select>
           <el-button size="small" :loading="previewing" :disabled="busy || !voiceId" @click="previewVoice">试听</el-button>
           <el-button size="small" type="primary" :loading="narrating" :disabled="busy || !voiceId || !project?.script.length" @click="synthesizeVoice">按句合成配音</el-button>
-          <audio v-if="voicePreviewUrl" :src="voicePreviewUrl" controls aria-label="音色试听" />
+          <audio v-if="voicePreviewSrc" :src="voicePreviewSrc" controls aria-label="音色试听" />
           <p v-if="voiceHint" role="status">{{ voiceHint }}</p>
           <p v-if="voiceError" role="alert">{{ voiceError }}</p>
           <ul v-if="voiceLines.length" class="voiceLines">
@@ -343,7 +343,13 @@ const previewing = ref(false);
 const narrating = ref(false);
 const voiceHint = ref("");
 const voiceError = ref("");
-const voicePreviewPath = ref<string>();
+// ACT: 试听是用户主动点击后的一次性读取，直接生成 Blob URL，不依赖节点预览就绪态。
+const voicePreviewSrc = ref("");
+async function setVoicePreviewSource(path: string) {
+  const bytes = await files.getWorkspaceFiles().read(path);
+  if (voicePreviewSrc.value) URL.revokeObjectURL(voicePreviewSrc.value);
+  voicePreviewSrc.value = URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
+}
 const activeVoiceModel = computed(() => voiceModels.value.find(model => model.providerId === voiceProviderId.value && model.modelId === voiceModelId.value));
 const voiceGroups = computed(() => {
   const groups = new Map<string, { label: string; items: { title: string; voice: string }[] }>();
@@ -355,8 +361,6 @@ const voiceGroups = computed(() => {
   }
   return [...groups.values()];
 });
-const voicePreviewUrl = files.useFileUrl(computed(() => voicePreviewPath.value ? { url: voicePreviewPath.value, mimeType: "audio/mpeg" } : undefined),
-  () => { voiceError.value = "试听音频读取失败"; });
 
 async function loadVoices() {
   if (busy.value || loadingVoices.value) return;
@@ -388,7 +392,7 @@ async function previewVoice() {
       "voicePreview", { providerId: voiceProviderId.value, modelId: voiceModelId.value, voices: [voiceId.value] });
     const picked = result.voices[0];
     if (picked?.error || !picked?.path) throw new Error(picked?.error || "试听未返回音频");
-    voicePreviewPath.value = picked.path;
+    await setVoicePreviewSource(picked.path);
     voiceHint.value = `${picked.durationMs ? (picked.durationMs / 1000).toFixed(2) + " 秒" : "已生成"}${picked.cached ? " · 复用缓存" : ""}`;
   } catch (cause) {
     voiceError.value = cause instanceof Error ? cause.message : "试听失败";
