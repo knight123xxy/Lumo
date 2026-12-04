@@ -1,5 +1,6 @@
 import { executeSceneRender } from "@/utils/filmWorkflow/renderExecution";
 import type { RenderPlan } from "@/utils/filmWorkflow/renderPlan";
+import { storyMarkup, storyMedia, type LyricStoryScene, type StoryStyle } from "./storyScene";
 
 // 每种风格有自己的版式与入场动效，不再只是换配色和字体。
 const looks = {
@@ -8,7 +9,9 @@ const looks = {
   editorial: { background: "#f8f5ef", foreground: "#101010", font: "serif" },
   neon: { background: "#080c22", foreground: "#85faff", font: "sans-serif" },
 };
-export type LyricStyle = keyof typeof looks;
+// 画风来自风格库；旧四类保留原版式，其余画风只在故事渲染里使用。
+export type LyricStyle = StoryStyle;
+const legacyShells: Record<string, string> = { pixel: "pixel", paper: "paper", editorial: "editorial", neon: "neon" };
 
 // 逐帧入口：renderAt(progress) 的 progress 是该句内部 0–1 的进度。
 // 所有动效只依赖 CSS 变量 --p，保证同一句歌词逐帧变化而不是一张静态图。
@@ -129,11 +132,10 @@ const neonShell = `
 </body>`;
 
 const shells: Record<LyricStyle, string> = {
-  pixel: pixelShell,
-  paper: paperShell,
-  editorial: editorialShell,
-  neon: neonShell,
-};
+  pixel: pixelShell, paper: paperShell, editorial: editorialShell, neon: neonShell,
+  ...Object.fromEntries(Object.keys(storyMedia).filter(key => !(key in legacyShells))
+    .map(key => [key, paperShell])),
+} as Record<LyricStyle, string>;
 
 // 每句歌词换一种版式与配色取向：同一支 MV 内出现多种构图，而不是一张背景切字幕。
 // 传 treatment 时锁定单一取向（兼容旧版本）；省略时按句序轮换。
@@ -163,11 +165,39 @@ export function layoutCss(layout: LyricLayout) {
 export async function renderLyricPreview(options: {
   executable: string; audio: string; output: string; durationMs: number; plan: RenderPlan;
   style: LyricStyle; treatment?: number; signal: AbortSignal;
+  story?: Readonly<Record<string, LyricStoryScene>>;
   sceneImage: (key: string, capture: () => Promise<Uint8Array>) => Promise<Uint8Array>;
 }) {
-  const { executable, audio, output, durationMs, plan, style, treatment, signal } = options;
+  const { executable, audio, output, durationMs, plan, style, treatment, signal, story } = options;
   const { width, height, subtitles } = plan;
-  const { background, font } = looks[style];
+  const composition = { plan, resolveAsset: async (path: string) => {
+    if (path !== plan.audio[0]?.path) throw new Error("歌词 MV 音轨素材不匹配");
+    return audio;
+  }, musicDurationMs: durationMs };
+  if (story) {
+    const shots = plan.video.flatMap(clip => Object.hasOwn(story, clip.sceneId)
+      ? [{ ...clip, scene: story[clip.sceneId]! }] : []);
+    if (!shots.length) throw Object.assign(new Error("歌词 MV 缺少有效的故事镜头"), { status: 422 });
+    const captions = subtitles.filter(cue => cue.presentation === "burnedIn");
+    const markup = storyMarkup(width, height, style);
+    await executeSceneRender({
+      executable, markup, output, signal, composition,
+      frameKey(frame) {
+        // 间奏冻结最近故事镜头的末帧，前奏使用首镜头起帧。
+        const shot = shots.findLast(clip => clip.fromFrame <= frame) ?? shots[0]!;
+        const length = shot.toFrame - shot.fromFrame;
+        const localFrame = Math.max(0, Math.min(length - 1, frame - shot.fromFrame));
+        const progress = length === 1 ? 0 : localFrame / (length - 1);
+        const text = captions.find(cue => frame >= cue.fromFrame && frame < cue.toFrame)?.text ?? "";
+        // 仅将有界数据作为函数参数交给 Chromium，字幕通过 textContent 写入。
+        return JSON.stringify([shot.scene, progress, localFrame / plan.fps, text]);
+      },
+      draw: (page, key) => page.evaluate(`window.renderStory(...${key}); true`),
+      cache: (key, capture) => options.sceneImage(JSON.stringify([markup, key]), capture),
+    });
+    return;
+  }
+  const { background, font } = looks[style as keyof typeof looks];
   // 先渲染默认版式，逐句再按 draw 切换该句的版式，避免整片共用一种构图。
   const shell = shells[style].replace("</style>", `${layoutCss(layoutFor(0, treatment))}</style>`);
   const base = `html, body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden;
@@ -198,9 +228,6 @@ export async function renderLyricPreview(options: {
       return page.evaluate(`window.setText(${JSON.stringify(text ?? "")}); window.renderAt(${Number(progress ?? 0)}); window.applyLayout(${JSON.stringify(css)}); true`);
     },
     cache: (key, capture) => options.sceneImage(JSON.stringify([markup, key]), capture),
-    composition: { plan, resolveAsset: async path => {
-      if (path !== plan.audio[0]?.path) throw new Error("歌词 MV 音轨素材不匹配");
-      return audio;
-    }, musicDurationMs: durationMs },
+    composition,
   });
 }

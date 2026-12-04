@@ -73,14 +73,17 @@
         </div>
 
         <div class="section">
-          <span class="sectionTitle">{{ '风格' }}</span>
-          <span class="lyricStatus">{{ chosenStyle ? `已选 ${styles[chosenStyle]}` : '选一种画风，表现方式由 AI 按每句歌词规划' }}</span>
-          <el-button v-if="chosenStyle" size="small" text :disabled="busy" @click="resetStyle">重选风格</el-button>
-          <el-button v-else size="small" text :disabled="busy || !audioPath" :loading="sampling" @click="sampleStyles">{{ '生成 4 个风格样品' }}</el-button>
+          <span class="sectionTitle">{{ '画面故事' }}</span>
+          <span class="lyricStatus">{{ chosenPlan ? `已选《${chosenPlan.plan.storyPlan?.name ?? chosenPlan.name}》· ${chosenPlan.plan.styleName ?? styles[chosenPlan.plan.style]}` : '按歌词意境生成 4 个画面故事看样片，每次换一批画风' }}</span>
+          <el-button v-if="chosenPlan" size="small" text :disabled="busy" @click="resetStyle">{{ '重选' }}</el-button>
+          <template v-else>
+            <el-button size="small" text :disabled="busy || !audioPath" :loading="sampling" @click="sampleStyles">{{ '生成 4 个故事方案' }}</el-button>
+            <el-button v-if="samples.length" size="small" text :disabled="busy || !audioPath" :loading="sampling" @click="sampleStyles">{{ '换一批' }}</el-button>
+          </template>
         </div>
-        <!-- 只选风格：表现方式由服务端按每句歌词规划，不再出第二轮样品。 -->
+        <!-- 每案是一段有主角、场景和动作的画面故事，不是字幕模板。 -->
         <div class="sampleGrid">
-          <div v-for="item in samples" :key="item.key" class="sampleCard" :class="{ on: chosenStyle === item.plan.style }">
+          <div v-for="item in samples" :key="item.key" class="sampleCard" :class="{ on: chosenPlan?.key === item.key }">
             <button class="samplePick" type="button" :disabled="busy || !item.url" @click="pickSample(item)">
               <video v-if="item.url" class="sampleVideo nodrag nopan nowheel" :src="item.url" muted loop playsinline autoplay @pointerdown.stop @mousedown.stop />
               <span v-else class="sampleLoading">{{ item.pending ? '渲染中…' : '待生成' }}</span>
@@ -99,11 +102,15 @@
               @click.stop="openSamplePreview(item)" />
             <strong>{{ item.name }}</strong>
             <small>{{ item.description }}</small>
+            <small v-if="item.plan.storyPlan" class="storyStyle">{{ item.plan.styleName ?? styles[item.plan.style] }}</small>
           </div>
         </div>
+        <p v-if="chosenPlan?.plan.storyPlan" class="lyricHint">
+          {{ chosenPlan.plan.storyPlan.hook }} → {{ chosenPlan.plan.storyPlan.payoff }}
+        </p>
 
         <div class="footer">
-          <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!chosenStyle || !hasLyrics || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
+          <el-button class="sendButton" type="primary" :loading="rendering" :disabled="!chosenPlan || !hasLyrics || busy" @click="renderPreview">{{ '生成预览' }}</el-button>
           <el-button :disabled="!version || busy" :loading="exporting" @click="exportSelection">{{ '导出完整选段' }}</el-button>
           <el-button v-if="version" :icon="IconFolderOpen" :disabled="busy" @click="revealExport">{{ '打开所在文件夹' }}</el-button>
           <span v-if="analysis && !hasLyrics" class="warnText">还没有歌词：先上传 LRC、粘贴歌词或用「AI 找歌词」，才能出片</span>
@@ -186,7 +193,13 @@ const { node, nodeProps, outputs, files, updateNodeInternals } = useNode({
 const { getTargetValues } = useNodeInputs();
 const nodeState = computed(() => node.data as typeof node.data & { lyricMvAudioPath?: string; lyricMvLrcPath?: string; lyricMvLyricDraft?: string; lyricMvVersionId?: string });
 
-type Plan = { id: string; style: "pixel" | "paper" | "editorial" | "neon"; name: string; treatment: number; description: string; example?: { startMs: number; endMs: number; text?: string } };
+type StoryBeat = { description: string; scene: Record<string, string> };
+type LyricStyleId = "pixel" | "paper" | "editorial" | "neon" | "swiss-editorial" | "risograph-print" | "editorial-collage"
+  | "one-line" | "comic-pop" | "crayon-storybook" | "cinematic-title" | "blueprint";
+type StoryPlan = { name: string; description: string; style: LyricStyleId; hook: string; payoff: string; beats: StoryBeat[] };
+type Plan = { id: string; style: LyricStyleId; styleName?: string; name: string; treatment?: number; description: string;
+  example?: { startMs: number; endMs: number; text?: string }; storyPlan?: StoryPlan; storyRange?: { startMs: number; endMs: number } };
+type Sample = { key: string; plan: Plan; name: string; description: string; url: string; pending: boolean };
 type Scene = { id: string; startMs: number; endMs: number; text: string };
 type Version = { versionId: string; output: string; durationMs: number; scenes?: Scene[] };
 type Analysis = { durationMs: number; range: { startMs: number; endMs: number }; rangeSource: string; lyricsStatus: string; cues?: unknown[] };
@@ -297,6 +310,7 @@ async function uploadAudio(event: Event) {
     uploadedAudio.value = await files.uploadFile(file);
     analysis.value = undefined;
     plans.value = [];
+    shownStories.value = [];
     version.value = undefined;
     nodeState.value.lyricMvVersionId = undefined;
     outputs.value.video = { dataType: "VIDEO", value: { url: "", mimeType: "video/mp4" } };
@@ -485,6 +499,7 @@ nodeTools.register({
         setPreview("");
         resetStyle();
         plans.value = [];
+        shownStories.value = [];
       }
       analysis.value = result;
       range.value = { ...result.range };
@@ -497,59 +512,57 @@ nodeTools.register({
 
 nodeTools.register({
   name: "sampleLyricMvStyles",
-  description: "在节点上渲染四种画风的 3 秒样品并把它们显示给用户挑选。返回四个风格及其样品文件，供用户看片决定。",
+  description: "按歌词意境让服务端故事导演生成 4 个不同的画面故事，并在节点渲染各自的 3 秒样片供用户挑选。再次调用会避开已展示过的故事。返回片名、简介和样品就绪状态。",
   parameters: z.strictObject({}),
   async execute(_args, { signal }) {
     signal?.throwIfAborted();
     if (!audioPath.value || !analysis.value) throw new Error("请先调用 prepareLyricMv 分析歌曲");
     if (busy.value) throw new Error("节点正在处理，请稍后重试");
     await sampleStylesWithSignal(signal);
-    return { samples: samples.value.map(item => ({ style: item.plan.style, name: item.name, description: item.description, ready: !!item.url })) };
+    return { samples: samples.value.map(item => ({ name: item.name, description: item.description, style: item.plan.style, beats: item.plan.storyPlan?.beats.length ?? 0, ready: !!item.url })) };
   },
 });
 
 let previewReview: { token: string; input: string } | undefined;
 function previewReviewInput() {
-  return JSON.stringify({ source: source.value, range: range.value, style: chosenStyle.value });
+  return JSON.stringify({ source: source.value, range: range.value, plan: chosenPlan.value?.key });
 }
 
 nodeTools.register({
   name: "getLyricMvSelection",
-  description: "只读查询节点上用户选中的风格和当前选段。准备生成确认卡片前读取。selection 为空时等待用户在节点选风格。",
+  description: "只读查询节点上用户选中的画面故事和当前选段。准备生成确认卡片前读取。selection 为空时等待用户在节点选故事。",
   parameters: z.strictObject({}),
   execute(_args, { signal }) {
     signal?.throwIfAborted();
-    const style = chosenStyle.value;
-    const reviewToken = style && !busy.value ? crypto.randomUUID() : undefined;
+    const sample = chosenPlan.value;
+    const reviewToken = sample && !busy.value ? crypto.randomUUID() : undefined;
     previewReview = reviewToken ? { token: reviewToken, input: previewReviewInput() } : undefined;
     const { startMs, endMs } = range.value;
-    return { song: audioSummary.value, range: { startMs, endMs: Math.min(endMs, startMs + 12_000) }, reviewToken, selection: reviewToken && style ? {
-      style, styleName: styles[style],
+    const story = sample?.plan.storyPlan;
+    return { song: audioSummary.value, range: { startMs, endMs: Math.min(endMs, startMs + 12_000) }, reviewToken, selection: reviewToken && sample ? {
+      name: story?.name ?? sample.name, description: story?.description ?? sample.description,
+      style: sample.plan.style, styleName: styles[sample.plan.style],
+      hook: story?.hook, payoff: story?.payoff, beats: story?.beats.map(beat => beat.description) ?? [],
     } : null };
   },
 });
 
 nodeTools.register({
   name: "pickLyricMvPlan",
-  description: "按用户选定的风格生成完整预览，每句歌词的表现方式由服务端规划。style 取 pixel/paper/editorial/neon。",
-  parameters: z.strictObject({
-    style: z.enum(["pixel", "paper", "editorial", "neon"]),
-    reviewToken: z.uuid(),
-  }),
-  async execute({ style, reviewToken }, { signal }) {
+  description: "按用户在画布选中的画面故事生成完整预览。只读取节点上用户的实际选择，不接受替代方案。",
+  parameters: z.strictObject({ reviewToken: z.uuid() }),
+  async execute({ reviewToken }, { signal }) {
     signal?.throwIfAborted();
     if (!analysis.value) throw new Error("请先调用 prepareLyricMv 分析歌曲");
     if (busy.value) throw new Error("节点正在处理，请稍后重试");
-    if (chosenStyle.value !== style) {
-      throw new Error("请先在画布选择风格，并使用用户选中的风格");
-    }
+    if (!chosenPlan.value) throw new Error("请先在画布选择画面故事");
     if (previewReview?.token !== reviewToken || previewReview.input !== previewReviewInput()) {
-      throw new Error("预览内容已变化，请重新读取选段和风格后确认");
+      throw new Error("预览内容已变化，请重新读取选段和故事后确认");
     }
     previewReview = undefined;
     rendering.value = true;
     try {
-      const preview = await request<Version>("preview", { ...source.value, range: range.value, style }, signal);
+      const preview = await request<Version>("preview", storyPayload(), signal);
       version.value = preview;
       setPreview(preview.output);
       return { output: preview.output, versionId: preview.versionId, durationMs: preview.durationMs, scenes: preview.scenes?.length ?? 0 };
@@ -559,11 +572,15 @@ nodeTools.register({
   },
 });
 
-// 只选画风：四支 3 秒样品让用户直观比较，表现方式由服务端按每句歌词规划。
-const styleNames: Record<string, string> = { pixel: "像素街机", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨" };
+// 画面故事：每个方案有自己的主角、场景与动作，换一批会避开已看过的故事。
+const styleNames: Record<string, string> = { pixel: "像素叙事", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨",
+  "swiss-editorial": "瑞士编辑", "risograph-print": "孔版印刷", "editorial-collage": "杂志拼贴",
+  "one-line": "一笔线描", "comic-pop": "漫画分格", "crayon-storybook": "蜡笔绘本",
+  "cinematic-title": "电影片头", blueprint: "蓝图" };
 const styles = styleNames;
-const chosenStyle = shallowRef<Plan["style"]>();
-const samples = ref<{ key: string; plan: Plan; name: string; description: string; url: string; pending: boolean }[]>([]);
+const chosenPlan = shallowRef<Sample>();
+const shownStories = ref<{ name: string; description: string; style?: string }[]>([]);
+const samples = ref<Sample[]>([]);
 const sampling = ref(false);
 const searchingLyric = ref(false);
 const sampleReleases: (() => void)[] = [];
@@ -587,7 +604,8 @@ async function renderSamples(list: Plan[], tag: string, signal?: AbortSignal) {
   await Promise.all(samples.value.map(async sample => {
     try {
       const preview = await request<Version>("preview", {
-        ...sampleSource, range: sampleRange, style: sample.plan.style, treatment: sample.plan.treatment,
+        ...sampleSource, range: sampleRange, style: sample.plan.style,
+        ...(sample.plan.storyPlan ? { storyPlan: sample.plan.storyPlan, storyRange: sample.plan.storyRange } : { treatment: sample.plan.treatment }),
       }, signal);
       if (generation !== sampleGeneration || signal?.aborted) return;
       const handle = workspaceFiles.acquireUrl?.(preview.output, "video/mp4");
@@ -612,11 +630,12 @@ async function sampleStylesWithSignal(signal?: AbortSignal) {
   resetStyle();
   sampling.value = true;
   try {
-    const list = await loadPlans(undefined, signal);
+    const list = await loadPlans(signal);
     signal?.throwIfAborted();
-    await renderSamples(list, "style", signal);
+    shownStories.value = [...shownStories.value, ...list.map(plan => ({ name: plan.name, description: plan.description, style: plan.style }))].slice(-24);
+    await renderSamples(list, "story", signal);
     signal?.throwIfAborted();
-    if (!samples.value.some(item => item.url)) throw new Error("风格样品生成失败，请重试");
+    if (!samples.value.some(item => item.url)) throw new Error("故事样片生成失败，请重试");
   } finally {
     sampling.value = false;
   }
@@ -626,21 +645,20 @@ function sampleStyles() {
   if (busy.value || !audioPath.value || !analysis.value) return;
   error.value = "";
   void sampleStylesWithSignal().catch(failure => {
-    error.value = failure instanceof Error ? failure.message : "风格样品生成失败";
+    error.value = failure instanceof Error ? failure.message : "故事样片生成失败";
   });
 }
 
 function resetStyle() {
   releaseSampleUrls();
-  chosenStyle.value = undefined;
+  chosenPlan.value = undefined;
   samples.value = [];
 }
 
-// 点选样品即选定风格，表现方式由服务端按每句歌词规划。
-type Sample = { key: string; plan: Plan; name: string; description: string; url: string };
+// 点选样片即选定这套画面故事，后续预览和导出都基于它。
 function pickSample(sample: Sample) {
   if (busy.value || !sample.url) return;
-  chosenStyle.value = sample.plan.style;
+  chosenPlan.value = sample;
 }
 
 // 样品放大：74px 缩略图看不出动效细节，放大后再决定选不选。
@@ -724,12 +742,13 @@ async function reanalyzeAfterLyric() {
   }
 }
 
-// 返回方案列表，供两轮选择复用；不传风格时四个风格各一档。
-async function loadPlans(style?: Plan["style"], signal?: AbortSignal) {
+// 让服务端按歌词意境生成 4 个画面故事；prior 让「换一批」避开已看过的故事。
+async function loadPlans(signal?: AbortSignal) {
   if (!audioPath.value || !analysis.value) return [] as Plan[];
   proposing.value = true;
   try {
-    const result = await request<{ plans: Plan[] }>("propose", { ...source.value, range: range.value, ...(style ? { style } : {}) }, signal);
+    const prior = shownStories.value.slice(-12);
+    const result = await request<{ plans: Plan[] }>("propose", { ...source.value, range: range.value, story: true, ...(prior.length ? { prior } : {}) }, signal);
     plans.value = result.plans;
     return result.plans;
   } finally {
@@ -737,11 +756,17 @@ async function loadPlans(style?: Plan["style"], signal?: AbortSignal) {
   }
 }
 
+function storyPayload() {
+  const plan = chosenPlan.value?.plan;
+  if (!plan?.storyPlan) return { ...source.value, range: range.value, style: plan?.style };
+  return { ...source.value, range: range.value, style: plan.style, storyPlan: plan.storyPlan, storyRange: plan.storyRange };
+}
+
 function renderPreview() {
-  const style = chosenStyle.value;
-  if (!style || !analysis.value) return;
+  const plan = chosenPlan.value?.plan;
+  if (!plan || !analysis.value) return;
   void run(
-    signal => request<Version>("preview", { ...source.value, range: range.value, style }, signal),
+    signal => request<Version>("preview", storyPayload(), signal),
     () => { rendering.value = true; },
     "正在渲染预览…",
     value => { version.value = value; setPreview(value.output); },
@@ -873,6 +898,7 @@ function formatMs(ms: number) {
     &.on { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
     strong { font-size: 12px; }
     small { color: var(--el-text-color-placeholder); font-size: 11px; line-height: 1.4; }
+    .storyStyle { color: var(--el-color-primary); font-size: 10.5px; }
   }
 
   // 放大入口压在看片按钮右上角，避免遮挡点选区域。

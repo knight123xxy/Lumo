@@ -4,6 +4,10 @@ import { promisify } from "node:util";
 import { basename, extname } from "node:path";
 import { mkdir, readdir, readFile, rename, stat, unlink, writeAtomic } from "@lumo/file";
 import { renderLyricPreview, type LyricStyle } from "./render";
+import { storyMedia, storyStyleIds } from "./storyScene";
+const storyStyleLabel = Object.fromEntries(Object.entries(storyMedia).map(([id, media]) => [id, media.label])) as Record<LyricStyle, string>;
+import { directLyricStories, lyricStoryPlanSchema } from "./storyDirector";
+import type { AgentTextTransport } from "@/agent/runtime/types";
 import { frameAt, renderFrameRate, renderPlanSchema } from "@/utils/filmWorkflow/renderPlan";
 import { z } from "zod";
 import type { Request, Response } from "express";
@@ -42,9 +46,11 @@ const savedVersion = z.object({
   timedLyrics: manualLyrics.optional(),
   versionId: z.uuid(), audioPath: z.string().min(1), lrcPath: z.string().optional(),
   output: z.string(), projectPath: z.string(), range: timeRange, selection: timeRange,
-  durationMs: z.number().int().positive(), style: z.enum(["pixel", "paper", "editorial", "neon"]),
+  durationMs: z.number().int().positive(), style: z.enum(storyStyleIds as [LyricStyle, ...LyricStyle[]]),
   treatment: z.number().int().min(0).max(3).optional(), parentVersionId: z.uuid().optional(),
   kind: z.enum(["preview", "export"]).optional(),
+  storyPlan: lyricStoryPlanSchema.optional(),
+  storyRange: timeRange.optional(),
   scenes: z.array(lyricScene).min(1),
   selectionScenes: z.array(lyricScene).min(1).optional(),
   renderPlan: renderPlanSchema.optional(),
@@ -136,12 +142,23 @@ export async function renderSongPreview(workspace: string, input: z.infer<typeof
   }
   const startMs = analysis.range.startMs;
   const endMs = Math.min(analysis.range.endMs, startMs + 12_000);
-  const scenes = buildScenes(analysis.cues, startMs, endMs);
+  const storyRange = input.storyRange ?? analysis.range;
+  // 故事方案按选段编排；预览或 3 秒样品可以只取其中一段，但必须被方案区间覆盖。
+  if (input.storyPlan && (storyRange.startMs > startMs || storyRange.endMs < endMs || storyRange.endMs > analysis.durationMs)) {
+    throw Object.assign(new Error("画面方案与当前歌曲选段不匹配，请重新生成方案"), { status: 422 });
+  }
+  const cuts = input.storyPlan ? storyCuts(storyRange, input.storyPlan.beats.length) : [];
+  const splitStory = (scenes: z.infer<typeof lyricScene>[]) => scenes.flatMap(scene => {
+    const boundaries = [scene.sourceStartMs, ...cuts.filter(cut => cut > scene.sourceStartMs && cut < scene.sourceEndMs), scene.sourceEndMs];
+    return boundaries.slice(0, -1).map((from, i) => ({ ...scene, id: `scene-${from}`, sourceStartMs: from, sourceEndMs: boundaries[i + 1], startMs: from - startMs, endMs: boundaries[i + 1] - startMs }));
+  });
+  const scenes = splitStory(buildScenes(analysis.cues, startMs, endMs));
   return publishVersion(workspace, {
     audioPath: analysis.audioPath, lrcPath: analysis.lrcPath, timedLyrics: input.timedLyrics,
     range: { startMs, endMs }, selection: analysis.range, durationMs: endMs - startMs,
-    style: input.style, treatment: input.treatment, scenes,
-    selectionScenes: [...scenes, ...buildScenes(analysis.cues, endMs, analysis.range.endMs).map(scene => ({
+    style: input.storyPlan?.style ?? input.style, treatment: input.treatment, scenes,
+    ...(input.storyPlan ? { storyPlan: input.storyPlan, storyRange } : {}),
+    selectionScenes: [...scenes, ...splitStory(buildScenes(analysis.cues, endMs, analysis.range.endMs)).map(scene => ({
       ...scene, startMs: scene.sourceStartMs - startMs, endMs: scene.sourceEndMs - startMs,
     }))],
   }, "preview", signal);
@@ -159,7 +176,20 @@ async function respondWithVersion(res: Response, render: (signal: AbortSignal) =
   }
 }
 
-function buildLyricRenderPlan(input: Pick<Version, "range" | "scenes" | "audioPath" | "style" | "treatment">, versionId: string, output: string) {
+function storyCuts(range: Version["range"], count: number) {
+  return Array.from({ length: count }, (_, i) => range.startMs + Math.round((range.endMs - range.startMs) * i / count));
+}
+
+function storyScenes(input: Pick<Version, "storyPlan" | "storyRange" | "scenes">) {
+  const { storyPlan, storyRange } = input;
+  if (!storyPlan || !storyRange) return undefined;
+  const cuts = storyCuts(storyRange, storyPlan.beats.length);
+  return Object.fromEntries(input.scenes.map(scene => [scene.id,
+    storyPlan.beats[Math.max(0, cuts.findLastIndex(cut => cut <= scene.sourceStartMs))].scene]));
+}
+
+function buildLyricRenderPlan(input: Pick<Version, "range" | "scenes" | "audioPath" | "style" | "treatment" | "storyPlan" | "storyRange">, versionId: string, output: string) {
+  const story = storyScenes(input);
   const { startMs, endMs } = input.range;
   const durationFrames = frameAt(endMs - startMs);
   const scenes = input.scenes.map(scene => ({
@@ -169,7 +199,7 @@ function buildLyricRenderPlan(input: Pick<Version, "range" | "scenes" | "audioPa
     schemaVersion: 1, versionId, source: "lyricMv", fps: renderFrameRate, width: 1920, height: 1080, durationFrames,
     video: scenes.map(({ id, fromFrame, toFrame, text }) => ({
       sceneId: id, fromFrame, toFrame,
-      sceneRevision: createHash("sha256").update(JSON.stringify([input.style, input.treatment, text])).digest("hex"),
+      sceneRevision: createHash("sha256").update(JSON.stringify([input.style, input.treatment, text, ...(story ? [story[id], input.storyRange] : [])])).digest("hex"),
       status: "ready", asset: { path: output, sourceInFrame: fromFrame },
     })),
     subtitles: scenes.filter(scene => scene.text).map(({ id, fromFrame, toFrame, text }) => ({
@@ -202,7 +232,7 @@ async function publishVersion(workspace: string, input: Omit<Version, "versionId
     pending = (await resolveWorkspacePath(workspace, `lyricMv/pending-${versionId}.mp4`)).path;
     const renderPlan = buildLyricRenderPlan(input, versionId, output);
     await renderLyricPreview({ executable: ffmpeg, audio: audio.path, output: pending, durationMs: endMs - startMs, plan: renderPlan,
-      style: input.style, treatment: input.treatment, signal,
+      style: input.style, treatment: input.treatment, story: storyScenes(input), signal,
       async sceneImage(key, capture) {
         const digest = createHash("sha256").update(key).digest("hex");
         const { path } = await resolveWorkspacePath(workspace, `lyricMv/sceneImages/${digest}.png`);
@@ -419,12 +449,14 @@ const styles = {
   editorial: { name: "杂志排印", treatments: ["粗体关键词先出现", "文字沿版心逐行展开", "双栏文字错拍进场", "边注先浮现再落主标题"] },
   neon: { name: "霓虹光轨", treatments: ["光线描出字形", "光束横扫揭开歌词", "轮廓字逐层叠亮", "发光文字沿纵深推进"] },
 };
-const styleIds = ["pixel", "paper", "editorial", "neon"] as const satisfies readonly LyricStyle[];
+const styleIds = storyStyleIds as LyricStyle[];
 const previewSchema = analyzeSchema.extend({
   range: analyzeSchema.shape.range.unwrap(),
   style: z.enum(styleIds),
   // 省略时由服务端按每句歌词规划表现方式，避免整片用同一种版式。
   treatment: z.number().int().min(0).max(3).optional(),
+  storyPlan: lyricStoryPlanSchema.optional(),
+  storyRange: timeRange.optional(),
 });
 export const previewFields = previewSchema.shape;
 export const previewSongSchema = previewSchema.omit({ directory: true });
@@ -432,27 +464,41 @@ const proposeSchema = analyzeSchema.extend({
   range: analyzeSchema.shape.range.unwrap(),
   style: z.enum(styleIds).optional(),
   round: z.number().int().min(0).max(1_000_000).default(0),
+  story: z.boolean().optional(),
+  prior: z.array(lyricStoryPlanSchema.pick({ name: true, description: true })).max(12).optional(),
 });
 export const proposeFields = proposeSchema.shape;
 
 export const proposeSongSchema = proposeSchema.omit({ directory: true });
 
-export async function proposeSong(workspace: string, input: z.infer<typeof proposeSongSchema>, signal?: AbortSignal) {
+export async function proposeSong(workspace: string, input: z.infer<typeof proposeSongSchema>, signal?: AbortSignal, transport?: AgentTextTransport) {
   const analysis = await analyzeSong(workspace, input, signal);
   const { range } = analysis;
+  if (input.story) {
+    const cues = analysis.cues.filter(cue => cue.startMs < range.endMs && cue.endMs > range.startMs);
+    if (!cues.length) throw Object.assign(new Error("当前选段没有歌词，请补充歌词或调整选段"), { status: 422 });
+    const deadline = AbortSignal.timeout(150_000);
+    const stories = await directLyricStories(workspace, { cues, range, prior: input.prior ?? [] }, signal ? AbortSignal.any([signal, deadline]) : deadline, transport);
+    return { ...analysis, plans: stories.map(storyPlan => ({ id: crypto.randomUUID(), style: storyPlan.style,
+      styleName: storyStyleLabel[storyPlan.style], name: storyPlan.name, description: storyPlan.description,
+      storyPlan, storyRange: range })) };
+  }
   const cue = analysis.cues.find(item => item.startMs < range.endMs && item.endMs > range.startMs);
   const example = cue ? { startMs: Math.max(cue.startMs, range.startMs), endMs: Math.min(cue.endMs, range.endMs), text: cue.text } : range;
   // 只出第一轮四个风格样品：表现方式由 render 按每句歌词轮换，不再有第二轮比选。
   // 传 style 时仍返回该风格的四档，供 Agent 或旧调用方兼容使用。
-  const chosenStyle = input.style;
-  const plans = chosenStyle
+  const chosenStyle = input.style as keyof typeof styles | undefined;
+  const legacyStyles = Object.keys(styles) as (keyof typeof styles)[];
+  const plans = chosenStyle && styles[chosenStyle]
     ? styles[chosenStyle].treatments.map((description, treatment) => ({
-        id: `${chosenStyle}-${treatment}`, style: chosenStyle, name: styles[chosenStyle].name, treatment, description, example,
+        id: `${chosenStyle}-${treatment}`, style: chosenStyle, styleName: styles[chosenStyle].name,
+        name: styles[chosenStyle].name, treatment, description, example,
       }))
-    : styleIds.map(style => {
+    : legacyStyles.map(style => {
         const direction = styles[style];
         const treatment = input.round % direction.treatments.length;
-        return { id: `${style}-${treatment}`, style, name: direction.name, treatment, description: direction.treatments[treatment], example };
+        return { id: `${style}-${treatment}`, style, styleName: direction.name, name: direction.name, treatment,
+          description: direction.treatments[treatment], example };
       });
   return { ...analysis, plans };
 }
@@ -494,6 +540,11 @@ export async function searchLyrics(req: Request, res: Response) {
 export async function propose(req: Request, res: Response) {
   assertAppRequest(req);
   const { directory, ...input } = proposeSchema.parse(req.body);
-  const result = await proposeSong(await resolveWorkspace(req, directory), input);
-  res.set("Cache-Control", "no-store").json(success(result));
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const result = await proposeSong(await resolveWorkspace(req, directory), input, controller.signal, res.locals.agentTextTransport);
+    if (!res.destroyed) res.set("Cache-Control", "no-store").json(success(result));
+  } finally { res.off("close", cancel); }
 }

@@ -242,11 +242,11 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     },
   });
   if (!canvas) tools.push({
-    name: "proposeLyricMvPlans", label: "生成歌词 MV 创意方案",
-    description: "根据用户已确认的原曲毫秒选段返回四个内置创意方案。音频与歌词路径可省略，省略时自动使用项目里的音频；不要向用户索要路径。指定 style 时返回该风格的全部表现方式，用于第二轮比选。返回共同歌词示例和各案的 style、treatment，供用户选案。",
+    name: "proposeLyricMvPlans", label: "生成歌词 MV 画面故事",
+    description: "根据用户已确认的原曲毫秒选段和歌词意境，返回四个互不相同的画面故事方案。每案给出片名、简介、开场钩子、结尾兑现和 3–6 个可见动作节拍，并各自使用一种画风。再次调用时传入上次已展示的 name 与 description 作为 prior，避免重复。音频与歌词路径可省略，省略时自动使用项目里的音频；不要向用户索要路径。返回各案供用户选案。",
     parameters: z.toJSONSchema(proposeSongSchema),
     async execute(_id, input, signal) {
-      const result = await proposeSong(cwd, proposeSongSchema.parse(input), signal);
+      const result = await proposeSong(cwd, { ...proposeSongSchema.parse(input), story: true }, signal);
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });
@@ -255,20 +255,23 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     const nodeSelectionSchema = z.strictObject({ nodeId: z.string().min(1).max(256) });
     const selectionSchema = z.object({
       song: z.string(), range: z.object({ startMs: z.number(), endMs: z.number() }), reviewToken: z.uuid(),
-      selection: z.object({ style: z.string(), styleName: z.string(), treatment: z.number().int(), treatmentName: z.string() }),
+      selection: z.object({
+        name: z.string(), description: z.string(), style: z.string(), styleName: z.string(),
+        hook: z.string().optional(), payoff: z.string().optional(), beats: z.array(z.string()).optional(),
+      }),
     });
     tools.push({
       name: "renderLyricMvPreview", label: "在画布生成歌词 MV 预览",
-      description: "仅在用户在歌词 MV 节点完成两轮短片点选后调用。读取该节点的实际选段和方案，等待页面确认，然后把可播放预览写回同一节点。",
+      description: "仅在用户在歌词 MV 节点选定画面故事后调用。读取该节点用户实际选中的故事、选段和方案，等待页面确认，然后把可播放预览写回同一节点。",
       parameters: z.toJSONSchema(nodeSelectionSchema), executionMode: "sequential",
       async execute(toolCallId, input, signal) {
         const { nodeId } = nodeSelectionSchema.parse(input);
         const selected = selectionSchema.safeParse(await nodeContext.call({ name: "nodeTools", args: { nodeId, name: "node:getLyricMvSelection", args: {} } }, signal));
-        if (!selected.success) throw new Error("请先在画布完成两轮样品选择");
+        if (!selected.success) throw new Error("请先在画布选定画面故事");
         const { song, range, selection, reviewToken } = selected.data;
         const answer = await question.ask(toolCallId, {
           title: "确认生成歌词 MV 预览",
-          question: `歌曲：${song}\n段落：原曲 ${range.startMs / 1000}–${range.endMs / 1000} 秒\n风格：${selection.styleName}\n表现方式：${selection.treatmentName}`,
+          question: `歌曲：${song}\n段落：原曲 ${range.startMs / 1000}–${range.endMs / 1000} 秒\n画面故事：《${selection.name}》\n${selection.description}\n画风：${selection.styleName}`,
           fields: [{ field: "approved", title: "确认生成", type: "switch", required: true }],
         }, signal);
         signal?.throwIfAborted();
@@ -277,7 +280,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
           return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
         }
         const result = z.object({ output: z.string().min(1), versionId: z.uuid(), durationMs: z.number().positive() }).parse(
-          await nodeContext.call({ name: "nodeTools", args: { nodeId, name: "node:pickLyricMvPlan", args: { style: selection.style, treatment: selection.treatment, reviewToken } } }, signal),
+          await nodeContext.call({ name: "nodeTools", args: { nodeId, name: "node:pickLyricMvPlan", args: { reviewToken } } }, signal),
         );
         return { content: [{ type: "text", text: JSON.stringify({ ...result, nodeId, playback: "请在画布歌词 MV 节点播放预览" }) }], details: result };
       },
@@ -285,19 +288,17 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
   }
   if (!canvas && question) tools.push({
     name: "renderLyricMvPreview", label: "生成歌词 MV 有声预览",
-    description: "按用户选定的歌词 MV 方案渲染最多 12 秒的有声预览。使用同一项目的音频、可选 LRC、原曲毫秒区间及方案的 style、treatment。经页面确认后返回 MP4 路径和可重开的版本。",
+    description: "按用户选定的歌词 MV 画面故事渲染最多 12 秒的有声预览。使用同一项目的音频、可选 LRC、原曲毫秒区间，以及 proposeLyricMvPlans 返回的 storyPlan 和 storyRange。经页面确认后返回 MP4 路径和可重开的版本。",
     parameters: z.toJSONSchema(previewSongSchema), executionMode: "sequential",
     async execute(toolCallId, input, signal) {
       const args = previewSongSchema.parse(input);
       const { startMs, endMs } = args.range;
-      // 确认卡片写清用户能看懂的信息：哪首歌、哪一段、什么风格。
-      const styleName = lyricStyleNames[args.style] ?? args.style;
-      const treatmentName = args.treatment === undefined
-        ? "由 AI 按每句歌词规划"
-        : lyricStyleTreatments[args.style]?.[args.treatment] ?? `方案 ${args.treatment + 1}`;
+      // 确认卡片写清用户能看懂的信息：哪首歌、哪一段、哪个故事。
+      const storyName = args.storyPlan?.name ?? lyricStyleNames[args.style] ?? args.style;
+      const storyLine = args.storyPlan?.description ?? lyricStyleTreatments[args.style]?.[args.treatment ?? 0] ?? "";
       const answer = await question.ask(toolCallId, {
         title: "确认生成歌词 MV 预览",
-        question: `歌曲：${(args.audioPath ?? "项目内音频").split("/").at(-1) ?? "项目内音频"}\n段落：原曲 ${(startMs / 1000).toFixed(1)}–${(Math.min(endMs, startMs + 12_000) / 1000).toFixed(1)} 秒\n风格：${styleName}\n表现方式：${treatmentName}`,
+        question: `歌曲：${(args.audioPath ?? "项目内音频").split("/").at(-1) ?? "项目内音频"}\n段落：原曲 ${(startMs / 1000).toFixed(1)}–${(Math.min(endMs, startMs + 12_000) / 1000).toFixed(1)} 秒\n画面故事：《${storyName}》\n${storyLine}`,
         fields: [{ field: "approved", title: "确认生成", type: "switch", required: true }],
       }, signal);
       signal?.throwIfAborted();
