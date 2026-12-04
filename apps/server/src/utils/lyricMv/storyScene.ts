@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 
 import { z } from "zod";
+import { storyMediaOf } from "./stylePacks";
 
 export const lyricStorySceneSchema = z.strictObject({
   setting: z.enum(["city", "forest", "shore", "room", "station", "mountains"]),
@@ -13,27 +14,28 @@ export const lyricStorySceneSchema = z.strictObject({
 
 export type LyricStoryScene = z.infer<typeof lyricStorySceneSchema>;
 
-// 画风取自已归档的风格库（assets/video-styles）。这里只保留 Canvas 能复现的部分：
-// 主色、纹理、线条和字幕样式，因此同一套故事可以换媒介而不改剧情。
-export const storyMedia = {
-  pixel: { label: "像素叙事", coat: "#559f86", scarf: "#ffd764", ink: "#162135", texture: "scanline", pixelate: true, caption: ["#0d1520e6", "#fff8ea"] },
-  paper: { label: "纸偶剧场", coat: "#b85139", scarf: "#f9c971", ink: "#39282c", texture: "grain", pixelate: false, caption: ["#f6e7cfee", "#3a2119"] },
-  editorial: { label: "杂志排印", coat: "#e7bb6d", scarf: "#ef7657", ink: "#232d38", texture: "grain", pixelate: false, caption: ["#f7f4eeea", "#15181c"] },
-  neon: { label: "霓虹光轨", coat: "#5853ba", scarf: "#79e7d5", ink: "#242346", texture: "glow", pixelate: false, caption: ["#070b18dd", "#d9fbff"] },
-  "swiss-editorial": { label: "瑞士编辑", coat: "#e0552f", scarf: "#f2efe8", ink: "#141821", texture: "grid", pixelate: false, caption: ["#f7f4eeea", "#141821"] },
-  "risograph-print": { label: "孔版印刷", coat: "#e85f52", scarf: "#2f6fb2", ink: "#221f2b", texture: "halftone", pixelate: false, caption: ["#f2e8d8ee", "#2a2530"] },
-  "editorial-collage": { label: "杂志拼贴", coat: "#c46a4a", scarf: "#e6c98a", ink: "#2b2723", texture: "grain", pixelate: false, caption: ["#efe6d6ee", "#2b2723"] },
-  "one-line": { label: "一笔线描", coat: "#4a5a6a", scarf: "#a8bcc9", ink: "#1b232b", texture: "none", pixelate: false, caption: ["#ffffffef", "#1b232b"] },
-  "comic-pop": { label: "漫画分格", coat: "#d24b4b", scarf: "#f4c542", ink: "#141414", texture: "halftone", pixelate: false, caption: ["#fffdf5ee", "#141414"] },
-  "crayon-storybook": { label: "蜡笔绘本", coat: "#7d9b6a", scarf: "#f0c7a1", ink: "#4a3b34", texture: "grain", pixelate: false, caption: ["#fbf3e6ee", "#4a3b34"] },
-  "cinematic-title": { label: "电影片头", coat: "#8a6a4f", scarf: "#d9b98f", ink: "#12100e", texture: "grain", pixelate: false, caption: ["#000000cc", "#f3e9d8"] },
-  blueprint: { label: "蓝图", coat: "#6fa8d6", scarf: "#cfe6f5", ink: "#0d2138", texture: "grid", pixelate: false, caption: ["#0b2138ee", "#dceaf7"] },
-} as const;
-export type StoryStyle = keyof typeof storyMedia;
-export const storyStyleIds = Object.keys(storyMedia) as StoryStyle[];
+// 画风包注册表在 stylePacks.ts；每次读取都走注册表，注册新画风后立即可渲染。
+export type StorySkin = { label: string; coat: string; scarf: string; ink: string;
+  texture: "scanline" | "grain" | "glow" | "grid" | "halftone" | "none"; pixelate: boolean; caption: readonly [string, string] };
+export function storySkins(): Record<string, StorySkin> {
+  return storyMediaOf() as Record<string, StorySkin>;
+}
+export function storyStyleIdList(): string[] {
+  return Object.keys(storyMediaOf());
+}
+/** 兼容旧引用：按当前注册表求值的媒介表。 */
+export const storyMedia = new Proxy({} as Record<string, StorySkin>, {
+  get: (_target, key) => storySkins()[key as string],
+  has: (_target, key) => (key as string) in storySkins(),
+  ownKeys: () => Reflect.ownKeys(storySkins()),
+  getOwnPropertyDescriptor: (_target, key) => Object.getOwnPropertyDescriptor(storySkins(), key),
+});
+export type StoryStyle = string;
+// ACT: 入参枚举在启动时构造，注册发生在启动后时新画风需重建该枚举；媒体表已是实时读取。
+export const storyStyleIds = storyStyleIdList();
 
 // 在 Chromium 内运行。镜头时间完全由帧位指定，不读取系统时钟或上一次人物姿势。
-function installStoryRenderer(style: StoryStyle, skin: (typeof storyMedia)[StoryStyle]) {
+function installStoryRenderer(style: StoryStyle, skin: StorySkin) {
   const picture = document.querySelector<HTMLCanvasElement>("#picture")!;
   const captions = document.querySelector<HTMLElement>("#captions")!;
   const context = picture.getContext("2d", { alpha: false })!;
