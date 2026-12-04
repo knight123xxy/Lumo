@@ -21,6 +21,8 @@ export const shotCardFields = {
   height: z.int().positive().max(4320),
 };
 export type ShotCardInput = z.infer<z.ZodObject<typeof shotCardFields>>;
+// ACT: 处理函数已从请求体摘出 directory，这里只解析渲染参数，避免同一字段被解析两次。
+const shotCardInput = z.strictObject(Object.fromEntries(Object.entries(shotCardFields).filter(([key]) => key !== "directory")) as typeof shotCardFields);
 
 // ACT: 外部 Remotion 工程不进仓库，按配置的执行器目录当外部进程跑，产物只交回工作区。
 function runnerDirectory() {
@@ -40,7 +42,7 @@ async function probeDurationMs(ffprobe: string, path: string, signal: AbortSigna
 
 /** 用外部 Remotion 工程渲染一张镜头卡，产物落到工作区并返回可入轨的路径与时长。 */
 export async function renderShotCard(workspace: string, raw: unknown, signal: AbortSignal) {
-  const input = z.strictObject(shotCardFields).parse(raw);
+  const input = shotCardInput.parse(raw);
   const runner = runnerDirectory();
   if (!runner) throw Object.assign(new Error("未配置镜头卡执行器目录，请在设置里填写 Remotion 工程路径"), { status: 409 });
   if (!(await stat(join(runner, "package.json")).catch(() => null))?.isFile()) {
