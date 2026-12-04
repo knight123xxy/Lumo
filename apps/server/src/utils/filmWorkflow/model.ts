@@ -124,6 +124,8 @@ export const shot = z.strictObject({
   recipe: z.string().min(1).max(80),
   data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   text: z.string().trim().max(500).optional(),
+  // 322 §四：景别用于校验「同景别连续」；旧工程缺省时不参与判定。
+  shotSize: z.enum(["wide", "full", "medium", "close", "extremeClose"]).optional(),
   // 319 §3.2：声音已经给了什么信息，本镜画面必须新增什么；缺失不得渲染。
   soundGiven: z.string().trim().min(1).max(300).optional(),
   visualAdd: z.string().trim().min(1).max(300).optional(),
@@ -242,6 +244,17 @@ export const workflowDocument = z.strictObject({
   facts: z.array(factCard).max(30).default([]),
   script: z.array(scriptLine).max(80).default([]),
   style: styleSheet.optional(),
+  // 322 §三：题材档决定 L1 规则；未选择时只跑 L0。
+  typeProfileId: z.string().trim().min(1).max(60).optional(),
+  // 322 §四：豁免必须登记后才生效，全片合计不超过 15%。
+  exemptions: z.array(z.strictObject({
+    id: z.string().trim().min(1).max(64),
+    kind: z.enum(["reading", "breath", "emotion", "same-scale"]),
+    fromMs: z.number().int().nonnegative(),
+    toMs: z.number().int().positive(),
+    text: z.string().trim().max(500).optional(),
+    reason: z.string().trim().max(300).optional(),
+  })).max(60).default([]),
   shots: z.array(shot).max(40).default([]),
   renders: z.array(shotRender).max(120).default([]),
   // 逐镜旁白音频，键为镜头 ID；由配音接口写入，合成时优先使用。
@@ -282,7 +295,7 @@ export type WorkflowDocument = z.infer<typeof workflowDocument>;
 export function emptyWorkflow(): WorkflowDocument {
   return {
     version: 1,
-    sources: [], facts: [], script: [], shots: [], renders: [], narrations: {},
+    sources: [], facts: [], script: [], shots: [], renders: [], narrations: {}, exemptions: [],
     stages: { facts: "empty", script: "empty", style: "empty", shots: "empty", sample: "empty", film: "empty" },
     sample: { shotIds: [] }, export: {},
     updatedAt: new Date().toISOString(),

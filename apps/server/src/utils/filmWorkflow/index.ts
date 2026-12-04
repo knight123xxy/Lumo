@@ -6,6 +6,8 @@ import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
+import { commonRules, evaluateCommonRules, evaluateExemptions, evaluateProfileRules, measureCommonMetrics, ruleGate } from "./rules";
+import { resolveProfile, typeProfiles } from "./profiles";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
@@ -818,6 +820,48 @@ export async function getVersion(req: Request, res: Response) {
   const version = await readFilmVersion(workspace, versionId);
   const review = await readVersionReview(workspace, versionId);
   res.set("Cache-Control", "no-store").json(success({ ...version, ...(review ? { review } : {}) }));
+}
+
+export const rulesFields = { directory: directoryField, versionId: z.uuid().optional(), profileId: z.string().trim().min(1).max(60).optional() };
+const rulesSchema = z.strictObject(rulesFields);
+
+/** 返回 L0 规则表，并对指定工程（可选指定成片版本）逐条给出实测状态。 */
+export async function rules(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, versionId, profileId: profileIdOverride } = rulesSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = (await readDocument(workspace)) ?? emptyWorkflow();
+  // 有版本时用它推出容器参数，其余指标仍需调用方实测后回填。
+  const version = versionId ? await readFilmVersion(workspace, versionId) : undefined;
+  // 有版本时读回成片并用 ffmpeg 实测可机器量的项；缺少 FFmpeg 时只保留计划参数。
+  let metrics: Parameters<typeof evaluateCommonRules>[0]["metrics"] = {};
+  if (version) {
+    metrics = {
+      spec: { width: version.renderPlan.width, height: version.renderPlan.height, fps: version.renderPlan.fps,
+        durationMs: Math.round(version.renderPlan.durationFrames * 1000 / version.renderPlan.fps) },
+    };
+    const { prepareWorkspaceFfmpeg } = await import("@/utils/ffmpeg");
+    const tools = await prepareWorkspaceFfmpeg(AbortSignal.timeout(15_000)).catch(() => undefined);
+    if (tools) {
+      const { path: file } = await resolveWorkspacePath(workspace, version.output);
+      const shots = version.shots.map(shot => ({ startMs: shot.startMs, endMs: shot.endMs }));
+      const measured = await measureCommonMetrics({ ffmpeg: tools.ffmpeg, ffprobe: tools.ffprobe, file, shots,
+        signal: AbortSignal.timeout(120_000) }).catch(() => undefined);
+      if (measured) metrics = { ...metrics, ...measured };
+    }
+  }
+  const results = evaluateCommonRules({ document, metrics });
+  // 题材档：选定后叠加 L1 规则；尚未接线规则的档位如实说明。
+  const profileId = profileIdOverride ?? document.typeProfileId;
+  const profile = resolveProfile(profileId);
+  const profileResults = profile ? evaluateProfileRules(profile.rules, document) : [];
+  const all = [...results, ...profileResults];
+  const exemptions = evaluateExemptions(document.exemptions ?? [], document.plan?.durationMs ?? 0);
+  res.set("Cache-Control", "no-store").json(success({
+    rules: commonRules, results, gate: ruleGate(all),
+    profile: profile ? { id: profile.id, name: profile.name, rulesReady: profile.rules.length > 0 } : undefined,
+    profileResults, exemptions,
+  }));
 }
 
 export const lockFilmFields = { directory: directoryField, versionId: z.uuid() };
