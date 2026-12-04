@@ -282,3 +282,100 @@ export const ideamineTextAiProvider = {
   protocol: "openai-completions" as const,
   models: ideamineTextModels,
 };
+
+// ACT: MiniMax 配音按 310 规格开受限例外：17 个音色白名单来自 2026-12-04 真实逐个实测，默认精英青年。
+export const minimaxAudioProviderSource = `type MediaAsset = { mediaType: "audio"; type: "base64"; data: string; mimeType: string };
+
+type AudioRequest = {
+  model: string;
+  text?: string;
+  voice?: string;
+  speed?: number;
+  volume?: number;
+  pitch?: number;
+  other?: Record<string, unknown>;
+};
+
+type Context = {
+  config: { apiKey?: string; apiUrl?: string };
+  signal?: AbortSignal;
+  tool: { fetch: typeof fetch };
+};
+
+
+
+export default {
+  id: "minimaxAudio",
+  label: "海螺语音",
+  version: "1.0.0",
+  readme: "MiniMax T2A 语音合成（api.minimax.chat）：逐句合成中文配音，17 个音色可选。单句超时 30 秒。",
+  rules: [
+    { type: "input", field: "apiUrl", title: "服务地址", value: "https://api.minimax.chat/v1", props: { placeholder: "https://api.minimax.chat/v1" } },
+    { type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
+    { type: "input", field: "pricePerKChar", title: "每千字符单价（元）", value: "", props: { placeholder: "留空则不显示报价" } },
+  ],
+  models: [{ id: "speech-02-hd", label: "MiniMax Speech 02 HD", type: "audio", voices: [
+      { group: "男声·青年", title: "青涩青年", voice: "male-qn-qingse" },
+      { group: "男声·青年", title: "精英青年", voice: "male-qn-jingying" },
+      { group: "男声·青年", title: "低沉男声", voice: "male-qn-badao" },
+      { group: "男声·青年", title: "大学生男声", voice: "male-qn-daxuesheng" },
+      { group: "女声", title: "少女音", voice: "female-shaonv" },
+      { group: "女声", title: "御姐音", voice: "female-yujie" },
+      { group: "女声", title: "成熟女声", voice: "female-chengshu" },
+      { group: "女声", title: "甜美女声", voice: "female-tianmei" },
+      { group: "主持/播报", title: "男主持", voice: "presenter_male" },
+      { group: "主持/播报", title: "女主持", voice: "presenter_female" },
+      { group: "有声书", title: "有声书男声", voice: "audiobook_male_1" },
+      { group: "有声书", title: "有声书女声", voice: "audiobook_female_1" },
+      { group: "童声", title: "机灵男孩", voice: "clever_boy" },
+      { group: "童声", title: "可爱男孩", voice: "cute_boy" },
+      { group: "童声", title: "乖巧女孩", voice: "lovely_girl" },
+      { group: "多语", title: "英文优雅女声", voice: "English_Graceful_Lady" },
+      { group: "多语", title: "英文知性讲述", voice: "English_Insightful_Speaker" },
+    ] }],
+  // ACT: 单价由配置提供，未配置时不给报价，避免编造上游价格。
+  async getPrice(this: Context, request: AudioRequest) {
+    const rate = Number(this.config.pricePerKChar);
+    const chars = typeof request.text === "string" ? request.text.trim().length : 0;
+    if (!Number.isFinite(rate) || rate <= 0 || !chars) return null;
+    return { amount: Math.round(rate * chars / 1000 * 10000) / 10000, unit: "元" };
+  },
+  async generateAudio(this: Context, request: AudioRequest): Promise<MediaAsset[]> {
+    this.signal?.throwIfAborted();
+    const apiKey = this.config.apiKey?.trim();
+    if (!apiKey) throw new Error("请填写 API Key");
+    const text = request.text?.trim();
+    if (!text) throw new Error("请输入要合成的文本");
+    const voice = request.voice?.trim() || "male-qn-jingying";
+    if (!["male-qn-qingse","male-qn-jingying","male-qn-badao","male-qn-daxuesheng","female-shaonv","female-yujie","female-chengshu","female-tianmei","presenter_male","presenter_female","audiobook_male_1","audiobook_female_1","clever_boy","cute_boy","lovely_girl","English_Graceful_Lady","English_Insightful_Speaker"].includes(voice)) throw new Error("该音色不可用，请重新选择");
+    const baseUrl = (this.config.apiUrl?.trim() || "https://api.minimax.chat/v1").replace(/\\/+$/, "");
+    // ACT: 单句 30 秒超时按 310 规格；失败重试与逐句缓存由上层按句编排。
+    const timeout = AbortSignal.timeout(30000);
+    const signal = this.signal ? AbortSignal.any([this.signal, timeout]) : timeout;
+    const response = await this.tool.fetch(baseUrl + "/t2a_v2", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: request.model || "speech-02-hd",
+        text,
+        stream: false,
+        voice_setting: {
+          voice_id: voice,
+          speed: typeof request.speed === "number" ? request.speed : 1,
+          vol: typeof request.volume === "number" ? request.volume : 1,
+          pitch: typeof request.pitch === "number" ? request.pitch : 0,
+        },
+        audio_setting: { sample_rate: 32000, bitrate: 128000, format: "mp3" },
+      }),
+      signal,
+    });
+    if (!response.ok) throw new Error("语音合成失败，HTTP " + response.status);
+    const payload = await response.json();
+    const status = payload?.base_resp?.status_code;
+    if (typeof status === "number" && status !== 0) throw new Error("语音合成失败：" + (payload?.base_resp?.status_msg || status));
+    const hex = payload?.data?.audio;
+    if (typeof hex !== "string" || !/^[\\da-f]+$/i.test(hex)) throw new Error("语音合成未返回音频");
+    return [{ mediaType: "audio", type: "base64", data: Buffer.from(hex, "hex").toString("base64"), mimeType: "audio/mpeg" }];
+  },
+};
+`;

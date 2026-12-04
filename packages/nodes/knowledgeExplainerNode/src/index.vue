@@ -108,6 +108,27 @@
           <span class="sectionValue">{{ confirmed ? '已确认' : '待确认' }}</span>
           <el-button size="small" type="primary" :disabled="busy || !project?.shots?.length || confirmed" @click="confirmProposal">{{ '确认方案' }}</el-button>
         </div>
+        <details v-if="project?.script.length" class="voiceDirector nodrag">
+          <summary>配音</summary>
+          <el-button size="small" :loading="loadingVoices" :disabled="busy" @click="loadVoices">读取可用音色</el-button>
+          <el-select v-model="voiceId" size="small" aria-label="配音音色" :disabled="busy || !voiceGroups.length" placeholder="选择音色">
+            <el-option-group v-for="group in voiceGroups" :key="group.label" :label="group.label">
+              <el-option v-for="item in group.items" :key="item.voice" :label="item.title" :value="item.voice" />
+            </el-option-group>
+          </el-select>
+          <el-button size="small" :loading="previewing" :disabled="busy || !voiceId" @click="previewVoice">试听</el-button>
+          <el-button size="small" type="primary" :loading="narrating" :disabled="busy || !voiceId || !project?.script.length" @click="synthesizeVoice">按句合成配音</el-button>
+          <audio v-if="voicePreviewSrc" :src="voicePreviewSrc" controls aria-label="音色试听" />
+          <p v-if="voiceHint" role="status">{{ voiceHint }}</p>
+          <p v-if="voiceError" role="alert">{{ voiceError }}</p>
+          <ul v-if="voiceLines.length" class="voiceLines">
+            <li v-for="line in voiceLines" :key="line.lineId">
+              {{ line.lineId }} · {{ line.durationMs ? `${(line.durationMs / 1000).toFixed(2)} 秒` : '未完成' }}
+              <small v-if="line.cached"> · 复用缓存</small>
+              <small v-if="line.error"> · {{ line.error }}</small>
+            </li>
+          </ul>
+        </details>
         <details v-if="project?.script.length" class="scriptReview nodrag">
           <summary>查看口语脚本</summary>
           <p v-for="line in project.script" :key="line.id">{{ line.narration }}</p>
@@ -310,6 +331,90 @@ const rendering = ref(false);
 const exporting = ref(false);
 const error = ref("");
 const workspaceDirectory = ref("");
+
+type VoiceModel = { providerId: string; modelId: string; label: string; type: string; voices?: { title: string; voice: string; group?: string }[] };
+const voiceModels = shallowRef<VoiceModel[]>([]);
+const voiceProviderId = ref("");
+const voiceModelId = ref("");
+const voiceId = ref("");
+const voiceLines = shallowRef<{ lineId: string; path?: string; durationMs?: number; cached: boolean; error?: string }[]>([]);
+const loadingVoices = ref(false);
+const previewing = ref(false);
+const narrating = ref(false);
+const voiceHint = ref("");
+const voiceError = ref("");
+// ACT: 试听是用户主动点击后的一次性读取，直接生成 Blob URL，不依赖节点预览就绪态。
+const voicePreviewSrc = ref("");
+async function setVoicePreviewSource(path: string) {
+  const bytes = await files.getWorkspaceFiles().read(path);
+  if (voicePreviewSrc.value) URL.revokeObjectURL(voicePreviewSrc.value);
+  voicePreviewSrc.value = URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
+}
+const activeVoiceModel = computed(() => voiceModels.value.find(model => model.providerId === voiceProviderId.value && model.modelId === voiceModelId.value));
+const voiceGroups = computed(() => {
+  const groups = new Map<string, { label: string; items: { title: string; voice: string }[] }>();
+  for (const item of activeVoiceModel.value?.voices ?? []) {
+    const label = item.group || "其他音色";
+    const group = groups.get(label) ?? { label, items: [] };
+    group.items.push({ title: item.title, voice: item.voice });
+    groups.set(label, group);
+  }
+  return [...groups.values()];
+});
+
+async function loadVoices() {
+  if (busy.value || loadingVoices.value) return;
+  loadingVoices.value = true;
+  voiceError.value = "";
+  try {
+    const response = await fetch("/api/ai/media/models", { headers: { "x-lumo-workspace": "1" } });
+    const payload = await response.json() as { code: number; data?: VoiceModel[]; message?: string };
+    if (!response.ok || payload.code !== 200 || !payload.data) throw new Error(payload.message || `请求失败（${response.status}）`);
+    voiceModels.value = payload.data.filter(model => model.type === "audio" && model.voices?.length);
+    const model = voiceModels.value[0];
+    if (!model) throw new Error("没有可用的语音模型，请先在设置里配置语音供应商");
+    voiceProviderId.value = model.providerId;
+    voiceModelId.value = model.modelId;
+    const saved = await request<{ project: { voice?: string } | null }>("voiceSettingsGet", {});
+    voiceId.value = saved.project?.voice ?? model.voices?.[0]?.voice ?? "";
+    voiceHint.value = `已读取 ${voiceGroups.value.length} 组音色`;
+  } catch (cause) {
+    voiceError.value = cause instanceof Error ? cause.message : "读取音色失败";
+  } finally { loadingVoices.value = false; }
+}
+
+async function previewVoice() {
+  if (busy.value || previewing.value || !voiceId.value) return;
+  previewing.value = true;
+  voiceError.value = "";
+  try {
+    const result = await request<{ voices: { voice: string; path?: string; durationMs?: number; cached: boolean; error?: string }[] }>(
+      "voicePreview", { providerId: voiceProviderId.value, modelId: voiceModelId.value, voices: [voiceId.value] });
+    const picked = result.voices[0];
+    if (picked?.error || !picked?.path) throw new Error(picked?.error || "试听未返回音频");
+    await setVoicePreviewSource(picked.path);
+    voiceHint.value = `${picked.durationMs ? (picked.durationMs / 1000).toFixed(2) + " 秒" : "已生成"}${picked.cached ? " · 复用缓存" : ""}`;
+  } catch (cause) {
+    voiceError.value = cause instanceof Error ? cause.message : "试听失败";
+  } finally { previewing.value = false; }
+}
+
+async function synthesizeVoice() {
+  if (busy.value || narrating.value || !voiceId.value || !project.value?.script.length) return;
+  narrating.value = true;
+  voiceError.value = "";
+  try {
+    await request("voiceSettingsSave", { project: { voice: voiceId.value } });
+    const lines = project.value.script.map(line => ({ id: line.id, text: line.narration }));
+    const result = await request<{ lines: typeof voiceLines.value }>("voiceScript", {
+      providerId: voiceProviderId.value, modelId: voiceModelId.value, lines });
+    voiceLines.value = result.lines;
+    const failed = result.lines.filter(line => line.error).length;
+    voiceHint.value = failed ? `${result.lines.length - failed}/${result.lines.length} 句完成，其余可重试` : `${result.lines.length} 句全部完成`;
+  } catch (cause) {
+    voiceError.value = cause instanceof Error ? cause.message : "配音失败";
+  } finally { narrating.value = false; }
+}
 
 const reviewing = ref(false);
 const busy = computed(() => directing.value || saving.value || drafting.value || sampling.value || rendering.value || exporting.value || reviewing.value);

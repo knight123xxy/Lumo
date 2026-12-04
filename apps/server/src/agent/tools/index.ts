@@ -233,6 +233,29 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     });
   }
   tools.push({
+    name: "narrateVoiceScript", label: "按句合成配音",
+    description: "把当前科普脚本的句子逐句合成为配音，返回每句的音频路径与解码时长。只传需要配音的句子；同一文本、音色、语速和模型命中缓存，不会重复合成或重复计费。单句 30 秒超时，失败重试两次后只标记该句。需要先在设置里配置语音供应商。",
+    promptGuidelines: [
+      "开始前先读取工程脚本，把要配音的句子连同 id 一起传入，保持原句顺序。",
+      "改一句台词时只传这一句，其余句子的音频与时长不变。",
+      "返回里有 error 的句子要单独说明原因并可重试，不要把整片失败。",
+    ],
+    parameters: z.toJSONSchema(z.strictObject({
+      providerId: z.string().trim().min(1).max(120).describe("语音供应商 ID，例如 minimaxAudio"),
+      modelId: z.string().trim().min(1).max(200).describe("语音模型 ID，例如 speech-02-hd"),
+      voice: z.string().trim().min(1).max(256).describe("音色上游 ID，须在供应商白名单内"),
+      speed: z.number().finite().min(0.4).max(2.5).optional().describe("语速，科普默认 0.95、口播默认 1.0"),
+      lines: z.array(z.strictObject({ id: z.string().min(1).max(64), text: z.string().trim().min(1).max(2000) })).min(1).max(200),
+    })),
+    executionMode: "sequential",
+    async execute(_id, input, signal) {
+      const { synthesizeVoiceScript, voiceScriptInput } = await import("@/utils/filmWorkflow/narration");
+      const deadline = AbortSignal.timeout(600_000);
+      const lines = await synthesizeVoiceScript(cwd, voiceScriptInput.parse(input), signal ? AbortSignal.any([signal, deadline]) : deadline);
+      return { content: [{ type: "text", text: JSON.stringify({ lines }) }], details: { lines } };
+    },
+  });
+  tools.push({
     name: "analyzeLyricMvSong", label: "分析歌词 MV 歌曲",
     description: "读取当前项目内歌曲的时长与可选 LRC 时间轴，或校验指定选段。audioPath 和 lrcPath 都可省略：省略时自动使用项目里的音频。项目里没有音频时，请用户把歌曲拖进对话框或点歌词 MV 节点的上传按钮，不要向用户索要文件路径。时间单位为原曲毫秒。没有 LRC 时提示用户补充歌词或时间码。",
     parameters: z.toJSONSchema(analyzeSongSchema),
