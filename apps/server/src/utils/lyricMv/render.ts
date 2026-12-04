@@ -1,6 +1,6 @@
 import { executeSceneRender } from "@/utils/filmWorkflow/renderExecution";
 import type { RenderPlan } from "@/utils/filmWorkflow/renderPlan";
-import { storyMarkup, type LyricStoryScene } from "./storyScene";
+import { storyMarkup, storyMedia, type LyricStoryScene, type StoryStyle } from "./storyScene";
 
 // 每种风格有自己的版式与入场动效，不再只是换配色和字体。
 const looks = {
@@ -9,7 +9,9 @@ const looks = {
   editorial: { background: "#f8f5ef", foreground: "#101010", font: "serif" },
   neon: { background: "#080c22", foreground: "#85faff", font: "sans-serif" },
 };
-export type LyricStyle = keyof typeof looks;
+// 画风来自风格库；旧四类保留原版式，其余画风只在故事渲染里使用。
+export type LyricStyle = StoryStyle;
+const legacyShells: Record<string, string> = { pixel: "pixel", paper: "paper", editorial: "editorial", neon: "neon" };
 
 // 逐帧入口：renderAt(progress) 的 progress 是该句内部 0–1 的进度。
 // 所有动效只依赖 CSS 变量 --p，保证同一句歌词逐帧变化而不是一张静态图。
@@ -130,11 +132,10 @@ const neonShell = `
 </body>`;
 
 const shells: Record<LyricStyle, string> = {
-  pixel: pixelShell,
-  paper: paperShell,
-  editorial: editorialShell,
-  neon: neonShell,
-};
+  pixel: pixelShell, paper: paperShell, editorial: editorialShell, neon: neonShell,
+  ...Object.fromEntries(Object.keys(storyMedia).filter(key => !(key in legacyShells))
+    .map(key => [key, paperShell])),
+} as Record<LyricStyle, string>;
 
 // 每句歌词换一种版式与配色取向：同一支 MV 内出现多种构图，而不是一张背景切字幕。
 // 传 treatment 时锁定单一取向（兼容旧版本）；省略时按句序轮换。
@@ -196,7 +197,7 @@ export async function renderLyricPreview(options: {
     });
     return;
   }
-  const { background, font } = looks[style];
+  const { background, font } = looks[style as keyof typeof looks];
   // 先渲染默认版式，逐句再按 draw 切换该句的版式，避免整片共用一种构图。
   const shell = shells[style].replace("</style>", `${layoutCss(layoutFor(0, treatment))}</style>`);
   const base = `html, body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden;

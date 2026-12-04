@@ -12,10 +12,28 @@ export const lyricStorySceneSchema = z.strictObject({
 });
 
 export type LyricStoryScene = z.infer<typeof lyricStorySceneSchema>;
-type StoryStyle = "pixel" | "paper" | "editorial" | "neon";
+
+// 画风取自已归档的风格库（assets/video-styles）。这里只保留 Canvas 能复现的部分：
+// 主色、纹理、线条和字幕样式，因此同一套故事可以换媒介而不改剧情。
+export const storyMedia = {
+  pixel: { label: "像素叙事", coat: "#559f86", scarf: "#ffd764", ink: "#162135", texture: "scanline", pixelate: true, caption: ["#0d1520e6", "#fff8ea"] },
+  paper: { label: "纸偶剧场", coat: "#b85139", scarf: "#f9c971", ink: "#39282c", texture: "grain", pixelate: false, caption: ["#f6e7cfee", "#3a2119"] },
+  editorial: { label: "杂志排印", coat: "#e7bb6d", scarf: "#ef7657", ink: "#232d38", texture: "grain", pixelate: false, caption: ["#f7f4eeea", "#15181c"] },
+  neon: { label: "霓虹光轨", coat: "#5853ba", scarf: "#79e7d5", ink: "#242346", texture: "glow", pixelate: false, caption: ["#070b18dd", "#d9fbff"] },
+  "swiss-editorial": { label: "瑞士编辑", coat: "#e0552f", scarf: "#f2efe8", ink: "#141821", texture: "grid", pixelate: false, caption: ["#f7f4eeea", "#141821"] },
+  "risograph-print": { label: "孔版印刷", coat: "#e85f52", scarf: "#2f6fb2", ink: "#221f2b", texture: "halftone", pixelate: false, caption: ["#f2e8d8ee", "#2a2530"] },
+  "editorial-collage": { label: "杂志拼贴", coat: "#c46a4a", scarf: "#e6c98a", ink: "#2b2723", texture: "grain", pixelate: false, caption: ["#efe6d6ee", "#2b2723"] },
+  "one-line": { label: "一笔线描", coat: "#4a5a6a", scarf: "#a8bcc9", ink: "#1b232b", texture: "none", pixelate: false, caption: ["#ffffffef", "#1b232b"] },
+  "comic-pop": { label: "漫画分格", coat: "#d24b4b", scarf: "#f4c542", ink: "#141414", texture: "halftone", pixelate: false, caption: ["#fffdf5ee", "#141414"] },
+  "crayon-storybook": { label: "蜡笔绘本", coat: "#7d9b6a", scarf: "#f0c7a1", ink: "#4a3b34", texture: "grain", pixelate: false, caption: ["#fbf3e6ee", "#4a3b34"] },
+  "cinematic-title": { label: "电影片头", coat: "#8a6a4f", scarf: "#d9b98f", ink: "#12100e", texture: "grain", pixelate: false, caption: ["#000000cc", "#f3e9d8"] },
+  blueprint: { label: "蓝图", coat: "#6fa8d6", scarf: "#cfe6f5", ink: "#0d2138", texture: "grid", pixelate: false, caption: ["#0b2138ee", "#dceaf7"] },
+} as const;
+export type StoryStyle = keyof typeof storyMedia;
+export const storyStyleIds = Object.keys(storyMedia) as StoryStyle[];
 
 // 在 Chromium 内运行。镜头时间完全由帧位指定，不读取系统时钟或上一次人物姿势。
-function installStoryRenderer(style: StoryStyle) {
+function installStoryRenderer(style: StoryStyle, skin: (typeof storyMedia)[StoryStyle]) {
   const picture = document.querySelector<HTMLCanvasElement>("#picture")!;
   const captions = document.querySelector<HTMLElement>("#captions")!;
   const context = picture.getContext("2d", { alpha: false })!;
@@ -31,13 +49,7 @@ function installStoryRenderer(style: StoryStyle) {
     dusk: ["#292e54", "#d08278", "#66556e", "#403952", "#27263d", "#ffd093"],
     night: ["#111931", "#435474", "#384b6b", "#2b3b57", "#1c273d", "#d3e7e8"],
   };
-  const wardrobe = {
-    pixel: ["#559f86", "#ffd764", "#162135"],
-    paper: ["#b85139", "#f9c971", "#39282c"],
-    editorial: ["#e7bb6d", "#ef7657", "#232d38"],
-    neon: ["#5853ba", "#79e7d5", "#242346"],
-  };
-  const [coat, scarf, ink] = wardrobe[style];
+  const [coat, scarf, ink] = [skin.coat, skin.scarf, skin.ink];
   const floor = 502;
   const unit = 1200;
   const compass = 2 * Math.PI;
@@ -186,7 +198,7 @@ function installStoryRenderer(style: StoryStyle) {
     for (let index = 0; index < 160; index++) {
       box(noise(index + 460) * unit, 480 + noise(index + 225) * 195, 1 + noise(index + 69) * 17, 1.4, `${light}38`);
     }
-    if (style === "paper" || style === "editorial") {
+    if (skin.texture === "grain") {
       for (let index = 0; index < 2600; index++) {
         box(noise(index + 1000) * unit, noise(index + 4000) * 675, 1.1, 1.1, "#fff6d33e");
       }
@@ -301,6 +313,40 @@ function installStoryRenderer(style: StoryStyle) {
     pen.restore();
   }
 
+  // 媒介纹理：同一故事换画风时，靠这里的纹理、线条和字幕换掉质感。
+  // 纹理只随画风和时段变化，因此按 (画风, 时段) 预渲染一次再整层贴回，避免逐帧重画。
+  const textureLayers = new Map<string, HTMLCanvasElement>();
+  function textureLayer(mood: NonNullable<LyricStoryScene["mood"]>) {
+    const key = `${style}|${mood}`;
+    const cached = textureLayers.get(key);
+    if (cached) return cached;
+    const layer = document.createElement("canvas");
+    layer.width = unit;
+    layer.height = 675;
+    const previous = pen;
+    pen = layer.getContext("2d")!;
+    const light = palettes[mood][5];
+    if (skin.texture === "scanline") {
+      for (let y = 0; y < 675; y += 3) box(0, y, unit, 1, "#00000024");
+    } else if (skin.texture === "halftone") {
+      for (let y = 0; y < 675; y += 7) {
+        for (let x = (y / 7) % 2 ? 3.5 : 0; x < unit; x += 7) box(x, y, 1.4, 1.4, `${ink}1f`);
+      }
+    } else if (skin.texture === "grid") {
+      for (let x = 0; x <= unit; x += 60) box(x, 0, .8, 675, `${ink}26`);
+      for (let y = 0; y <= 675; y += 60) box(0, y, unit, .8, `${ink}26`);
+    } else if (skin.texture === "glow") {
+      const glow = pen.createRadialGradient(600, 300, 40, 600, 300, 760);
+      glow.addColorStop(0, `${light}00`);
+      glow.addColorStop(1, `${light}2e`);
+      pen.fillStyle = glow;
+      pen.fillRect(0, 0, unit, 675);
+    }
+    pen = previous;
+    textureLayers.set(key, layer);
+    return layer;
+  }
+
   function renderStory(scene: LyricStoryScene, phase: number, seconds: number, text: string) {
     const mood = scene.mood ?? "dusk";
     const key = `${scene.setting}:${mood}`;
@@ -320,7 +366,7 @@ function installStoryRenderer(style: StoryStyle) {
     const centerY = scene.shot === "close" ? 362 - lift * 90 : scene.shot === "medium" ? 393 - lift * 42 : 337.5;
     pen.save();
     pen.setTransform(picture.width / unit, 0, 0, picture.height / 675, 0, 0);
-    pen.imageSmoothingEnabled = style !== "pixel";
+    pen.imageSmoothingEnabled = !skin.pixelate;
     box(0, 0, unit, 675, palettes[mood][4]);
     pen.translate(600, 337.5);
     pen.scale(zoom, zoom);
@@ -331,6 +377,7 @@ function installStoryRenderer(style: StoryStyle) {
       tree(54, 622, 310, palettes[mood][4]);
       tree(1165, 629, 282, palettes[mood][4]);
     }
+    pen.drawImage(textureLayer(scene.mood ?? "day"), 0, 0);
     pen.restore();
     if (captions.textContent !== text) captions.textContent = text;
   }
@@ -339,15 +386,17 @@ function installStoryRenderer(style: StoryStyle) {
 }
 
 export function storyMarkup(width: number, height: number, style: StoryStyle) {
-  const scale = style === "pixel" ? 3 : 1;
+  const skin = storyMedia[style] ?? storyMedia.pixel;
+  const scale = skin.pixelate ? 3 : 1;
+  const [captionBackground, captionColor] = skin.caption;
   return `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #151d28; }
-    #picture { display: block; width: 100%; height: 100%; image-rendering: ${scale === 3 ? "pixelated" : "auto"}; }
+    #picture { display: block; width: 100%; height: 100%; image-rendering: ${skin.pixelate ? "pixelated" : "auto"}; }
     #captions { position: absolute; bottom: 5.5%; left: 50%; transform: translateX(-50%); max-width: 82%;
       box-sizing: border-box; width: max-content; padding: .27em .65em; max-height: 24%; overflow: hidden; border-radius: .26em;
-      background: #111b27db; color: #fff6e9; font: 550 clamp(16px, 3.7vh, 48px)/1.32 system-ui, sans-serif;
+      background: ${captionBackground}; color: ${captionColor}; font: 550 clamp(16px, 3.7vh, 48px)/1.32 system-ui, sans-serif;
       text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
     #captions:empty { display: none; }
     </style></head><body><canvas id="picture" width="${Math.max(1, Math.round(width / scale))}" height="${Math.max(1, Math.round(height / scale))}"></canvas><div id="captions"></div>
-    <script>(${installStoryRenderer.toString()})(${JSON.stringify(style)});</script></body></html>`;
+    <script>(${installStoryRenderer.toString()})(${JSON.stringify(style)}, ${JSON.stringify(skin)});</script></body></html>`;
 }

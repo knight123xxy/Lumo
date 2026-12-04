@@ -74,7 +74,7 @@
 
         <div class="section">
           <span class="sectionTitle">{{ '画面故事' }}</span>
-          <span class="lyricStatus">{{ chosenPlan ? `已选《${chosenPlan.plan.storyPlan?.name ?? chosenPlan.name}》` : '按歌词意境生成 4 个画面故事看样片，每次换一批' }}</span>
+          <span class="lyricStatus">{{ chosenPlan ? `已选《${chosenPlan.plan.storyPlan?.name ?? chosenPlan.name}》· ${chosenPlan.plan.styleName ?? styles[chosenPlan.plan.style]}` : '按歌词意境生成 4 个画面故事看样片，每次换一批画风' }}</span>
           <el-button v-if="chosenPlan" size="small" text :disabled="busy" @click="resetStyle">{{ '重选' }}</el-button>
           <template v-else>
             <el-button size="small" text :disabled="busy || !audioPath" :loading="sampling" @click="sampleStyles">{{ '生成 4 个故事方案' }}</el-button>
@@ -102,7 +102,7 @@
               @click.stop="openSamplePreview(item)" />
             <strong>{{ item.name }}</strong>
             <small>{{ item.description }}</small>
-            <small v-if="item.plan.storyPlan" class="storyStyle">{{ styles[item.plan.style] }}</small>
+            <small v-if="item.plan.storyPlan" class="storyStyle">{{ item.plan.styleName ?? styles[item.plan.style] }}</small>
           </div>
         </div>
         <p v-if="chosenPlan?.plan.storyPlan" class="lyricHint">
@@ -194,8 +194,10 @@ const { getTargetValues } = useNodeInputs();
 const nodeState = computed(() => node.data as typeof node.data & { lyricMvAudioPath?: string; lyricMvLrcPath?: string; lyricMvLyricDraft?: string; lyricMvVersionId?: string });
 
 type StoryBeat = { description: string; scene: Record<string, string> };
-type StoryPlan = { name: string; description: string; style: "pixel" | "paper" | "editorial" | "neon"; hook: string; payoff: string; beats: StoryBeat[] };
-type Plan = { id: string; style: "pixel" | "paper" | "editorial" | "neon"; name: string; treatment?: number; description: string;
+type LyricStyleId = "pixel" | "paper" | "editorial" | "neon" | "swiss-editorial" | "risograph-print" | "editorial-collage"
+  | "one-line" | "comic-pop" | "crayon-storybook" | "cinematic-title" | "blueprint";
+type StoryPlan = { name: string; description: string; style: LyricStyleId; hook: string; payoff: string; beats: StoryBeat[] };
+type Plan = { id: string; style: LyricStyleId; styleName?: string; name: string; treatment?: number; description: string;
   example?: { startMs: number; endMs: number; text?: string }; storyPlan?: StoryPlan; storyRange?: { startMs: number; endMs: number } };
 type Sample = { key: string; plan: Plan; name: string; description: string; url: string; pending: boolean };
 type Scene = { id: string; startMs: number; endMs: number; text: string };
@@ -571,10 +573,13 @@ nodeTools.register({
 });
 
 // 画面故事：每个方案有自己的主角、场景与动作，换一批会避开已看过的故事。
-const styleNames: Record<string, string> = { pixel: "像素街机", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨" };
+const styleNames: Record<string, string> = { pixel: "像素叙事", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨",
+  "swiss-editorial": "瑞士编辑", "risograph-print": "孔版印刷", "editorial-collage": "杂志拼贴",
+  "one-line": "一笔线描", "comic-pop": "漫画分格", "crayon-storybook": "蜡笔绘本",
+  "cinematic-title": "电影片头", blueprint: "蓝图" };
 const styles = styleNames;
 const chosenPlan = shallowRef<Sample>();
-const shownStories = ref<{ name: string; description: string }[]>([]);
+const shownStories = ref<{ name: string; description: string; style?: string }[]>([]);
 const samples = ref<Sample[]>([]);
 const sampling = ref(false);
 const searchingLyric = ref(false);
@@ -627,7 +632,7 @@ async function sampleStylesWithSignal(signal?: AbortSignal) {
   try {
     const list = await loadPlans(signal);
     signal?.throwIfAborted();
-    shownStories.value = [...shownStories.value, ...list.map(plan => ({ name: plan.name, description: plan.description }))].slice(-24);
+    shownStories.value = [...shownStories.value, ...list.map(plan => ({ name: plan.name, description: plan.description, style: plan.style }))].slice(-24);
     await renderSamples(list, "story", signal);
     signal?.throwIfAborted();
     if (!samples.value.some(item => item.url)) throw new Error("故事样片生成失败，请重试");

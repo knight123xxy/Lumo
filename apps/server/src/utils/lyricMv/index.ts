@@ -4,6 +4,8 @@ import { promisify } from "node:util";
 import { basename, extname } from "node:path";
 import { mkdir, readdir, readFile, rename, stat, unlink, writeAtomic } from "@lumo/file";
 import { renderLyricPreview, type LyricStyle } from "./render";
+import { storyMedia, storyStyleIds } from "./storyScene";
+const storyStyleLabel = Object.fromEntries(Object.entries(storyMedia).map(([id, media]) => [id, media.label])) as Record<LyricStyle, string>;
 import { directLyricStories, lyricStoryPlanSchema } from "./storyDirector";
 import type { AgentTextTransport } from "@/agent/runtime/types";
 import { frameAt, renderFrameRate, renderPlanSchema } from "@/utils/filmWorkflow/renderPlan";
@@ -44,7 +46,7 @@ const savedVersion = z.object({
   timedLyrics: manualLyrics.optional(),
   versionId: z.uuid(), audioPath: z.string().min(1), lrcPath: z.string().optional(),
   output: z.string(), projectPath: z.string(), range: timeRange, selection: timeRange,
-  durationMs: z.number().int().positive(), style: z.enum(["pixel", "paper", "editorial", "neon"]),
+  durationMs: z.number().int().positive(), style: z.enum(storyStyleIds as [LyricStyle, ...LyricStyle[]]),
   treatment: z.number().int().min(0).max(3).optional(), parentVersionId: z.uuid().optional(),
   kind: z.enum(["preview", "export"]).optional(),
   storyPlan: lyricStoryPlanSchema.optional(),
@@ -447,7 +449,7 @@ const styles = {
   editorial: { name: "杂志排印", treatments: ["粗体关键词先出现", "文字沿版心逐行展开", "双栏文字错拍进场", "边注先浮现再落主标题"] },
   neon: { name: "霓虹光轨", treatments: ["光线描出字形", "光束横扫揭开歌词", "轮廓字逐层叠亮", "发光文字沿纵深推进"] },
 };
-const styleIds = ["pixel", "paper", "editorial", "neon"] as const satisfies readonly LyricStyle[];
+const styleIds = storyStyleIds as LyricStyle[];
 const previewSchema = analyzeSchema.extend({
   range: analyzeSchema.shape.range.unwrap(),
   style: z.enum(styleIds),
@@ -478,21 +480,25 @@ export async function proposeSong(workspace: string, input: z.infer<typeof propo
     const deadline = AbortSignal.timeout(150_000);
     const stories = await directLyricStories(workspace, { cues, range, prior: input.prior ?? [] }, signal ? AbortSignal.any([signal, deadline]) : deadline, transport);
     return { ...analysis, plans: stories.map(storyPlan => ({ id: crypto.randomUUID(), style: storyPlan.style,
-      name: storyPlan.name, description: storyPlan.description, storyPlan, storyRange: range })) };
+      styleName: storyStyleLabel[storyPlan.style], name: storyPlan.name, description: storyPlan.description,
+      storyPlan, storyRange: range })) };
   }
   const cue = analysis.cues.find(item => item.startMs < range.endMs && item.endMs > range.startMs);
   const example = cue ? { startMs: Math.max(cue.startMs, range.startMs), endMs: Math.min(cue.endMs, range.endMs), text: cue.text } : range;
   // 只出第一轮四个风格样品：表现方式由 render 按每句歌词轮换，不再有第二轮比选。
   // 传 style 时仍返回该风格的四档，供 Agent 或旧调用方兼容使用。
-  const chosenStyle = input.style;
-  const plans = chosenStyle
+  const chosenStyle = input.style as keyof typeof styles | undefined;
+  const legacyStyles = Object.keys(styles) as (keyof typeof styles)[];
+  const plans = chosenStyle && styles[chosenStyle]
     ? styles[chosenStyle].treatments.map((description, treatment) => ({
-        id: `${chosenStyle}-${treatment}`, style: chosenStyle, name: styles[chosenStyle].name, treatment, description, example,
+        id: `${chosenStyle}-${treatment}`, style: chosenStyle, styleName: styles[chosenStyle].name,
+        name: styles[chosenStyle].name, treatment, description, example,
       }))
-    : styleIds.map(style => {
+    : legacyStyles.map(style => {
         const direction = styles[style];
         const treatment = input.round % direction.treatments.length;
-        return { id: `${style}-${treatment}`, style, name: direction.name, treatment, description: direction.treatments[treatment], example };
+        return { id: `${style}-${treatment}`, style, styleName: direction.name, name: direction.name, treatment,
+          description: direction.treatments[treatment], example };
       });
   return { ...analysis, plans };
 }
