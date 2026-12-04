@@ -66,13 +66,23 @@ function proposalRevision({ plan, sources, facts, script, style, shots, contentP
   return createHash("sha256").update(JSON.stringify({ plan, sources, facts, script, style, shots, contentPlan: selectedContent })).digest("hex");
 }
 
-function describeProposal(document: WorkflowDocument) {
+export function describeProposal(document: WorkflowDocument) {
   return { ...document, proposalRevision: proposalRevision(document) };
 }
 
 function assertConfirmedProposal(document: WorkflowDocument | null): asserts document is WorkflowDocument {
   if (!document || document.confirmedProposal !== proposalRevision(document)) {
     throw Object.assign(new Error("请先审阅并确认当前创作方案"), { status: 409 });
+  }
+}
+
+/** 总装前必须锁画，且锁画之后草稿不得有变化（319 §4）。 */
+export function assertLockReady(document: WorkflowDocument) {
+  if (!document.lock) {
+    throw Object.assign(new Error("请先按 1× 看完首版成片并确认锁画，再进入总装"), { status: 409 });
+  }
+  if (document.lock.proposalRevision !== proposalRevision(document)) {
+    throw Object.assign(new Error("锁画之后草稿有改动，请重新看一遍并确认新版本"), { status: 409 });
   }
 }
 
@@ -131,7 +141,10 @@ export async function get(req: Request, res: Response) {
     const render = latest.get(shot.id);
     return { shot, render, narrationPath: current.narrations[shot.id] ?? render?.narration };
   }));
-  res.set("Cache-Control", "no-store").json(success({ ...describeProposal(current), activeRenders, renderPlan }));
+  res.set("Cache-Control", "no-store").json(success({
+    ...describeProposal(current), activeRenders, renderPlan,
+    lockStale: Boolean(current.lock && current.lock.proposalRevision !== revision),
+  }));
 }
 
 /** 保存用户已确认的阶段性产物。未给出的字段保持原值。 */
@@ -574,6 +587,7 @@ export async function exportFilm(req: Request, res: Response) {
   assertConfirmedSample(document, output);
   assertDesignConfirmed(document);
   assertShotNarrative(document);
+  assertLockReady(document);
   const shots = [...document.shots].sort((a, b) => a.startMs - b.startMs);
   let cursor = 0;
   for (const shot of shots) {
@@ -804,6 +818,24 @@ export async function getVersion(req: Request, res: Response) {
   const version = await readFilmVersion(workspace, versionId);
   const review = await readVersionReview(workspace, versionId);
   res.set("Cache-Control", "no-store").json(success({ ...version, ...(review ? { review } : {}) }));
+}
+
+export const lockFilmFields = { directory: directoryField, versionId: z.uuid() };
+const lockFilmSchema = z.strictObject(lockFilmFields);
+
+/** 用户按 1× 看完首版整片后锁画：记录已确认的版本与当时的草稿指纹。 */
+export async function lockFilm(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, versionId } = lockFilmSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
+  assertConfirmedProposal(document);
+  const version = await readFilmVersion(workspace, versionId);
+  if (version.kind !== "export") throw Object.assign(new Error("只能锁定已导出的整片版本"), { status: 422 });
+  const lock = { versionId, proposalRevision: proposalRevision(document), lockedAt: new Date().toISOString() };
+  await updateDocument(workspace, current => ({ ...(current ?? emptyWorkflow()), lock }));
+  res.set("Cache-Control", "no-store").json(success(lock));
 }
 
 export const confirmSampleFields = { directory: directoryField, output: z.string().min(1).max(1024) };

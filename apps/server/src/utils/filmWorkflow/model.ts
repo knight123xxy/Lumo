@@ -249,6 +249,13 @@ export const workflowDocument = z.strictObject({
   stages: z.strictObject({
     facts: stageState, script: stageState, style: stageState, shots: stageState, sample: stageState, film: stageState,
   }),
+  // 319 §4 锁画：用户按 1× 看完首版并确认的成片版本。版本快照单独保存，
+  // 这里只记指针与当时的草稿指纹，后续改动不会污染已确认版本，但会标记为需重新确认。
+  lock: z.strictObject({
+    versionId: z.uuid(),
+    proposalRevision: z.string().regex(/^[a-f0-9]{64}$/),
+    lockedAt: z.string().datetime(),
+  }).optional(),
   sample: z.strictObject({
     shotIds: z.array(z.string().min(1).max(64)).max(6).default([]),
     output: z.string().max(1024).optional(),
