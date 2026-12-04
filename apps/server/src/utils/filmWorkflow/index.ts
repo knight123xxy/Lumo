@@ -6,7 +6,7 @@ import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
-import { commonRules, evaluateCommonRules, ruleGate } from "./rules";
+import { commonRules, evaluateCommonRules, measureCommonMetrics, ruleGate } from "./rules";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
@@ -832,11 +832,24 @@ export async function rules(req: Request, res: Response) {
   const document = (await readDocument(workspace)) ?? emptyWorkflow();
   // 有版本时用它推出容器参数，其余指标仍需调用方实测后回填。
   const version = versionId ? await readFilmVersion(workspace, versionId) : undefined;
-  const spec = version
-    ? { width: version.renderPlan.width, height: version.renderPlan.height, fps: version.renderPlan.fps,
-        durationMs: Math.round(version.renderPlan.durationFrames * 1000 / version.renderPlan.fps) }
-    : undefined;
-  const results = evaluateCommonRules({ document, metrics: { spec } });
+  // 有版本时读回成片并用 ffmpeg 实测可机器量的项；缺少 FFmpeg 时只保留计划参数。
+  let metrics: Parameters<typeof evaluateCommonRules>[0]["metrics"] = {};
+  if (version) {
+    metrics = {
+      spec: { width: version.renderPlan.width, height: version.renderPlan.height, fps: version.renderPlan.fps,
+        durationMs: Math.round(version.renderPlan.durationFrames * 1000 / version.renderPlan.fps) },
+    };
+    const { prepareWorkspaceFfmpeg } = await import("@/utils/ffmpeg");
+    const tools = await prepareWorkspaceFfmpeg(AbortSignal.timeout(15_000)).catch(() => undefined);
+    if (tools) {
+      const { path: file } = await resolveWorkspacePath(workspace, version.output);
+      const shots = version.shots.map(shot => ({ startMs: shot.startMs, endMs: shot.endMs }));
+      const measured = await measureCommonMetrics({ ffmpeg: tools.ffmpeg, ffprobe: tools.ffprobe, file, shots,
+        signal: AbortSignal.timeout(120_000) }).catch(() => undefined);
+      if (measured) metrics = { ...metrics, ...measured };
+    }
+  }
+  const results = evaluateCommonRules({ document, metrics });
   res.set("Cache-Control", "no-store").json(success({ rules: commonRules, results, gate: ruleGate(results) }));
 }
 

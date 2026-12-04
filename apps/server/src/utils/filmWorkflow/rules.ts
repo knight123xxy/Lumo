@@ -206,3 +206,69 @@ export function ruleGate(results: RuleResult[]) {
   const blocking = results.filter(item => item.status === "fail" && item.onFail === "block");
   return { passed: blocking.length === 0, blocking };
 }
+
+/** 用 ffmpeg/ffprobe 实测 L0 里可机器量的项；量不到的直接留空，由评估层标未验证。 */
+export async function measureCommonMetrics(options: {
+  ffmpeg: string; ffprobe: string; file: string; shots: { startMs: number; endMs: number }[]; signal: AbortSignal;
+}): Promise<RuleMetrics> {
+  const { ffmpeg, ffprobe, file, shots, signal } = options;
+  const metrics: RuleMetrics = {};
+  const run = async (command: string, args: string[]) => {
+    signal.throwIfAborted();
+    const child = Bun.spawn([command, ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe", windowsHide: true });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
+    ]);
+    return { stdout, stderr, code };
+  };
+
+  // 全片解码：任何解码错误都会进 stderr。
+  const decode = await run(ffmpeg, ["-v", "error", "-nostdin", "-i", file, "-f", "null", "-"]).catch(() => undefined);
+  if (decode) metrics.decoded = decode.code === 0 && decode.stderr.trim() === "";
+
+  // 容器参数
+  const probe = await run(ffprobe, ["-v", "error", "-select_streams", "v:0",
+    "-show_entries", "stream=width,height,avg_frame_rate:format=duration", "-of", "json", file]).catch(() => undefined);
+  if (probe && probe.code === 0) {
+    try {
+      const parsed = JSON.parse(probe.stdout) as { streams?: { width?: number; height?: number; avg_frame_rate?: string }[]; format?: { duration?: string } };
+      const stream = parsed.streams?.[0];
+      const [numerator, denominator = "1"] = String(stream?.avg_frame_rate ?? "").split("/");
+      const fps = Number(numerator) / Number(denominator);
+      const durationMs = Math.round(Number(parsed.format?.duration ?? 0) * 1000);
+      if (stream?.width && stream.height && Number.isFinite(fps) && durationMs > 0) {
+        metrics.spec = { width: stream.width, height: stream.height, fps: Math.round(fps * 100) / 100, durationMs };
+      }
+    } catch { /* 参数读不出来就留空，由评估层标注 */ }
+  }
+
+  // 响度与真峰值：ebur128 的 summary 里有 I 与 Peak。
+  const loud = await run(ffmpeg, ["-v", "info", "-nostdin", "-i", file, "-af", "ebur128=peak=true", "-f", "null", "-"]).catch(() => undefined);
+  if (loud) {
+    const summary = loud.stderr.slice(loud.stderr.lastIndexOf("Summary:"));
+    const lufs = /I:\s*(-?\d+(?:\.\d+)?)\s*LUFS/.exec(summary);
+    const peak = /Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS/.exec(summary);
+    if (lufs) metrics.loudnessLufs = Number(lufs[1]);
+    if (peak) metrics.truePeakDbfs = Number(peak[1]);
+  }
+
+  // 首帧与逐镜亮度：抽帧后用 signalstats 取 YAVG。
+  const lumaAt = async (seconds: number) => {
+    const probeLuma = await run(ffmpeg, ["-v", "info", "-nostdin", "-ss", seconds.toFixed(3), "-i", file,
+      "-frames:v", "1", "-vf", "signalstats,metadata=print", "-f", "null", "-"]).catch(() => undefined);
+    const match = probeLuma && /YAVG=([\d.]+)/.exec(probeLuma.stderr);
+    return match ? Number(match[1]) : undefined;
+  };
+  const first = await lumaAt(0);
+  if (first !== undefined) metrics.firstFrameLuma = first;
+  if (shots.length) {
+    const values: number[] = [];
+    for (const shot of shots) {
+      const value = await lumaAt((shot.startMs + shot.endMs) / 2000);
+      if (value === undefined) { values.length = 0; break; }
+      values.push(value);
+    }
+    if (values.length === shots.length) metrics.shotLuma = values;
+  }
+  return metrics;
+}
