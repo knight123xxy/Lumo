@@ -79,16 +79,17 @@ export async function executeRenderPlan({ plan, executable, output, signal, reso
   ] });
 }
 
-export async function executeSceneRender<T>({ executable, markup, output, signal, frameKey, draw, cache, composition }: {
+export async function executeSceneRender<T>({ executable, markup, output, signal, frameKey, draw, cache, composition, webgl }: {
   executable: string; markup: string; output: string; signal: AbortSignal;
   frameKey: (frame: number) => T;
   draw: (page: ChromePage, key: T) => Promise<unknown>;
   cache?: (key: T, capture: () => Promise<Uint8Array>) => Promise<Uint8Array>;
   composition: Pick<Parameters<typeof executeRenderPlan>[0], "plan" | "resolveAsset" | "musicDurationMs">;
+  webgl?: boolean;
 }) {
   const { width, height, durationFrames } = composition.plan;
   signal.throwIfAborted();
-  await withChrome({ width, height }, async page => {
+  await withChrome({ width, height, webgl }, async page => {
     await raceWithAbortSignal(page.navigate(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`), signal);
     await raceWithAbortSignal(page.evaluate("document.fonts.ready.then(() => true)"), signal);
     async function* frames() {

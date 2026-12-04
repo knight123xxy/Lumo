@@ -1,0 +1,101 @@
+import { executeSceneRender } from "../renderExecution";
+import type { RenderPlan } from "../renderPlan";
+import { gsapScript } from "./gsap";
+import { blockPages } from "./pages";
+
+// 渲染约定：块页面把 GSAP 时间轴注册到 window.__timelines，宿主按帧 seek 后截图。
+
+/** 已归档转场块及其标称时长（秒）。showcase 类是多段合辑，时长以归档元数据为准。 */
+const blockSeconds = {
+  "beat-freeze-cut": 6,
+  "chromatic-radial-split": 4,
+  "cinematic-zoom": 4,
+  "code-slice-hero": 8,
+  "cross-warp-morph": 4,
+  "domain-warp-dissolve": 4,
+  "editorial-flash-overlay": 4,
+  "flash-through-white": 4,
+  glitch: 4,
+  "gravitational-lens": 4,
+  "hw-scribble-transition": 2.2,
+  "light-leak": 4,
+  "mk-clone-wall-transition": 2.4,
+  "organic-light-leak-overlay": 4,
+  "ridged-burn": 4,
+  "ripple-waves": 4,
+  "sdf-iris": 4,
+  "swirl-vortex": 4,
+  "thermal-distortion": 4,
+  "transitions-3d": 11,
+  "transitions-blur": 20,
+  "transitions-cover": 21,
+  "transitions-destruction": 14,
+  "transitions-dissolve": 24,
+  "transitions-distortion": 21,
+  "transitions-grid": 11,
+  "transitions-light": 21,
+  "transitions-mechanical": 15,
+  "transitions-other": 20,
+  "transitions-push": 24,
+  "transitions-radial": 20,
+  "transitions-scale": 15,
+  "whip-pan": 4,
+} as const;
+export type TransitionBlockId = keyof typeof blockSeconds;
+export const transitionBlockIds = Object.keys(blockSeconds) as TransitionBlockId[];
+
+export function isTransitionBlock(id: string): id is TransitionBlockId {
+  return Object.hasOwn(blockSeconds, id);
+}
+
+export function transitionBlockSeconds(id: TransitionBlockId) {
+  return blockSeconds[id];
+}
+
+/**
+ * 归档块是为联网演示写的：GSAP 走 CDN、字体走 Google Fonts。
+ * 渲染时把 GSAP 换成归档副本并去掉外部字体，页面才能在离线环境确定性地跑。
+ */
+export function buildTransitionBlockMarkup(id: TransitionBlockId) {
+  const page = blockPages[id];
+  if (!page) throw Object.assign(new Error(`转场块 ${id} 未归档`), { status: 404 });
+  return page
+    .replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/gsap@[^"]*"><\/script>/, `<script>${gsapScript}</script>`)
+    .replace(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>/g, "");
+}
+
+/** 渲染一个转场块为无声 MP4；帧数按 30fps 与标称时长取整。 */
+export async function renderTransitionBlock(options: {
+  id: TransitionBlockId; executable: string; output: string; signal: AbortSignal;
+}) {
+  const { id, executable, output, signal } = options;
+  const markup = buildTransitionBlockMarkup(id);
+  const plan: RenderPlan = {
+    schemaVersion: 1, versionId: `block-${id}`, source: "filmWorkflow", fps: 30,
+    width: 1920, height: 1080, durationFrames: Math.round(transitionBlockSeconds(id) * 30),
+    video: [], subtitles: [], audio: [],
+    output: { container: "mp4", videoCodec: "h264", audioCodec: "aac" },
+  };
+  await executeSceneRender({
+    executable, markup, output, signal,
+    frameKey: frame => frame,
+    // ACT: 归档块的绘制有的挂在时间轴 onUpdate 上，paused 时间轴 seek 不会自动回调，必须显式触发一次。
+    draw: async (page, frame) => {
+      await page.evaluate(`(() => {
+        const timelines = window.__timelines || {};
+        const key = timelines[${JSON.stringify(id)}] ? ${JSON.stringify(id)} : Object.keys(timelines)[0];
+        const timeline = timelines[key];
+        if (!timeline) throw new Error("转场块没有注册时间轴");
+        timeline.pause();
+        timeline.seek(${(frame / 30).toFixed(4)});
+        const update = timeline.eventCallback && timeline.eventCallback("onUpdate");
+        if (update) update();
+        return true;
+      })()`);
+      // 等两帧，让 WebGL 软件渲染完成合成后再截图。
+      await page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+    },
+    composition: { plan, resolveAsset: async () => { throw new Error("转场块不引用外部素材"); } },
+    webgl: true,
+  });
+}

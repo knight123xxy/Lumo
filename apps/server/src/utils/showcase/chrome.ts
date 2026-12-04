@@ -11,7 +11,7 @@ export type ChromePage = {
   screenshot(format: "jpeg" | "png", quality?: number): Promise<Uint8Array>;
 };
 
-export type ChromeOptions = { width: number; height: number; executable?: string; timeout?: number };
+export type ChromeOptions = { width: number; height: number; executable?: string; timeout?: number; webgl?: boolean };
 
 const platformChrome = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -47,7 +47,10 @@ export async function withChrome<T>(options: ChromeOptions, run: (page: ChromePa
   const timeout = options.timeout ?? 20000;
   const chrome = spawn(executable, [
     // ACT: 容器与 CI 常以 root 或受限沙箱运行，headless Chrome 需要 --no-sandbox 才能起渲染进程。
-    "--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--hide-scrollbars", "--mute-audio", "--no-first-run", "--no-default-browser-check",
+    "--headless=new", "--no-sandbox", "--disable-dev-shm-usage",
+    // ACT: 默认关闭 GPU；需要 WebGL 的渲染（如 HyperFrames 着色器块）改用软件实现，避免依赖本机显卡。
+    ...(options.webgl ? ["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"] : ["--disable-gpu"]),
+    "--hide-scrollbars", "--mute-audio", "--no-first-run", "--no-default-browser-check",
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--force-device-scale-factor=1",
     `--window-size=${options.width},${options.height}`, "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
   ], { stdio: "ignore" });
