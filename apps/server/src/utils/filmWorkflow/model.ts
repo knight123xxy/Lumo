@@ -124,6 +124,9 @@ export const shot = z.strictObject({
   recipe: z.string().min(1).max(80),
   data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   text: z.string().trim().max(500).optional(),
+  // 319 §3.2：声音已经给了什么信息，本镜画面必须新增什么；缺失不得渲染。
+  soundGiven: z.string().trim().min(1).max(300).optional(),
+  visualAdd: z.string().trim().min(1).max(300).optional(),
   // 视觉导演产出的场景规格；旧工程缺省时按 recipe 渲染。
   sceneSpec: sceneSpec.optional(),
   sound: z.strictObject({
@@ -192,6 +195,8 @@ export const contentPlan = z.strictObject({
   segments: z.array(z.strictObject({
     id: z.string().min(1).max(64),
     infoGoal: z.string().trim().min(1).max(500),
+    // 这一段观众看的是什么、为什么值得看；缺失不得出分镜（319 §3.1）。
+    point: z.string().trim().min(1).max(200).optional(),
     budgetChars: z.int().positive().max(2000),
     lineIds: z.array(z.string().min(1).max(64)).max(80),
   })).min(1).max(40).optional(),
@@ -244,6 +249,13 @@ export const workflowDocument = z.strictObject({
   stages: z.strictObject({
     facts: stageState, script: stageState, style: stageState, shots: stageState, sample: stageState, film: stageState,
   }),
+  // 319 §4 锁画：用户按 1× 看完首版并确认的成片版本。版本快照单独保存，
+  // 这里只记指针与当时的草稿指纹，后续改动不会污染已确认版本，但会标记为需重新确认。
+  lock: z.strictObject({
+    versionId: z.uuid(),
+    proposalRevision: z.string().regex(/^[a-f0-9]{64}$/),
+    lockedAt: z.string().datetime(),
+  }).optional(),
   sample: z.strictObject({
     shotIds: z.array(z.string().min(1).max(64)).max(6).default([]),
     output: z.string().max(1024).optional(),
