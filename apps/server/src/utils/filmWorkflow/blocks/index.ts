@@ -1,4 +1,5 @@
 import { executeSceneRender } from "../renderExecution";
+import type { ChromePage } from "@/utils/showcase/chrome";
 import type { RenderPlan } from "../renderPlan";
 import { gsapScript } from "./gsap";
 import { blockPages } from "./pages";
@@ -52,6 +53,15 @@ export function transitionBlockSeconds(id: TransitionBlockId) {
   return blockSeconds[id];
 }
 
+/** 场景规格里用 `transition:<块名>` 引用已归档转场块，与通用组件区分开。 */
+export const transitionPrefix = "transition:";
+
+export function transitionBlockOf(componentId: string) {
+  if (!componentId.startsWith(transitionPrefix)) return undefined;
+  const id = componentId.slice(transitionPrefix.length);
+  return isTransitionBlock(id) ? id : undefined;
+}
+
 /**
  * 归档块是为联网演示写的：GSAP 走 CDN、字体走 Google Fonts。
  * 渲染时把 GSAP 换成归档副本并去掉外部字体，页面才能在离线环境确定性地跑。
@@ -60,13 +70,51 @@ export function transitionBlockSeconds(id: TransitionBlockId) {
 const fontFallback = `<script>(() => { const load = document.fonts.load.bind(document.fonts);
   document.fonts.load = (...args) => load(...args).catch(() => []); })();</script>`;
 
-export function buildTransitionBlockMarkup(id: TransitionBlockId) {
+// 归档块按 1920×1080 设计；投到其它画幅时等比缩放并居中，保持完整画面。
+function fitStyle(width: number, height: number) {
+  if (width === 1920 && height === 1080) return "";
+  const scale = Math.min(width / 1920, height / 1080);
+  const offset = Math.max(0, (height / scale - 1080) / 2);
+  return `<style>html{zoom:${scale.toFixed(6)}!important}body{margin:${offset.toFixed(3)}px 0 0 0!important;background:#000!important}</style>`;
+}
+
+export function buildTransitionBlockMarkup(id: TransitionBlockId, size?: { width: number; height: number }) {
   const page = blockPages[id];
   if (!page) throw Object.assign(new Error(`转场块 ${id} 未归档`), { status: 404 });
   const inline = page
     .replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/gsap@[^"]*"><\/script>/, `<script>${gsapScript}</script>`)
-    .replace(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>/g, "");
+    .replace(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>/g, "")
+    .replace("</head>", `${size ? fitStyle(size.width, size.height) : ""}</head>`);
   return inline.includes("<head>") ? inline.replace("<head>", `<head>${fontFallback}`) : fontFallback + inline;
+}
+
+/**
+ * 把归档块推进到指定秒数并等合成完成。
+ * ACT: 三种块各用不同驱动 —— 时间轴 onUpdate、内部 hf-seek 状态、异步就绪后建轴，这里统一覆盖。
+ */
+export async function drawTransitionFrame(page: ChromePage, id: TransitionBlockId, seconds: number) {
+  await page.evaluate(`new Promise((resolve, reject) => {
+    const started = Date.now();
+    const tick = () => {
+      const timelines = window.__timelines || {};
+      const key = timelines[${JSON.stringify(id)}] ? ${JSON.stringify(id)} : Object.keys(timelines)[0];
+      const timeline = timelines[key];
+      if (timeline) {
+        timeline.pause();
+        timeline.seek(${seconds.toFixed(4)});
+        const update = timeline.eventCallback && timeline.eventCallback("onUpdate");
+        if (update) update();
+        window.dispatchEvent(new CustomEvent("hf-seek", { detail: { time: ${seconds.toFixed(4)} } }));
+        resolve(true);
+        return;
+      }
+      if (Date.now() - started > 5000) { reject(new Error("转场块没有注册时间轴")); return; }
+      setTimeout(tick, 50);
+    };
+    tick();
+  })`);
+  // 等两帧，让 WebGL 软件渲染完成合成后再截图。
+  await page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
 }
 
 /** 渲染一个转场块为无声 MP4；帧数按 30fps 与标称时长取整。 */
@@ -84,34 +132,7 @@ export async function renderTransitionBlock(options: {
   await executeSceneRender({
     executable, markup, output, signal,
     frameKey: frame => frame,
-    // ACT: 归档块的绘制有的挂在时间轴 onUpdate 上，paused 时间轴 seek 不会自动回调，必须显式触发一次。
-    draw: async (page, frame) => {
-      await page.evaluate(`new Promise((resolve, reject) => {
-        const started = Date.now();
-        const tick = () => {
-          const timelines = window.__timelines || {};
-          const key = timelines[${JSON.stringify(id)}] ? ${JSON.stringify(id)} : Object.keys(timelines)[0];
-          const timeline = timelines[key];
-          if (timeline) {
-            const seconds = ${(frame / 30).toFixed(4)};
-            timeline.pause();
-            timeline.seek(seconds);
-            const update = timeline.eventCallback && timeline.eventCallback("onUpdate");
-            if (update) update();
-            // 有的块把内部状态挂在 hf-seek 事件上（HyperFrames 约定），只 seek 时间轴不会更新它。
-            window.dispatchEvent(new CustomEvent("hf-seek", { detail: { time: seconds } }));
-            resolve(true);
-            return;
-          }
-          // 部分块在字体或异步资源就绪后才注册时间轴。
-          if (Date.now() - started > 5000) { reject(new Error("转场块没有注册时间轴")); return; }
-          setTimeout(tick, 50);
-        };
-        tick();
-      })`);
-      // 等两帧，让 WebGL 软件渲染完成合成后再截图。
-      await page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
-    },
+    draw: (page, frame) => drawTransitionFrame(page, id, frame / 30),
     composition: { plan, resolveAsset: async () => { throw new Error("转场块不引用外部素材"); } },
     webgl: true,
   });
