@@ -63,6 +63,12 @@ export const rhythmReport = z.strictObject({
   }),
 });
 export type RhythmReport = z.infer<typeof rhythmReport>;
+// ACT: 322 §2.1 的 L0 可程序判项按同一份报告输出，作为报告新增项，旧归档仍可解析。
+const l0Item = z.strictObject({ status: z.enum(["passed", "finding", "unverified"]), evidence: reviewText });
+export const l0Report = z.strictObject({
+  decode: l0Item, spec: l0Item, firstFrame: l0Item, loudness: l0Item, peak: l0Item, lightConsistency: l0Item,
+});
+export type L0Report = z.infer<typeof l0Report>;
 export const workflowReview = z.strictObject({
   versionId: z.string().min(1), output: z.string().min(1).max(1024),
   fps: z.int().positive(), durationFrames: z.int().positive(), checkedFrames: frameNumber,
@@ -74,6 +80,7 @@ export const workflowReview = z.strictObject({
   // ACT: 308 §11.2 构图门禁是整片指标，按可选字段加入，旧归档报告仍可解析。
   stillness: stillnessReport.optional(),
   rhythm: rhythmReport.optional(),
+  l0: l0Report.optional(),
 });
 export type WorkflowReview = z.infer<typeof workflowReview>;
 
@@ -455,6 +462,72 @@ function boundariesOf(plan: RenderPlan, values: number[]) {
     evidence: `可识别边界 ${count} 处，分镜 ${shotCount} 拍。承接收分需屏上元素身份（312 §二 continuity），本轮未实现；${count < shotCount || shotCount < 3 ? "边界数不足以给出证据，需人审。" : "边界数足够，但承接分仍需元素级取证。"}` };
 }
 
+
+const l0ItemOf = (passed: boolean, evidence: string, unknown = false): L0Report["decode"] =>
+  ({ status: unknown ? "unverified" : passed ? "passed" : "finding", evidence });
+
+/** 322 §2.1 的 L0 可程序判项：一次 ffprobe + 一次全片解码 + 一次响度分析 + 每镜亮度均值。 */
+async function measureL0(ffmpeg: string, ffprobe: string, path: string, plan: RenderPlan, video: VideoStats | undefined, signal: AbortSignal): Promise<L0Report> {
+  const probe = await execute(ffprobe, ["-v", "error", "-protocol_whitelist", "file", "-show_entries",
+    "stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate:format=duration", "-of", "json", path],
+  { signal, windowsHide: true, timeout: 30_000 }).then(({ stdout }) => JSON.parse(stdout) as {
+    streams?: { codec_type?: string; codec_name?: string; width?: number; height?: number; r_frame_rate?: string; sample_rate?: string }[];
+    format?: { duration?: string };
+  }).catch(() => undefined);
+  const streams = probe?.streams ?? [];
+  const videoStream = streams.find(item => item.codec_type === "video");
+  const audioStream = streams.find(item => item.codec_type === "audio");
+  // tech.spec：画幅、帧率、时长与计划一致
+  const durationSec = Number(probe?.format?.duration);
+  const [rateNum, rateDen] = (videoStream?.r_frame_rate ?? "0/1").split("/").map(Number);
+  const streamFps = Number(rateNum) / Math.max(1, Number(rateDen));
+  const specOk = Boolean(videoStream) && videoStream!.width === plan.width && videoStream!.height === plan.height
+    && Math.abs(streamFps - plan.fps) < 0.05
+    && Number.isFinite(durationSec) && Math.abs(durationSec - plan.durationFrames / plan.fps) <= 0.2;
+  const spec = l0ItemOf(specOk, specOk
+    ? `${videoStream!.width}×${videoStream!.height}、${plan.fps}fps、时长 ${durationSec.toFixed(2)} 秒与计划一致。`
+    : `成片规格与计划不符：${videoStream ? `${videoStream.width}×${videoStream.height}、${videoStream.r_frame_rate}` : "缺少视频流"}、时长 ${Number.isFinite(durationSec) ? durationSec.toFixed(2) : "未知"} 秒。`, !probe);
+  // tech.decode：整片解码无错
+  const decodeError = await execute(ffmpeg, ["-v", "error", "-nostdin", "-xerror", "-protocol_whitelist", "file", "-i", path,
+    "-f", "null", "-"], { signal, windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 180_000 })
+    .then(() => "").catch((error: { stderr?: string; message?: string }) => (error.stderr ?? error.message ?? "").trim());
+  const decode = l0ItemOf(!decodeError, decodeError ? `整片解码报错：${decodeError.split("\n").slice(-2).join(" ").slice(0, 300)}` : "整片解码无错。", !toolsAvailable(ffmpeg));
+  // frame.first-not-black：首帧平均亮度 > 20
+  const firstYavg = video?.[0]?.lumaMax;
+  const firstFrame = video && video.length
+    ? l0ItemOf(video[0].lumaMax > 20, `首帧最大亮度 ${video[0].lumaMax.toFixed(1)}（阈值 > 20）。`)
+    : l0ItemOf(false, "未能读取首帧亮度。", true);
+  // audio.peak / audio.loudness
+  const loud = await execute(ffmpeg, ["-v", "info", "-nostdin", "-protocol_whitelist", "file", "-i", path, "-map", "0:a:0",
+    "-af", "loudnorm=print_format=json", "-f", "null", "-"], { signal, windowsHide: true, maxBuffer: 4 * 1024 * 1024, timeout: 180_000 })
+    .then(({ stderr }) => stderr).catch(() => "");
+  const lufs = Number(/input_i"\s*:\s*"?(-?[\d.]+)/.exec(loud)?.[1]);
+  const truePeak = Number(/input_tp"\s*:\s*"?(-?[\d.]+)/.exec(loud)?.[1]);
+  const loudness = Number.isFinite(lufs)
+    ? l0ItemOf(lufs >= -16 && lufs <= -14, `整片响度 ${lufs.toFixed(1)} LUFS（区间 −16 ~ −14）。`)
+    : l0ItemOf(false, audioStream ? "未能读取整片响度。" : "成片没有音轨。", true);
+  const peak = Number.isFinite(truePeak)
+    ? l0ItemOf(truePeak <= -1.5, `真峰值 ${truePeak.toFixed(1)} dBFS（阈值 ≤ −1.5）。`)
+    : l0ItemOf(false, audioStream ? "未能读取真峰值。" : "成片没有音轨。", true);
+  // light.consistency：相邻镜亮度均值差 ≤ 20%
+  const avgs = plan.video.map(clip => {
+    const slice = (video ?? []).slice(clip.fromFrame, clip.toFrame);
+    return slice.length ? slice.reduce((sum, item) => sum + item.lumaMax, 0) / slice.length : undefined;
+  });
+  const worst = avgs.slice(1).reduce<number>((max, avg, index) => {
+    const previous = avgs[index];
+    if (avg === undefined || previous === undefined || Math.max(avg, previous) === 0) return max;
+    return Math.max(max, Math.abs(avg - previous) / Math.max(avg, previous));
+  }, 0);
+  const lightConsistency = avgs.every(avg => avg !== undefined) && plan.video.length > 1
+    ? l0ItemOf(worst <= 0.2, `相邻镜亮度均值最大差 ${(worst * 100).toFixed(1)}%（阈值 ≤ 20%）。`)
+    : l0ItemOf(false, plan.video.length > 1 ? "未能读取各镜亮度均值。" : "单镜成片，无相邻镜可比。", true);
+  signal.throwIfAborted();
+  return { decode, spec, firstFrame, loudness, peak, lightConsistency };
+}
+
+const toolsAvailable = (ffmpeg: string) => Boolean(ffmpeg);
+
 /** 对指定成片及其冻结版本取证。帧区间采用 [from, to)。审片只返回结果。 */
 export async function reviewRenderPlan(workspace: string, plan: RenderPlan, output: string, signal: AbortSignal, options: ReviewOptions = {}): Promise<WorkflowReview> {
   const app = await resolveWorkspacePath(workspace, output, true);
@@ -518,6 +591,7 @@ export async function reviewRenderPlan(workspace: string, plan: RenderPlan, outp
   }
   signal.throwIfAborted();
   const stillValues = tools ? await stillDiffSeries(tools.ffmpeg, app.path, plan, signal).catch(() => undefined) : undefined;
+  const l0 = tools ? await measureL0(tools.ffmpeg, tools.ffprobe, app.path, plan, video, signal).catch(() => undefined) : undefined;
   const cadence = cadenceOf(plan);
   const rest = stillValues && stillValues.length
     ? { ...restOf(stillValues.slice(1), plan.fps), sampleWidth: 320 }
@@ -531,5 +605,5 @@ export async function reviewRenderPlan(workspace: string, plan: RenderPlan, outp
   signal.throwIfAborted();
   return workflowReview.parse({ versionId: plan.versionId, output, fps: plan.fps, durationFrames: plan.durationFrames,
     checkedFrames: video?.length ?? 0, reviewedAt: new Date().toISOString(), shots,
-    judgement: advice?.result ?? { status: "notRequested", evidence: "未请求 AI 审片建议。" }, stillness, rhythm });
+    judgement: advice?.result ?? { status: "notRequested", evidence: "未请求 AI 审片建议。" }, stillness, rhythm, l0 });
 }
