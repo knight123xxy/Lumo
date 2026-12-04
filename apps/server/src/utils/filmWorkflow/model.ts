@@ -124,6 +124,9 @@ export const shot = z.strictObject({
   recipe: z.string().min(1).max(80),
   data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   text: z.string().trim().max(500).optional(),
+  // 319 §3.2：声音已经给了什么信息，本镜画面必须新增什么；缺失不得渲染。
+  soundGiven: z.string().trim().min(1).max(300).optional(),
+  visualAdd: z.string().trim().min(1).max(300).optional(),
   // 视觉导演产出的场景规格；旧工程缺省时按 recipe 渲染。
   sceneSpec: sceneSpec.optional(),
   sound: z.strictObject({
@@ -192,6 +195,8 @@ export const contentPlan = z.strictObject({
   segments: z.array(z.strictObject({
     id: z.string().min(1).max(64),
     infoGoal: z.string().trim().min(1).max(500),
+    // 这一段观众看的是什么、为什么值得看；缺失不得出分镜（319 §3.1）。
+    point: z.string().trim().min(1).max(200).optional(),
     budgetChars: z.int().positive().max(2000),
     lineIds: z.array(z.string().min(1).max(64)).max(80),
   })).min(1).max(40).optional(),

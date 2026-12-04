@@ -5,6 +5,7 @@ import { mkdir, readFile, stat, writeAtomic } from "@lumo/file";
 import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
+import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
@@ -317,6 +318,12 @@ export async function draftShots(req: Request, res: Response) {
       throw Object.assign(new Error(cause instanceof Error ? cause.message : "内容脚本无效", { cause }), { status: 422 });
     }
   }
+  if (document.contentPlan?.segments?.length) {
+    const missingPoints = document.contentPlan.segments.filter(segment => !segment.point?.trim()).map(segment => segment.id);
+    if (missingPoints.length) {
+      throw Object.assign(new Error(`分段 ${missingPoints.join("、")} 缺一句看点，补齐后才能出分镜`), { status: 422 });
+    }
+  }
   if (visualDirector) {
     const draft = compileVisualDirection(document, styleId);
     validateShots(draft.shots, document.plan.durationMs, true);
@@ -345,6 +352,8 @@ export async function renderShotHandler(req: Request, res: Response) {
   const document = await readDocument(workspace);
   if (!document?.plan || !document.style) throw Object.assign(new Error("请先确认方案与风格"), { status: 409 });
   assertConfirmedProposal(document);
+  assertDesignConfirmed(document);
+  assertShotNarrative(document);
   const shot = document.shots.find(item => item.id === shotId);
   if (!shot) throw Object.assign(new Error("镜头不存在"), { status: 404 });
 
@@ -552,6 +561,8 @@ export async function makeSample(req: Request, res: Response) {
   const document = await readDocument(workspace);
   if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
   assertConfirmedProposal(document);
+  assertDesignConfirmed(document);
+  assertShotNarrative(document);
   await composeWorkflow(res, workspace, document, shotIds, narrationPaths, "sample");
 }
 
@@ -561,6 +572,8 @@ export async function exportFilm(req: Request, res: Response) {
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
   assertConfirmedSample(document, output);
+  assertDesignConfirmed(document);
+  assertShotNarrative(document);
   const shots = [...document.shots].sort((a, b) => a.startMs - b.startMs);
   let cursor = 0;
   for (const shot of shots) {
