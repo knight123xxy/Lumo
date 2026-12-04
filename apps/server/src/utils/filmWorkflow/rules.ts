@@ -15,8 +15,14 @@ export const ruleShape = z.strictObject({
     threshold: z.string().trim().min(1).max(200),
     method: z.string().trim().min(1).max(300),
   }),
-  onFail: z.enum(["block", "warn"]),
+  // 324/325：level 决定失败后果与是否进创作上下文；block 必须有失败案例。
+  level: z.enum(["block", "advice", "diagnose"]),
+  failureCase: z.string().trim().min(1).max(300).optional(),
   why: z.string().trim().min(1).max(500),
+}).superRefine((rule, context) => {
+  if (rule.level === "block" && !rule.failureCase) {
+    context.addIssue({ code: "custom", path: ["failureCase"], message: "block 级规则必须写明失败案例" });
+  }
 });
 export type Rule = z.infer<typeof ruleShape>;
 
@@ -29,55 +35,64 @@ export function validateRules(rules: Rule[]) {
     if (!rule.check.metric || !rule.check.threshold || !rule.check.method) {
       throw Object.assign(new Error(`规则 ${rule.id} 缺少可执行的检查方法，不允许进入验收`), { status: 500 });
     }
+    // 325 元规则：block 必须有失败案例，否则说不清它到底防什么。
+    if (rule.level === "block" && !rule.failureCase) {
+      throw Object.assign(new Error(`block 规则 ${rule.id} 缺少失败案例`), { status: 500 });
+    }
   }
   return rules;
 }
 
 // L0 通用层：所有题材共用，不可关（322 §二）。
 const commonRules_: Rule[] = [
-  { id: "tech.decode", layer: "L0", scope: "*", statement: "输出标准 MP4（H.264/AAC）", onFail: "block",
+  // 325 §二：L0 共 14 条，其中画面硬门禁 5 条、纪律硬门禁 2 条（纪律不占预算），其余为建议。
+  { id: "tech.decode", layer: "L0", scope: "*", statement: "输出标准 MP4（H.264/AAC），全片解码无错", level: "block",
+    failureCase: "文件损坏或编码中断：播放到中途直接黑屏/卡死。",
     check: { kind: "auto", metric: "全片解码", threshold: "解码无错误", method: "ffmpeg -v error -i <file> -f null -" },
     why: "文件放不出来，其它检查都没有意义。" },
-  { id: "tech.spec", layer: "L0", scope: "*", statement: "画幅、帧率、时长符合项目设定", onFail: "block",
+  { id: "tech.spec", layer: "L0", scope: "*", statement: "画幅、帧率、时长符合项目设定", level: "advice",
     check: { kind: "auto", metric: "容器与流参数", threshold: "与 plan 一致", method: "ffprobe 比对 width/height/avg_frame_rate/duration" },
-    why: "平台对分辨率与时长有硬要求。" },
-  { id: "audio.loudness", layer: "L0", scope: "*", statement: "成片响度 −14~−16 LUFS", onFail: "warn",
-    check: { kind: "auto", metric: "integrated loudness", threshold: "−16 ≤ x ≤ −14 LUFS", method: "ffmpeg loudnorm=print_format=json" },
-    why: "响度不稳会让人反复调音量。" },
-  { id: "audio.peak", layer: "L0", scope: "*", statement: "真峰值不超过 −1.5 dBFS", onFail: "warn",
-    check: { kind: "auto", metric: "true peak", threshold: "≤ −1.5 dBFS", method: "ffmpeg ebur128 峰值扫描" },
-    why: "削波在耳机上很刺耳。" },
-  { id: "frame.first-not-black", layer: "L0", scope: "*", statement: "首帧不能是黑帧", onFail: "block",
+    why: "属工程正确性，出错通常在导出前已暴露。" },
+  { id: "audio.loudness", layer: "L0", scope: "*", statement: "成片响度 −14~−16 LUFS，真峰值 ≤ −1.5 dBFS", level: "block",
+    failureCase: "平台二次压缩后爆音，或观众开到最大仍听不清。",
+    check: { kind: "auto", metric: "响度与真峰值", threshold: "−16 ≤ I ≤ −14 LUFS 且 Peak ≤ −1.5 dBFS", method: "ffmpeg ebur128=peak=true" },
+    why: "响度和峰值决定手机外放能不能听清。" },
+  { id: "frame.first-not-black", layer: "L0", scope: "*", statement: "首帧不能是黑帧", level: "block",
+    failureCase: "自动播放场景下首帧全黑，观众以为没加载出来直接划走。",
     check: { kind: "auto", metric: "首帧平均亮度", threshold: "> 20 / 255", method: "抽首帧算均值" },
-    why: "首帧黑屏会让观众以为没加载出来。" },
-  { id: "light.consistency", layer: "L0", scope: "*", statement: "同段内相邻镜头亮度差不超过 20%", onFail: "warn",
+    why: "首帧黑屏等于浪费前三秒。" },
+  { id: "light.consistency", layer: "L0", scope: "*", statement: "同段内相邻镜头亮度差不超过 20%", level: "advice",
     check: { kind: "auto", metric: "相邻镜头亮度差", threshold: "≤ 20%", method: "每镜抽帧测均值后算相邻差" },
     why: "亮度跳变会显得拼接感重。" },
-  { id: "color.warmth", layer: "L0", scope: "*", statement: "同段内色温方向一致", onFail: "warn",
+  { id: "color.warmth", layer: "L0", scope: "*", statement: "同段内色温方向一致", level: "advice",
     check: { kind: "auto", metric: "色温方向", threshold: "同段同向", method: "同批抽帧估计色温" },
     why: "冷暖来回切会破坏连续感。" },
-  { id: "rhythm.no-three-equal", layer: "L0", scope: "*", statement: "不得连续 3 个镜头等长（题材档另有规定除外）", onFail: "warn",
+  { id: "rhythm.no-three-equal", layer: "L0", scope: "*", statement: "不得连续 3 个镜头等长（题材档另有规定除外）", level: "advice",
     check: { kind: "auto", metric: "镜头时长序列", threshold: "最长连续等长 < 3", method: "读工程镜头时间区间" },
-    why: "三个等长镜头会让节奏发死。" },
-  { id: "rhythm.same-scale", layer: "L0", scope: "*", statement: "不得连续 3 个镜头用同一景别（已登记 same-scale 豁免除外）", onFail: "warn",
+    why: "三个等长镜头会让节奏发死；MV 允许，故不设硬门禁。" },
+  { id: "rhythm.same-scale", layer: "L0", scope: "*", statement: "不得连续 3 个镜头用同一景别（已登记 same-scale 豁免除外）", level: "advice",
     check: { kind: "auto", metric: "连续同景别镜头数", threshold: "最长连续 < 3 或已登记豁免", method: "读分镜景别 + 豁免登记" },
     why: "一直用同一景别，观众会觉得画面没变化。" },
-  { id: "cut.one-frame", layer: "L0", scope: "*", statement: "一帧换场只允许出现在章节界且已登记", onFail: "block",
+  { id: "cut.one-frame", layer: "L0", scope: "*", statement: "一帧换场只允许出现在章节界且已登记", level: "block",
+    failureCase: "章内出现一帧闪切，被读成素材错位或卡顿。",
     check: { kind: "auto", metric: "一帧换场位置", threshold: "0 处未登记", method: "逐帧帧差 + 登记表对照" },
-    why: "一闪而过的镜头看起来像出错。" },
-  { id: "still.registered", layer: "L0", scope: "*", statement: "静默与读字必须登记，未登记按超标计", onFail: "warn",
+    why: "312 实测：章内硬切会被读成 PPT。" },
+  { id: "still.registered", layer: "L0", scope: "*", statement: "静默与读字必须登记，未登记按超标计", level: "advice",
     check: { kind: "auto", metric: "静止区间", threshold: "未登记静止 = 0", method: "构图逐帧比对 + 登记窗口对照" },
-    why: "整屏不动的段落观众会走神。" },
-  { id: "text.legible", layer: "L0", scope: "*", statement: "屏显文字在安全区、对比度达标、不遮挡主体", onFail: "warn",
+    why: "未登记不判失败，只记一次提示。" },
+  { id: "text.legible", layer: "L0", scope: "*", statement: "屏显文字在安全区、对比度达标、不遮挡主体", level: "block",
+    failureCase: "手机端屏显字压在主体上或对比度不足，关键信息等于没写。",
     check: { kind: "auto", metric: "文字版面与对比度", threshold: "安全区内且对比度达标", method: "抽帧 + 版面检查" },
     why: "看不清的字等于没写。" },
-  { id: "review.one-pass", layer: "L0", scope: "*", statement: "交付前必须有人 1 倍速完整看一遍", onFail: "block",
+  { id: "review.one-pass", layer: "L0", scope: "*", statement: "交付前必须有人 1 倍速完整看一遍", level: "block",
+    failureCase: "没人完整看过就交付，成片问题上线后才被发现。",
     check: { kind: "human", metric: "完整观看记录", threshold: "有记录", method: "审核记录确认" },
     why: "抽帧和渲染成功都不能代替实际观看。" },
-  { id: "review.unverified", layer: "L0", scope: "*", statement: "没亲眼看过的项必须标「未验证」", onFail: "block",
+  { id: "review.unverified", layer: "L0", scope: "*", statement: "没亲眼看过的项必须标「未验证」", level: "block",
+    failureCase: "把没验过的项写成「通过」，交付即失信。",
     check: { kind: "human", metric: "交付分三段", threshold: "已验／未验／需人看三段齐全", method: "检查交付说明结构" },
     why: "把没验过的说成通过，是最伤的失信。" },
-  { id: "content.promise-kept", layer: "L0", scope: "*", statement: "标题与开头的承诺必须在片内兑现", onFail: "block",
+  { id: "content.promise-kept", layer: "L0", scope: "*", statement: "标题与开头的承诺必须在片内兑现", level: "advice",
     check: { kind: "human", metric: "承诺兑现段落", threshold: "能指出具体段落", method: "人工核对标题与成片" },
     why: "开头勾住人、后面不兑现，会掉完播。" },
 ];
@@ -99,12 +114,12 @@ export type RuleMetrics = {
 };
 
 export type RuleResult = {
-  id: string; layer: Rule["layer"]; onFail: Rule["onFail"];
+  id: string; layer: Rule["layer"]; level: Rule["level"];
   status: RuleStatus; measured: string; evidence: string;
 };
 
 function result(rule: Rule, status: RuleStatus, measured: string, evidence: string): RuleResult {
-  return { id: rule.id, layer: rule.layer, onFail: rule.onFail, status, measured, evidence };
+  return { id: rule.id, layer: rule.layer, level: rule.level, status, measured, evidence };
 }
 
 const unverified = (rule: Rule, reason: string) => result(rule, "unverified", "未测量", `未能验证：${reason}`);
@@ -263,7 +278,7 @@ function sameScaleRuns(shots: { startMs: number; endMs: number; shotSize?: strin
 
 /** 有 block 级失败时不允许放行。 */
 export function ruleGate(results: RuleResult[]) {
-  const blocking = results.filter(item => item.status === "fail" && item.onFail === "block");
+  const blocking = results.filter(item => item.status === "fail" && item.level === "block");
   return { passed: blocking.length === 0, blocking };
 }
 
@@ -333,38 +348,17 @@ export async function measureCommonMetrics(options: {
   return metrics;
 }
 
-/** L1 题材档规则：能机器量的先算，其余如实留给人工或后续数据。 */
-export function evaluateProfileRules(
-  rules: Rule[],
-  document: Pick<WorkflowDocument, "plan" | "shots" | "script">,
-): RuleResult[] {
-  return rules.map(rule => {
-    switch (rule.id) {
-      case "explainer.fact-traceable": {
-        const numbers = document.script.filter(line => /\d/.test(line.narration));
-        const untraced = numbers.filter(line => line.factIds.length === 0);
-        if (!numbers.length) return result(rule, "pass", "脚本没有数字", "无需追溯");
-        return untraced.length
-          ? result(rule, "fail", `${untraced.length}/${numbers.length} 句带数字但无事实卡`, `未追溯：${untraced.map(line => line.id).join("、")}`)
-          : result(rule, "pass", `${numbers.length} 句数字均有事实卡`, "全部可追溯");
-      }
-      case "explainer.visual-add": {
-        if (!document.shots.length) return unverified(rule, "分镜还没有镜头");
-        const missing = document.shots.filter(shot => !shot.soundGiven?.trim() || !shot.visualAdd?.trim());
-        return missing.length
-          ? result(rule, "fail", `${missing.length}/${document.shots.length} 镜缺画面增量`, `缺字段：${missing.map(shot => shot.id).join("、")}`)
-          : result(rule, "pass", "每镜都写清声音与画面增量", "画面增量完整");
-      }
-      case "social.hook-3s": {
-        const first = document.shots[0];
-        if (!first) return unverified(rule, "分镜还没有镜头");
-        const span = first.endMs - first.startMs;
-        return span <= 3000
-          ? result(rule, "pass", `首镜 ${(span / 1000).toFixed(1)}s`, "在 3 秒内")
-          : result(rule, "fail", `首镜 ${(span / 1000).toFixed(1)}s`, "超过 3 秒，钩子不够快");
-      }
-      default:
-        return result(rule, "unverified", "需人工或数据确认", `人判/待数据项：${rule.check.method}`);
-    }
-  });
+
+
+/** 324：创作期只加载正向目标与少量硬约束；诊断项不进创作上下文。 */
+export function rulesForCreation(hardLimit = 3) {
+  const hard = commonRules.filter(rule => rule.level === "block").slice(0, hardLimit);
+  const advice = commonRules.filter(rule => rule.level === "advice");
+  const targets = commonRules.filter(rule => rule.level !== "diagnose").map(rule => rule.statement);
+  return { hard, advice, targets };
+}
+
+/** 审片期加载全部规则，诊断项只在这里出现。 */
+export function rulesForReview() {
+  return commonRules;
 }
