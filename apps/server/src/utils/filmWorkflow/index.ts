@@ -16,6 +16,7 @@ import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
 import { reviewRenderPlan } from "./review";
 import { previewVoices, quoteVoiceScript, synthesizeVoiceScript, voiceScriptInput } from "./narration";
+import { readGlobalVoice, readVoiceSettings as readVoiceSettingsFile, resolveVoice, saveGlobalVoice, saveVoiceSettings as saveVoiceSettingsFile, voiceSettings } from "./voiceSettings";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
 import { directorInput, draftContentDirections, validateSavedContentScript } from "./contentDirector";
@@ -552,12 +553,58 @@ export async function makeVoiceScript(req: Request, res: Response) {
   res.once("close", cancel);
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600_000)]);
-    const lines = await synthesizeVoiceScript(workspace, input, signal);
+    const lines = await synthesizeVoiceScript(workspace, await applyVoiceSettings(workspace, input), signal);
     signal.throwIfAborted();
     res.set("Cache-Control", "no-store").json(success({ lines }));
   } finally {
     res.off("close", cancel);
   }
+}
+
+/** 把四级音色解析结果写进每句，合成与报价共用同一解析，缓存键才不会错位。 */
+async function applyVoiceSettings(workspace: string, input: z.infer<typeof voiceScriptInput> & { lines: { id: string; text: string; voice?: string; speed?: number }[] }) {
+  const project = await readVoiceSettingsFile(workspace);
+  const global = readGlobalVoice();
+  return {
+    ...input,
+    lines: input.lines.map(line => {
+      if (line.voice) return line;
+      const resolved = resolveVoice({ id: line.id }, project, global);
+      return { ...line, voice: resolved.voice, speed: line.speed ?? resolved.speed };
+    }),
+  };
+}
+
+export const voiceSettingsFields = { directory: directoryField };
+const voiceSettingsSchema = z.strictObject(voiceSettingsFields);
+
+/** 读取四级音色设置与每句解析结果；项目设置缺失时全部继承全局。 */
+export async function readVoiceSettings(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory } = voiceSettingsSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const project = await readVoiceSettingsFile(workspace);
+  const global = readGlobalVoice();
+  const document = await readDocument(workspace);
+  const lines = (document?.script ?? []).map(line => ({ lineId: line.id, ...resolveVoice({ id: line.id }, project, global) }));
+  res.set("Cache-Control", "no-store").json(success({ project: project ?? null, global: global ?? null, lines }));
+}
+
+export const saveVoiceSettingsFields = {
+  directory: directoryField,
+  project: voiceSettings.optional(),
+  global: voiceSettings.optional(),
+};
+const saveVoiceSettingsSchema = z.strictObject(saveVoiceSettingsFields);
+
+/** 保存项目级或全局级音色；传空对象即清除该级、恢复继承。 */
+export async function writeVoiceSettings(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, project, global } = saveVoiceSettingsSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  if (project) await saveVoiceSettingsFile(workspace, project);
+  if (global) saveGlobalVoice(global);
+  res.set("Cache-Control", "no-store").json(success({ project: (await readVoiceSettingsFile(workspace)) ?? null, global: readGlobalVoice() ?? null }));
 }
 
 export const voicePreviewFields = {
@@ -592,7 +639,7 @@ export async function readVoiceScriptQuote(req: Request, res: Response) {
   assertAppRequest(req);
   const { directory, ...input } = voiceScriptSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
-  res.set("Cache-Control", "no-store").json(success(await quoteVoiceScript(workspace, input)));
+  res.set("Cache-Control", "no-store").json(success(await quoteVoiceScript(workspace, await applyVoiceSettings(workspace, input))));
 }
 
 export const sampleFields = {

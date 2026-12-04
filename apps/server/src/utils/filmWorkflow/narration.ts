@@ -12,11 +12,15 @@ const narrationFolder = "filmWorkflow/narration";
 const lineTimeoutMs = 30_000;
 const extraAttempts = 2;
 
-export const voiceScriptLine = z.strictObject({ id: z.string().min(1).max(64), text: z.string().trim().min(1).max(2000) });
+export const voiceScriptLine = z.strictObject({
+  id: z.string().min(1).max(64), text: z.string().trim().min(1).max(2000),
+  // ACT: 单句可覆盖音色与语速；调用方按「单句 > 角色 > 项目 > 全局」解析后填入。
+  voice: z.string().trim().min(1).max(256).optional(), speed: z.number().finite().min(0.4).max(2.5).optional(),
+});
 export const voiceScriptInput = z.strictObject({
   providerId: z.string().trim().min(1).max(120),
   modelId: z.string().trim().min(1).max(200),
-  voice: z.string().trim().min(1).max(256),
+  voice: z.string().trim().min(1).max(256).optional(),
   speed: z.number().finite().min(0.4).max(2.5).optional(),
   lines: z.array(voiceScriptLine).min(1).max(200),
 });
@@ -36,8 +40,16 @@ async function probeAudioMs(ffprobe: string, path: string, signal: AbortSignal) 
 }
 
 // ACT: 缓存键覆盖文本、音色、语速、模型与供应商；命中即返回，不重复请求也不重复计费。
-function cacheKey(input: VoiceScriptInput, text: string) {
-  return createHash("sha256").update(JSON.stringify([input.providerId, input.modelId, input.voice, input.speed ?? 1, text])).digest("hex");
+function lineVoice(input: VoiceScriptInput, line: { voice?: string }) {
+  return line.voice ?? input.voice ?? "male-qn-jingying";
+}
+
+function lineSpeed(input: VoiceScriptInput, line: { speed?: number }) {
+  return line.speed ?? input.speed ?? 1;
+}
+
+function cacheKey(input: VoiceScriptInput, line: { text: string; voice?: string; speed?: number }) {
+  return createHash("sha256").update(JSON.stringify([input.providerId, input.modelId, lineVoice(input, line), lineSpeed(input, line), line.text])).digest("hex");
 }
 
 /** 按句合成配音：改一句只重合成该句，单句 30 秒超时，失败重试 2 次且只标记该句。 */
@@ -49,7 +61,8 @@ export async function synthesizeVoiceScript(workspace: string, raw: unknown, sig
   const results: VoiceScriptLineResult[] = [];
   for (const line of input.lines) {
     signal.throwIfAborted();
-    const key = cacheKey(input, line.text);
+    const key = cacheKey(input, line);
+    const voice = lineVoice(input, line), speed = lineSpeed(input, line);
     const audioPath = `${narrationFolder}/voice-${key}.mp3`;
     const metaPath = `${narrationFolder}/voice-${key}.json`;
     const audio = await resolveWorkspacePath(workspace, audioPath);
@@ -74,15 +87,15 @@ export async function synthesizeVoiceScript(workspace: string, raw: unknown, sig
         // ACT: 单句 30 秒上限按 310 规格；与外部取消合并，任一触发即中止本次尝试。
         const lineSignal = AbortSignal.any([signal, AbortSignal.timeout(lineTimeoutMs)]);
         const [media] = await generateMedia(workspace, "audio", {
-          providerId: input.providerId, modelId: input.modelId, prompt: line.text, voice: input.voice,
-          ...(input.speed === undefined ? {} : { speed: input.speed }), outputDirectory: narrationFolder,
+          providerId: input.providerId, modelId: input.modelId, prompt: line.text, voice, speed,
+          outputDirectory: narrationFolder,
         }, lineSignal);
         if (!media?.path) throw new Error("配音没有返回音频文件");
         // 生成接口每次写新文件，这里换成按句固定的缓存名，命中后不再重复合成。
         await rename((await resolveWorkspacePath(workspace, media.path)).path, audio.path);
         done = { durationMs: await probeAudioMs(ffprobe, audio.path, signal) };
         await writeAtomic((await resolveWorkspacePath(workspace, metaPath)).path,
-          JSON.stringify({ durationMs: done.durationMs, voice: input.voice, speed: input.speed ?? 1, modelId: input.modelId }));
+          JSON.stringify({ durationMs: done.durationMs, voice, speed, modelId: input.modelId }));
         break;
       } catch (cause) {
         signal.throwIfAborted();
@@ -147,7 +160,7 @@ export async function quoteVoiceScript(workspace: string, raw: unknown): Promise
   const input = voiceScriptInput.parse(raw);
   const lines: { lineId: string; cached: boolean; billable: boolean; chars: number }[] = [];
   for (const line of input.lines) {
-    const key = cacheKey(input, line.text);
+    const key = cacheKey(input, line);
     const info = await stat((await resolveWorkspacePath(workspace, `${narrationFolder}/voice-${key}.mp3`)).path).catch(() => null);
     const cached = Boolean(info?.isFile() && info.size > 0);
     lines.push({ lineId: line.id, cached, billable: !cached, chars: line.text.length });
