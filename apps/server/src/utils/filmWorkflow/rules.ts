@@ -59,6 +59,9 @@ const commonRules_: Rule[] = [
   { id: "rhythm.no-three-equal", layer: "L0", scope: "*", statement: "不得连续 3 个镜头等长（题材档另有规定除外）", onFail: "warn",
     check: { kind: "auto", metric: "镜头时长序列", threshold: "最长连续等长 < 3", method: "读工程镜头时间区间" },
     why: "三个等长镜头会让节奏发死。" },
+  { id: "rhythm.same-scale", layer: "L0", scope: "*", statement: "不得连续 3 个镜头用同一景别（已登记 same-scale 豁免除外）", onFail: "warn",
+    check: { kind: "auto", metric: "连续同景别镜头数", threshold: "最长连续 < 3 或已登记豁免", method: "读分镜景别 + 豁免登记" },
+    why: "一直用同一景别，观众会觉得画面没变化。" },
   { id: "cut.one-frame", layer: "L0", scope: "*", statement: "一帧换场只允许出现在章节界且已登记", onFail: "block",
     check: { kind: "auto", metric: "一帧换场位置", threshold: "0 处未登记", method: "逐帧帧差 + 登记表对照" },
     why: "一闪而过的镜头看起来像出错。" },
@@ -122,11 +125,12 @@ function longestEqualRun(shots: { startMs: number; endMs: number }[]) {
  * 测不到的一律标 unverified，不猜。
  */
 export function evaluateCommonRules(input: {
-  document: Pick<WorkflowDocument, "plan" | "shots">;
+  document: Pick<WorkflowDocument, "plan" | "shots" | "exemptions">;
   review?: WorkflowReview;
   metrics?: RuleMetrics;
 }): RuleResult[] {
   const { document, metrics = {} } = input;
+  const exemptions = document.exemptions ?? [];
   return commonRules.map(rule => {
     switch (rule.id) {
       case "tech.decode":
@@ -175,6 +179,17 @@ export function evaluateCommonRules(input: {
         const ok = run < 3;
         return result(rule, ok ? "pass" : "warn", `最长连续等长 ${run} 镜`, ok ? "没有连续 3 个等长镜头" : "连续 3 个及以上镜头时长相同");
       }
+      case "rhythm.same-scale": {
+        if (!document.shots.some(shot => shot.shotSize)) return unverified(rule, "分镜还没有景别字段");
+        const runs = sameScaleRuns(document.shots);
+        const offending = runs.filter(run => run.length >= 3 && !covered(exemptions, "same-scale", run.fromMs, run.toMs));
+        if (!offending.length) {
+          const exempted = runs.filter(run => run.length >= 3).length;
+          return result(rule, "pass", exempted ? `${exempted} 段同景别已登记豁免` : "没有连续 3 个同景别镜头", "景别节奏正常");
+        }
+        return result(rule, "warn", `${offending.length} 段连续同景别未登记`,
+          offending.map(run => `${run.fromMs}–${run.toMs}ms 共 ${run.length} 镜`).join("；"));
+      }
       case "cut.one-frame": {
         const cuts = metrics.oneFrameCuts;
         if (!cuts) return unverified(rule, "未提供一帧换场检测结果");
@@ -199,6 +214,51 @@ export function evaluateCommonRules(input: {
         return result(rule, "unverified", "需人工确认", `人判项：${rule.check.method}`);
     }
   });
+}
+
+export type ExemptionKind = "reading" | "breath" | "emotion" | "same-scale";
+
+/** 322 §四：豁免是登记簿不是免检通道。四类各有上限，全片合计不超过 15%。 */
+export function evaluateExemptions(
+  exemptions: { id: string; kind: ExemptionKind; fromMs: number; toMs: number; text?: string; reason?: string }[],
+  durationMs: number,
+) {
+  const violations: string[] = [];
+  let totalMs = 0;
+  for (const item of exemptions) {
+    const span = Math.max(0, item.toMs - item.fromMs);
+    totalMs += span;
+    if (item.kind === "reading") {
+      // 按每秒约 5 字估上限，没有登记字数就无法核对。
+      if (!item.text?.trim()) violations.push(`${item.id}：读字窗口必须登记文字，否则无法核对时长`);
+      else if (span / 1000 > item.text.trim().length / 5 + 0.5) violations.push(`${item.id}：读字窗口比字数允许的时间长`);
+    }
+    if (item.kind === "breath" && span > 1000) violations.push(`${item.id}：呼吸点单次不得超过 1 秒`);
+    if ((item.kind === "emotion" || item.kind === "same-scale") && !item.reason?.trim()) {
+      violations.push(`${item.id}：${item.kind === "emotion" ? "情绪留白" : "同景别连续"}必须写理由`);
+    }
+  }
+  const ratio = durationMs > 0 ? totalMs / durationMs : 0;
+  if (ratio > 0.15) violations.push(`豁免合计 ${(ratio * 100).toFixed(1)}% 超过全片 15% 上限`);
+  return { totalMs, ratio, violations };
+}
+
+/** 某时间点是否落在指定类型的豁免区间内。 */
+function covered(exemptions: { kind: ExemptionKind; fromMs: number; toMs: number }[], kind: ExemptionKind, fromMs: number, toMs: number) {
+  return exemptions.some(item => item.kind === kind && item.fromMs <= fromMs && item.toMs >= toMs);
+}
+
+/** 最长连续同景别段，返回「起止时间 + 长度」，供豁免核对。 */
+function sameScaleRuns(shots: { startMs: number; endMs: number; shotSize?: string }[]) {
+  const runs: { fromMs: number; toMs: number; length: number; size?: string }[] = [];
+  let start = 0;
+  for (let index = 1; index <= shots.length; index++) {
+    const same = index < shots.length && shots[index].shotSize && shots[index].shotSize === shots[start].shotSize;
+    if (same) continue;
+    if (shots[start].shotSize) runs.push({ fromMs: shots[start].startMs, toMs: shots[index - 1].endMs, length: index - start, size: shots[start].shotSize });
+    start = index;
+  }
+  return runs;
 }
 
 /** 有 block 级失败时不允许放行。 */
@@ -271,4 +331,40 @@ export async function measureCommonMetrics(options: {
     if (values.length === shots.length) metrics.shotLuma = values;
   }
   return metrics;
+}
+
+/** L1 题材档规则：能机器量的先算，其余如实留给人工或后续数据。 */
+export function evaluateProfileRules(
+  rules: Rule[],
+  document: Pick<WorkflowDocument, "plan" | "shots" | "script">,
+): RuleResult[] {
+  return rules.map(rule => {
+    switch (rule.id) {
+      case "explainer.fact-traceable": {
+        const numbers = document.script.filter(line => /\d/.test(line.narration));
+        const untraced = numbers.filter(line => line.factIds.length === 0);
+        if (!numbers.length) return result(rule, "pass", "脚本没有数字", "无需追溯");
+        return untraced.length
+          ? result(rule, "fail", `${untraced.length}/${numbers.length} 句带数字但无事实卡`, `未追溯：${untraced.map(line => line.id).join("、")}`)
+          : result(rule, "pass", `${numbers.length} 句数字均有事实卡`, "全部可追溯");
+      }
+      case "explainer.visual-add": {
+        if (!document.shots.length) return unverified(rule, "分镜还没有镜头");
+        const missing = document.shots.filter(shot => !shot.soundGiven?.trim() || !shot.visualAdd?.trim());
+        return missing.length
+          ? result(rule, "fail", `${missing.length}/${document.shots.length} 镜缺画面增量`, `缺字段：${missing.map(shot => shot.id).join("、")}`)
+          : result(rule, "pass", "每镜都写清声音与画面增量", "画面增量完整");
+      }
+      case "social.hook-3s": {
+        const first = document.shots[0];
+        if (!first) return unverified(rule, "分镜还没有镜头");
+        const span = first.endMs - first.startMs;
+        return span <= 3000
+          ? result(rule, "pass", `首镜 ${(span / 1000).toFixed(1)}s`, "在 3 秒内")
+          : result(rule, "fail", `首镜 ${(span / 1000).toFixed(1)}s`, "超过 3 秒，钩子不够快");
+      }
+      default:
+        return result(rule, "unverified", "需人工或数据确认", `人判/待数据项：${rule.check.method}`);
+    }
+  });
 }

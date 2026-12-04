@@ -6,7 +6,8 @@ import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
-import { commonRules, evaluateCommonRules, measureCommonMetrics, ruleGate } from "./rules";
+import { commonRules, evaluateCommonRules, evaluateExemptions, evaluateProfileRules, measureCommonMetrics, ruleGate } from "./rules";
+import { resolveProfile, typeProfiles } from "./profiles";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
@@ -821,13 +822,13 @@ export async function getVersion(req: Request, res: Response) {
   res.set("Cache-Control", "no-store").json(success({ ...version, ...(review ? { review } : {}) }));
 }
 
-export const rulesFields = { directory: directoryField, versionId: z.uuid().optional() };
+export const rulesFields = { directory: directoryField, versionId: z.uuid().optional(), profileId: z.string().trim().min(1).max(60).optional() };
 const rulesSchema = z.strictObject(rulesFields);
 
 /** 返回 L0 规则表，并对指定工程（可选指定成片版本）逐条给出实测状态。 */
 export async function rules(req: Request, res: Response) {
   assertAppRequest(req);
-  const { directory, versionId } = rulesSchema.parse(req.body);
+  const { directory, versionId, profileId: profileIdOverride } = rulesSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = (await readDocument(workspace)) ?? emptyWorkflow();
   // 有版本时用它推出容器参数，其余指标仍需调用方实测后回填。
@@ -850,7 +851,17 @@ export async function rules(req: Request, res: Response) {
     }
   }
   const results = evaluateCommonRules({ document, metrics });
-  res.set("Cache-Control", "no-store").json(success({ rules: commonRules, results, gate: ruleGate(results) }));
+  // 题材档：选定后叠加 L1 规则；尚未接线规则的档位如实说明。
+  const profileId = profileIdOverride ?? document.typeProfileId;
+  const profile = resolveProfile(profileId);
+  const profileResults = profile ? evaluateProfileRules(profile.rules, document) : [];
+  const all = [...results, ...profileResults];
+  const exemptions = evaluateExemptions(document.exemptions ?? [], document.plan?.durationMs ?? 0);
+  res.set("Cache-Control", "no-store").json(success({
+    rules: commonRules, results, gate: ruleGate(all),
+    profile: profile ? { id: profile.id, name: profile.name, rulesReady: profile.rules.length > 0 } : undefined,
+    profileResults, exemptions,
+  }));
 }
 
 export const lockFilmFields = { directory: directoryField, versionId: z.uuid() };
