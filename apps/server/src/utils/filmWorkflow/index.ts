@@ -11,6 +11,7 @@ import { stylePresets, styleToSheet } from "./styles";
 import { assertSceneCapabilities, compileVisualDirection, visualOptions } from "./visualDirector";
 import { renderShot } from "./render";
 import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
+import { renderPlanSchema } from "./renderPlan";
 import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
 import { reviewRenderPlan } from "./review";
@@ -679,24 +680,41 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
 export const reviewFields = {
   directory: directoryField,
   versionId: z.uuid(),
+  source: z.enum(["filmWorkflow", "lyricMv"]).default("filmWorkflow"),
   judgement: z.boolean().optional(),
   providerId: z.string().trim().min(1).max(128).optional(),
   modelId: z.string().trim().min(1).max(128).optional(),
 };
 const reviewSchema = z.strictObject(reviewFields);
+const lyricVersion = z.object({ output: z.string().min(1).max(1024), renderPlan: renderPlanSchema.optional() });
 
+/** 按来源装载冻结版本；歌词 MV 版本没有科普资料卡，只能做不依赖资料的取证。 */
+async function readReviewTarget(workspace: string, versionId: string, source: "filmWorkflow" | "lyricMv") {
+  if (source === "lyricMv") {
+    const { path } = await resolveWorkspacePath(workspace, `lyricMv/version-${versionId}.json`);
+    const info = await stat(path);
+    if (!info.isFile() || info.size > 2 * 1024 * 1024) throw Object.assign(new Error("歌词 MV 版本记录无效"), { status: 422 });
+    const version = lyricVersion.parse(JSON.parse(await readFile(path, "utf8")));
+    if (!version.renderPlan) throw Object.assign(new Error("该歌词 MV 版本没有渲染计划，请重新预览或导出后再审片"), { status: 409 });
+    return { plan: version.renderPlan, output: version.output, document: undefined };
+  }
+  const version = await readFilmVersion(workspace, versionId);
+  return { plan: version.renderPlan, output: version.output, document: { ...version, facts: version.facts ?? [] } };
+}
+
+/** 通用审片入口：科普与歌词 MV 共用同一套取证；旧路由按 source 缺省为科普。 */
 export async function review(req: Request, res: Response) {
   assertAppRequest(req);
   const input = reviewSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, input.directory);
-  const version = await readFilmVersion(workspace, input.versionId);
   const controller = new AbortController();
   const cancel = () => controller.abort();
   res.once("close", cancel);
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
-    const review = await reviewRenderPlan(workspace, version.renderPlan, version.output, signal, {
-      document: { ...version, facts: version.facts ?? [] },
+    const target = await readReviewTarget(workspace, input.versionId, input.source);
+    const review = await reviewRenderPlan(workspace, target.plan, target.output, signal, {
+      document: target.document,
       judgement: input.judgement ? { providerId: input.providerId, modelId: input.modelId, transport: res.locals.agentTextTransport } : undefined,
     });
     signal.throwIfAborted();
