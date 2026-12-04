@@ -14,8 +14,9 @@ const extraAttempts = 2;
 
 export const voiceScriptLine = z.strictObject({
   id: z.string().min(1).max(64), text: z.string().trim().min(1).max(2000),
-  // ACT: 单句可覆盖音色与语速；调用方按「单句 > 角色 > 项目 > 全局」解析后填入。
+  // ACT: 单句可覆盖音色与语速，并可声明所属角色；调用方按「单句 > 角色 > 项目 > 全局」解析后填入。
   voice: z.string().trim().min(1).max(256).optional(), speed: z.number().finite().min(0.4).max(2.5).optional(),
+  roleId: z.string().trim().min(1).max(64).optional(),
 });
 export const voiceScriptInput = z.strictObject({
   providerId: z.string().trim().min(1).max(120),
@@ -167,9 +168,12 @@ export async function quoteVoiceScript(workspace: string, raw: unknown): Promise
 }> {
   const input = voiceScriptInput.parse(raw);
   const lines: { lineId: string; cached: boolean; billable: boolean; chars: number }[] = [];
+  // ACT: 首次报价时缓存目录尚不存在，按未命中处理而不是报错。
+  const folder = await resolveWorkspacePath(workspace, narrationFolder, true);
+  const hasCache = Boolean((await stat(folder.path).catch(() => null))?.isDirectory());
   for (const line of input.lines) {
     const key = cacheKey(input, line);
-    const info = await stat((await resolveWorkspacePath(workspace, `${narrationFolder}/voice-${key}.mp3`)).path).catch(() => null);
+    const info = hasCache ? await stat((await resolveWorkspacePath(workspace, `${narrationFolder}/voice-${key}.mp3`)).path).catch(() => null) : null;
     const cached = Boolean(info?.isFile() && info.size > 0);
     lines.push({ lineId: line.id, cached, billable: !cached, chars: line.text.length });
   }

@@ -562,14 +562,14 @@ export async function makeVoiceScript(req: Request, res: Response) {
 }
 
 /** 把四级音色解析结果写进每句，合成与报价共用同一解析，缓存键才不会错位。 */
-async function applyVoiceSettings(workspace: string, input: z.infer<typeof voiceScriptInput> & { lines: { id: string; text: string; voice?: string; speed?: number }[] }) {
+async function applyVoiceSettings(workspace: string, input: z.infer<typeof voiceScriptInput> & { lines: { id: string; text: string; voice?: string; speed?: number; roleId?: string }[] }) {
   const project = await readVoiceSettingsFile(workspace);
   const global = readGlobalVoice();
   return {
     ...input,
     lines: input.lines.map(line => {
       if (line.voice) return line;
-      const resolved = resolveVoice({ id: line.id }, project, global);
+      const resolved = resolveVoice({ id: line.id, roleId: line.roleId }, project, global);
       return { ...line, voice: resolved.voice, speed: line.speed ?? resolved.speed };
     }),
   };

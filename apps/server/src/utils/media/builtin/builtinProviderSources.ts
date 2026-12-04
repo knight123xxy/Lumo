@@ -312,6 +312,7 @@ export default {
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://api.minimax.chat/v1", props: { placeholder: "https://api.minimax.chat/v1" } },
     { type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
+    { type: "input", field: "pricePerKChar", title: "每千字符单价（元）", value: "", props: { placeholder: "留空则不显示报价" } },
   ],
   models: [{ id: "speech-02-hd", label: "MiniMax Speech 02 HD", type: "audio", voices: [
       { group: "男声·青年", title: "青涩青年", voice: "male-qn-qingse" },
@@ -332,6 +333,13 @@ export default {
       { group: "多语", title: "英文优雅女声", voice: "English_Graceful_Lady" },
       { group: "多语", title: "英文知性讲述", voice: "English_Insightful_Speaker" },
     ] }],
+  // ACT: 单价由配置提供，未配置时不给报价，避免编造上游价格。
+  async getPrice(this: Context, request: AudioRequest) {
+    const rate = Number(this.config.pricePerKChar);
+    const chars = typeof request.text === "string" ? request.text.trim().length : 0;
+    if (!Number.isFinite(rate) || rate <= 0 || !chars) return null;
+    return { amount: Math.round(rate * chars / 1000 * 10000) / 10000, unit: "元" };
+  },
   async generateAudio(this: Context, request: AudioRequest): Promise<MediaAsset[]> {
     this.signal?.throwIfAborted();
     const apiKey = this.config.apiKey?.trim();
