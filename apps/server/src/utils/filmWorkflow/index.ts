@@ -15,6 +15,7 @@ import { renderPlanSchema } from "./renderPlan";
 import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
 import { reviewRenderPlan } from "./review";
+import { synthesizeVoiceScript, voiceScriptInput } from "./narration";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
 import { directorInput, draftContentDirections, validateSavedContentScript } from "./contentDirector";
@@ -530,6 +531,30 @@ export async function makeNarration(req: Request, res: Response) {
       done.set(shot.id, media.path);
     }
     res.set("Cache-Control", "no-store").json(success({ narrations: Object.fromEntries(done) }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+export const voiceScriptFields = {
+  directory: directoryField,
+  ...voiceScriptInput.shape,
+};
+const voiceScriptSchema = z.strictObject(voiceScriptFields);
+
+/** 按句配音：每句单独合成并按文本缓存，改一句只重合成该句。 */
+export async function makeVoiceScript(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = voiceScriptSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600_000)]);
+    const lines = await synthesizeVoiceScript(workspace, input, signal);
+    signal.throwIfAborted();
+    res.set("Cache-Control", "no-store").json(success({ lines }));
   } finally {
     res.off("close", cancel);
   }

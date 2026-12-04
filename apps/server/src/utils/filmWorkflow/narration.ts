@@ -1,0 +1,97 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { promisify } from "node:util";
+import { mkdir, readFile, rename, stat, writeAtomic } from "@lumo/file";
+import { z } from "zod";
+import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
+import { generateMedia } from "@/utils/media/generation";
+import { resolveWorkspacePath } from "@/utils/workspace/files";
+
+const execute = promisify(execFile);
+const narrationFolder = "filmWorkflow/narration";
+const lineTimeoutMs = 30_000;
+const extraAttempts = 2;
+
+export const voiceScriptLine = z.strictObject({ id: z.string().min(1).max(64), text: z.string().trim().min(1).max(2000) });
+export const voiceScriptInput = z.strictObject({
+  providerId: z.string().trim().min(1).max(120),
+  modelId: z.string().trim().min(1).max(200),
+  voice: z.string().trim().min(1).max(256),
+  speed: z.number().finite().min(0.4).max(2.5).optional(),
+  lines: z.array(voiceScriptLine).min(1).max(200),
+});
+export type VoiceScriptInput = z.infer<typeof voiceScriptInput>;
+export type VoiceScriptLineResult = {
+  lineId: string; path?: string; durationMs?: number; cached: boolean; attempts: number; error?: string;
+};
+
+async function probeAudioMs(ffprobe: string, path: string, signal: AbortSignal) {
+  const { stdout } = await execute(ffprobe, ["-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0",
+    "-show_entries", "stream=duration:format=duration", "-of", "json", path], { signal, windowsHide: true, timeout: 15_000 });
+  const parsed = JSON.parse(stdout) as { streams?: { duration?: string }[]; format?: { duration?: string } };
+  const stream = parsed.streams?.[0];
+  const seconds = Number(!stream?.duration || stream.duration === "N/A" ? parsed.format?.duration : stream.duration);
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("无法读取配音时长");
+  return Math.round(seconds * 1000);
+}
+
+// ACT: 缓存键覆盖文本、音色、语速、模型与供应商；命中即返回，不重复请求也不重复计费。
+function cacheKey(input: VoiceScriptInput, text: string) {
+  return createHash("sha256").update(JSON.stringify([input.providerId, input.modelId, input.voice, input.speed ?? 1, text])).digest("hex");
+}
+
+/** 按句合成配音：改一句只重合成该句，单句 30 秒超时，失败重试 2 次且只标记该句。 */
+export async function synthesizeVoiceScript(workspace: string, raw: unknown, signal: AbortSignal): Promise<VoiceScriptLineResult[]> {
+  const input = voiceScriptInput.parse(raw);
+  const { ffprobe } = await prepareWorkspaceFfmpeg(signal);
+  const folder = await resolveWorkspacePath(workspace, narrationFolder, true);
+  await mkdir(folder.path, { recursive: true });
+  const results: VoiceScriptLineResult[] = [];
+  for (const line of input.lines) {
+    signal.throwIfAborted();
+    const key = cacheKey(input, line.text);
+    const audioPath = `${narrationFolder}/voice-${key}.mp3`;
+    const metaPath = `${narrationFolder}/voice-${key}.json`;
+    const audio = await resolveWorkspacePath(workspace, audioPath);
+    const info = await stat(audio.path).catch(() => null);
+    if (info?.isFile() && info.size > 0) {
+      const durationMs = await readFile((await resolveWorkspacePath(workspace, metaPath)).path, "utf8")
+        .then(text => (JSON.parse(text) as { durationMs?: number }).durationMs)
+        .catch(() => undefined);
+      // 缓存音频存在即复用；缺元数据时现场探测一次，损坏则走重合成。
+      const measured = durationMs ?? await probeAudioMs(ffprobe, audio.path, signal).catch(() => undefined);
+      if (measured) {
+        results.push({ lineId: line.id, path: audioPath, durationMs: measured, cached: true, attempts: 0 });
+        continue;
+      }
+    }
+    let failure: string | undefined;
+    let done: { durationMs: number } | undefined;
+    let attempts = 0;
+    for (; attempts <= extraAttempts; attempts++) {
+      signal.throwIfAborted();
+      try {
+        // ACT: 单句 30 秒上限按 310 规格；与外部取消合并，任一触发即中止本次尝试。
+        const lineSignal = AbortSignal.any([signal, AbortSignal.timeout(lineTimeoutMs)]);
+        const [media] = await generateMedia(workspace, "audio", {
+          providerId: input.providerId, modelId: input.modelId, prompt: line.text, voice: input.voice,
+          ...(input.speed === undefined ? {} : { speed: input.speed }), outputDirectory: narrationFolder,
+        }, lineSignal);
+        if (!media?.path) throw new Error("配音没有返回音频文件");
+        // 生成接口每次写新文件，这里换成按句固定的缓存名，命中后不再重复合成。
+        await rename((await resolveWorkspacePath(workspace, media.path)).path, audio.path);
+        done = { durationMs: await probeAudioMs(ffprobe, audio.path, signal) };
+        await writeAtomic((await resolveWorkspacePath(workspace, metaPath)).path,
+          JSON.stringify({ durationMs: done.durationMs, voice: input.voice, speed: input.speed ?? 1, modelId: input.modelId }));
+        break;
+      } catch (cause) {
+        signal.throwIfAborted();
+        failure = cause instanceof Error ? cause.message : String(cause);
+      }
+    }
+    results.push(done
+      ? { lineId: line.id, path: audioPath, durationMs: done.durationMs, cached: false, attempts: attempts + 1 }
+      : { lineId: line.id, cached: false, attempts, error: (failure ?? "配音未完成").slice(0, 300) });
+  }
+  return results;
+}
