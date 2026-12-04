@@ -17,6 +17,7 @@ import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview 
 import { reviewRenderPlan } from "./review";
 import { previewVoices, quoteVoiceScript, synthesizeVoiceScript, voiceScriptInput } from "./narration";
 import { renderShotCard, shotCardFields, shotCardRunnerStatus } from "./shotCardRunner";
+import { listProduceProfiles } from "./profiles";
 import { readGlobalVoice, readVoiceSettings as readVoiceSettingsFile, resolveVoice, saveGlobalVoice, saveVoiceSettings as saveVoiceSettingsFile, voiceSettings } from "./voiceSettings";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
@@ -643,6 +644,12 @@ export async function readVoiceScriptQuote(req: Request, res: Response) {
   res.set("Cache-Control", "no-store").json(success(await quoteVoiceScript(workspace, await applyVoiceSettings(workspace, input))));
 }
 
+/** 列出题材档制作档案，供创作端按题材取该档的定位、结构与专属检查。 */
+export async function readProduceProfiles(_req: Request, res: Response) {
+  assertAppRequest(_req);
+  res.set("Cache-Control", "no-store").json(success({ profiles: listProduceProfiles() }));
+}
+
 export const shotCardRunnerFields = shotCardFields;
 const shotCardSchema = z.strictObject(shotCardFields);
 
@@ -821,6 +828,8 @@ export const reviewFields = {
   // ACT: 构图门禁的读字窗口与章界必须显式登记；不传即按全部计入，不给「方便比较」开口子。
   readWindows: z.array(z.tuple([z.number().finite().nonnegative(), z.number().finite().positive()])).max(200).optional(),
   cuts: z.array(z.number().finite().nonnegative()).max(200).optional(),
+  // ACT: 题材档只影响档内专属判定，L0 通用项始终执行。
+  profileId: z.enum(["short-drama", "explainer-science", "history", "lyric-mv", "product-promo", "talking-head", "social-review"]).optional(),
 };
 const reviewSchema = z.strictObject(reviewFields);
 const lyricVersion = z.object({ output: z.string().min(1).max(1024), renderPlan: renderPlanSchema.optional() });
@@ -853,7 +862,7 @@ export async function review(req: Request, res: Response) {
     const review = await reviewRenderPlan(workspace, target.plan, target.output, signal, {
       document: target.document,
       judgement: input.judgement ? { providerId: input.providerId, modelId: input.modelId, transport: res.locals.agentTextTransport } : undefined,
-      readWindows: input.readWindows, cuts: input.cuts,
+      readWindows: input.readWindows, cuts: input.cuts, profileId: input.profileId,
     });
     signal.throwIfAborted();
     await saveVersionReview(workspace, review);

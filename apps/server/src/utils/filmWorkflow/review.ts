@@ -69,6 +69,13 @@ export const l0Report = z.strictObject({
   decode: l0Item, spec: l0Item, firstFrame: l0Item, loudness: l0Item, peak: l0Item, lightConsistency: l0Item,
 });
 export type L0Report = z.infer<typeof l0Report>;
+// ACT: 题材档是额外一层，只描述本档专属检查的判定；L0 结论仍在 l0 字段，两不相混。
+export const profileReport = z.strictObject({
+  id: z.string().min(1).max(64), label: z.string().min(1).max(40), timelineBasis: z.enum(["narration", "beat", "speech", "visual"]),
+  checks: z.array(z.strictObject({ id: z.string().min(1).max(64), label: z.string().min(1).max(120),
+    kind: z.enum(["program", "human"]), status: z.enum(["passed", "finding", "unverified"]), evidence: reviewText })).max(10),
+});
+export type ProfileReport = z.infer<typeof profileReport>;
 export const workflowReview = z.strictObject({
   versionId: z.string().min(1), output: z.string().min(1).max(1024),
   fps: z.int().positive(), durationFrames: z.int().positive(), checkedFrames: frameNumber,
@@ -81,6 +88,7 @@ export const workflowReview = z.strictObject({
   stillness: stillnessReport.optional(),
   rhythm: rhythmReport.optional(),
   l0: l0Report.optional(),
+  profile: profileReport.optional(),
 });
 export type WorkflowReview = z.infer<typeof workflowReview>;
 
@@ -91,6 +99,7 @@ export type ReviewOptions = {
   judgement?: ReviewJudgementOptions;
   readWindows?: readonly (readonly [number, number])[];
   cuts?: readonly number[];
+  profileId?: string;
 };
 
 type Check = ShotReview["checks"][number];
@@ -591,6 +600,8 @@ export async function reviewRenderPlan(workspace: string, plan: RenderPlan, outp
   }
   signal.throwIfAborted();
   const stillValues = tools ? await stillDiffSeries(tools.ffmpeg, app.path, plan, signal).catch(() => undefined) : undefined;
+  const cadenceForProfile = cadenceOf(plan);
+  const profileBase = options.profileId ? (await import("./profiles")).getProduceProfile(options.profileId) : undefined;
   const l0 = tools ? await measureL0(tools.ffmpeg, tools.ffprobe, app.path, plan, video, signal).catch(() => undefined) : undefined;
   const cadence = cadenceOf(plan);
   const rest = stillValues && stillValues.length
@@ -605,5 +616,12 @@ export async function reviewRenderPlan(workspace: string, plan: RenderPlan, outp
   signal.throwIfAborted();
   return workflowReview.parse({ versionId: plan.versionId, output, fps: plan.fps, durationFrames: plan.durationFrames,
     checkedFrames: video?.length ?? 0, reviewedAt: new Date().toISOString(), shots,
-    judgement: advice?.result ?? { status: "notRequested", evidence: "未请求 AI 审片建议。" }, stillness, rhythm, l0 });
+    judgement: advice?.result ?? { status: "notRequested", evidence: "未请求 AI 审片建议。" }, stillness, rhythm, l0,
+    profile: profileBase ? { id: profileBase.id, label: profileBase.label, timelineBasis: profileBase.timelineBasis,
+      checks: profileBase.checks.map(check => {
+        // ACT: 只有能对上已有测量结果的项才给判定，其余明确标未验证，不借 L0 结论冒充档内结论。
+        if (check.id === "rhythm.cv") return { ...check, status: cadenceForProfile.status === "unverified" ? "unverified" as const : cadenceForProfile.status === "passed" ? "passed" as const : "finding" as const, evidence: cadenceForProfile.evidence };
+        if (check.id === "still.registered") return { ...check, status: "unverified" as const, evidence: "静默与读字登记由构图门禁的登记表核对，本轮未并入档内判定。" };
+        return { ...check, status: "unverified" as const, evidence: check.kind === "human" ? "需人判，程序不代判。" : "本档专属程序判定尚未实现。" };
+      }) } : undefined });
 }
