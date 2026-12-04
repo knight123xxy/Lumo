@@ -1,5 +1,6 @@
 import { executeSceneRender } from "./renderExecution";
 import { buildComponentMarkup } from "./components";
+import { buildTransitionBlockMarkup, drawTransitionFrame, transitionBlockOf } from "./blocks";
 import type { RenderPlan } from "./renderPlan";
 import type { FilmPlan, Shot, StyleSheet } from "./model";
 
@@ -105,6 +106,9 @@ export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["
   if (durationMs <= 0) throw new Error("镜头时长无效");
   // 有场景规格时走组件渲染，旧工程继续用 recipe 排版。
   const { width, height } = dimensions[ratio];
+  const block = shot.sceneSpec && transitionBlockOf(shot.sceneSpec.componentId);
+  // 转场块是自带时间轴的整页动效，按目标画幅等比适配后整页渲染。
+  if (block) return buildTransitionBlockMarkup(block, { width, height });
   return shot.sceneSpec
     ? buildComponentMarkup(shot.sceneSpec, {
       width, height, bpm,
@@ -119,6 +123,17 @@ export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["
 /** 渲染单个镜头为无声视频，时长由镜头区间决定。 */
 export async function renderShot({ executable, style, shot, plan, ratio, output, signal }: RenderShotOptions) {
   const markup = buildShotMarkup(style, shot, ratio, plan.tempoMap?.[0].bpm);
+  const block = shot.sceneSpec && transitionBlockOf(shot.sceneSpec.componentId);
+  if (block) {
+    await executeSceneRender({
+      executable, markup, output, signal,
+      frameKey: frame => Math.min(plan.durationFrames - 1, frame) / plan.fps,
+      draw: (page, seconds) => drawTransitionFrame(page, block, seconds),
+      composition: { plan, resolveAsset: async () => { throw new Error("转场块不引用外部素材"); } },
+      webgl: true,
+    });
+    return;
+  }
   await executeSceneRender({
     executable, markup, output, signal,
     frameKey: frame => shot.sceneSpec
