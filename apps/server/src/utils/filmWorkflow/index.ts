@@ -6,17 +6,22 @@ import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
-import { commonRules, evaluateCommonRules, evaluateExemptions, evaluateProfileRules, measureCommonMetrics, ruleGate } from "./rules";
-import { resolveProfile, typeProfiles } from "./profiles";
+import { commonRules, evaluateCommonRules, evaluateExemptions, measureCommonMetrics, ruleGate, rulesForCreation, rulesForReview } from "./rules";
+import { getProduceProfile } from "./profiles";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
 import { assertSceneCapabilities, compileVisualDirection, visualOptions } from "./visualDirector";
 import { renderShot } from "./render";
 import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
+import { renderPlanSchema } from "./renderPlan";
 import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
 import { reviewRenderPlan } from "./review";
+import { previewVoices, quoteVoiceScript, synthesizeVoiceScript, voiceScriptInput } from "./narration";
+import { renderShotCard, shotCardFields, shotCardRunnerStatus } from "./shotCardRunner";
+import { listProduceProfiles } from "./profiles";
+import { readGlobalVoice, readVoiceSettings as readVoiceSettingsFile, resolveVoice, saveGlobalVoice, saveVoiceSettings as saveVoiceSettingsFile, voiceSettings } from "./voiceSettings";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
 import { directorInput, draftContentDirections, validateSavedContentScript } from "./contentDirector";
@@ -558,6 +563,143 @@ export async function makeNarration(req: Request, res: Response) {
   }
 }
 
+export const voiceScriptFields = {
+  directory: directoryField,
+  ...voiceScriptInput.shape,
+};
+const voiceScriptSchema = z.strictObject(voiceScriptFields);
+
+/** 按句配音：每句单独合成并按文本缓存，改一句只重合成该句。 */
+export async function makeVoiceScript(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = voiceScriptSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600_000)]);
+    const lines = await synthesizeVoiceScript(workspace, await applyVoiceSettings(workspace, input), signal);
+    signal.throwIfAborted();
+    res.set("Cache-Control", "no-store").json(success({ lines }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+/** 把四级音色解析结果写进每句，合成与报价共用同一解析，缓存键才不会错位。 */
+async function applyVoiceSettings(workspace: string, input: z.infer<typeof voiceScriptInput> & { lines: { id: string; text: string; voice?: string; speed?: number; roleId?: string }[] }) {
+  const project = await readVoiceSettingsFile(workspace);
+  const global = readGlobalVoice();
+  return {
+    ...input,
+    lines: input.lines.map(line => {
+      if (line.voice) return line;
+      const resolved = resolveVoice({ id: line.id, roleId: line.roleId }, project, global);
+      return { ...line, voice: resolved.voice, speed: line.speed ?? resolved.speed };
+    }),
+  };
+}
+
+export const voiceSettingsFields = { directory: directoryField };
+const voiceSettingsSchema = z.strictObject(voiceSettingsFields);
+
+/** 读取四级音色设置与每句解析结果；项目设置缺失时全部继承全局。 */
+export async function readVoiceSettings(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory } = voiceSettingsSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const project = await readVoiceSettingsFile(workspace);
+  const global = readGlobalVoice();
+  const document = await readDocument(workspace);
+  const lines = (document?.script ?? []).map(line => ({ lineId: line.id, ...resolveVoice({ id: line.id }, project, global) }));
+  res.set("Cache-Control", "no-store").json(success({ project: project ?? null, global: global ?? null, lines }));
+}
+
+export const saveVoiceSettingsFields = {
+  directory: directoryField,
+  project: voiceSettings.optional(),
+  global: voiceSettings.optional(),
+};
+const saveVoiceSettingsSchema = z.strictObject(saveVoiceSettingsFields);
+
+/** 保存项目级或全局级音色；传空对象即清除该级、恢复继承。 */
+export async function writeVoiceSettings(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, project, global } = saveVoiceSettingsSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  if (project) await saveVoiceSettingsFile(workspace, project);
+  if (global) saveGlobalVoice(global);
+  res.set("Cache-Control", "no-store").json(success({ project: (await readVoiceSettingsFile(workspace)) ?? null, global: readGlobalVoice() ?? null }));
+}
+
+export const voicePreviewFields = {
+  directory: directoryField,
+  providerId: z.string().trim().min(1).max(120),
+  modelId: z.string().trim().min(1).max(200),
+  speed: z.number().finite().min(0.4).max(2.5).optional(),
+  voices: z.array(z.string().trim().min(1).max(256)).min(1).max(32),
+};
+const voicePreviewSchema = z.strictObject(voicePreviewFields);
+
+/** 音色试听：固定短句预生成并缓存，失败只标记该音色，不阻断选择。 */
+export async function makeVoicePreview(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = voicePreviewSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]);
+    const voices = await previewVoices(workspace, input, signal);
+    signal.throwIfAborted();
+    res.set("Cache-Control", "no-store").json(success({ voices }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+/** 提交前用量报价：按句统计缓存命中与需计费字符，不编造单价。 */
+export async function readVoiceScriptQuote(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = voiceScriptSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  res.set("Cache-Control", "no-store").json(success(await quoteVoiceScript(workspace, await applyVoiceSettings(workspace, input))));
+}
+
+/** 列出题材档制作档案，供创作端按题材取该档的定位、结构与专属检查。 */
+export async function readProduceProfiles(_req: Request, res: Response) {
+  assertAppRequest(_req);
+  res.set("Cache-Control", "no-store").json(success({ profiles: listProduceProfiles() }));
+}
+
+export const shotCardRunnerFields = shotCardFields;
+const shotCardSchema = z.strictObject(shotCardFields);
+
+/** 用外部 Remotion 工程渲染镜头卡；产物落到工作区，供时间线直接入轨。 */
+export async function renderShotCardCard(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, ...input } = shotCardSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(660_000)]);
+    const card = await renderShotCard(workspace, input, signal);
+    signal.throwIfAborted();
+    res.set("Cache-Control", "no-store").json(success(card));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+export async function readShotCardRunner(req: Request, res: Response) {
+  assertAppRequest(req);
+  res.set("Cache-Control", "no-store").json(success(await shotCardRunnerStatus()));
+}
+
 export const sampleFields = {
   directory: directoryField,
   shotIds: z.array(z.string().trim().min(1).max(64)).min(1).max(6).refine(ids => new Set(ids).size === ids.length, "镜头不能重复"),
@@ -708,25 +850,48 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
 export const reviewFields = {
   directory: directoryField,
   versionId: z.uuid(),
+  source: z.enum(["filmWorkflow", "lyricMv"]).default("filmWorkflow"),
   judgement: z.boolean().optional(),
   providerId: z.string().trim().min(1).max(128).optional(),
   modelId: z.string().trim().min(1).max(128).optional(),
+  // ACT: 构图门禁的读字窗口与章界必须显式登记；不传即按全部计入，不给「方便比较」开口子。
+  readWindows: z.array(z.tuple([z.number().finite().nonnegative(), z.number().finite().positive()])).max(200).optional(),
+  cuts: z.array(z.number().finite().nonnegative()).max(200).optional(),
+  // ACT: 题材档只影响档内专属判定，L0 通用项始终执行。
+  profileId: z.enum(["short-drama", "explainer-science", "history", "lyric-mv", "product-promo", "talking-head", "social-review"]).optional(),
 };
 const reviewSchema = z.strictObject(reviewFields);
+const lyricVersion = z.object({ output: z.string().min(1).max(1024), renderPlan: renderPlanSchema.optional() });
 
+/** 按来源装载冻结版本；歌词 MV 版本没有科普资料卡，只能做不依赖资料的取证。 */
+async function readReviewTarget(workspace: string, versionId: string, source: "filmWorkflow" | "lyricMv") {
+  if (source === "lyricMv") {
+    const { path } = await resolveWorkspacePath(workspace, `lyricMv/version-${versionId}.json`);
+    const info = await stat(path);
+    if (!info.isFile() || info.size > 2 * 1024 * 1024) throw Object.assign(new Error("歌词 MV 版本记录无效"), { status: 422 });
+    const version = lyricVersion.parse(JSON.parse(await readFile(path, "utf8")));
+    if (!version.renderPlan) throw Object.assign(new Error("该歌词 MV 版本没有渲染计划，请重新预览或导出后再审片"), { status: 409 });
+    return { plan: version.renderPlan, output: version.output, document: undefined };
+  }
+  const version = await readFilmVersion(workspace, versionId);
+  return { plan: version.renderPlan, output: version.output, document: { ...version, facts: version.facts ?? [] } };
+}
+
+/** 通用审片入口：科普与歌词 MV 共用同一套取证；旧路由按 source 缺省为科普。 */
 export async function review(req: Request, res: Response) {
   assertAppRequest(req);
   const input = reviewSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, input.directory);
-  const version = await readFilmVersion(workspace, input.versionId);
   const controller = new AbortController();
   const cancel = () => controller.abort();
   res.once("close", cancel);
   try {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
-    const review = await reviewRenderPlan(workspace, version.renderPlan, version.output, signal, {
-      document: { ...version, facts: version.facts ?? [] },
+    const target = await readReviewTarget(workspace, input.versionId, input.source);
+    const review = await reviewRenderPlan(workspace, target.plan, target.output, signal, {
+      document: target.document,
       judgement: input.judgement ? { providerId: input.providerId, modelId: input.modelId, transport: res.locals.agentTextTransport } : undefined,
+      readWindows: input.readWindows, cuts: input.cuts, profileId: input.profileId,
     });
     signal.throwIfAborted();
     await saveVersionReview(workspace, review);
@@ -822,13 +987,17 @@ export async function getVersion(req: Request, res: Response) {
   res.set("Cache-Control", "no-store").json(success({ ...version, ...(review ? { review } : {}) }));
 }
 
-export const rulesFields = { directory: directoryField, versionId: z.uuid().optional(), profileId: z.string().trim().min(1).max(60).optional() };
+export const rulesFields = {
+  directory: directoryField, versionId: z.uuid().optional(),
+  profileId: z.string().trim().min(1).max(60).optional(),
+  phase: z.enum(["creation", "review"]).optional(),
+};
 const rulesSchema = z.strictObject(rulesFields);
 
 /** 返回 L0 规则表，并对指定工程（可选指定成片版本）逐条给出实测状态。 */
 export async function rules(req: Request, res: Response) {
   assertAppRequest(req);
-  const { directory, versionId, profileId: profileIdOverride } = rulesSchema.parse(req.body);
+  const { directory, versionId, profileId: profileIdOverride, phase: phaseOverride } = rulesSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = (await readDocument(workspace)) ?? emptyWorkflow();
   // 有版本时用它推出容器参数，其余指标仍需调用方实测后回填。
@@ -850,17 +1019,20 @@ export async function rules(req: Request, res: Response) {
       if (measured) metrics = { ...metrics, ...measured };
     }
   }
-  const results = evaluateCommonRules({ document, metrics });
-  // 题材档：选定后叠加 L1 规则；尚未接线规则的档位如实说明。
+  // 324：创作期只回 block+advice（硬约束最多 3 条），审片期才回全部含诊断项。
+  const phase = phaseOverride ?? "review";
+  const visible = phase === "creation" ? rulesForCreation().hard.concat(rulesForCreation().advice) : rulesForReview();
+  const evaluated = evaluateCommonRules({ document, metrics });
+  const results = evaluated.filter(result => visible.some(rule => rule.id === result.id));
   const profileId = profileIdOverride ?? document.typeProfileId;
-  const profile = resolveProfile(profileId);
-  const profileResults = profile ? evaluateProfileRules(profile.rules, document) : [];
-  const all = [...results, ...profileResults];
+  const profile = profileId ? getProduceProfile(profileId) : undefined;
   const exemptions = evaluateExemptions(document.exemptions ?? [], document.plan?.durationMs ?? 0);
   res.set("Cache-Control", "no-store").json(success({
-    rules: commonRules, results, gate: ruleGate(all),
-    profile: profile ? { id: profile.id, name: profile.name, rulesReady: profile.rules.length > 0 } : undefined,
-    profileResults, exemptions,
+    phase, rules: visible, results, gate: ruleGate(results),
+    profile: profile ? { id: profile.id, label: profile.label, timelineBasis: profile.timelineBasis,
+      checks: profile.checks, hardLimit: 3 } : undefined,
+    profileBlockCount: profile ? profile.checks.filter(check => check.level === "block").length : 0,
+    exemptions,
   }));
 }
 
