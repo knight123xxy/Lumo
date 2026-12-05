@@ -74,9 +74,9 @@
             <article v-for="segment in project.contentPlan.segments" :key="segment.id">
               <strong>{{ segment.infoGoal }} · {{ segment.budgetChars }} 字</strong>
               <div class="section">
-                <span class="sectionTitle">看点</span>
+                <span class="sectionTitle">看点（建议）</span>
                 <el-input v-model="segmentDrafts[segment.id]" :maxlength="200" :disabled="busy" :aria-label="`${segment.id} 的一句看点`" placeholder="这一段观众看什么、为什么值得看" />
-                <el-button size="small" :disabled="busy || !(segmentDrafts[segment.id] ?? '').trim() || segmentDrafts[segment.id] === (segment.point ?? '')" @click="run('保存看点', () => saveSegmentPoint(segment.id))">{{ '保存看点' }}</el-button>
+                <el-button size="small" :disabled="busy || (segmentDrafts[segment.id] ?? '') === (segment.point ?? '')" @click="run('保存看点', () => saveSegmentPoint(segment.id))">{{ '保存看点' }}</el-button>
               </div>
               <p v-for="line in directorLines(segment.lineIds)" :key="line.id">
                 {{ line.narration }}
@@ -681,14 +681,18 @@ nodeTools.register({
 
 async function saveSegmentPoint(segmentId: string, signal?: AbortSignal) {
   const current = project.value;
-  const point = (segmentDrafts[segmentId] ?? "").trim();
   if (!current?.contentPlan?.segments || busy.value) return;
-  if (!point) throw new Error("请先写下这一段的一句看点");
+  const point = (segmentDrafts[segmentId] ?? "").trim();
   saving.value = true;
   try {
     const fresh = await request<Project>("get", {}, signal);
     if (fresh.proposalRevision !== current.proposalRevision) throw new Error("方案已变更，请重新读取后再改");
-    const segments = fresh.contentPlan!.segments!.map(item => item.id === segmentId ? { ...item, point } : item);
+    // 看点是建议项：留空即清除，不阻断出分镜。
+    const segments = fresh.contentPlan!.segments!.map(item => {
+      if (item.id !== segmentId) return item;
+      const { point: _previous, ...rest } = item;
+      return point ? { ...rest, point } : rest;
+    });
     // 保存分段必须同时带上脚本：只改内容方案会被服务端当成换讲法并清空已生成脚本。
     const next = await request<Project>("save", { contentPlan: { ...fresh.contentPlan!, segments }, script: fresh.script,
       expectedProposalRevision: fresh.proposalRevision }, signal);
@@ -699,8 +703,8 @@ async function saveSegmentPoint(segmentId: string, signal?: AbortSignal) {
 
 nodeTools.register({
   name: "setExplainerSegmentPoint",
-  description: "为内容方案里指定分段写一句看点（319 §3.1），保存后方案指纹变化，需重新确认方案。先读取工程拿到 proposalRevision。",
-  parameters: z.strictObject({ segmentId: z.string().min(1).max(64), point: z.string().trim().min(1).max(200), proposalRevision: z.string().regex(/^[a-f0-9]{64}$/) }),
+  description: "为内容方案里指定分段写一句看点（325 定为建议项，缺失不阻断出分镜）。保存后方案指纹变化，需重新确认方案。先读取工程拿到 proposalRevision。",
+  parameters: z.strictObject({ segmentId: z.string().min(1).max(64), point: z.string().trim().max(200), proposalRevision: z.string().regex(/^[a-f0-9]{64}$/) }),
   async execute({ segmentId, point, proposalRevision }, { signal }) {
     if (project.value?.proposalRevision !== proposalRevision) throw new Error("方案已变更，请重新读取后再改");
     segmentDrafts[segmentId] = point;

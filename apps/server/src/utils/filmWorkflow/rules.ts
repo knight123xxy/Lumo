@@ -362,3 +362,26 @@ export function rulesForCreation(hardLimit = 3) {
 export function rulesForReview() {
   return commonRules;
 }
+
+/** 325 §十一①：硬预算只算「L0 画面 block + 档内 block」，纪律 block 不计入。 */
+export function assertHardBudget(l0: Rule[], profileBlocks: number, limit = 8) {
+  const pictureBlocks = l0.filter(rule => rule.level === "block" && !rule.id.startsWith("review.")).length;
+  const total = pictureBlocks + profileBlocks;
+  if (total > limit) {
+    throw Object.assign(new Error(`硬门禁超预算：L0 画面 ${pictureBlocks} 条 + 档内 ${profileBlocks} 条 = ${total}，上限 ${limit}`), { status: 500 });
+  }
+  return { pictureBlocks, profileBlocks, total };
+}
+
+/** 325 §十一②：同一条规则可能同时来自 L0 与审片报告，按 id 去重只报一条。 */
+export function mergeRuleResults(...groups: RuleResult[][]) {
+  const byId = new Map<string, RuleResult>();
+  for (const group of groups) {
+    for (const item of group) {
+      const existing = byId.get(item.id);
+      // 同一 id 保留更严重的一条，避免被后到的通过结论覆盖。
+      if (!existing || (existing.level !== "block" && item.level === "block")) byId.set(item.id, item);
+    }
+  }
+  return [...byId.values()];
+}

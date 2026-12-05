@@ -24,13 +24,13 @@ export function assertDesignConfirmed(document: WorkflowDocument) {
   }
 }
 
-/** 319 §3：每段要有看点，每镜要写清声音给了什么、画面新增什么。 */
+/** 325：分段看点是 advice，缺失只提示不阻断；每镜画面增量属科普档 block，仍必须写清。 */
+export function missingSegmentPoints(document: WorkflowDocument) {
+  return (document.contentPlan?.segments ?? []).filter(segment => !segment.point?.trim()).map(segment => segment.id);
+}
+
+/** 319 §3：每镜要写清声音给了什么、画面新增什么。 */
 export function assertShotNarrative(document: WorkflowDocument) {
-  const segments = document.contentPlan?.segments ?? [];
-  const missingPoints = segments.filter(segment => !segment.point?.trim()).map(segment => segment.id);
-  if (missingPoints.length) {
-    throw Object.assign(new Error(`分段 ${missingPoints.join("、")} 缺一句看点，补齐后才能出分镜`), { status: 422 });
-  }
   const lacks: string[] = [];
   for (const shot of document.shots) {
     const gaps = [shot.soundGiven?.trim() ? "" : "声音给了什么", shot.visualAdd?.trim() ? "" : "画面新增什么"].filter(Boolean);
