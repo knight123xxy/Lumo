@@ -6,7 +6,7 @@ import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
-import { commonRules, evaluateCommonRules, evaluateExemptions, measureCommonMetrics, ruleGate, rulesForCreation, rulesForReview } from "./rules";
+import { assertHardBudget, commonRules, evaluateCommonRules, evaluateExemptions, measureCommonMetrics, ruleGate, rulesForCreation, rulesForReview } from "./rules";
 import { getProduceProfile } from "./profiles";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
@@ -1020,12 +1020,15 @@ export async function rules(req: Request, res: Response) {
   const results = evaluated.filter(result => visible.some(rule => rule.id === result.id));
   const profileId = profileIdOverride ?? document.typeProfileId;
   const profile = profileId ? getProduceProfile(profileId) : undefined;
+  const profileBlockCount = profile ? profile.checks.filter(check => check.level === "block").length : 0;
+  // 325 §十一①：预算只算 L0 画面 block 与档内 block，纪律 block 不占额度。
+  const budget = assertHardBudget(commonRules, profileBlockCount);
   const exemptions = evaluateExemptions(document.exemptions ?? [], document.plan?.durationMs ?? 0);
   res.set("Cache-Control", "no-store").json(success({
     phase, rules: visible, results, gate: ruleGate(results),
     profile: profile ? { id: profile.id, label: profile.label, timelineBasis: profile.timelineBasis,
       checks: profile.checks, hardLimit: 3 } : undefined,
-    profileBlockCount: profile ? profile.checks.filter(check => check.level === "block").length : 0,
+    profileBlockCount, budget,
     exemptions,
   }));
 }
