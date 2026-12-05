@@ -3,7 +3,6 @@
     <div class="sidebarHeader">
       <div class="sidebarBrand">
         <el-image class="sidebarLogo" :src="logoUrl" fit="contain" alt="Lumo" />
-        <span class="brandName">Lumo</span>
       </div>
     </div>
     <el-button class="sidebarCreate" type="primary" :aria-label="translate('新建项目')" :title="translate('新建项目')" :disabled="disabled" @click="emit('create')">
@@ -83,22 +82,14 @@ const emit = defineEmits<{
       overflow: hidden;
       transition: gap .18s ease;
 
+      // ACT: logo.svg 是 2.65:1 的横版字标，按原比例给框，避免被压成方形。
       .sidebarLogo {
         flex-shrink: 0;
-        width: 30px;
+        width: 80px;
         height: 30px;
         transition: opacity .18s ease;
 
         .dark & { filter: invert(1); }
-      }
-
-      .brandName {
-        overflow: hidden;
-        font-size: 17px;
-        font-weight: 600;
-        letter-spacing: -0.01em;
-        white-space: nowrap;
-        transition: max-width .18s ease, opacity .18s ease;
       }
     }
 
@@ -130,11 +121,11 @@ const emit = defineEmits<{
     padding: 8px 10px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--ui-font-body);
     text-align: start;
     background: transparent;
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--ui-radius);
     cursor: pointer;
     transition: background-color .15s ease, color .15s ease;
 

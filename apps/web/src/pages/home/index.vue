@@ -1,8 +1,8 @@
 <template>
   <div class="home" :inert="creating || opening || workspaceStore.projectLoadingVisible">
-    <bg class="pageBackground" :scrollTop="backgroundScrollTop" />
+    <bg class="pageBackground" />
     <homeAdvertisementCarousel class="topPromotion" :advertisements="advertisements.banners" placement="banner" :mode="advertisements.bannerMode" :interval="advertisements.bannerInterval" @activate="activateAdvertisement" />
-    <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll" @scroll="backgroundScrollTop = $event.scrollTop">
+    <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll">
       <div class="pageBody">
         <el-main class="pageContent">
           <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @startLyricMv="startLyricMv" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
@@ -50,7 +50,6 @@ import { getDefaultModelKey } from "@/components/settings/panels/model/defaultMo
 const openSettingsPanel = inject<(id: string) => boolean>("openSettingsPanel");
 const advertisements = ref<HomeAdvertisements>({ banner: null, banners: [], bannerMode: "carousel", bannerInterval: 5, sidebar: [] });
 const pageScroll = ref<ScrollbarInstance>();
-const backgroundScrollTop = ref(0);
 const activeSection = ref("skills");
 const homeSectionIds = ["skills", "assets"];
 
