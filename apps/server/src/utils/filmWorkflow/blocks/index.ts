@@ -82,10 +82,11 @@ function fitStyle(width: number, height: number) {
   return `<style>html{zoom:${scale.toFixed(6)}!important}body{margin:${offset.toFixed(3)}px 0 0 0!important;background:#000!important}</style>`;
 }
 
-export function buildTransitionBlockMarkup(id: TransitionBlockId, size?: { width: number; height: number }) {
+export function buildTransitionBlockMarkup(id: TransitionBlockId, size?: { width: number; height: number }, copy?: Record<string, string>) {
   const page = blockPages[id];
   if (!page) throw Object.assign(new Error(`转场块 ${id} 未归档`), { status: 404 });
-  const inline = page
+  const withCopy = copy ? injectTransitionBlockCopy(page, copy).markup : page;
+  const inline = withCopy
     .replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/gsap@[^"]*"><\/script>/, `<script>${gsapScript}</script>`)
     .replace(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>/g, "")
     .replace("</head>", `${size ? fitStyle(size.width, size.height) : ""}</head>`);
@@ -124,12 +125,15 @@ export async function drawTransitionFrame(page: ChromePage, id: TransitionBlockI
 /** 渲染一个转场块为无声 MP4；帧数按 30fps 与标称时长取整。 */
 export async function renderTransitionBlock(options: {
   id: TransitionBlockId; executable: string; output: string; signal: AbortSignal;
+  size?: { width: number; height: number }; copy?: Record<string, string>; seconds?: number;
 }) {
   const { id, executable, output, signal } = options;
-  const markup = buildTransitionBlockMarkup(id);
+  const width = options.size?.width ?? 1920;
+  const height = options.size?.height ?? 1080;
+  const markup = buildTransitionBlockMarkup(id, { width, height }, options.copy);
   const plan: RenderPlan = {
     schemaVersion: 1, versionId: `block-${id}`, source: "filmWorkflow", fps: 30,
-    width: 1920, height: 1080, durationFrames: Math.round(transitionBlockSeconds(id) * 30),
+    width, height, durationFrames: Math.round(Math.min(options.seconds ?? transitionBlockSeconds(id), transitionBlockSeconds(id)) * 30),
     video: [], subtitles: [], audio: [],
     output: { container: "mp4", videoCodec: "h264", audioCodec: "aac" },
   };
@@ -176,4 +180,43 @@ export async function renderOverlayBlock(options: {
       if (child.pid && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     }
   });
+}
+
+/** 扫描块里所有可见文案。块文案写死在页面里，先扫出来才能让用户替换。 */
+export async function scanTransitionBlockCopy(id: TransitionBlockId) {
+  const markup = buildTransitionBlockMarkup(id);
+  return withChrome({ width: 1920, height: 1080, webgl: true }, async page => {
+    await page.navigate(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`);
+    await page.evaluate("document.fonts.ready.then(() => true)");
+    // 先驱动到末尾，让只在后半段出现的文字也进入 DOM。
+    await drawTransitionFrame(page, id, transitionBlockSeconds(id));
+    return page.evaluate<string[]>(`(() => {
+      const out = [];
+      const walk = node => {
+        if (node.nodeType === 3) {
+          const text = node.textContent.trim();
+          if (text) out.push(text);
+        } else if (node.nodeType === 1 && node.tagName !== "SCRIPT" && node.tagName !== "STYLE") {
+          for (const child of node.childNodes) walk(child);
+        }
+      };
+      walk(document.body);
+      return [...new Set(out)];
+    })()`);
+  });
+}
+
+/**
+ * 源码级替换文案，并回报每条的替换次数（0 次说明这段文案不在这个块里）。
+ * ACT: 只做字符串替换，不解析 DOM——移植自产品入库的 hf_block.py patch，行为和它保持一致。
+ */
+export function injectTransitionBlockCopy(markup: string, copy: Record<string, string>) {
+  const report: { text: string; replaced: number }[] = [];
+  let output = markup;
+  for (const [from, to] of Object.entries(copy)) {
+    const count = output.split(from).length - 1;
+    if (count > 0) output = output.split(from).join(to);
+    report.push({ text: from, replaced: count });
+  }
+  return { markup: output, report };
 }

@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Request, Response } from "express";
-import { mkdir, readFile, stat, writeAtomic } from "@lumo/file";
+import { mkdir, readFile, rm, stat, writeAtomic } from "@lumo/file";
 import { success } from "@/lib/responseFormat";
 import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
+import { isTransitionBlock, renderTransitionBlock, scanTransitionBlockCopy, transitionBlockIds, transitionBlockSeconds } from "./blocks";
 import { assertHardBudget, commonRules, evaluateCommonRules, evaluateExemptions, measureCommonMetrics, ruleGate, rulesForCreation, rulesForReview } from "./rules";
 import { getProduceProfile } from "./profiles";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
@@ -1031,6 +1032,64 @@ export async function rules(req: Request, res: Response) {
     profileBlockCount, budget,
     exemptions,
   }));
+}
+
+export const transitionBlocksFields = {
+  directory: directoryField,
+  blockId: z.string().trim().min(1).max(80).optional(),
+  scanCopy: z.boolean().optional(),
+};
+const transitionBlocksSchema = z.strictObject(transitionBlocksFields);
+
+/** 列出已归档转场块；指定 blockId 且 scanCopy 时顺带扫出该块的可替换文案。 */
+export async function transitionBlocks(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { blockId, scanCopy } = transitionBlocksSchema.parse(req.body);
+  const blocks = transitionBlockIds.map(id => ({ id, seconds: transitionBlockSeconds(id) }));
+  let copy: string[] | undefined;
+  if (blockId) {
+    if (!isTransitionBlock(blockId)) throw Object.assign(new Error("转场块不存在"), { status: 404 });
+    if (scanCopy) copy = await scanTransitionBlockCopy(blockId);
+  }
+  res.set("Cache-Control", "no-store").json(success({ blocks, copy }));
+}
+
+export const transitionPreviewFields = {
+  directory: directoryField,
+  blockId: z.string().trim().min(1).max(80),
+  copy: z.record(z.string(), z.string()).optional(),
+  width: z.int().positive().max(7680).optional(),
+  height: z.int().positive().max(7680).optional(),
+  // 预览默认只渲前 4 秒：逐帧截图很慢，先让用户看注入效果，不必等整段。
+  seconds: z.number().positive().max(30).optional(),
+};
+const transitionPreviewSchema = z.strictObject(transitionPreviewFields);
+
+/** 用指定文案渲染一支转场预览，产物落在工作区，可直接给用户看注入效果。 */
+export async function transitionPreview(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, blockId, copy, width, height, seconds } = transitionPreviewSchema.parse(req.body);
+  if (!isTransitionBlock(blockId)) throw Object.assign(new Error("转场块不存在"), { status: 404 });
+  const workspace = await resolveWorkspace(req, directory);
+  const signal = AbortSignal.timeout(600_000);
+  const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
+  const folder = await resolveWorkspacePath(workspace, "filmWorkflow/previews", true);
+  await mkdir(folder.path, { recursive: true });
+  const output = `filmWorkflow/previews/${blockId}-${crypto.randomUUID()}.mp4`;
+  const target = await resolveWorkspacePath(workspace, output);
+  const clipSeconds = seconds ?? 4;
+  try {
+    await renderTransitionBlock({
+      id: blockId, executable: ffmpeg, output: target.path, signal, seconds: clipSeconds,
+      ...(width && height ? { size: { width, height } } : {}),
+      ...(copy ? { copy } : {}),
+    });
+  } catch (error) {
+    // 渲染失败时清掉可能留下的空文件，避免误以为有产物。
+    await rm(target.path, { force: true }).catch(() => {});
+    throw error;
+  }
+  res.set("Cache-Control", "no-store").json(success({ output, blockId, seconds: clipSeconds }));
 }
 
 export const lockFilmFields = { directory: directoryField, versionId: z.uuid() };
