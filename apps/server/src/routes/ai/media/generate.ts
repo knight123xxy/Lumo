@@ -20,11 +20,15 @@ export default Router().post("/", validateFields({
   const owner = u.multiTenant.requestIdentity(req);
   if (taskId) {
     if (req.aborted || res.destroyed) return;
+    void u.mediaCallLog.recordCall({ channel: parsed.data.providerId, mediaType, modelId: parsed.data.modelId, taskId,
+      ...(nodeId ? { nodeId } : {}), request: { ...request, directory: undefined, canvasPath: undefined } });
     await u.mediaTasks.start(cwd, taskId, mediaType, parsed.data, { nodeId, canvasPath }, owner);
     res.set("Cache-Control", "no-store").json(success({ taskId }));
     return;
   }
   if (req.aborted || res.destroyed) return;
+  void u.mediaCallLog.recordCall({ channel: parsed.data.providerId, mediaType, modelId: parsed.data.modelId,
+    ...(nodeId ? { nodeId } : {}), request: { ...request, directory: undefined, canvasPath: undefined } });
   const controller = new AbortController();
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   const executionTaskId = u.multiTenant.modelGateway.enabled() ? randomUUID() : undefined;
