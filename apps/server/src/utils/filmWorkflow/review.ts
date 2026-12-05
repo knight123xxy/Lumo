@@ -49,17 +49,19 @@ export const stillnessReport = z.strictObject({
 });
 export type StillnessReport = z.infer<typeof stillnessReport>;
 // ACT: 312 的节奏与承接分先作为报告新增项（只读、不拦截出片），阈值按规格原样采纳。
+// ACT: 325 §三 定级：cadence 为 advice（仅宣传片/MV），rest 与 continuity 为 diagnose。
+// diagnose 项只报数不判通过/失败，status 一律 unverified，避免把诊断项当门禁。
 export const rhythmReport = z.strictObject({
   cadence: z.strictObject({
-    status: z.enum(["passed", "finding", "unverified"]), cv: z.number().finite(), shotCount: z.int().nonnegative(),
+    level: z.literal("advice"), status: z.enum(["passed", "finding", "unverified"]), cv: z.number().finite(), shotCount: z.int().nonnegative(),
     durationsSec: z.array(z.number().finite()).max(200), evidence: reviewText,
   }),
   rest: z.strictObject({
-    status: z.enum(["passed", "finding", "unverified"]), ratio: z.number().finite(), longestStillSec: z.number().finite(),
+    level: z.literal("diagnose"), status: z.literal("unverified"), ratio: z.number().finite(), longestStillSec: z.number().finite(),
     sampleWidth: z.int().positive(), evidence: reviewText,
   }),
   boundaries: z.strictObject({
-    count: z.int().nonnegative(), shotCount: z.int().nonnegative(), needHumanReview: z.boolean(), evidence: reviewText,
+    level: z.literal("diagnose"), count: z.int().nonnegative(), shotCount: z.int().nonnegative(), needHumanReview: z.boolean(), evidence: reviewText,
   }),
 });
 export type RhythmReport = z.infer<typeof rhythmReport>;
@@ -441,12 +443,12 @@ async function stillDiffSeries(ffmpeg: string, path: string, plan: RenderPlan, s
 function cadenceOf(plan: RenderPlan) {
   const durations = plan.video.map(clip => (clip.toFrame - clip.fromFrame) / plan.fps);
   const count = durations.length;
-  if (count < 3) return { status: "unverified" as const, cv: 0, durations, count,
+  if (count < 3) return { level: "advice" as const, status: "unverified" as const, cv: 0, durations, count,
     evidence: `只有 ${count} 个镜头，时长变异系数不足以判定，需人审。` };
   const mean = durations.reduce((sum, value) => sum + value, 0) / count;
   const variance = durations.reduce((sum, value) => sum + (value - mean) ** 2, 0) / count;
   const cv = mean > 0 ? Math.sqrt(variance) / mean : 0;
-  return { status: cv >= cadenceMinCv ? "passed" as const : "finding" as const, cv, durations, count,
+  return { level: "advice" as const, status: cv >= cadenceMinCv ? "passed" as const : "finding" as const, cv, durations, count,
     evidence: `镜头时长变异系数 ${cv.toFixed(3)}（阈值 ≥ ${cadenceMinCv}），最短 ${Math.min(...durations).toFixed(2)} 秒、最长 ${Math.max(...durations).toFixed(2)} 秒。` };
 }
 
@@ -456,9 +458,9 @@ function restOf(values: number[], fps: number) {
   let longest = 0, run = 0;
   for (const flag of still) { run = flag ? run + 1 : 0; longest = Math.max(longest, run); }
   const longestStillSec = longest / fps;
-  const passed = ratio >= restMinRatio && longestStillSec >= restMinQuietSec;
-  return { status: passed ? "passed" as const : "finding" as const, ratio, longestStillSec,
-    evidence: `完全静止帧占 ${(ratio * 100).toFixed(1)}%（阈值 ≥ ${restMinRatio * 100}%），最长连续静止 ${longestStillSec.toFixed(2)} 秒（阈值 ≥ ${restMinQuietSec} 秒）。` };
+  // 325：rest 是诊断项，只报数，不给通过/失败。
+  return { level: "diagnose" as const, status: "unverified" as const, ratio, longestStillSec,
+    evidence: `完全静止帧占 ${(ratio * 100).toFixed(1)}%，最长连续静止 ${longestStillSec.toFixed(2)} 秒；诊断参考值 ≥ ${restMinRatio * 100}% 且 ≥ ${restMinQuietSec} 秒，不作门禁。` };
 }
 
 function boundariesOf(plan: RenderPlan, values: number[]) {
@@ -467,7 +469,7 @@ function boundariesOf(plan: RenderPlan, values: number[]) {
   const sceneChanges = values.map((value, index) => value >= 8 ? index : null).filter((frame): frame is number => frame !== null);
   const count = Math.max(cuts.length, sceneChanges.length);
   const shotCount = plan.video.length;
-  return { count, shotCount, needHumanReview: count < shotCount || shotCount < 3,
+  return { level: "diagnose" as const, count, shotCount, needHumanReview: count < shotCount || shotCount < 3,
     evidence: `可识别边界 ${count} 处，分镜 ${shotCount} 拍。承接收分需屏上元素身份（312 §二 continuity），本轮未实现；${count < shotCount || shotCount < 3 ? "边界数不足以给出证据，需人审。" : "边界数足够，但承接分仍需元素级取证。"}` };
 }
 
@@ -608,7 +610,7 @@ export async function reviewRenderPlan(workspace: string, plan: RenderPlan, outp
     ? { ...restOf(stillValues.slice(1), plan.fps), sampleWidth: 320 }
     : { status: "unverified" as const, ratio: 0, longestStillSec: 0, sampleWidth: 320, evidence: "未能读取逐帧灰度差，静止腿未判定。" };
   const boundaries = boundariesOf(plan, stillValues ?? []);
-  const rhythm = { cadence: { status: cadence.status, cv: cadence.cv, shotCount: cadence.count, durationsSec: cadence.durations.map(value => Number(value.toFixed(3))), evidence: cadence.evidence },
+  const rhythm = { cadence: { level: cadence.level, status: cadence.status, cv: cadence.cv, shotCount: cadence.count, durationsSec: cadence.durations.map(value => Number(value.toFixed(3))), evidence: cadence.evidence },
     rest, boundaries } as const;
   const stillness = await measureStillness(workspace, app.path, plan.versionId, tools?.ffmpeg, signal, options.readWindows, options.cuts)
     .catch((error: Error) => { signal.throwIfAborted(); return { status: "无法测量" as const, ratio: 0, longestSec: 0, compHoldShare: 0,
