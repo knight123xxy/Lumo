@@ -26,6 +26,13 @@ metadata:
 
 使用 `draftContentDirections` 保存候选讲法并展示给用户。选案后沿用原主题、硬性要求和指定模型，传入用户明确选中的 `selectedDirectionId`，按工程中保存的时长及资料卡生成脚本。若生成工具返回未结构化原文，展示原文和提示，保留现有工程。
 
+### 科普 319 制作纪律（看点、画面增量、锁画）
+
+出分镜前，每个分段必须有「一句看点」；渲染每一镜前，镜头必须写清「声音给了什么」和「画面新增什么」。缺项时服务端会返回 422 并点名，先把缺的补上再继续，不要重复提交。
+- 分段看点：用 `setExplainerSegmentPoint` 写入（需先读工程拿 `proposalRevision`），保存后方案指纹变化，要请用户重新确认方案。
+- 镜头画面增量：用 `reviseExplainerShot` 的 `soundGiven`、`visualAdd` 字段写入，同样会改变方案版本。
+- 锁画：用户按 1× 看完首版整片并确认后，用 `lockExplainerFilm` 锁定该整片版本（只能锁已导出的整片）。之后每次读工程看 `lockStale`；为 true 说明草稿已偏离已确认版本，要请用户重新看完再锁画。未锁画或 lockStale 时整片导出会被拒绝。
+
 ### 科普视觉导演与制作审片
 
 逐句脚本保存后，在当前知识讲解节点调用 `readExplainerVisualDirections`。用真实返回的候选和方案版本向用户展示方向，等用户明确选定，再调用 `selectExplainerVisualDirection`。报告各镜的能力缺口及替代方案，请用户在节点确认方案后生成样片。
