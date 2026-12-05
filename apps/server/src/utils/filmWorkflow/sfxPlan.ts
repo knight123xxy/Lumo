@@ -51,17 +51,20 @@ export function sfxDensity(plan: RenderPlan) {
   return { count: effects.filter(track => track.path).length, durationSec, per30Sec, frames: effects.map(track => track.fromFrame) };
 }
 
-export const socialReviewMinPer30Sec = 8;
+export const socialReviewReferencePer30Sec = 8;
 
-/** social-review 档要求 30 秒 ≥ 8 个 SFX；其余档只报数不判。 */
+/**
+ * SFX 密度只报数，不作门禁。324 已把「SFX 每 3–5 秒一个」降为建议：
+ * 324 §四 该档三条 block 是「前 3 秒回答这是什么／一个坑一个数一个判断／钩子不含黑帧」，
+ * 不含密度；这里给参考值供人判，不判失败。
+ */
 export function checkSfxDensity(plan: RenderPlan, profileId: string | undefined) {
   const density = sfxDensity(plan);
-  const required = profileId === "social-review";
-  const passed = density.per30Sec >= socialReviewMinPer30Sec;
-  return { ...density, required, status: required ? (passed ? "passed" as const : "finding" as const) : "unverified" as const,
-    evidence: required
-      ? `${density.count} 个音效 / ${density.durationSec.toFixed(1)} 秒，折合每 30 秒 ${density.per30Sec.toFixed(1)} 个（门槛 ≥ ${socialReviewMinPer30Sec}）。`
-      : `本档不设 SFX 密度门禁，仅记录 ${density.count} 个音效 / ${density.durationSec.toFixed(1)} 秒。` };
+  const reference = profileId === "social-review";
+  return { ...density, reference, level: "advice" as const, status: "unverified" as const,
+    evidence: reference
+      ? `${density.count} 个音效 / ${density.durationSec.toFixed(1)} 秒，每 30 秒 ${density.per30Sec.toFixed(1)} 个（参考值 ${socialReviewReferencePer30Sec}，仅建议不作为门禁）。`
+      : `本档不设 SFX 密度要求，仅记录 ${density.count} 个音效 / ${density.durationSec.toFixed(1)} 秒。` };
 }
 
 /** 把 SFX 建议折算成时间线帧，便于直接入轨核对。 */
