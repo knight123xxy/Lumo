@@ -73,6 +73,11 @@
             <p>{{ project.contentPlan.hook }}</p>
             <article v-for="segment in project.contentPlan.segments" :key="segment.id">
               <strong>{{ segment.infoGoal }} · {{ segment.budgetChars }} 字</strong>
+              <div class="section">
+                <span class="sectionTitle">看点（建议）</span>
+                <el-input v-model="segmentDrafts[segment.id]" :maxlength="200" :disabled="busy" :aria-label="`${segment.id} 的一句看点`" placeholder="这一段观众看什么、为什么值得看" />
+                <el-button size="small" :disabled="busy || (segmentDrafts[segment.id] ?? '') === (segment.point ?? '')" @click="run('保存看点', () => saveSegmentPoint(segment.id))">{{ '保存看点' }}</el-button>
+              </div>
               <p v-for="line in directorLines(segment.lineIds)" :key="line.id">
                 {{ line.narration }}
                 <small v-if="line.factIds.length"> · 资料卡 {{ line.factIds.join('、') }}</small>
@@ -158,6 +163,15 @@
               <summary>镜头细节</summary>
               <p>{{ selectedShot.visual }}</p>
               <p v-if="selectedShot.text">{{ selectedShot.text }}</p>
+              <div class="section">
+                <span class="sectionTitle">声音给了什么</span>
+                <el-input v-model="shotDeltaDraft.soundGiven" :maxlength="300" :disabled="busy" aria-label="声音给了什么" placeholder="这一镜之前，声音已经交代了什么" />
+              </div>
+              <div class="section">
+                <span class="sectionTitle">画面新增什么</span>
+                <el-input v-model="shotDeltaDraft.visualAdd" :maxlength="300" :disabled="busy" aria-label="画面新增什么" placeholder="本镜画面必须补上的新信息" />
+              </div>
+              <el-button size="small" :disabled="busy || !shotDeltaDirty" @click="saveShotDelta">{{ '保存画面增量' }}</el-button>
             </details>
           </template>
         </div>
@@ -170,6 +184,9 @@
           <span class="sectionTitle">{{ '成片' }}</span>
           <span class="sectionValue">{{ filmText }}</span>
           <el-button size="small" type="primary" :loading="exporting" :disabled="busy || project?.stages?.sample !== 'confirmed' || !project?.sample?.output" @click="exportFilm">{{ '导出整片' }}</el-button>
+          <el-button size="small" :loading="locking" :disabled="busy || !project?.export?.renderPlan?.versionId || (project?.lock?.versionId === project?.export?.renderPlan?.versionId && !project?.lockStale)" @click="lockFilm">{{ project?.lock ? '重新锁画' : '锁画' }}</el-button>
+          <span v-if="project?.lock" class="sectionValue">{{ lockText }}</span>
+          <p v-if="project?.lockStale" class="warnText" role="status">锁画之后草稿有改动，请重新看完新版本再锁画。</p>
         </div>
         <details v-if="reviewVersions.length || reviewedVersion" class="nodrag">
           <summary>制作审片</summary>
@@ -204,7 +221,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, inject, onBeforeUnmount, reactive, ref, shallowRef, watch } from "vue";
 import { ElButton, ElCard, ElInput, ElInputNumber, ElMessage, ElOption, ElSelect } from "element-plus";
 import { IconMicroscope } from "@tabler/icons-vue";
 import { nodeSkeleton, nodeTools, useNode, z, type NodeHandle } from "@lumo/nodes-scaffold/runtime";
@@ -246,16 +263,19 @@ type Project = {
     selectedDirectionId?: string;
     title?: string;
     hook?: string;
-    segments?: { id: string; infoGoal: string; budgetChars: number; lineIds: string[] }[];
+    segments?: { id: string; infoGoal: string; budgetChars: number; lineIds: string[]; point?: string }[];
   };
   script: { id: string; narration: string; factIds: string[] }[];
-  shots: { id: string; startMs: number; endMs: number; visual: string; text?: string; data: Record<string, string | number | boolean>;
+  shots: { id: string; startMs: number; endMs: number; visual: string; text?: string; soundGiven?: string; visualAdd?: string;
+    data: Record<string, string | number | boolean>;
     sceneSpec?: { capabilityGap?: { wanted: string; available: string; fallback: string }; layers: { id: string; kind: string; content: string }[] } }[];
   renders: Render[];
   activeRenders?: Render[];
   stages: Record<"sample" | "film", Stage>;
   sample: { shotIds: string[]; output?: string; confirmedAt?: string; renderPlan?: { versionId: string } };
   export: { output?: string; exportedAt?: string; renderPlan?: { versionId: string } };
+  lock?: { versionId: string; proposalRevision: string; lockedAt: string };
+  lockStale?: boolean;
 };
 type StylePreset = { id: string; name: string; colors: { value: string }[]; preview: { eyebrow: string; title: string; caption: string } };
 const directionSchema = z.strictObject({ styleId: z.string().min(1), title: z.string().trim().min(1).max(120), summary: z.string().trim().min(1).max(500) });
@@ -652,11 +672,95 @@ nodeTools.register({
     visual: z.string().trim().min(1).max(1000).optional(), text: z.string().trim().max(500).optional(),
     data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
     layerText: z.strictObject({ layerId: z.string().min(1).max(64), content: z.string().max(1000) }).optional(),
+    soundGiven: z.string().trim().min(1).max(300).optional(), visualAdd: z.string().trim().min(1).max(300).optional(),
   }),
   execute({ shotId, proposalRevision, sourceVersionId, ...changes }, { signal }) {
     return reviseShot(shotId, proposalRevision, sourceVersionId, changes, signal);
   },
 });
+
+async function saveSegmentPoint(segmentId: string, signal?: AbortSignal) {
+  const current = project.value;
+  if (!current?.contentPlan?.segments || busy.value) return;
+  const point = (segmentDrafts[segmentId] ?? "").trim();
+  saving.value = true;
+  try {
+    const fresh = await request<Project>("get", {}, signal);
+    if (fresh.proposalRevision !== current.proposalRevision) throw new Error("方案已变更，请重新读取后再改");
+    // 看点是建议项：留空即清除，不阻断出分镜。
+    const segments = fresh.contentPlan!.segments!.map(item => {
+      if (item.id !== segmentId) return item;
+      const { point: _previous, ...rest } = item;
+      return point ? { ...rest, point } : rest;
+    });
+    // 保存分段必须同时带上脚本：只改内容方案会被服务端当成换讲法并清空已生成脚本。
+    const next = await request<Project>("save", { contentPlan: { ...fresh.contentPlan!, segments }, script: fresh.script,
+      expectedProposalRevision: fresh.proposalRevision }, signal);
+    applyProject(next);
+    return { segmentId, point };
+  } finally { saving.value = false; }
+}
+
+nodeTools.register({
+  name: "setExplainerSegmentPoint",
+  description: "为内容方案里指定分段写一句看点（325 定为建议项，缺失不阻断出分镜）。保存后方案指纹变化，需重新确认方案。先读取工程拿到 proposalRevision。",
+  parameters: z.strictObject({ segmentId: z.string().min(1).max(64), point: z.string().trim().max(200), proposalRevision: z.string().regex(/^[a-f0-9]{64}$/) }),
+  async execute({ segmentId, point, proposalRevision }, { signal }) {
+    if (project.value?.proposalRevision !== proposalRevision) throw new Error("方案已变更，请重新读取后再改");
+    segmentDrafts[segmentId] = point;
+    return saveSegmentPoint(segmentId, signal);
+  },
+});
+
+nodeTools.register({
+  name: "lockExplainerFilm",
+  description: "用户按 1× 看完并确认首版整片后锁画（319 §4）：记录已确认的整片版本与当时的草稿指纹。只能锁定已导出的整片版本。",
+  parameters: z.strictObject({ versionId: z.uuid() }),
+  async execute({ versionId }, { signal }) {
+    if (busy.value) throw new Error("节点正在处理");
+    locking.value = true;
+    try {
+      const lock = await request<Project["lock"]>("lock", { versionId }, signal);
+      await refresh();
+      return lock;
+    } finally { locking.value = false; }
+  },
+});
+
+const segmentDrafts = reactive<Record<string, string>>({});
+const shotDeltaDraft = reactive({ soundGiven: "", visualAdd: "" });
+const locking = ref(false);
+const shotDeltaDirty = computed(() => {
+  const shot = selectedShot.value;
+  return !!shot && (shotDeltaDraft.soundGiven !== (shot.soundGiven ?? "") || shotDeltaDraft.visualAdd !== (shot.visualAdd ?? ""));
+});
+const lockText = computed(() => project.value?.lock ? `已锁画 · ${new Date(project.value.lock.lockedAt).toLocaleString()}` : "");
+watch(selectedShot, shot => {
+  shotDeltaDraft.soundGiven = shot?.soundGiven ?? "";
+  shotDeltaDraft.visualAdd = shot?.visualAdd ?? "";
+}, { immediate: true });
+watch(project, value => {
+  for (const segment of value?.contentPlan?.segments ?? []) segmentDrafts[segment.id] = segment.point ?? "";
+}, { immediate: true });
+
+async function saveShotDelta() {
+  const shot = selectedShot.value, current = project.value;
+  if (!shot || !current || busy.value || !canEditSelectedShot.value) return;
+  await run("保存画面增量", () => reviseShot(shot.id, current.proposalRevision, reviewLocation.value?.versionId, {
+    soundGiven: shotDeltaDraft.soundGiven.trim(), visualAdd: shotDeltaDraft.visualAdd.trim(),
+  }));
+}
+
+async function lockFilm() {
+  const versionId = project.value?.export?.renderPlan?.versionId;
+  if (!versionId || busy.value) return;
+  locking.value = true;
+  await run("锁画", async () => {
+    await request("lock", { versionId });
+    await refresh();
+  });
+  locking.value = false;
+}
 
 async function saveSelectedLayer() {
   const shot = selectedShot.value, layer = selectedLayer.value, current = project.value;
@@ -668,9 +772,14 @@ async function saveSelectedLayer() {
 
 async function reviseShot(shotId: string, proposalRevision: string, sourceVersionId: string | undefined, changes: {
   visual?: string; text?: string; data?: Project["shots"][number]["data"]; layerText?: { layerId: string; content: string };
+  soundGiven?: string; visualAdd?: string;
 }, signal?: AbortSignal) {
   if (busy.value) throw new Error("节点正在处理");
-  const { layerText, ...shotChanges } = changes;
+  const { layerText, ...rest } = changes;
+  // 空字符串表示「这次没有填写」，不要写入镜头，避免触发服务端的必填校验。
+  type ShotChange = Partial<Pick<Project["shots"][number], "visual" | "text" | "data" | "soundGiven" | "visualAdd">>;
+  const shotChanges = Object.fromEntries(
+    Object.entries(rest).filter(([, value]) => value !== undefined && value !== "")) as ShotChange;
   if (!layerText && !Object.keys(shotChanges).length) throw new Error("没有镜头修改内容");
   saving.value = true;
   try {
