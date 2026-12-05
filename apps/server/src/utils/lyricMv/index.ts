@@ -540,13 +540,51 @@ export async function searchLyrics(req: Request, res: Response) {
 }
 
 // 故事生成可能超过浏览器的 60 秒请求上限，改成先领任务再轮询结果。
-type ProposeJob = { status: "running" | "done" | "error"; expiringAt: number; result?: unknown; message?: string };
-const proposeJobs = new Map<string, ProposeJob>();
+type RenderJob = { status: "running" | "done" | "error"; expiringAt: number; result?: unknown; message?: string };
+const proposeJobs = new Map<string, RenderJob>();
+const previewJobs = new Map<string, RenderJob>();
 const proposeJobTtl = 10 * 60_000;
 
 function sweepProposeJobs() {
   const now = Date.now();
-  for (const [id, job] of proposeJobs) if (job.expiringAt <= now) proposeJobs.delete(id);
+  for (const jobs of [proposeJobs, previewJobs]) for (const [id, job] of jobs) if (job.expiringAt <= now) jobs.delete(id);
+}
+
+function startRenderJob(jobs: Map<string, RenderJob>, run: (signal: AbortSignal) => Promise<unknown>, timeoutMs: number) {
+  const jobId = crypto.randomUUID();
+  const job: RenderJob = { status: "running", expiringAt: Date.now() + proposeJobTtl };
+  jobs.set(jobId, job);
+  void run(AbortSignal.timeout(timeoutMs)).then(result => {
+    Object.assign(job, { status: "done", result });
+  }).catch((cause: unknown) => {
+    Object.assign(job, { status: "error", message: cause instanceof Error ? cause.message : "生成失败" });
+  }).finally(() => { job.expiringAt = Date.now() + proposeJobTtl; });
+  return jobId;
+}
+
+// 预览/样片渲染同样可能超过浏览器单请求上限，走「领任务→轮询」。
+export const previewStartFields = { directory: directoryField, input: previewSongSchema };
+const previewStartSchema = z.strictObject(previewStartFields);
+
+export async function previewStart(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, input } = previewStartSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  sweepProposeJobs();
+  const jobId = startRenderJob(previewJobs, signal => renderSongPreview(workspace, input, signal), 300_000);
+  res.set("Cache-Control", "no-store").json(success({ jobId, status: "running" }));
+}
+
+const previewResultSchema = z.strictObject({ directory: directoryField, jobId: z.uuid() });
+export const previewResultFields = previewResultSchema.shape;
+
+export function previewResult(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { jobId } = previewResultSchema.parse(req.body);
+  sweepProposeJobs();
+  const job = previewJobs.get(jobId);
+  if (!job) throw Object.assign(new Error("渲染任务已过期，请重新生成"), { status: 404 });
+  res.set("Cache-Control", "no-store").json(success({ status: job.status, result: job.result, message: job.message }));
 }
 
 export const proposeStartFields = {
@@ -561,7 +599,7 @@ export async function proposeStart(req: Request, res: Response) {
   const workspace = await resolveWorkspace(req, directory);
   sweepProposeJobs();
   const jobId = crypto.randomUUID();
-  const job: ProposeJob = { status: "running", expiringAt: Date.now() + proposeJobTtl };
+  const job: RenderJob = { status: "running", expiringAt: Date.now() + proposeJobTtl };
   proposeJobs.set(jobId, job);
   const transport = res.locals.agentTextTransport;
   // 独立 AbortController：请求返回后任务继续跑，直到完成或超时。
