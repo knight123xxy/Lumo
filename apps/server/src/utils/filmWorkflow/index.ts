@@ -1065,31 +1065,71 @@ export const transitionPreviewFields = {
 };
 const transitionPreviewSchema = z.strictObject(transitionPreviewFields);
 
-/** 用指定文案渲染一支转场预览，产物落在工作区，可直接给用户看注入效果。 */
+// ACT: 逐帧截图很慢（3 秒约 3 分钟），预览改成后台任务，前端用 taskId 轮询。
+type PreviewTask = {
+  id: string; blockId: string; status: "running" | "done" | "failed";
+  frame: number; total: number; output?: string; error?: string; startedAt: string;
+};
+const previewTasks = new Map<string, PreviewTask>();
+const previewTaskTtl = 30 * 60 * 1000;
+
+/** 启动一支转场预览任务，立即返回 taskId；渲染在后台继续。 */
 export async function transitionPreview(req: Request, res: Response) {
   assertAppRequest(req);
   const { directory, blockId, copy, width, height, seconds } = transitionPreviewSchema.parse(req.body);
   if (!isTransitionBlock(blockId)) throw Object.assign(new Error("转场块不存在"), { status: 404 });
   const workspace = await resolveWorkspace(req, directory);
-  const signal = AbortSignal.timeout(600_000);
-  const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
-  const folder = await resolveWorkspacePath(workspace, "filmWorkflow/previews", true);
-  await mkdir(folder.path, { recursive: true });
-  const output = `filmWorkflow/previews/${blockId}-${crypto.randomUUID()}.mp4`;
-  const target = await resolveWorkspacePath(workspace, output);
   const clipSeconds = seconds ?? 4;
-  try {
-    await renderTransitionBlock({
-      id: blockId, executable: ffmpeg, output: target.path, signal, seconds: clipSeconds,
-      ...(width && height ? { size: { width, height } } : {}),
-      ...(copy ? { copy } : {}),
-    });
-  } catch (error) {
-    // 渲染失败时清掉可能留下的空文件，避免误以为有产物。
-    await rm(target.path, { force: true }).catch(() => {});
-    throw error;
+  const total = Math.round(Math.min(clipSeconds, transitionBlockSeconds(blockId)) * 30);
+  const id = crypto.randomUUID();
+  const task: PreviewTask = { id, blockId, status: "running", frame: 0, total, startedAt: new Date().toISOString() };
+  for (const [key, value] of previewTasks) {
+    if (Date.now() - new Date(value.startedAt).getTime() > previewTaskTtl) previewTasks.delete(key);
   }
-  res.set("Cache-Control", "no-store").json(success({ output, blockId, seconds: clipSeconds }));
+  previewTasks.set(id, task);
+
+  // 后台跑，不阻塞响应；失败写进任务状态，由查询接口报给前端。
+  void (async () => {
+    const signal = AbortSignal.timeout(900_000);
+    try {
+      const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
+      const folder = await resolveWorkspacePath(workspace, "filmWorkflow/previews", true);
+      await mkdir(folder.path, { recursive: true });
+      const output = `filmWorkflow/previews/${blockId}-${id}.mp4`;
+      const target = await resolveWorkspacePath(workspace, output);
+      await renderTransitionBlock({
+        id: blockId, executable: ffmpeg, output: target.path, signal, seconds: clipSeconds,
+        ...(width && height ? { size: { width, height } } : {}),
+        ...(copy ? { copy } : {}),
+        onFrame: (frame) => { task.frame = frame; },
+      });
+      task.status = "done";
+      task.output = output;
+    } catch (error) {
+      task.status = "failed";
+      task.error = error instanceof Error ? error.message.slice(0, 500) : "预览渲染失败";
+    }
+  })();
+
+  res.set("Cache-Control", "no-store").json(success({ taskId: id, blockId, seconds: clipSeconds, totalFrames: total }));
+}
+
+export const transitionPreviewStatusFields = { taskId: z.string().trim().min(1).max(64) };
+const transitionPreviewStatusSchema = z.strictObject(transitionPreviewStatusFields);
+
+/** 查询预览任务进度；done 时给出可直接预览的工作区相对路径。 */
+export async function transitionPreviewStatus(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { taskId } = transitionPreviewStatusSchema.parse(req.body);
+  const task = previewTasks.get(taskId);
+  if (!task) throw Object.assign(new Error("预览任务不存在或已过期"), { status: 404 });
+  res.set("Cache-Control", "no-store").json(success({
+    taskId: task.id, blockId: task.blockId, status: task.status,
+    frame: task.frame, total: task.total,
+    progress: task.total ? Math.min(1, task.frame / task.total) : 0,
+    ...(task.output ? { output: task.output } : {}),
+    ...(task.error ? { error: task.error } : {}),
+  }));
 }
 
 export const lockFilmFields = { directory: directoryField, versionId: z.uuid() };

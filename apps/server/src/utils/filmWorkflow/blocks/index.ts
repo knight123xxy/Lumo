@@ -126,6 +126,7 @@ export async function drawTransitionFrame(page: ChromePage, id: TransitionBlockI
 export async function renderTransitionBlock(options: {
   id: TransitionBlockId; executable: string; output: string; signal: AbortSignal;
   size?: { width: number; height: number }; copy?: Record<string, string>; seconds?: number;
+  onFrame?: (frame: number, total: number) => void;
 }) {
   const { id, executable, output, signal } = options;
   const width = options.size?.width ?? 1920;
@@ -143,6 +144,7 @@ export async function renderTransitionBlock(options: {
     draw: (page, frame) => drawTransitionFrame(page, id, frame / 30),
     composition: { plan, resolveAsset: async () => { throw new Error("转场块不引用外部素材"); } },
     webgl: true,
+    onFrame: options.onFrame,
   });
 }
 
