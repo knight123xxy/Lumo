@@ -107,6 +107,8 @@ export const sceneSpec = z.strictObject({
   // 这一镜要让观众知道什么，来自内容导演的信息目标。
   intent: z.string().trim().max(500).optional(),
   styleAnchorId: z.string().min(1).max(64).optional(),
+  // 转场块用：扫描到的原文 → 本镜实际文案；其它组件忽略此字段。
+  copy: z.record(z.string().max(300), z.string().max(300)).optional(),
   capabilityGap: capabilityGap.optional(),
   layers: z.array(sceneLayer).min(1).max(12),
   tracks: z.array(sceneTrack).max(30).default([]),

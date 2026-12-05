@@ -108,7 +108,7 @@ export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["
   const { width, height } = dimensions[ratio];
   const block = shot.sceneSpec && transitionBlockOf(shot.sceneSpec.componentId);
   // 转场块是自带时间轴的整页动效，按目标画幅等比适配后整页渲染。
-  if (block) return buildTransitionBlockMarkup(block, { width, height });
+  if (block) return buildTransitionBlockMarkup(block, { width, height }, shot.sceneSpec?.copy);
   return shot.sceneSpec
     ? buildComponentMarkup(shot.sceneSpec, {
       width, height, bpm,
