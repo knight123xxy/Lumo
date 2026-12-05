@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { createAgentModel, createTransportAgentModel } from "@/agent/runtime/model";
+import { listAiModels } from "@/utils/ai";
 import { configureAgentRequests } from "@/agent/runtime/requests";
 import type { AgentTextTransport } from "@/agent/runtime/types";
 import type { LyricStyle } from "./render";
@@ -44,11 +45,16 @@ export async function directLyricStories(workspace: string, input: {
 
   const published = transport?.models.find(model => model.modelId === defaultModelId) ?? transport?.models[0];
   if (transport && !published) throw Object.assign(new Error("当前账号没有可用的文本模型"), { status: 400 });
+  // 登录账号时要用账号下发的文本模型（已含托管凭据），不能固定指到本地自建供应商。
+  const catalog = transport && published ? undefined : await listAiModels();
+  const picked = catalog?.find(item => item.modelId === defaultModelId) ?? catalog?.find(item => /deepseek/i.test(item.modelId)) ?? catalog?.[0];
+  if (!transport && !picked) throw Object.assign(new Error("当前账号没有可用的文本模型，请先登录或配置模型"), { status: 400 });
   const configured = transport && published
     ? await createTransportAgentModel(transport, published.providerId, published.modelId)
-    : await createAgentModel("ideamineText", defaultModelId);
-  if ("provider" in configured && !configured.provider.apiKey?.trim() && !Object.keys(configured.provider.headers ?? {}).length) {
-    throw Object.assign(new Error("请先在设置中配置算力汇 DeepSeek 的访问凭据"), { status: 400 });
+    : await createAgentModel(picked!.providerId, picked!.modelId);
+  const localOnly = "provider" in configured && !configured.execution;
+  if (localOnly && !configured.provider.apiKey?.trim() && !Object.keys(configured.provider.headers ?? {}).length) {
+    throw Object.assign(new Error("请先在设置中配置模型供应商的访问凭据，或登录账号使用云端模型"), { status: 400 });
   }
   signal.throwIfAborted();
   const { runtime, runtimeModel, effectiveThinkingLevel } = configured;
