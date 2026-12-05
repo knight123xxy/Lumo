@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { z } from "zod";
 import { mkdir, readFile, writeAtomic } from "@lumo/file";
 import conf from "@/utils/conf";
-import { productPromoCase, projectCase, templateCatalog } from "./templateCatalog";
+import { productPromoCase } from "./templateCatalog";
 import type { TemplateStructure } from "./templateCatalog";
 
 // ACT: 首页清单线上化。条目结构仍以随包常量为白名单，远程只下发文案、上下架与媒体地址，
@@ -32,8 +32,25 @@ export const lyricMvCase = {
   },
 } as const;
 
+/** 知识讲解：以真实科普成片呈现，不挂模板结构。 */
+export const explainerCase = {
+  id: "explainer",
+  name: "知识讲解",
+  summary: "一句主题，讲清一个机制或反常识；画面跟着解说逐步拆开。",
+  subject: "科普、历史、机制讲解",
+  style: "纸偶与代码动效混合，单段一个信息目标",
+  materials: "一个主题；脚本与事实来源由内容导演协助补齐，配音可选。",
+  preview: "/cases/explainer.mp4",
+  provenance: {
+    output: "25 秒 1280×720 H.264 成片，可重开继续编辑",
+    version: "299/303 知识讲解流水线",
+    source: "闪电离你有多远 · 30 秒版",
+    license: "Lumo 自有素材，仅限应用内展示；对外发布前需复核事实来源与配乐",
+  },
+} as const;
+
 export type MarketCase = (TemplateStructure | (Omit<TemplateStructure, "id" | "cover"> & {
-  id: typeof projectCase.id | typeof productPromoCase.id | typeof lyricMvCase.id;
+  id: typeof productPromoCase.id | typeof explainerCase.id | typeof lyricMvCase.id;
   preview: string;
 })) & {
   /** 上下架：false 时客户端不展示 */
@@ -70,9 +87,9 @@ type Manifest = { at: number; entries: Map<string, ManifestCase>; source: "remot
 let memory: Manifest | undefined;
 
 export const baseCases: MarketCase[] = [
-  ...templateCatalog.map(item => ({ ...item, listed: true })),
-  { ...projectCase, listed: true } as MarketCase,
+  // 只保留有真实成片的三条主线：歌词 MV、产品宣传片、知识讲解。
   { ...productPromoCase, listed: true } as MarketCase,
+  { ...explainerCase, listed: true } as MarketCase,
   { ...lyricMvCase, listed: true } as MarketCase,
 ];
 

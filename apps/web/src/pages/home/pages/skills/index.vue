@@ -38,11 +38,6 @@
           <section class="caseMedia" :aria-label="translate('观看成片')">
             <video :key="casePreview" :src="casePreview" :poster="casePoster(detailCase)" :class="{ portrait: currentCase }"
               controls playsinline preload="metadata" :aria-label="translate('观看成片')" />
-            <div v-if="currentCase?.id === 'vertical-beat'" class="caseThemes" role="group" :aria-label="translate('视觉主题')">
-              <el-button :aria-pressed="!selectedTheme" @click="selectedTheme = undefined">{{ translate('原始样片') }}</el-button>
-              <el-button v-for="theme in caseThemes" :key="theme.id" :aria-pressed="selectedTheme === theme.id"
-                @click="selectedTheme = theme.id">{{ theme.name }}</el-button>
-            </div>
           </section>
           <section class="caseRequirements" :aria-label="translate('制作要求')">
             <dl>
@@ -274,10 +269,11 @@ const lyricMvRoute = computed(() => caseRoute.value && route.params.caseId === "
 const pipelineRoute = computed(() => route.name === "pipelineDetail");
 const detailRoute = computed(() => caseRoute.value || pipelineRoute.value);
 const currentPipeline = computed(() => pipelineCatalog.find(item => item.slug === route.params.pipelineSlug));
+// 有 preview 的案例直接以成片呈现（歌词 MV、知识讲解、产品宣传片），模板类走 caseThemes 版式。
 const currentCase = computed(() => catalogCases.value.find((item): item is Extract<MarketCase, TemplateStructure> =>
-  item.id === route.params.caseId && (item.id !== "lumoPromo" && item.id !== "productPromo")));
+  item.id === route.params.caseId && !("preview" in item)));
 const currentProjectCase = computed(() => catalogCases.value.find((item): item is Extract<MarketCase, { preview: string }> =>
-  item.id === route.params.caseId && (item.id === "lumoPromo" || item.id === "productPromo")));
+  item.id === route.params.caseId && "preview" in item));
 const detailCase = computed(() => currentCase.value ?? currentProjectCase.value);
 const selectedTheme = ref<CaseThemeId>();
 const casePreview = computed(() => currentProjectCase.value?.previewUrl
@@ -311,7 +307,7 @@ function startPromo(target: "canvas" | "edit" | "example") {
 }
 
 // ACT: 首页按 ChatCut 版式组织——首屏提示词 + 技能 chips，下面按应用类别横向滑动真实成片。
-const railNames: Record<string, string> = { productPromo: "产品宣传片", lumoPromo: "产品实录片" };
+const railNames: Record<string, string> = { productPromo: "产品宣传片", explainer: "知识讲解" };
 type RailCase = { id: string; name: string; coverUrl?: string; previewUrl?: string };
 const lyricMvCase = computed(() => catalogCases.value.find(item => (item.id as string) === "lyricMv"));
 const lyricMvPreview = computed(() => lyricMvCase.value?.previewUrl || packagedPreview("lyricMv"));
@@ -336,8 +332,7 @@ const railGroups = computed(() => {
     .map(id => railCases.value.find(item => item.id === id))
     .filter((item): item is { id: string; name: string } => Boolean(item));
   return [
-    { title: "Video Coding", items: pick(["lyricMv", "productPromo", "knowledge-qa", "data-brief"]) },
-    { title: "剪辑成片", items: pick(["lumoPromo", "vertical-beat", "product-three"]) },
+    { title: "Video Coding", items: pick(["lyricMv", "explainer", "productPromo"]) },
   ];
 });
 
@@ -398,23 +393,15 @@ function scrollRail(event: MouseEvent) {
   const rail = (event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(".rail");
   rail?.scrollBy({ left: Math.round(rail.clientWidth * 0.8), behavior: "smooth" });
 }
-const replaceable = {
+const replaceable: Record<string, string> = {
   lyricMv: "歌曲与选段、歌词、视觉风格与单场景文字",
   productPromo: "标题、副标题、结尾文案、操作录屏和结果录屏",
-  lumoPromo: "时间线里的录屏、片头片尾和节奏音轨",
-  "vertical-beat": "标题、文案、录屏、结果素材与视觉主题",
-  "product-three": "卖点文案、产品录屏、结果素材与视觉主题",
-  "knowledge-qa": "提问、解答文案、示例素材与视觉主题",
-  "data-brief": "数据文案、图表素材、结论与视觉主题",
+  explainer: "一个主题；脚本与事实来源，配音与配乐可选",
 };
-const deliverables = {
+const deliverables: Record<string, string> = {
   lyricMv: "短段代码动效 MP4 与可重开的场景记录",
   productPromo: "可重开的画布动效工程及可发送到剪辑的 MP4",
-  lumoPromo: "含示例素材的独立可编辑剪辑工程",
-  "vertical-beat": "竖屏 MP4 及当前项目中的剪辑片段",
-  "product-three": "竖屏 MP4 及当前项目中的剪辑片段",
-  "knowledge-qa": "竖屏 MP4 及当前项目中的剪辑片段",
-  "data-brief": "竖屏 MP4 及当前项目中的剪辑片段",
+  explainer: "完整讲解成片，可重开继续编辑",
 };
 // ACT: 首页线上化——优先用清单下发的线上封面/样片，缺省回退随包资源。
 type CaseMedia = { id: string; coverUrl?: string; previewUrl?: string };

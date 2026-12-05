@@ -1,55 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-01T06:47:23.894Z",
+  "updatedAt": "2026-12-05T12:00:00.000Z",
   "cases": [
-    {
-      "id": "vertical-beat",
-      "name": "竖屏卡点",
-      "summary": "标题 → 录屏 → 纸片卡 → 主张 → 结果 → 行动，适合产品演示与口播。",
-      "listed": true,
-      "coverUrl": "https://lumoai.pro/market/media/vertical-beat.jpg",
-      "previewUrl": "https://lumoai.pro/market/media/vertical-beat.mp4"
-    },
-    {
-      "id": "product-three",
-      "name": "三段产品片",
-      "summary": "痛点 → 解法 → 证据 → 行动，四拍讲清一个产品。",
-      "listed": true,
-      "coverUrl": "https://lumoai.pro/market/media/product-three.jpg",
-      "previewUrl": "https://lumoai.pro/market/media/product-three.mp4"
-    },
-    {
-      "id": "knowledge-qa",
-      "name": "知识三问",
-      "summary": "提问 → 拆解 → 例证 → 收束，适合讲解类与科普内容。",
-      "listed": true,
-      "coverUrl": "https://lumoai.pro/market/media/knowledge-qa.jpg",
-      "previewUrl": "https://lumoai.pro/market/media/knowledge-qa.mp4"
-    },
-    {
-      "id": "data-brief",
-      "name": "数据播报",
-      "summary": "数字 → 来源 → 图表 → 结论，适合财经与数据解读。",
-      "listed": true,
-      "coverUrl": "https://lumoai.pro/market/media/data-brief.jpg",
-      "previewUrl": "https://lumoai.pro/market/media/data-brief.mp4"
-    },
-    {
-      "id": "lumoPromo",
-      "name": "产品实录片",
-      "summary": "用产品录屏介绍分镜画布、应用市场和剪辑时间线。",
-      "listed": true,
-      "coverUrl": "https://lumoai.pro/market/media/lumoPromo.jpg",
-      "previewUrl": "https://lumoai.pro/market/media/lumoPromo.mp4"
-    },
-    {
-      "id": "productPromo",
-      "name": "产品宣传片",
-      "summary": "用操作录屏和结果录屏制作一条 20 秒的横屏产品宣传片。",
-      "listed": true,
-      "coverUrl": "https://lumoai.pro/market/media/productPromo.jpg",
-      "previewUrl": "https://lumoai.pro/market/media/productPromo.mp4"
-    },
     {
       "id": "lyricMv",
       "name": "歌词 MV",
@@ -57,6 +9,22 @@
       "listed": true,
       "coverUrl": "https://lumoai.pro/market/media/lyricMv.jpg",
       "previewUrl": "https://lumoai.pro/market/media/lyricMv.mp4"
+    },
+    {
+      "id": "explainer",
+      "name": "知识讲解",
+      "summary": "一句主题，讲清一个机制或反常识；画面跟着解说逐步拆开。",
+      "listed": true,
+      "coverUrl": "https://lumoai.pro/market/media/explainer.jpg",
+      "previewUrl": "https://lumoai.pro/market/media/explainer.mp4"
+    },
+    {
+      "id": "productPromo",
+      "name": "产品宣传片",
+      "summary": "用操作录屏与结果画面做一条 20 秒横屏宣传片，动效开场、品牌收尾。",
+      "listed": true,
+      "coverUrl": "https://lumoai.pro/market/media/productPromo.jpg",
+      "previewUrl": "https://lumoai.pro/market/media/productPromo.mp4"
     }
   ]
 }
