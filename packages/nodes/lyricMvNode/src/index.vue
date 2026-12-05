@@ -748,9 +748,21 @@ async function loadPlans(signal?: AbortSignal) {
   proposing.value = true;
   try {
     const prior = shownStories.value.slice(-12);
-    const result = await request<{ plans: Plan[] }>("propose", { ...source.value, range: range.value, story: true, ...(prior.length ? { prior } : {}) }, signal);
-    plans.value = result.plans;
-    return result.plans;
+    const input = { ...source.value, range: range.value, story: true, ...(prior.length ? { prior } : {}) };
+    // 生成可能超过浏览器 60 秒上限，所以先领任务再轮询。
+    const job = await request<{ jobId: string }>("proposeStart", { input }, signal);
+    const deadlineAt = Date.now() + 180_000;
+    for (;;) {
+      signal?.throwIfAborted();
+      const state = await request<{ status: string; result?: { plans: Plan[] }; message?: string }>("proposeResult", { jobId: job.jobId }, signal);
+      if (state.status === "done" && state.result) {
+        plans.value = state.result.plans;
+        return state.result.plans;
+      }
+      if (state.status === "error") throw new Error(state.message || "故事生成失败");
+      if (Date.now() > deadlineAt) throw new Error("故事生成超时，请重试");
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    }
   } finally {
     proposing.value = false;
   }
