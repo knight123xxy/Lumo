@@ -1680,11 +1680,417 @@ window.renderAt = (t) => {
 };`),
 };
 
+
+/** 水墨：墨的扩散、飞白、大面积留白，一点朱红。 */
+const inkWash: StylePack = {
+  id: "ink-wash", name: "水墨", tech: "canvas2d",
+  signals: ["湿边扩散", "干笔飞白", "大面积留白", "一点朱红"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#f7f4ec"; ctx.fillRect(0, 0, W, H);
+  // 远山：墨的浓淡分层，扩散随进度
+  for (let layer = 0; layer < 3; layer++) {
+    const alpha = 0.10 + layer * 0.12;
+    const base = 300 + layer * 70;
+    ctx.beginPath();
+    ctx.moveTo(-40, base + 180);
+    for (let x = -40; x <= W + 40; x += 24) {
+      const u = (x + 40) / (W + 80);
+      const h = Math.sin(u * 3.1 + layer) * 70 + Math.sin(u * 7.3 + layer * 2) * 24;
+      ctx.lineTo(x, base + h - p * 22 * (layer + 1));
+    }
+    ctx.lineTo(W + 40, H); ctx.lineTo(-40, H); ctx.closePath();
+    ctx.fillStyle = "rgba(30,32,34," + alpha + ")"; ctx.fill();
+  }
+  // 干笔飞白：断续横线
+  for (let i = 0; i < 220; i++) {
+    const x = rnd(i + 1) * W, y = 360 + rnd(i + 9) * 320;
+    if (rnd(i + 3) > p) continue;
+    ctx.strokeStyle = "rgba(30,32,34," + (0.12 + rnd(i + 5) * 0.3) + ")";
+    ctx.lineWidth = 1 + rnd(i + 7) * 3;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 20 + rnd(i + 11) * 60, y + (rnd(i + 13) - 0.5) * 6); ctx.stroke();
+  }
+  // 朱红印章
+  ctx.save(); ctx.translate(1090, 120); ctx.globalAlpha = Math.min(1, p * 2);
+  ctx.fillStyle = "#a8322a"; ctx.fillRect(-34, -34, 68, 68);
+  ctx.fillStyle = "#f7f4ec"; ctx.font = "700 30px Songti SC, serif"; ctx.textAlign = "center";
+  ctx.fillText("墨", 0, 12); ctx.restore(); ctx.textAlign = "left";
+  ctx.fillStyle = "#22201e"; ctx.font = "600 68px Songti SC, serif";
+  ctx.fillText(${JSON.stringify(title)}, 96, 150);
+  ctx.font = "400 26px Songti SC, serif"; ctx.fillStyle = "rgba(34,32,30,.7)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 98, 192);
+  ctx.font = "500 22px Songti SC, serif"; ctx.fillStyle = "rgba(34,32,30,.6)";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 98, 676);
+};`),
+};
+
+/** 水彩：透明叠色、晕染边、纸纹。 */
+const watercolor: StylePack = {
+  id: "watercolor", name: "水彩", tech: "canvas2d",
+  signals: ["透明叠色", "边缘自然晕开", "纸纹", "留白"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+const wash = (x, y, r, color, alpha) => {
+  const g = ctx.createRadialGradient(x, y, r * 0.15, x, y, r);
+  g.addColorStop(0, color + Math.round(alpha * 255).toString(16).padStart(2, "0"));
+  g.addColorStop(0.7, color + "22"); g.addColorStop(1, color + "00");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+};
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#fbf8f1"; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 1400; i++) { ctx.fillStyle = "rgba(160,140,110,.05)"; ctx.fillRect(rnd(i) * W, rnd(i + 5) * H, 2, 2); }
+  wash(340, 360, 240 * Math.min(1, p * 1.4), "#4f7fae", 0.5);
+  wash(520, 300, 180 * Math.min(1, p * 1.4), "#c07a5a", 0.45);
+  wash(760, 420, 260 * Math.min(1, p * 1.2), "#6f9e6a", 0.4);
+  wash(980, 300, 150 * Math.min(1, p * 1.6), "#c9a84f", 0.4);
+  // 叠色交界更浓
+  wash(620, 360, 120 * Math.min(1, p * 2), "#3f5f8a", 0.25);
+  ctx.fillStyle = "#2b2b2b"; ctx.font = "700 64px Georgia, serif";
+  ctx.fillText(${JSON.stringify(title)}, 96, 150);
+  ctx.font = "500 26px Georgia, serif"; ctx.fillStyle = "rgba(43,43,43,.7)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 98, 190);
+  ctx.font = "600 24px Georgia, serif"; ctx.fillStyle = "rgba(43,43,43,.62)";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 98, 672);
+};`),
+};
+
+/** 木刻版画：刀痕、黑白、质朴块面。 */
+const woodcut: StylePack = {
+  id: "woodcut", name: "木刻版画", tech: "canvas2d",
+  signals: ["粗刀痕", "黑白块面", "留刀不修", "质朴排版"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#f2ece0"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#141210";
+  // 主块面
+  ctx.beginPath(); ctx.moveTo(0, 640);
+  for (let x = 0; x <= W; x += 40) ctx.lineTo(x, 600 - Math.sin(x / 200) * 90);
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(420, 330, 150, 0, TAU); ctx.fill();
+  // 刀痕：白线从黑块上刻出，随进度显现
+  ctx.strokeStyle = "#f2ece0"; ctx.lineWidth = 3;
+  for (let i = 0; i < 90; i++) {
+    if (rnd(i) > p) continue;
+    const y = 250 + rnd(i + 3) * 380;
+    const x = 100 + rnd(i + 7) * 560;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 30 + rnd(i + 11) * 90, y + (rnd(i + 13) - 0.5) * 10); ctx.stroke();
+  }
+  // 黑白粗排标题
+  ctx.fillStyle = "#141210"; ctx.font = "900 96px Georgia, serif";
+  ctx.fillText(${JSON.stringify(title)}, 96, 170);
+  ctx.fillStyle = "#f2ece0"; ctx.fillRect(96, 196, 300 * Math.min(1, p * 1.5), 8);
+  ctx.fillStyle = "#141210"; ctx.font = "600 28px Georgia, serif";
+  ctx.fillText(${JSON.stringify(subtitle)}, 98, 250);
+  ctx.font = "800 46px Georgia, serif";
+  ctx.fillText(${JSON.stringify(metric)}, 1000, 160);
+  ctx.font = "500 20px Georgia, serif";
+  ctx.fillText(${JSON.stringify(note)}, 1002, 192);
+};`),
+};
+
+/** 厚涂油画：颜料的厚度与方向、油彩光泽。 */
+const impasto: StylePack = {
+  id: "impasto", name: "厚涂油画", tech: "canvas2d",
+  signals: ["可见颜料厚度", "笔触有方向", "油彩高光", "色块堆叠"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+const palette = ["#2f4f6f", "#8a6b3f", "#c9a06a", "#e6d7bd", "#7d4a3a"];
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#20303f"; ctx.fillRect(0, 0, W, H);
+  // 底：横向大色块
+  for (let i = 0; i < 6; i++) { ctx.fillStyle = palette[i % palette.length]; ctx.fillRect(0, 120 + i * 90, W, 96); ctx.globalAlpha = 0.18; }
+  ctx.globalAlpha = 1;
+  // 厚涂笔触：短粗、带高光
+  for (let i = 0; i < 1800; i++) {
+    if (rnd(i + 2) > p * 1.1) continue;
+    const x = rnd(i + 1) * W, y = rnd(i + 9) * H;
+    const ang = (rnd(i + 3) - 0.5) * 1.2;
+    const len = 14 + rnd(i + 5) * 34;
+    const color = palette[Math.floor(rnd(i + 7) * palette.length)];
+    ctx.strokeStyle = color; ctx.lineWidth = 6 + rnd(i + 11) * 10; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len); ctx.stroke();
+    // 高光
+    ctx.strokeStyle = "rgba(255,246,220,.22)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y - 2); ctx.lineTo(x + Math.cos(ang) * len * 0.8, y - 2 + Math.sin(ang) * len * 0.8); ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(16,20,26,.34)"; ctx.fillRect(0, 0, W, 220);
+  ctx.fillStyle = "#f6efe0"; ctx.font = "700 72px Georgia, serif";
+  ctx.fillText(${JSON.stringify(title)}, 92, 150);
+  ctx.font = "500 26px Georgia, serif";
+  ctx.fillText(${JSON.stringify(subtitle)}, 94, 192);
+  ctx.font = "700 40px Georgia, serif"; ctx.fillStyle = "#f0c987";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 94, 682);
+};`),
+};
+
+/** 城市速写：钢笔线条 + 水彩淡彩。 */
+const urbanSketch: StylePack = {
+  id: "urban-sketch", name: "城市速写", tech: "canvas2d",
+  signals: ["钢笔线稿", "水彩淡彩", "透视辅助线", "手绘晃动"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+const line = (x1, y1, x2, y2, w, color) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#faf7ee"; ctx.fillRect(0, 0, W, H);
+  // 淡彩底
+  ctx.globalAlpha = 0.35 * p;
+  ctx.fillStyle = "#cfe0ea"; ctx.beginPath(); ctx.moveTo(0, 420); ctx.lineTo(W, 360); ctx.lineTo(W, 520); ctx.lineTo(0, 560); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#e8d9b8"; ctx.beginPath(); ctx.moveTo(0, 560); ctx.lineTo(W, 520); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1;
+  // 建筑线稿：随进度画
+  const ink = "rgba(38,36,32,.85)";
+  const buildings = [[120, 220, 120, 320], [270, 300, 90, 240], [390, 180, 140, 360], [560, 260, 110, 280], [700, 320, 160, 220], [900, 200, 130, 340]];
+  buildings.forEach(([x, y, w, h], i) => {
+    const k = Math.min(1, Math.max(0, p * 2 - i * 0.15));
+    if (k <= 0) return;
+    const hh = h * k;
+    ctx.strokeStyle = ink; ctx.lineWidth = 2;
+    ctx.strokeRect(x + (rnd(i) - 0.5) * 3, y + h - hh, w, hh);
+    for (let wy = 0; wy < hh - 20; wy += 26) line(x + 8, y + h - hh + wy + 10, x + w - 8, y + h - hh + wy + 10, 1, "rgba(38,36,32,.35)");
+  });
+  line(60, 600, 1220, 560, 2, ink);
+  ctx.fillStyle = "#2a2723"; ctx.font = "700 58px Georgia, serif";
+  ctx.fillText(${JSON.stringify(title)}, 96, 130);
+  ctx.font = "500 24px Georgia, serif"; ctx.fillStyle = "rgba(42,39,35,.7)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 98, 168);
+  ctx.font = "600 22px Georgia, serif"; ctx.fillStyle = "rgba(42,39,35,.6)";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 98, 676);
+};`),
+};
+
+/** 立体书：纸雕弹出、折痕、翻页。 */
+const paperPopup: StylePack = {
+  id: "paper-popup", name: "立体书", tech: "canvas2d",
+  signals: ["折痕与纸雕", "弹出层次", "书页翻动", "柔和投影"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#efe6d6"; ctx.fillRect(0, 0, W, H);
+  // 书页中线与折痕
+  ctx.strokeStyle = "rgba(120,96,70,.35)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
+  // 弹出的纸雕建筑：抬升随进度
+  const lift = Math.min(1, p * 1.3);
+  const base = 560;
+  const pop = (x, w, h, color) => {
+    const hh = h * lift;
+    ctx.save();
+    ctx.shadowColor = "rgba(90,66,40,.35)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 12;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(x, base); ctx.lineTo(x + w / 2, base - hh); ctx.lineTo(x + w, base); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(120,96,70,.5)"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  };
+  pop(300, 220, 240, "#d9a86c");
+  pop(430, 180, 320, "#c98f52");
+  pop(560, 240, 200, "#e0b87f");
+  pop(720, 160, 280, "#c97f4a");
+  // 翻页遮片
+  const flip = Math.min(1, Math.max(0, (p - 0.55) / 0.45));
+  if (flip > 0) {
+    ctx.save(); ctx.translate(W / 2, 0); ctx.scale(1 - flip, 1);
+    ctx.fillStyle = "#f6efdf"; ctx.fillRect(0, 0, W / 2, H);
+    ctx.restore();
+  }
+  ctx.fillStyle = "#4a3524"; ctx.font = "700 70px Georgia, serif";
+  ctx.fillText(${JSON.stringify(title)}, 84, 130);
+  ctx.font = "500 26px Georgia, serif"; ctx.fillStyle = "rgba(74,53,36,.72)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 86, 170);
+  ctx.font = "700 30px Georgia, serif";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 86, 686);
+};`),
+};
+
+/** 纸灯笼：暖光透纸、剪纸投影。 */
+const paperLantern: StylePack = {
+  id: "paper-lantern", name: "纸灯笼", tech: "canvas2d",
+  signals: ["暖光透纸", "剪纸投影", "多层景深", "夜色调"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#170f14"; ctx.fillRect(0, 0, W, H);
+  // 灯笼主体与纸纹
+  const cx = 860, cy = 340 + Math.sin(p * Math.PI) * 10;
+  const glow = ctx.createRadialGradient(cx, cy, 30, cx, cy, 420);
+  glow.addColorStop(0, "rgba(255,196,120,.62)"); glow.addColorStop(0.5, "rgba(200,110,60,.22)"); glow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.fillStyle = "rgba(226,120,70,.86)";
+  ctx.beginPath(); ctx.ellipse(0, 0, 150, 190, 0, 0, TAU); ctx.fill();
+  // 灯笼骨
+  ctx.strokeStyle = "rgba(80,30,20,.55)"; ctx.lineWidth = 3;
+  for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.ellipse(0, 0, 150 - Math.abs(i) * 6, 190, 0, 0, TAU); ctx.stroke(); }
+  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(-148, i * 60); ctx.quadraticCurveTo(0, i * 60 + 24, 148, i * 60); ctx.stroke(); }
+  ctx.fillStyle = "#2a1a12"; ctx.fillRect(-40, -200, 80, 16); ctx.fillRect(-40, 184, 80, 16);
+  // 剪纸纹：透光镂空
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 18; i++) { ctx.beginPath(); ctx.arc(Math.cos(i) * 70, Math.sin(i * 1.7) * 90, 9, 0, TAU); ctx.fill(); }
+  ctx.globalCompositeOperation = "source-over";
+  ctx.restore();
+  // 前景剪纸投影
+  ctx.fillStyle = "rgba(10,6,8,.9)";
+  ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 40) ctx.lineTo(x, H - 80 - Math.sin(x / 180) * 40);
+  ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffe0b0"; ctx.font = "700 72px Songti SC, serif";
+  ctx.fillText(${JSON.stringify(title)}, 92, 150);
+  ctx.font = "500 26px Songti SC, serif"; ctx.fillStyle = "rgba(255,224,176,.72)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 94, 192);
+  ctx.font = "600 24px Songti SC, serif";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 94, 672);
+};`),
+};
+
+/** 老式新闻纪录：颗粒、划痕、旁白腔调。 */
+const newsreel: StylePack = {
+  id: "newsreel", name: "老式新闻纪录", tech: "canvas2d",
+  signals: ["胶片颗粒与划痕", "黑白转场反差", "整版字幕", "片门抖动"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#0e0d0b"; ctx.fillRect(0, 0, W, H);
+  // 画面：黑白航拍感
+  ctx.save();
+  const jitter = Math.sin(t * 26) * 1.6;
+  ctx.translate(jitter, Math.cos(t * 21) * 1.2);
+  ctx.fillStyle = "#8f8a80"; ctx.fillRect(60, 60, W - 120, H - 120);
+  ctx.fillStyle = "#3a3833";
+  ctx.beginPath(); ctx.moveTo(60, 520);
+  for (let x = 60; x <= W - 60; x += 30) ctx.lineTo(x, 480 - Math.sin(x / 140 + p * 2) * 60);
+  ctx.lineTo(W - 60, H - 60); ctx.lineTo(60, H - 60); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#e6e2d8"; ctx.beginPath(); ctx.arc(420 + p * 160, 280, 52, 0, TAU); ctx.fill();
+  ctx.restore();
+  // 全屏字幕卡
+  const card = Math.min(1, Math.max(0, (p - 0.35) / 0.3));
+  if (card > 0) {
+    ctx.fillStyle = "rgba(10,10,9," + (0.72 * card) + ")"; ctx.fillRect(0, 240, W, 240);
+    ctx.fillStyle = "rgba(240,236,226," + card + ")"; ctx.textAlign = "center";
+    ctx.font = "700 66px Georgia, serif"; ctx.fillText(${JSON.stringify(title)}, W / 2, 340);
+    ctx.font = "500 26px Georgia, serif"; ctx.fillText(${JSON.stringify(subtitle)}, W / 2, 392);
+    ctx.textAlign = "left";
+  }
+  ctx.fillStyle = "rgba(240,236,226,.75)"; ctx.font = "500 20px ui-monospace, monospace";
+  ctx.fillText("NEWSREEL · " + ${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 80, H - 90);
+  // 颗粒与划痕
+  for (let i = 0; i < 3000; i++) {
+    ctx.fillStyle = "rgba(255,255,255," + (0.02 + rnd(i + Math.floor(t * 30)) * 0.09) + ")";
+    ctx.fillRect(rnd(i + 1) * W, rnd(i + 7) * H, 2, 2);
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = (rnd(i + Math.floor(t * 6)) * W);
+    ctx.fillStyle = "rgba(255,255,255,.10)"; ctx.fillRect(x, 0, 2, H);
+  }
+  // 片门黑边抖动
+  ctx.fillStyle = "rgba(0,0,0,.85)";
+  ctx.fillRect(0, 0, W, 40 + Math.sin(t * 18) * 3); ctx.fillRect(0, H - 46, W, 46);
+};`),
+};
+
+/** 新闻包装：片头、标题条、转场、角标体系。 */
+const newsPackage: StylePack = {
+  id: "news-package", name: "新闻包装", tech: "canvas2d",
+  signals: ["片头角标体系", "斜切色带", "标题条与转场", "统一信号色"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const navy = "#0a1b34", red = "#d8232a", white = "#f4f7fb", steel = "#2b6ca3";
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = navy; ctx.fillRect(0, 0, W, H);
+  // 斜切色带（片头动势）
+  const slide = Math.min(1, p * 1.6);
+  ctx.save(); ctx.translate(-200 + slide * 200, 0);
+  ctx.fillStyle = steel; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(560, 0); ctx.lineTo(380, H); ctx.lineTo(-180, H); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = red; ctx.beginPath(); ctx.moveTo(600, 0); ctx.lineTo(700, 0); ctx.lineTo(520, H); ctx.lineTo(420, H); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // 主标题条
+  const bar = Math.min(1, Math.max(0, (p - 0.2) / 0.35));
+  ctx.fillStyle = "rgba(244,247,251,.96)";
+  ctx.fillRect(140, 300, 900 * bar, 132);
+  if (bar > 0.6) {
+    ctx.fillStyle = navy; ctx.font = "800 62px system-ui, sans-serif";
+    ctx.fillText(${JSON.stringify(title)}, 176, 372);
+    ctx.font = "500 24px system-ui, sans-serif"; ctx.fillStyle = "rgba(10,27,52,.68)";
+    ctx.fillText(${JSON.stringify(subtitle)}, 178, 410);
+  }
+  // 角标与数据条
+  ctx.fillStyle = red; ctx.fillRect(1080, 300, 96 * bar, 132);
+  ctx.fillStyle = white; ctx.font = "800 40px ui-monospace, monospace"; ctx.textAlign = "center";
+  ctx.fillText(${JSON.stringify(metric)}, 1128, 378); ctx.textAlign = "left";
+  // 转场：斜切扫过
+  const wipe = Math.min(1, Math.max(0, (p - 0.72) / 0.28));
+  if (wipe > 0) {
+    ctx.save(); ctx.translate(-W + wipe * W * 1.2, 0);
+    ctx.fillStyle = "rgba(244,247,251,.16)";
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(240, 0); ctx.lineTo(60, H); ctx.lineTo(-180, H); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = "rgba(244,247,251,.62)"; ctx.font = "500 18px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(note)}, 142, 690);
+};`),
+};
+
+/** 谍战片头：剪影、枪管视角、旋转、斜切。 */
+const spyTitles: StylePack = {
+  id: "spy-titles", name: "谍战片头", tech: "canvas2d",
+  signals: ["圆形枪管视角", "剪影与斜切", "缓慢旋转", "高对比配色"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#0b0b0c"; ctx.fillRect(0, 0, W, H);
+  const cx = 520, cy = 360;
+  // 枪管视角：同心圆 + 螺旋线，缓慢旋转
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(p * 0.5);
+  for (let i = 8; i >= 0; i--) {
+    ctx.strokeStyle = i % 2 ? "rgba(200,30,40,.5)" : "rgba(230,230,230,.16)";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 60 + i * 34, 0, TAU); ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(230,230,230,.10)"; ctx.lineWidth = 1.4;
+  for (let s = 0; s < 6; s++) {
+    ctx.beginPath();
+    for (let a = 0; a < 12; a += 0.1) {
+      const r = 60 + a * 26; const ang = a + s * (TAU / 6);
+      const x = Math.cos(ang) * r, y = Math.sin(ang) * r;
+      a === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+  // 剪影人物
+  ctx.fillStyle = "#050505";
+  const px = 980, py = 400;
+  ctx.beginPath(); ctx.ellipse(px, py - 190, 52, 60, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(px - 70, py - 120); ctx.lineTo(px + 70, py - 120);
+  ctx.lineTo(px + 96, py + 140); ctx.lineTo(px - 96, py + 140); ctx.closePath(); ctx.fill();
+  // 斜切遮幅
+  ctx.fillStyle = "#0b0b0c";
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, 70 + Math.sin(p * Math.PI) * 20); ctx.lineTo(0, 130); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(W, H); ctx.lineTo(W, H - 90); ctx.lineTo(0, H - 140); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#e8e4dc"; ctx.font = "800 84px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 84, 300);
+  ctx.fillStyle = "#c81e28"; ctx.fillRect(86, 322, 220 * Math.min(1, p * 1.6), 8);
+  ctx.fillStyle = "rgba(232,228,220,.7)"; ctx.font = "500 22px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(subtitle)} + " · " + ${JSON.stringify(metric)}, 88, 372);
+  ctx.fillStyle = "rgba(232,228,220,.45)"; ctx.font = "500 18px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(note)}, 88, H - 160);
+  for (let i = 0; i < 900; i++) { ctx.fillStyle = "rgba(255,255,255,.03)"; ctx.fillRect(rnd(i) * W, rnd(i + 3) * H, 2, 2); }
+};`),
+};
+
 export const stylePacks: StylePack[] = [blueprint, comicPop, dataMotion, editorialCollage, flatVector,
   guochao, kineticBrutalist, minimalUi, paperCut, oneLine,
   artDeco, conceptMorph, copperplate, illuminated, painterly, particleField, pixelGame, rubberHose, stainedGlass, terminalAscii,
   celAnime, crayonStorybook, shadowPuppet, ukiyoE, whiteboard, asciiCrt, countdown, captionNews, dataviz, briefingBoard,
-  swissEditorial, generativeGeometry, isometricInfo, cinematicTitle, darkKeynote, risograph, halftoneDossier, crtVhs, silkscreenPoster, silentFilm];
+  swissEditorial, generativeGeometry, isometricInfo, cinematicTitle, darkKeynote, risograph, halftoneDossier, crtVhs, silkscreenPoster, silentFilm,
+  inkWash, watercolor, woodcut, impasto, urbanSketch, paperPopup, paperLantern, newsreel, newsPackage, spyTitles];
 
 export const stylePackIds = stylePacks.map(pack => pack.id);
 
