@@ -1,4 +1,5 @@
 import { executeSceneRender } from "./renderExecution";
+import { evaPage } from "./evaStyle";
 
 // 80 张风格卡的「可渲染实现」层：每张卡落成一个 StylePack，跑在同一套逐帧执行器上。
 // 首轮按 tech 字段只收 Canvas 2D / DOM 的卡；Canvas+WebGL 的卡后置。
@@ -14,6 +15,8 @@ export type StylePack = {
   /** 这张卡的辨识信号，交付时给产品看「守了哪几条」。 */
   signals: string[];
   render(copy: StylePackCopy): string;
+  /** 需要先等页面就绪的渲染器（如 eva 引擎）自己提供逐帧入口；默认调用 window.renderAt(t)。 */
+  draw?(page: { evaluate(expression: string): Promise<unknown> }, seconds: number): Promise<unknown>;
 };
 
 const shell = (tech: StylePackTech, width: number, height: number, body: string, css = "", script = "") => `<!doctype html>
@@ -2085,12 +2088,48 @@ window.renderAt = (t) => {
 };`),
 };
 
+
+const evaDraw = async (page: { evaluate(expression: string): Promise<unknown> }, seconds: number) =>
+  page.evaluate(`(async () => { await window.READY; window.renderAt(${seconds}); await window.imgWait();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return true; })()`);
+
+/** eva-video-style T13 科技蓝：HUD 取景框、巨字标题、目录行、三张栏卡。 */
+const evaTechBlue: StylePack = {
+  id: "eva-t13-tech-blue", name: "科技蓝（T13）", tech: "dom",
+  signals: ["HUD 取景框与角标", "巨字标题 + 等宽注释", "目录行错拍进场", "三张栏卡"],
+  render: ({ title, subtitle }) => evaPage("t13", {
+    title, subtitle, listTitle: "三种导演，一支片",
+    items: [["内容导演", "脚本 · 事实 · 看点"], ["视觉导演", "分镜 · 画风 · 画面增量"], ["制作审片", "帧级检查 · 逐镜修改"]],
+    cardsTitle: "从一句话到成片",
+    cards: [
+      { icon: "doc", title: "脚本", bullets: ["一句话起步", "事实可追溯", "中文口播"] },
+      { icon: "window", title: "分镜", bullets: ["13 种画风", "169 个效果块", "逐镜可改"] },
+      { icon: "cloud", title: "成片", bullets: ["统一渲染", "确定性帧", "一键导出"] },
+    ],
+    kicker: "", italic: "", body: "", meta: [],
+  }),
+  draw: evaDraw,
+};
+
+/** eva-video-style T21 简洁极简：暖砂纸、衬线大标题（一个斜体词）、细线、同心圆。 */
+const evaMinimal: StylePack = {
+  id: "eva-t21-minimal", name: "简洁极简（T21）", tech: "dom",
+  signals: ["暖砂纸底", "衬线标题含一个斜体词", "一条 1px 细线", "同心圆与刻度"],
+  render: ({ title, subtitle }) => evaPage("t21", {
+    title, subtitle, listTitle: "", items: [], cardsTitle: "", cards: [],
+    kicker: "LUMO · 视频工作台", italic: "视频工作台", body: subtitle,
+    meta: [["16 : 9", "画幅"], ["13", "画风"], ["MIT", "许可"]],
+  }),
+  draw: evaDraw,
+};
+
 export const stylePacks: StylePack[] = [blueprint, comicPop, dataMotion, editorialCollage, flatVector,
   guochao, kineticBrutalist, minimalUi, paperCut, oneLine,
   artDeco, conceptMorph, copperplate, illuminated, painterly, particleField, pixelGame, rubberHose, stainedGlass, terminalAscii,
   celAnime, crayonStorybook, shadowPuppet, ukiyoE, whiteboard, asciiCrt, countdown, captionNews, dataviz, briefingBoard,
   swissEditorial, generativeGeometry, isometricInfo, cinematicTitle, darkKeynote, risograph, halftoneDossier, crtVhs, silkscreenPoster, silentFilm,
-  inkWash, watercolor, woodcut, impasto, urbanSketch, paperPopup, paperLantern, newsreel, newsPackage, spyTitles];
+  inkWash, watercolor, woodcut, impasto, urbanSketch, paperPopup, paperLantern, newsreel, newsPackage, spyTitles,
+  evaTechBlue, evaMinimal];
 
 export const stylePackIds = stylePacks.map(pack => pack.id);
 
