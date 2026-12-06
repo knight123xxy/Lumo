@@ -18,14 +18,15 @@ export type StylePack = {
 
 const shell = (tech: StylePackTech, width: number, height: number, body: string, css = "", script = "") => `<!doctype html>
 <html lang="zh"><head><meta charset="utf-8"><style>
-  html, body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden; }
+  /* 设计尺寸固定为 ${width}×${height}，但页面铺满实际视口，画布按比例缩放，任何输出尺寸都能看到完整画面。 */
+  html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; }
   * { box-sizing: border-box; }
   ${css}
 </style></head><body>${body}<script>${script}</script></body></html>`;
 
 const canvasPaint = (width: number, height: number, paint: string) => shell("canvas2d", width, height,
   `<canvas id="stage" width="${width}" height="${height}"></canvas>`,
-  `#stage { display: block; }`,
+  `#stage { display: block; width: 100%; height: 100%; }`,
   `const canvas = document.getElementById("stage");
 const ctx = canvas.getContext("2d");
 const W = ${width}, H = ${height}, TAU = Math.PI * 2;
@@ -684,7 +685,7 @@ const pixelGame: StylePack = {
   signals: ["离屏逻辑分辨率", "整数倍放大", "限定调色板", "HUD 条"],
   render: ({ title, subtitle, metric, note }) => shell("canvas2d", 1280, 720,
     `<canvas id="stage" width="1280" height="720"></canvas>`,
-    `#stage { display: block; image-rendering: pixelated; }`,
+    `#stage { display: block; width: 100%; height: 100%; image-rendering: pixelated; }`,
     `const canvas = document.getElementById("stage"); const ctx = canvas.getContext("2d");
 const LW = 256, LH = 144, SCALE = 5;
 const low = document.createElement("canvas"); low.width = LW; low.height = LH;
@@ -829,9 +830,446 @@ window.renderAt = (t) => {
 };`),
 };
 
+
+/** 80 年代赛璐璐：手绘背景 + 硬边色块角色 + 摄影台横移。 */
+const celAnime: StylePack = {
+  id: "cel-anime-80s", name: "80 年代赛璐璐", tech: "canvas2d",
+  signals: ["手绘背景层", "角色硬边色块", "关键姿态", "摄影台横移"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const skyTop = "#1b2a6b", skyLow = "#e0663f", hill = "#2f4d3f", cel = "#f2c7a0", hair = "#2b2140";
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  const camX = -40 + p * 80;                      // 摄影台横移
+  ctx.save(); ctx.translate(-camX, 0);
+  const sky = ctx.createLinearGradient(0, 0, 0, 480);
+  sky.addColorStop(0, skyTop); sky.addColorStop(1, skyLow);
+  ctx.fillStyle = sky; ctx.fillRect(-80, 0, W + 160, H);
+  ctx.fillStyle = "rgba(255,214,170,.55)";
+  ctx.beginPath(); ctx.arc(880, 300, 70, 0, TAU); ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = ["#22375a", "#2b4560", "#31513f"][i];
+    ctx.beginPath(); ctx.moveTo(-80, 520 - i * 30);
+    for (let x = -80; x <= W + 80; x += 60) ctx.lineTo(x, 470 - i * 40 + Math.sin(x / 180 + i) * 40);
+    ctx.lineTo(W + 80, H + 80); ctx.lineTo(-80, H + 80); ctx.closePath(); ctx.fill();
+  }
+  // 角色：硬边色块 + 一条阴影边
+  const bob = Math.sin(p * Math.PI) * 10;
+  ctx.translate(560, 520 - bob);
+  ctx.fillStyle = cel; ctx.beginPath(); ctx.ellipse(0, -150, 46, 54, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(0, -176, 50, Math.PI, TAU); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-50, -176); ctx.quadraticCurveTo(-64, -120, -40, -110);
+  ctx.quadraticCurveTo(-54, -160, -30, -176); ctx.fill();
+  ctx.fillStyle = "#3f6fa8"; ctx.beginPath(); ctx.moveTo(-40, -96); ctx.lineTo(40, -96);
+  ctx.lineTo(54, 60); ctx.lineTo(-54, 60); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(20,24,40,.28)"; ctx.beginPath(); ctx.moveTo(40, -96); ctx.lineTo(54, 60);
+  ctx.lineTo(20, 60); ctx.lineTo(22, -96); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#2b2140"; ctx.fillRect(-30, 60, 20, 70); ctx.fillRect(10, 60, 20, 70);
+  ctx.restore();
+  ctx.fillStyle = "#fff4e2"; ctx.font = "700 58px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 60, 96);
+  ctx.font = "500 24px system-ui, sans-serif"; ctx.fillStyle = "rgba(255,244,226,.82)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 62, 132);
+  ctx.font = "800 46px system-ui, sans-serif"; ctx.fillStyle = "#ffd6aa";
+  ctx.fillText(${JSON.stringify(metric)}, 1120, 96);
+  ctx.font = "500 18px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(note)}, 1122, 124);
+};`),
+};
+
+/** 蜡笔绘本：12fps 步进 + boiling 线条 + 蜡笔笔触。 */
+const crayonStorybook: StylePack = {
+  id: "crayon-storybook", name: "蜡笔绘本", tech: "canvas2d",
+  signals: ["12fps 步进", "boiling 抖动线", "蜡笔笔触", "纸纹"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+const paper = "#f8f2e2";
+window.renderAt = (seconds) => {
+  const stepped = Math.floor(seconds * 12) / 12;   // 12fps 步进
+  const boil = Math.floor(seconds * 12);           // 每步抖动一次
+  const p = Math.min(1, Math.max(0, stepped / 3));
+  ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 1400; i++) { ctx.fillStyle = "rgba(150,120,80,.05)"; ctx.fillRect((i * 71) % W, (i * 43) % H, 3, 2); }
+  const wobble = (i) => (rnd(i + boil * 7) - 0.5) * 5;
+  // 太阳：蜡笔圆环反复描
+  for (let r = 0; r < 5; r++) {
+    ctx.strokeStyle = "rgba(230,150,60," + (0.25 + r * 0.12) + ")"; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(980, 200, 86 + r * 2, 0, TAU); ctx.stroke();
+  }
+  // 草地：蜡笔短笔触
+  for (let i = 0; i < 420; i++) {
+    const x = rnd(i + 3) * W, y = 460 + rnd(i + 9) * 260;
+    ctx.strokeStyle = "rgba(90,140,80,.55)"; ctx.lineWidth = 3 + rnd(i + 5) * 2;
+    ctx.beginPath(); ctx.moveTo(x + wobble(i), y); ctx.lineTo(x + wobble(i + 1) + 6, y - 10 - rnd(i) * 12); ctx.stroke();
+  }
+  // 主角：歪扭轮廓的小人
+  ctx.strokeStyle = "#5a4030"; ctx.lineWidth = 7; ctx.lineCap = "round";
+  const bx = 360 + p * 60;
+  ctx.beginPath(); ctx.arc(bx, 330, 46 + wobble(2) * 0.4, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx, 376); ctx.lineTo(bx + wobble(3), 470); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx - 40, 410); ctx.lineTo(bx + 40, 404); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx, 470); ctx.lineTo(bx - 26, 520); ctx.moveTo(bx, 470); ctx.lineTo(bx + 28, 520); ctx.stroke();
+  ctx.fillStyle = "#5a4030"; ctx.font = "700 66px Kaiti SC, Georgia, serif";
+  ctx.fillText(${JSON.stringify(title)}, 80, 120);
+  ctx.font = "500 26px Kaiti SC, Georgia, serif"; ctx.fillStyle = "rgba(90,64,48,.8)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 82, 158);
+  ctx.font = "800 54px Kaiti SC, Georgia, serif"; ctx.fillStyle = "#c96a3a";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 82, 690);
+};`),
+};
+
+/** 透光皮影：染色皮革、镂空纹样、背光幕布、关节动作。 */
+const shadowPuppet: StylePack = {
+  id: "shadow-puppet", name: "透光皮影", tech: "canvas2d",
+  signals: ["背光幕布", "染色半透皮革", "镂空纹样", "关节铰接"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  const glow = ctx.createRadialGradient(W / 2, 360, 60, W / 2, 360, 620);
+  glow.addColorStop(0, "#f6e2b0"); glow.addColorStop(0.55, "#dcae6a"); glow.addColorStop(1, "#8a4f2a");
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.translate(600, 380); ctx.rotate(-0.06 + p * 0.12);
+  const leather = "rgba(120,36,26,.86)";
+  // 躯干 + 镂空纹
+  ctx.fillStyle = leather;
+  ctx.beginPath(); ctx.moveTo(-46, -150); ctx.lineTo(46, -150); ctx.lineTo(64, 60); ctx.lineTo(-64, 60); ctx.closePath(); ctx.fill();
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(0, -120 + i * 34, 7, 0, TAU); ctx.fill(); }
+  ctx.globalCompositeOperation = "source-over";
+  // 头 + 冠
+  ctx.beginPath(); ctx.arc(0, -186, 42, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-30, -214); ctx.lineTo(0, -256); ctx.lineTo(30, -214); ctx.closePath(); ctx.fill();
+  // 铰接双臂（肘部转动）
+  const arm = Math.sin(p * Math.PI * 2) * 0.5;
+  for (const side of [-1, 1]) {
+    ctx.save(); ctx.translate(side * 46, -130); ctx.rotate(side * arm);
+    ctx.fillRect(0, -8, side * 96, 16);
+    ctx.save(); ctx.translate(side * 96, 0); ctx.rotate(side * 0.5);
+    ctx.fillRect(0, -7, side * 84, 14); ctx.restore(); ctx.restore();
+  }
+  ctx.restore();
+  // 操纵杆
+  ctx.strokeStyle = "rgba(60,30,20,.55)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(600, 430); ctx.lineTo(600, 700); ctx.stroke();
+  ctx.fillStyle = "#3a1c14"; ctx.beginPath(); ctx.arc(600, 700, 10, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#2f140f"; ctx.font = "700 64px Kaiti SC, serif";
+  ctx.fillText(${JSON.stringify(title)}, 70, 110);
+  ctx.font = "500 26px Kaiti SC, serif";
+  ctx.fillText(${JSON.stringify(subtitle)}, 72, 150);
+  ctx.font = "800 50px Kaiti SC, serif";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 72, 680);
+};`),
+};
+
+/** 浮世绘：主版墨线、平涂套色、斜向构图、印章。 */
+const ukiyoE: StylePack = {
+  id: "ukiyo-e", name: "浮世绘", tech: "canvas2d",
+  signals: ["主版墨线", "分版平涂套色", "斜向构图", "朱印与题签"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const washi = "#f1e4c8", sumi = "#22201d", indigo = "#2c4a6b", vermilion = "#b23a2f", ochre = "#c99a4b";
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = washi; ctx.fillRect(0, 0, W, H);
+  // 大浪（斜向）
+  ctx.fillStyle = indigo;
+  ctx.beginPath(); ctx.moveTo(-40, 620);
+  for (let x = -40; x <= 900; x += 40) {
+    const u = (x + 40) / 940;
+    ctx.lineTo(x, 560 - Math.sin(u * Math.PI * 1.4) * 210 * (0.5 + p * 0.5));
+  }
+  ctx.lineTo(900, H + 40); ctx.lineTo(-40, H + 40); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = washi; ctx.lineWidth = 3;
+  for (let i = 0; i < 7; i++) {
+    ctx.beginPath();
+    for (let x = -40; x <= 880; x += 30) {
+      const u = (x + 40) / 920;
+      ctx.lineTo(x, 560 - Math.sin(u * Math.PI * 1.4) * (180 - i * 18) * (0.5 + p * 0.5) + i * 14);
+    }
+    ctx.stroke();
+  }
+  // 远山与日轮
+  ctx.fillStyle = "#7c8d6a";
+  ctx.beginPath(); ctx.moveTo(760, 520); ctx.lineTo(980, 300); ctx.lineTo(1200, 520); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = vermilion; ctx.beginPath(); ctx.arc(1050, 220, 62, 0, TAU); ctx.fill();
+  // 主版墨线框与题签
+  ctx.strokeStyle = sumi; ctx.lineWidth = 2; ctx.strokeRect(56, 56, W - 112, H - 112);
+  ctx.fillStyle = washi; ctx.fillRect(84, 84, 300, 108);
+  ctx.strokeStyle = sumi; ctx.strokeRect(84, 84, 300, 108);
+  ctx.fillStyle = sumi; ctx.font = "700 46px Songti SC, serif";
+  ctx.fillText(${JSON.stringify(title)}, 104, 140);
+  ctx.font = "500 22px Songti SC, serif";
+  ctx.fillText(${JSON.stringify(subtitle)}, 106, 176);
+  ctx.fillStyle = vermilion; ctx.fillRect(1120, 600, 78, 78);
+  ctx.fillStyle = washi; ctx.font = "700 30px Songti SC, serif"; ctx.textAlign = "center";
+  ctx.fillText("印", 1159, 652); ctx.textAlign = "left";
+  ctx.fillStyle = sumi; ctx.font = "600 28px Songti SC, serif";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 500, 680);
+};`),
+};
+
+/** 白板解说：按顺序画出的路径、箭头与标注，绘制顺序就是解释顺序。 */
+const whiteboard: StylePack = {
+  id: "whiteboard-explainer", name: "白板手绘解说", tech: "canvas2d",
+  signals: ["绘制顺序即解释顺序", "手绘箭头连接旧图", "标注逐条出现", "白板笔触"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const marker = "#1f2a36", accent = "#2f6df6", warm = "#d2542f";
+const drawPath = (pts, upto) => {
+  const total = pts.length - 1, shown = Math.max(2, Math.floor(pts.length * upto));
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < shown; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.stroke();
+  return pts[Math.min(pts.length - 1, shown - 1)];
+};
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#fbfbfb"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = marker; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  // 1) 先画方框（0–0.35）
+  const box = 0.35;
+  ctx.strokeRect(120, 260, 300, 180);
+  ctx.globalAlpha = p < box ? 1 : 1;
+  // 2) 再画第二条（0.3–0.65），用箭头连旧图
+  const second = Math.min(1, Math.max(0, (p - 0.3) / 0.35));
+  ctx.strokeStyle = accent;
+  ctx.strokeRect(720, 240, 300, 200 * Math.min(1, second + 0.2));
+  if (second > 0.2) {
+    ctx.beginPath(); ctx.moveTo(424, 350); ctx.lineTo(716, 340); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(716, 340); ctx.lineTo(700, 330); ctx.moveTo(716, 340); ctx.lineTo(700, 350); ctx.stroke();
+  }
+  // 3) 标注（0.55 起）
+  const third = Math.min(1, Math.max(0, (p - 0.55) / 0.45));
+  ctx.strokeStyle = warm;
+  const pts = []; for (let i = 0; i <= 60; i++) { const u = i / 60; pts.push([1020 + u * 180, 250 + Math.sin(u * Math.PI * 2) * 60]); }
+  const head = drawPath(pts, third);
+  if (third > 0.1) { ctx.fillStyle = warm; ctx.beginPath(); ctx.arc(head[0], head[1], 7, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = marker; ctx.font = "700 60px Kaiti SC, Georgia, serif";
+  ctx.fillText(${JSON.stringify(title)}, 118, 150);
+  ctx.font = "500 26px Kaiti SC, Georgia, serif"; ctx.fillStyle = "rgba(31,42,54,.72)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 120, 190);
+  ctx.fillStyle = accent; ctx.font = "800 44px Kaiti SC, Georgia, serif";
+  ctx.fillText(${JSON.stringify(metric)}, 122, 660);
+  ctx.fillStyle = "rgba(31,42,54,.6)"; ctx.font = "500 20px Kaiti SC, Georgia, serif";
+  ctx.fillText(${JSON.stringify(note)}, 210, 660);
+};`),
+};
+
+/** ASCII 终端（绿磷 CRT）：网格字符 + 扫描线 + 弧面暗角。 */
+const asciiCrt: StylePack = {
+  id: "ascii-crt", name: "ASCII 终端", tech: "canvas2d",
+  signals: ["绿磷字符网格", "扫描线", "弧面暗角", "光标"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const green = "#5dff9b", dim = "rgba(93,255,155,.45)";
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#03120a"; ctx.fillRect(0, 0, W, H);
+  ctx.font = "600 18px ui-monospace, monospace"; ctx.textBaseline = "top";
+  // 字符画面：标题用字符组成的大字块
+  const big = ${JSON.stringify(title)}.toUpperCase();
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 46; col++) {
+      const wave = Math.sin(col * 0.2 + p * 4 + row * 0.4) * 0.5 + 0.5;
+      if (wave < 0.55) continue;
+      ctx.fillStyle = wave > 0.8 ? green : dim;
+      ctx.fillText(wave > 0.8 ? "#" : "+", 60 + col * 18, 120 + row * 22);
+    }
+  }
+  ctx.fillStyle = green; ctx.font = "700 22px ui-monospace, monospace";
+  ctx.fillText("> " + big, 60, 60);
+  ctx.fillStyle = dim; ctx.font = "500 18px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(subtitle)}, 62, 340);
+  ctx.fillText(${JSON.stringify(metric)} + " :: " + ${JSON.stringify(note)}, 62, 380);
+  // 进度条字符
+  const cells = 40, filled = Math.round(cells * p);
+  ctx.fillStyle = dim;
+  ctx.fillText("[" + "#".repeat(filled) + ".".repeat(cells - filled) + "]", 62, 430);
+  // 光标
+  if (Math.floor(t * 2) % 2 === 0) { ctx.fillStyle = green; ctx.fillRect(64 + 27 * 18, 470, 12, 20); }
+  // 扫描线与暗角
+  ctx.fillStyle = "rgba(0,0,0,.22)";
+  for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+  const vig = ctx.createRadialGradient(W / 2, H / 2, 240, W / 2, H / 2, 760);
+  vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(0,0,0,.72)");
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+};`),
+};
+
+/** 倒计时：数字倒数，节奏逐步收紧。 */
+const countdown: StylePack = {
+  id: "countdown", name: "倒计时", tech: "canvas2d",
+  signals: ["数字逐秒倒数", "节奏收紧", "脉冲光圈", "进度刻度"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+window.renderAt = (t) => {
+  const total = 5;
+  const clamped = Math.min(total, Math.max(0, t));
+  const value = Math.max(1, Math.ceil(total - clamped));
+  const phase = (clamped % 1);
+  const urgency = 1 - value / total;
+  ctx.fillStyle = "#0c0c0f"; ctx.fillRect(0, 0, W, H);
+  const pulse = 1 + Math.sin(phase * Math.PI) * (0.06 + urgency * 0.12);
+  ctx.save(); ctx.translate(W / 2, 340); ctx.scale(pulse, pulse);
+  ctx.strokeStyle = "rgba(230,60,50," + (0.5 + urgency * 0.5) + ")";
+  ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.arc(0, 0, 190, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - clamped / total)); ctx.stroke();
+  ctx.font = "900 260px system-ui, sans-serif"; ctx.textAlign = "center";
+  ctx.fillStyle = value <= 2 ? "#ff4b3e" : "#f4f2ee";
+  ctx.fillText(String(value), 0, 92);
+  ctx.restore(); ctx.textAlign = "left";
+  ctx.fillStyle = "#f4f2ee"; ctx.font = "700 44px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 66, 84);
+  ctx.fillStyle = "rgba(244,242,238,.6)"; ctx.font = "500 20px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(subtitle)} + " · " + ${JSON.stringify(note)}, 68, 118);
+  for (let i = 0; i < total; i++) {
+    ctx.fillStyle = i < Math.floor(clamped) ? "#ff4b3e" : "rgba(244,242,238,.22)";
+    ctx.fillRect(66 + i * 64, 660, 52, 8);
+  }
+  ctx.fillStyle = "rgba(244,242,238,.6)"; ctx.font = "600 22px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(metric)}, 66 + total * 64 + 20, 670);
+};`),
+};
+
+/** 新闻字幕：规范字幕条、标题卡、台标。 */
+const captionNews: StylePack = {
+  id: "caption-news", name: "新闻字幕", tech: "canvas2d",
+  signals: ["规范字幕条", "标题卡", "台标", "滚动条"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const navy = "#0d2a4a", red = "#c8102e", white = "#f7f9fc";
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  // 新闻画面底：抽象演播室
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, "#12385c"); grad.addColorStop(1, "#061a2e");
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 26; i++) { ctx.fillStyle = "rgba(120,180,230,.10)"; ctx.fillRect(80 + i * 46, 120 + (i % 5) * 42, 2, 260); }
+  // 主标题卡
+  ctx.fillStyle = navy; ctx.fillRect(80, 250, 760 * Math.min(1, p * 1.6), 150);
+  ctx.fillStyle = red; ctx.fillRect(80, 250, 12, 150);
+  ctx.fillStyle = white; ctx.font = "800 62px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 116, 320);
+  ctx.font = "500 26px system-ui, sans-serif"; ctx.fillStyle = "rgba(247,249,252,.86)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 118, 362);
+  // 数据角标
+  ctx.fillStyle = red; ctx.fillRect(1080, 250, 120, 74);
+  ctx.fillStyle = white; ctx.font = "800 40px system-ui, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(${JSON.stringify(metric)}, 1140, 302); ctx.textAlign = "left";
+  // 底部字幕条（滑入）
+  const barIn = Math.min(1, Math.max(0, (p - 0.35) / 0.4));
+  ctx.fillStyle = "rgba(6,16,28,.92)";
+  ctx.fillRect(0, 600 + (1 - barIn) * 120, W, 70);
+  ctx.fillStyle = red; ctx.fillRect(40, 616 + (1 - barIn) * 120, 8, 36);
+  ctx.fillStyle = white; ctx.font = "600 30px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(note)}, 64, 642 + (1 - barIn) * 120);
+  // 滚动条
+  ctx.fillStyle = "rgba(200,16,46,.9)"; ctx.fillRect(0, 676, W, 6);
+  for (let i = 0; i < 30; i++) {
+    const x = ((i * 90 + p * 900) % (W + 200)) - 100;
+    ctx.fillStyle = "rgba(247,249,252,.5)"; ctx.fillRect(x, 688, 46, 6);
+  }
+  // 台标
+  ctx.fillStyle = "rgba(247,249,252,.9)"; ctx.font = "800 26px system-ui, sans-serif";
+  ctx.fillText("LUMO", 40, 60);
+  ctx.fillStyle = red; ctx.fillRect(40, 70, 96, 4);
+};`),
+};
+
+/** 数据可视化：折线增长、目标线、趋势标注。 */
+const dataviz: StylePack = {
+  id: "dataviz", name: "数据可视化", tech: "canvas2d",
+  signals: ["折线随进度增长", "目标参考线", "趋势标注", "等宽刻度"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const ink = "#0f172a", grid = "rgba(15,23,42,.10)", accent = "#2563eb", good = "#16a34a";
+const series = [12, 18, 15, 26, 34, 31, 44, 58, 62, 78];
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+  const x0 = 120, y0 = 600, x1 = 1180, y1 = 180;
+  ctx.strokeStyle = grid; ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) { const y = y0 - ((y0 - y1) * i) / 5; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
+  ctx.strokeStyle = ink; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x0, y1 - 20); ctx.lineTo(x0, y0); ctx.lineTo(x1 + 20, y0); ctx.stroke();
+  ctx.strokeStyle = "rgba(22,163,74,.6)"; ctx.setLineDash([8, 8]);
+  ctx.beginPath(); ctx.moveTo(x0, 300); ctx.lineTo(x1, 300); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = good; ctx.font = "600 18px ui-monospace, monospace";
+  ctx.fillText("目标 60", x1 - 90, 288);
+  const shown = Math.max(2, Math.floor(series.length * p));
+  ctx.strokeStyle = accent; ctx.lineWidth = 4; ctx.beginPath();
+  for (let i = 0; i < shown; i++) {
+    const x = x0 + ((x1 - x0) * i) / (series.length - 1);
+    const y = y0 - ((y0 - y1) * series[i]) / 100;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+  for (let i = 0; i < shown; i++) {
+    const x = x0 + ((x1 - x0) * i) / (series.length - 1);
+    const y = y0 - ((y0 - y1) * series[i]) / 100;
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill();
+    ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke();
+  }
+  ctx.fillStyle = ink; ctx.font = "800 52px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 120, 110);
+  ctx.font = "500 22px system-ui, sans-serif"; ctx.fillStyle = "rgba(15,23,42,.6)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 122, 142);
+  ctx.fillStyle = accent; ctx.font = "800 64px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(metric)}, 1020, 110);
+  ctx.fillStyle = "rgba(15,23,42,.55)"; ctx.font = "500 18px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(note)}, 1022, 138);
+};`),
+};
+
+/** 简报板：软木、图钉、便签、红绳连线。 */
+const briefingBoard: StylePack = {
+  id: "briefing-board", name: "简报板", tech: "canvas2d",
+  signals: ["软木底板", "图钉固定便签", "红绳连线", "手写标注"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+const cards = [[210, 250, -0.06], [560, 320, 0.05], [880, 230, -0.03]];
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#a9784a"; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd(i) * W, y = rnd(i + 7) * H;
+    ctx.fillStyle = "rgba(90,58,32," + (0.05 + rnd(i + 3) * 0.12) + ")";
+    ctx.fillRect(x, y, 2 + rnd(i + 5) * 4, 2);
+  }
+  // 便签
+  cards.forEach(([x, y, rot], i) => {
+    const appear = Math.min(1, Math.max(0, p * 3 - i));
+    if (appear <= 0) return;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = appear;
+    ctx.fillStyle = "#fdf3c9"; ctx.fillRect(0, 0, 190, 150);
+    ctx.fillStyle = "rgba(0,0,0,.08)"; ctx.fillRect(6, 6, 190, 150);
+    ctx.fillStyle = "#fdf3c9"; ctx.fillRect(0, 0, 190, 150);
+    ctx.fillStyle = "#3a2f22"; ctx.font = "600 19px Kaiti SC, serif";
+    ctx.fillText(["脚本", "分镜", "成片"][i], 18, 40);
+    ctx.font = "500 15px Kaiti SC, serif"; ctx.fillStyle = "rgba(58,47,34,.65)";
+    ctx.fillText("Lumo 工作流", 18, 70);
+    // 图钉
+    ctx.fillStyle = "#c8402f"; ctx.beginPath(); ctx.arc(95, 10, 9, 0, TAU); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.arc(92, 7, 3, 0, TAU); ctx.fill();
+    ctx.restore();
+  });
+  // 红绳：按进度依次连接
+  const link = Math.min(1, Math.max(0, (p - 0.45) / 0.55));
+  ctx.strokeStyle = "rgba(190,40,30,.85)"; ctx.lineWidth = 4;
+  const nodes = [[305, 260], [655, 330], [975, 240]];
+  ctx.beginPath(); ctx.moveTo(nodes[0][0], nodes[0][1]);
+  const seg = link * (nodes.length - 1);
+  for (let i = 1; i < nodes.length; i++) {
+    const u = Math.min(1, Math.max(0, seg - (i - 1)));
+    ctx.lineTo(nodes[i - 1][0] + (nodes[i][0] - nodes[i - 1][0]) * u, nodes[i - 1][1] + (nodes[i][1] - nodes[i - 1][1]) * u + Math.sin(u * Math.PI) * 18);
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#2f2318"; ctx.font = "800 58px Kaiti SC, serif";
+  ctx.fillText(${JSON.stringify(title)}, 60, 90);
+  ctx.font = "500 26px Kaiti SC, serif"; ctx.fillStyle = "rgba(47,35,24,.75)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 62, 128);
+  ctx.fillStyle = "#7a2418"; ctx.font = "800 46px Kaiti SC, serif";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 62, 676);
+};`),
+};
+
 export const stylePacks: StylePack[] = [blueprint, comicPop, dataMotion, editorialCollage, flatVector,
   guochao, kineticBrutalist, minimalUi, paperCut, oneLine,
-  artDeco, conceptMorph, copperplate, illuminated, painterly, particleField, pixelGame, rubberHose, stainedGlass, terminalAscii];
+  artDeco, conceptMorph, copperplate, illuminated, painterly, particleField, pixelGame, rubberHose, stainedGlass, terminalAscii,
+  celAnime, crayonStorybook, shadowPuppet, ukiyoE, whiteboard, asciiCrt, countdown, captionNews, dataviz, briefingBoard];
 
 export const stylePackIds = stylePacks.map(pack => pack.id);
 
