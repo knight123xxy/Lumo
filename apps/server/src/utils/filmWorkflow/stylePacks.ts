@@ -144,7 +144,7 @@ const dataMotion: StylePack = {
   signals: ["自写比例尺", "条形按进度增长", "大数字计数", "基线网格与标注"],
   render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
 const bg = "#0e1420", ink = "#f2f6ff", accent = "#3ddc97", dim = "rgba(242,246,255,.42)";
-const data = [["绕行", 0.78], ["穿行", 1.0], ["节省", 0.55]];
+const data = [["脚本", 0.78], ["分镜", 1.0], ["成片", 0.55]];
 window.renderAt = (t) => {
   const p = Math.min(1, Math.max(0, t / 3));
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
@@ -165,7 +165,8 @@ window.renderAt = (t) => {
     ctx.fillStyle = accent; ctx.font = "700 26px ui-monospace, monospace";
     ctx.fillText(Math.round(shown * 100) + "%", 316 + w, y + 32);
   });
-  const counted = Math.round(1869 * p);
+  const target = Number(String(${JSON.stringify(metric)}).replace(/[^0-9.]/g, "")) || 10;
+  const counted = Math.round(target * p);
   ctx.fillStyle = ink; ctx.font = "900 120px ui-monospace, monospace";
   ctx.fillText(String(counted), 120, 660);
   ctx.fillStyle = dim; ctx.font = "600 24px system-ui, sans-serif";
@@ -465,8 +466,8 @@ export function findStylePack(id: string) {
 
 /** 同题材对比用：所有画风共用一份文案，只换实现。 */
 export const styleSampleCopy: StylePackCopy = {
-  title: "苏伊士运河",
-  subtitle: "从绕行到穿行",
-  metric: "1869",
-  note: "首次通航年份",
+  title: "Lumo",
+  subtitle: "让一个想法变成一支片",
+  metric: "10",
+  note: "首批可渲染画风",
 };
