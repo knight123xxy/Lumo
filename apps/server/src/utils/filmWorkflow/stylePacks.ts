@@ -1266,10 +1266,425 @@ window.renderAt = (t) => {
 };`),
 };
 
+
+/** 瑞士编辑：可见网格、唯一信号色、极端尺寸对比、硬切。 */
+const swissEditorial: StylePack = {
+  id: "swiss-editorial", name: "瑞士编辑", tech: "canvas2d",
+  signals: ["模块网格与栏号", "唯一信号色块", "极端尺寸对比", "左对齐文字栏"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const ink = "#111418", red = "#e0552f", paper = "#f4f1ea";
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+  // 网格：细线 + 栏号
+  ctx.strokeStyle = "rgba(17,20,24,.16)"; ctx.lineWidth = 1;
+  for (let x = 80; x <= 1200; x += 80) { ctx.beginPath(); ctx.moveTo(x, 60); ctx.lineTo(x, 640); ctx.stroke(); }
+  for (let y = 60; y <= 640; y += 80) { ctx.beginPath(); ctx.moveTo(80, y); ctx.lineTo(1200, y); ctx.stroke(); }
+  ctx.fillStyle = "rgba(17,20,24,.45)"; ctx.font = "500 14px ui-monospace, monospace";
+  for (let i = 1; i <= 4; i++) ctx.fillText("0" + i, 60, 70 + i * 160);
+  // 唯一信号色块：随进度扩张
+  ctx.fillStyle = red; ctx.fillRect(880, 120, 240 * Math.min(1, p * 1.5), 240);
+  // 极端尺寸对比：巨字 + 小号技术注释
+  ctx.fillStyle = ink; ctx.font = "800 150px Helvetica, system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 78, 300);
+  ctx.font = "500 15px Helvetica, system-ui, sans-serif";
+  ctx.fillText("VISUAL SYSTEM / 2026", 82, 340);
+  ctx.font = "600 40px Helvetica, system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(subtitle)}, 80, 470);
+  ctx.font = "700 96px Helvetica, system-ui, sans-serif"; ctx.fillStyle = red;
+  ctx.fillText(${JSON.stringify(metric)}, 80, 600);
+  ctx.fillStyle = ink; ctx.font = "500 16px Helvetica, system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(note)}, 240, 600);
+  // 硬切条：每 1/4 拍换一条
+  const beat = Math.floor(t * 4) % 4;
+  if (beat === 2) { ctx.fillStyle = ink; ctx.fillRect(0, 620, W, 6); }
+};`),
+};
+
+/** 生成几何：少量元素 × 一条规则 × 相位错开。 */
+const generativeGeometry: StylePack = {
+  id: "generative-geometry", name: "生成几何", tech: "canvas2d",
+  signals: ["周期函数驱动", "相位错开的重复单元", "规则可一句话说清", "无随机散布"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const ink = "#0f1720", accent = "#f5c451", bg = "#101820";
+const DUR = 4;
+window.renderAt = (t) => {
+  const theta = (TAU * t) / DUR;
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const cols = 12, rows = 6, cw = W / cols, ch = H / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const phase = (c + r) * (TAU / 8);
+      const scale = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(theta + phase));
+      const cx = c * cw + cw / 2, cy = r * ch + ch / 2;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(theta * 0.5 + phase * 0.25);
+      ctx.fillStyle = (c + r) % 3 === 0 ? accent : "rgba(245,196,81,.28)";
+      const size = Math.min(cw, ch) * 0.52 * scale;
+      ctx.fillRect(-size / 2, -size / 2, size, size);
+      ctx.restore();
+    }
+  }
+  ctx.fillStyle = "#f4f7fa"; ctx.font = "700 56px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 64, 96);
+  ctx.fillStyle = "rgba(244,247,250,.7)"; ctx.font = "500 20px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(subtitle)}, 66, 130);
+  ctx.fillStyle = accent; ctx.font = "700 30px ui-monospace, monospace";
+  ctx.fillText("θ = 2πt/" + DUR, 64, 682);
+  ctx.fillStyle = "rgba(244,247,250,.55)"; ctx.font = "500 18px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(metric)} + " / " + ${JSON.stringify(note)}, 320, 682);
+};`),
+};
+
+/** 等距信息图：固定 30° 等距投影，三面三明度。 */
+const isometricInfo: StylePack = {
+  id: "isometric-infographic", name: "等距信息图", tech: "canvas2d",
+  signals: ["固定 30° 等距投影", "几何体三面三明度", "搭建与点亮", "无透视变形"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+// 避免用浏览器只读全局名（top/left/right）做局���量，否则整段脚本会被判为重复声明而不执行。
+const ink = "#20303a", topFace = "#8fd0c8", leftFace = "#5aa9a0", rightFace = "#3f8078", accent = "#f2b544";
+const iso = (x, y, z) => [ (x - y) * Math.cos(Math.PI / 6), (x + y) * Math.sin(Math.PI / 6) - z ];
+const box = (x, y, z, w, d, h, grow) => {
+  const s = 42;
+  const hh = h * grow;
+  const pts = [[0,0,0],[w,0,0],[w,d,0],[0,d,0]].map(([a,b,c]) => iso((x+a), (y+b), z + c).map(v => v * s));
+  const topPts = [[0,0,0],[w,0,0],[w,d,0],[0,d,0]].map(([a,b,c]) => iso((x+a), (y+b), z + hh).map(v => v * s));
+  const poly = (arr, color) => { ctx.fillStyle = color; ctx.beginPath(); arr.forEach(([px,py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.closePath(); ctx.fill(); };
+  poly(topPts, topFace);
+  poly([pts[1], pts[2], topPts[2], topPts[1]], rightFace);
+  poly([pts[0], pts[1], topPts[1], topPts[0]], leftFace);
+  return [topPts[0][0] + 400, topPts[0][1] + 300];
+};
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#eef4f2"; ctx.fillRect(0, 0, W, H);
+  const grow = Math.min(1, p * 1.4);
+  box(0, 0, 0, 2, 2, 1.2, grow); box(2, 0, 0, 2, 2, 2.4, Math.max(0, p - 0.3) / 0.7);
+  box(0, 2, 0, 2, 2, 0.8, Math.max(0, p - 0.55) / 0.45);
+  // 流动：一条沿等距轴的路径
+  if (p > 0.4) {
+    ctx.strokeStyle = accent; ctx.lineWidth = 4;
+    ctx.beginPath();
+    const a = iso(0, 1, 3).map(v => v * 42), b = iso(4, 1, 3).map(v => v * 42);
+    ctx.moveTo(a[0] + 400, a[1] + 300);
+    ctx.lineTo(a[0] + 400 + (b[0] - a[0]) * Math.min(1, (p - 0.4) / 0.6), a[1] + 300);
+    ctx.stroke();
+  }
+  ctx.fillStyle = ink; ctx.font = "700 54px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 64, 92);
+  ctx.font = "500 22px system-ui, sans-serif"; ctx.fillStyle = "rgba(32,48,58,.65)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 66, 126);
+  ctx.fillStyle = ink; ctx.font = "800 44px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(metric)}, 1030, 96);
+  ctx.font = "500 18px system-ui, sans-serif"; ctx.fillStyle = "rgba(32,48,58,.6)";
+  ctx.fillText(${JSON.stringify(note)}, 1032, 126);
+};`),
+};
+
+/** 电影片头：宽画幅、慢节奏、衬线大字、胶片颗粒。 */
+const cinematicTitle: StylePack = {
+  id: "cinematic-title", name: "电影片头", tech: "canvas2d",
+  signals: ["宽画幅黑边", "慢而有重量的节奏", "衬线大字留白", "胶片颗粒"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  // 画面：低对比暖调风景
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#1b1a17"); sky.addColorStop(0.55, "#3b3226"); sky.addColorStop(1, "#0f0e0c");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  const move = 1 + p * 0.06;
+  ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(move, move); ctx.translate(-W / 2, -H / 2);
+  ctx.fillStyle = "rgba(20,18,15,.9)";
+  ctx.beginPath(); ctx.moveTo(0, 560);
+  for (let x = 0; x <= W; x += 60) ctx.lineTo(x, 540 - Math.sin(x / 220) * 70);
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(214,180,120," + (0.10 + p * 0.20) + ")";
+  ctx.beginPath(); ctx.arc(880, 300, 120, 0, TAU); ctx.fill();
+  ctx.restore();
+  // 字卡：逐字揭示，慢
+  const chars = ${JSON.stringify(title)}.split("");
+  const shown = Math.ceil(chars.length * Math.min(1, p * 1.35));
+  ctx.fillStyle = "#f2e8d5"; ctx.font = "600 96px Didot, Georgia, serif"; ctx.textAlign = "center";
+  ctx.fillText(chars.slice(0, shown).join(""), W / 2, 380);
+  ctx.textAlign = "left";
+  if (p > 0.45) {
+    ctx.globalAlpha = Math.min(1, (p - 0.45) / 0.25);
+    ctx.fillStyle = "rgba(242,232,213,.72)"; ctx.font = "400 26px Georgia, serif"; ctx.textAlign = "center";
+    ctx.fillText(${JSON.stringify(subtitle)}, W / 2, 430);
+    ctx.textAlign = "left"; ctx.globalAlpha = 1;
+  }
+  // 宽画幅黑边
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, 70); ctx.fillRect(0, H - 70, W, 70);
+  ctx.fillStyle = "rgba(242,232,213,.5)"; ctx.font = "500 16px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, 40, H - 34);
+  // 颗粒
+  for (let i = 0; i < 2200; i++) {
+    ctx.fillStyle = "rgba(255,244,220," + (0.02 + rnd(i + Math.floor(t * 30)) * 0.05) + ")";
+    ctx.fillRect(rnd(i + 1) * W, rnd(i + 500) * H, 2, 2);
+  }
+};`),
+};
+
+/** 深色主题演讲：近黑底 + 一个缓慢移动的柔光源 + 一屏一件事。 */
+const darkKeynote: StylePack = {
+  id: "dark-keynote", name: "深色主题演讲", tech: "canvas2d",
+  signals: ["近黑但有层次", "有方向的柔光源", "一屏一件事", "静→揭示→静"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#0b0d10"; ctx.fillRect(0, 0, W, H);
+  // 一个缓慢移动的柔光源（有来源方向）
+  const lx = 300 + p * 320, ly = 220 + Math.sin(p * Math.PI) * 120;
+  const glow = ctx.createRadialGradient(lx, ly, 20, lx, ly, 620);
+  glow.addColorStop(0, "rgba(90,130,200,.30)"); glow.addColorStop(0.45, "rgba(60,90,150,.12)"); glow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  // 揭示节奏：0–0.45 静，0.45–0.75 揭示，0.75+ 静
+  const reveal = Math.min(1, Math.max(0, (p - 0.45) / 0.3));
+  ctx.globalAlpha = reveal;
+  ctx.fillStyle = "#f5f7fa"; ctx.font = "700 96px system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 120, 360);
+  ctx.font = "400 30px system-ui, sans-serif"; ctx.fillStyle = "rgba(245,247,250,.62)";
+  ctx.fillText(${JSON.stringify(subtitle)}, 124, 412);
+  ctx.globalAlpha = 1;
+  // 大数字（唯一强调色）
+  ctx.globalAlpha = Math.max(0, reveal);
+  ctx.fillStyle = "#5a9bff"; ctx.font = "800 120px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(metric)}, 940, 560);
+  ctx.fillStyle = "rgba(245,247,250,.55)"; ctx.font = "500 20px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(note)}, 944, 596);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "rgba(245,247,250,.22)"; ctx.font = "500 15px ui-monospace, monospace";
+  ctx.fillText("01 / ONE THING PER SCREEN", 120, 660);
+};`),
+};
+
+/** 孔版印刷：两三个专色叠印、色版错位、半调网点。 */
+const risograph: StylePack = {
+  id: "risograph-print", name: "孔版印刷", tech: "canvas2d",
+  signals: ["双专色叠印", "色版错位", "半调网点", "油墨颗粒"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const paper = "#f4ecdc", pink = "#ef5a6f", teal = "#1f8a8a";
+const halftone = (() => {
+  const c = document.createElement("canvas"); c.width = 8; c.height = 8;
+  const x = c.getContext("2d"); x.fillStyle = "rgba(0,0,0,.85)";
+  x.beginPath(); x.arc(4, 4, 1.6, 0, Math.PI * 2); x.fill();
+  return ctx.createPattern(c, "repeat");
+})();
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+  const off = 5 + p * 3;                       // 色版错位
+  // 粉色版：大色块
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = pink;
+  ctx.beginPath(); ctx.arc(420 + off, 380 - off, 190 * Math.min(1, p * 1.5), 0, TAU); ctx.fill();
+  ctx.restore();
+  // 青色版：条纹 + 半调
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = teal;
+  for (let i = 0; i < 14; i++) ctx.fillRect(560 - off, 160 + i * 34 + off, 520, 12);
+  ctx.fillStyle = halftone; ctx.fillRect(560, 160, 520, 480);
+  ctx.restore();
+  // 叠印混色区
+  ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = pink;
+  ctx.fillRect(240 + off, 520 - off, 380, 90); ctx.restore();
+  ctx.fillStyle = "#1c1a18"; ctx.font = "800 72px Helvetica, system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 70, 110);
+  ctx.font = "600 24px Helvetica, system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(subtitle)}, 72, 148);
+  ctx.fillStyle = teal; ctx.font = "800 54px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(metric)}, 72, 676);
+  ctx.fillStyle = "#1c1a18"; ctx.font = "500 18px Helvetica, system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(note)}, 200, 676);
+  // 油墨颗粒
+  for (let i = 0; i < 1800; i++) {
+    ctx.fillStyle = "rgba(28,26,24,.05)"; ctx.fillRect((i * 71) % W, (i * 37) % H, 2, 2);
+  }
+};`),
+};
+
+/** 半调档案：网点印刷的旧档案照片观感。 */
+const halftoneDossier: StylePack = {
+  id: "halftone-dossier", name: "半调档案", tech: "canvas2d",
+  signals: ["粗网点", "档案纸与标签", "单色印相", "盖章"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const paper = "#e9e2d0", ink = "#22201c";
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+  // 照片区：用点阵表现明暗（左暗右亮）
+  const x0 = 90, y0 = 150, w = 620, h = 420, cell = 9;
+  for (let y = 0; y < h; y += cell) {
+    for (let x = 0; x < w; x += cell) {
+      const u = x / w, v = y / h;
+      const light = 0.18 + u * 0.62 + Math.sin(v * 6 + p * 3) * 0.12;
+      const r = Math.max(0, Math.min(cell * 0.48, cell * (1 - light) * 0.55));
+      if (r < 0.4) continue;
+      ctx.fillStyle = "rgba(34,32,28,.82)";
+      ctx.beginPath(); ctx.arc(x0 + x + cell / 2, y0 + y + cell / 2, r, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, w, h);
+  // 档案标签
+  ctx.fillStyle = "#f6f1e4"; ctx.fillRect(760, 150, 430, 150);
+  ctx.strokeStyle = ink; ctx.strokeRect(760, 150, 430, 150);
+  ctx.fillStyle = ink; ctx.font = "700 34px ui-monospace, monospace";
+  ctx.fillText("DOSSIER", 782, 196);
+  ctx.font = "500 20px ui-monospace, monospace";
+  ctx.fillText("CASE " + ${JSON.stringify(metric)}, 782, 232);
+  ctx.fillText(${JSON.stringify(note)}, 782, 262);
+  // 盖章
+  ctx.save(); ctx.translate(980, 470); ctx.rotate(-0.18); ctx.globalAlpha = 0.45 + p * 0.4;
+  ctx.strokeStyle = "#a8322a"; ctx.lineWidth = 6; ctx.strokeRect(-110, -34, 220, 68);
+  ctx.fillStyle = "#a8322a"; ctx.font = "800 30px ui-monospace, monospace"; ctx.textAlign = "center";
+  ctx.fillText("CLASSIFIED", 0, 12); ctx.restore(); ctx.textAlign = "left";
+  ctx.fillStyle = ink; ctx.font = "800 58px Georgia, serif";
+  ctx.fillText(${JSON.stringify(title)}, 90, 110);
+  ctx.font = "500 20px Georgia, serif";
+  ctx.fillText(${JSON.stringify(subtitle)}, 92, 140);
+  ctx.font = "500 20px Georgia, serif";
+  ctx.fillText(${JSON.stringify(metric)} + " — " + ${JSON.stringify(note)}, 90, 620);
+};`),
+};
+
+/** CRT/VHS：内容先画好，再叠模拟信号层（弧面、扫描线、色差、跟踪条）。 */
+const crtVhs: StylePack = {
+  id: "crt-vhs", name: "CRT/VHS", tech: "canvas2d",
+  signals: ["弧面与扫描线", "RGB 色差", "跟踪条与信号抖动", "亮部光晕"],
+  render: ({ title, subtitle, metric, note }) => shell("canvas2d", 1280, 720,
+    `<canvas id="stage" width="1280" height="720"></canvas>`,
+    `#stage { display: block; width: 100%; height: 100%; }`,
+    `const canvas = document.getElementById("stage"); const ctx = canvas.getContext("2d");
+const W = 1280, H = 720, TAU = Math.PI * 2;
+const content = document.createElement("canvas"); content.width = W; content.height = H;
+const c = content.getContext("2d");
+const scene = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  c.fillStyle = "#0d2438"; c.fillRect(0, 0, W, H);
+  c.fillStyle = "#1d4e63"; c.fillRect(0, 420, W, 300);
+  c.fillStyle = "#f2c14e"; c.beginPath(); c.arc(420 + p * 120, 300, 96, 0, TAU); c.fill();
+  c.fillStyle = "#f6f3ea"; c.font = "800 84px system-ui, sans-serif";
+  c.fillText(${JSON.stringify(title)}, 90, 150);
+  c.font = "500 28px system-ui, sans-serif"; c.fillStyle = "rgba(246,243,234,.8)";
+  c.fillText(${JSON.stringify(subtitle)}, 92, 196);
+  c.font = "800 54px ui-monospace, monospace"; c.fillStyle = "#7fd0e0";
+  c.fillText(${JSON.stringify(metric)} + "  " + ${JSON.stringify(note)}, 92, 650);
+};
+window.renderAt = (t) => {
+  scene(t);
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#05070a"; ctx.fillRect(0, 0, W, H);
+  // 色差：红蓝错位
+  const shift = 2 + Math.sin(t * 9) * 1.5;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.55;
+  ctx.drawImage(content, -shift, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  ctx.drawImage(content, 0, 0);
+  // 扫描线与荧光点
+  ctx.fillStyle = "rgba(0,0,0,.28)";
+  for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+  ctx.fillStyle = "rgba(120,255,180,.05)";
+  for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) ctx.fillRect(x, y, 1, 1);
+  // 跟踪条
+  const barY = ((t * 220) % (H + 200)) - 100;
+  ctx.fillStyle = "rgba(255,255,255,.10)"; ctx.fillRect(0, barY, W, 14);
+  ctx.fillStyle = "rgba(0,0,0,.20)"; ctx.fillRect(0, barY + 14, W, 4);
+  // 弧面暗角
+  const vig = ctx.createRadialGradient(W / 2, H / 2, 260, W / 2, H / 2, 780);
+  vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(0,0,0,.78)");
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+  // 信号抖动
+  if (Math.floor(t * 12) % 17 === 0) { ctx.fillStyle = "rgba(255,255,255,.06)"; ctx.fillRect(0, (t * 300) % H, W, 6); }
+};`),
+};
+
+/** 丝网海报：分色色块、错位、油墨质感。 */
+const silkscreenPoster: StylePack = {
+  id: "silkscreen-poster", name: "丝网海报", tech: "canvas2d",
+  signals: ["分色色块", "套色错位", "油墨不匀", "粗字标题"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const paper = "#f2ead6", red = "#d8402f", blue = "#1f4e8c", yellow = "#f0b93f";
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+  const mis = 6 + Math.sin(p * Math.PI) * 4;
+  // 红版：大圆
+  ctx.fillStyle = red; ctx.beginPath(); ctx.arc(760 + mis, 360 - mis, 230, 0, TAU); ctx.fill();
+  // 蓝版：斜条
+  ctx.save(); ctx.translate(-mis, mis); ctx.fillStyle = blue;
+  for (let i = 0; i < 9; i++) { ctx.save(); ctx.translate(120 + i * 120, 120); ctx.rotate(-0.5); ctx.fillRect(0, 0, 46, 520); ctx.restore(); }
+  ctx.restore();
+  // 黄版：标题块
+  ctx.save(); ctx.translate(mis * 0.5, -mis * 0.5); ctx.fillStyle = yellow;
+  ctx.fillRect(70, 90, 560, 150); ctx.restore();
+  // 油墨不匀：随机小孔
+  for (let i = 0; i < 2200; i++) {
+    const x = (i * 131) % W, y = (i * 79) % H;
+    ctx.fillStyle = "rgba(242,234,214," + (0.10 + (i % 5) * 0.03) + ")";
+    ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.fillStyle = "#17150f"; ctx.font = "900 96px Helvetica, system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(title)}, 84, 200);
+  ctx.font = "700 30px Helvetica, system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(subtitle)}, 88, 300);
+  ctx.font = "800 76px ui-monospace, monospace"; ctx.fillStyle = "#17150f";
+  ctx.fillText(${JSON.stringify(metric)}, 88, 620);
+  ctx.font = "500 20px Helvetica, system-ui, sans-serif";
+  ctx.fillText(${JSON.stringify(note)}, 300, 620);
+};`),
+};
+
+
+/** 默片：黑白、圆角遮幅、字卡、划像转场。 */
+const silentFilm: StylePack = {
+  id: "silent-film", name: "默片", tech: "canvas2d",
+  signals: ["黑白高对比", "圆角遮幅", "字卡", "划像转场"],
+  render: ({ title, subtitle, metric, note }) => canvasPaint(1280, 720, `
+const rnd = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+window.renderAt = (t) => {
+  const p = Math.min(1, Math.max(0, t / 3));
+  ctx.fillStyle = "#0a0a0a"; ctx.fillRect(0, 0, W, H);
+  // 圆角遮幅
+  ctx.save(); ctx.beginPath();
+  const r = 90, x = 60, y = 60, w = W - 120, h = H - 120;
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.clip();
+  // 画面：高对比舞台
+  ctx.fillStyle = "#d8d4cc"; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = "#151515";
+  ctx.beginPath(); ctx.moveTo(x, y + h * 0.72);
+  for (let i = 0; i <= 20; i++) { const u = i / 20; ctx.lineTo(x + w * u, y + h * (0.72 - Math.sin(u * Math.PI) * 0.02)); }
+  ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill();
+  const cx = x + w * (0.28 + p * 0.18);
+  ctx.beginPath(); ctx.arc(cx, y + h * 0.5, 52, 0, TAU); ctx.fill();
+  ctx.fillRect(cx - 34, y + h * 0.5 + 44, 68, 150);
+  // 划像转场
+  const wipe = Math.min(1, Math.max(0, (p - 0.55) / 0.3));
+  if (wipe > 0) { ctx.fillStyle = "#0a0a0a"; ctx.fillRect(x, y, w * wipe, h); }
+  ctx.restore();
+  // 字卡
+  ctx.fillStyle = "#e8e2d6"; ctx.font = "700 76px Georgia, serif"; ctx.textAlign = "center";
+  ctx.fillText(${JSON.stringify(title)}, W / 2, 250);
+  ctx.font = "500 26px Georgia, serif";
+  ctx.fillText(${JSON.stringify(subtitle)}, W / 2, 300);
+  ctx.font = "600 22px ui-monospace, monospace";
+  ctx.fillText(${JSON.stringify(metric)} + " · " + ${JSON.stringify(note)}, W / 2, 560);
+  ctx.textAlign = "left";
+  // 胶片颗粒与划痕
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = "rgba(255,255,255," + (0.02 + rnd(i + Math.floor(t * 24)) * 0.06) + ")";
+    ctx.fillRect(rnd(i + 2) * W, rnd(i + 300) * H, 2, 2);
+  }
+  if (Math.floor(t * 8) % 5 === 0) { ctx.fillStyle = "rgba(255,255,255,.10)"; ctx.fillRect(200 + (t * 90) % 800, 60, 2, H - 120); }
+};`),
+};
+
 export const stylePacks: StylePack[] = [blueprint, comicPop, dataMotion, editorialCollage, flatVector,
   guochao, kineticBrutalist, minimalUi, paperCut, oneLine,
   artDeco, conceptMorph, copperplate, illuminated, painterly, particleField, pixelGame, rubberHose, stainedGlass, terminalAscii,
-  celAnime, crayonStorybook, shadowPuppet, ukiyoE, whiteboard, asciiCrt, countdown, captionNews, dataviz, briefingBoard];
+  celAnime, crayonStorybook, shadowPuppet, ukiyoE, whiteboard, asciiCrt, countdown, captionNews, dataviz, briefingBoard,
+  swissEditorial, generativeGeometry, isometricInfo, cinematicTitle, darkKeynote, risograph, halftoneDossier, crtVhs, silkscreenPoster, silentFilm];
 
 export const stylePackIds = stylePacks.map(pack => pack.id);
 
