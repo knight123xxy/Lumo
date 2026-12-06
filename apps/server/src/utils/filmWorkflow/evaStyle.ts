@@ -1,9 +1,40 @@
 import { evaCss, evaEngine, evaFonts, evaKit, evaTemplates } from "./evaStyle.generated";
+import type { SceneSpec } from "./model";
 
 // eva-video-style（MIT）的两张模板接进我们的逐帧渲染契约：
 // 引擎本身就把画面写成 t 的纯函数，暴露 window.READY / END / renderAt(t) / imgWait()，与我们的 draw(page,key) 对齐。
 
 export type EvaTemplateId = "t13" | "t21";
+export const evaTemplateIds: EvaTemplateId[] = ["t13", "t21"];
+
+/** 场景规格里用 `eva:<模板>` 引用这两张模板，与 `transition:<块名>` 同一套约定。 */
+export const evaPrefix = "eva:";
+
+export function evaTemplateOf(componentId: string) {
+  if (!componentId.startsWith(evaPrefix)) return undefined;
+  const id = componentId.slice(evaPrefix.length);
+  return (evaTemplateIds as string[]).includes(id) ? (id as EvaTemplateId) : undefined;
+}
+
+/** 把镜头场景的文本层映射成模板文案：首行标题、次行副题、其余作为目录项。 */
+export function evaCopyFromScene(scene: SceneSpec, fallbackTitle: string): EvaCopy {
+  const texts = scene.layers.filter(layer => layer.kind === "text").map(layer => layer.content.trim()).filter(Boolean);
+  const title = texts[0] || fallbackTitle;
+  const subtitle = texts[1] || scene.intent?.trim() || "";
+  const items = texts.slice(2, 6).map(text => [text, ""] as [string, string]);
+  return {
+    ...evaDefaultCopy,
+    title,
+    // 画面副题就是用来说明的第二句：T21 的正文本体与 T13 的副题共用它。
+    subtitle,
+    body: subtitle || evaDefaultCopy.body,
+    italic: "",
+    kicker: "",
+    listTitle: subtitle || evaDefaultCopy.listTitle,
+    items: items.length ? items : evaDefaultCopy.items.slice(0, 2),
+    cardsTitle: title,
+  };
+}
 
 const fontFaces = evaFonts.map(({ name, data }) => `@font-face{font-family:'${name}';src:url(data:font/ttf;base64,${data}) format('truetype');font-weight:400;font-style:${name.includes("Italic") ? "italic" : "normal"};font-display:block}`).join("");
 
@@ -92,6 +123,12 @@ export const evaDefaultCopy: EvaCopy = {
   kicker: "LUMO · 视频工作台", italic: "视频工作台", body: "一句话、一首歌、一段录屏，都能变成能看的片子。",
   meta: [["16 : 9", "画幅"], ["13", "画风"], ["MIT", "许可"]],
 };
+
+/** 逐帧入口：等引擎 READY、seek 到该秒、等图片解码完再交回截图。 */
+export async function drawEvaFrame(page: { evaluate(expression: string): Promise<unknown> }, seconds: number) {
+  return page.evaluate(`(async () => { await window.READY; window.renderAt(${seconds}); await window.imgWait();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return true; })()`);
+}
 
 /** 把引擎、字体和场景拼成一张自包含页面；同一 t 的画面由引擎保证是纯函数。 */
 export function evaPage(template: EvaTemplateId, copy: EvaCopy = evaDefaultCopy) {

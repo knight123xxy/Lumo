@@ -104,6 +104,11 @@
             <button v-for="id in visualOptions.stylePacks" :key="id" type="button" class="styleChip nodrag" :aria-pressed="stylePackId === id" :disabled="busy" @click="selectStylePack(id)">{{ id }}</button>
             <span v-if="stylePackId" class="sectionValue">已选风格实现 {{ stylePackId }}</span>
           </div>
+          <div v-if="visualOptions?.evaTemplates?.length" class="section catalog">
+            <span class="sectionTitle">动效模板 {{ visualOptions.evaTemplates.length }}</span>
+            <button v-for="id in visualOptions.evaTemplates" :key="id" type="button" class="styleChip nodrag" :aria-pressed="evaTemplateId === id" :disabled="busy" @click="selectEvaTemplate(id)">{{ id }}</button>
+            <span v-if="evaTemplateId" class="sectionValue">镜头场景里引用 {{ evaTemplateId }}（版本 1）</span>
+          </div>
           <details v-if="visualOptions?.transitionBlocks?.length" class="catalog">
             <summary>效果块 {{ visualOptions.transitionBlocks.length }}</summary>
             <p class="sectionValue">已接块可直接在镜头场景里用 <code>transition:&lt;块名&gt;</code> 引用。</p>
@@ -242,7 +247,7 @@ type ReviewVersion = {
     checks: { code: string; status: keyof typeof checkStatuses; evidence: string }[] }[] };
 };
 type VisualOptions = { proposalRevision: string; directions: { id: string; title: string; subject: string; action: string }[];
-  stylePacks?: string[]; transitionBlocks?: string[] };
+  stylePacks?: string[]; transitionBlocks?: string[]; evaTemplates?: string[] };
 const checkStatuses = { passed: '通过', finding: '发现问题', unverified: '未能验证', error: '检查失败' };
 const checkLabels: Record<string, string> = { numberMismatch: '数字一致性', subtitleSafeArea: '字幕安全区', unreadableText: '文字对比度', emptyFrame: '空帧', avDrift: '音画偏差', missingGlyph: '缺字' };
 type Project = {
@@ -417,9 +422,10 @@ const archiveUrl = files.useFileUrl(computed(() => {
 }), () => { error.value = "审片来源视频读取失败"; });
 const displayUrl = computed(() => reviewLocation.value ? archiveUrl.value : selectedShotId.value || showSample.value || !filmPath.value ? reviewUrl.value : previewUrl.value);
 
-type CatalogState = { stylePackId?: string; transitionBlockId?: string };
+type CatalogState = { stylePackId?: string; transitionBlockId?: string; evaTemplateId?: string };
 const catalogState = computed(() => node.data as typeof node.data & CatalogState);
 const stylePackId = ref<string>(catalogState.value.stylePackId ?? "");
+const evaTemplateId = ref<string>(catalogState.value.evaTemplateId ?? "");
 
 function selectStylePack(id: string) {
   stylePackId.value = id;
@@ -427,6 +433,23 @@ function selectStylePack(id: string) {
   ElMessage.success(`已选风格实现 ${id}`);
   return { stylePackId: id };
 }
+
+function selectEvaTemplate(componentId: string) {
+  catalogState.value.evaTemplateId = componentId;
+  ElMessage.success(`已记录动效模板 ${componentId}，镜头场景用它做整页动效`);
+  return { evaTemplateId: componentId };
+}
+
+nodeTools.register({
+  name: "selectExplainerEvaTemplate",
+  description: "按用户明确选定的动效模板 ID（eva:<模板>）记录到节点，供镜头场景把整页动效挂在那一镜上。只接受清单里存在的 ID。",
+  parameters: z.strictObject({ templateId: z.string().min(1).max(40) }),
+  async execute({ templateId }) {
+    const options = visualOptions.value ?? await loadVisualDirections();
+    if (!(options.evaTemplates ?? []).includes(templateId)) throw new Error(`动效模板 ${templateId} 不在可用清单里`);
+    return selectEvaTemplate(templateId);
+  },
+});
 
 function selectTransitionBlock(componentId: string) {
   catalogState.value.transitionBlockId = componentId;
@@ -440,7 +463,7 @@ nodeTools.register({
   parameters: z.strictObject({}),
   async execute(_input, { signal }) {
     const options = await loadVisualDirections(signal);
-    return { stylePacks: options.stylePacks ?? [], transitionBlocks: options.transitionBlocks ?? [] };
+    return { stylePacks: options.stylePacks ?? [], transitionBlocks: options.transitionBlocks ?? [], evaTemplates: options.evaTemplates ?? [] };
   },
 });
 nodeTools.register({

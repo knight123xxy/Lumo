@@ -1,5 +1,5 @@
 import { executeSceneRender } from "./renderExecution";
-import { evaPage } from "./evaStyle";
+import { drawEvaFrame, evaPage } from "./evaStyle";
 
 // 80 张风格卡的「可渲染实现」层：每张卡落成一个 StylePack，跑在同一套逐帧执行器上。
 // 首轮按 tech 字段只收 Canvas 2D / DOM 的卡；Canvas+WebGL 的卡后置。
@@ -2089,9 +2089,7 @@ window.renderAt = (t) => {
 };
 
 
-const evaDraw = async (page: { evaluate(expression: string): Promise<unknown> }, seconds: number) =>
-  page.evaluate(`(async () => { await window.READY; window.renderAt(${seconds}); await window.imgWait();
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return true; })()`);
+const evaDraw = drawEvaFrame;
 
 /** eva-video-style T13 科技蓝：HUD 取景框、巨字标题、目录行、三张栏卡。 */
 const evaTechBlue: StylePack = {
