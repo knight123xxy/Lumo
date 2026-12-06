@@ -1,5 +1,6 @@
 import { componentLibrary } from "./components";
 import { transitionBlockIds, transitionBlockOf } from "./blocks";
+import { stylePackIds } from "./stylePacks";
 import { shot, type SceneLayer, type SceneTrack, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
 
@@ -40,7 +41,8 @@ export function visualOptions(document: WorkflowDocument) {
   if (!/苏伊士/.test(`${document.brief?.topic ?? ""} ${document.plan.title}`)) {
     throw Object.assign(new Error("当前视觉方案适用于苏伊士航线示意项目"), { status: 422 });
   }
-  return { directions: languages, componentsAvailable, componentsMissing };
+  // 风格卡的可渲染实现与归档块一样，随视觉候选一起下发，工作台与 Agent 都能看到可选范围。
+  return { directions: languages, componentsAvailable, componentsMissing, stylePacks: stylePackIds, transitionBlocks: transitionBlockIds.map(id => `transition:${id}`) };
 }
 
 export function compileVisualDirection(document: WorkflowDocument, directionId: string) {
