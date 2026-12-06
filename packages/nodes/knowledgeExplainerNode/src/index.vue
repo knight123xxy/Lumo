@@ -99,6 +99,19 @@
               <span>{{ direction.subject }} · {{ direction.action }}</span>
             </button>
           </div>
+          <div v-if="visualOptions?.stylePacks?.length" class="section catalog">
+            <span class="sectionTitle">风格实现 {{ visualOptions.stylePacks.length }}</span>
+            <button v-for="id in visualOptions.stylePacks" :key="id" type="button" class="styleChip nodrag" :aria-pressed="stylePackId === id" :disabled="busy" @click="selectStylePack(id)">{{ id }}</button>
+            <span v-if="stylePackId" class="sectionValue">已选风格实现 {{ stylePackId }}</span>
+          </div>
+          <details v-if="visualOptions?.transitionBlocks?.length" class="catalog">
+            <summary>效果块 {{ visualOptions.transitionBlocks.length }}</summary>
+            <p class="sectionValue">已接块可直接在镜头场景里用 <code>transition:&lt;块名&gt;</code> 引用。</p>
+            <div class="blockChips">
+              <button v-for="id in visualOptions.transitionBlocks.slice(0, 24)" :key="id" type="button" class="styleChip nodrag" :disabled="busy" @click="selectTransitionBlock(id)">{{ id.replace('transition:', '') }}</button>
+            </div>
+            <p v-if="visualOptions.transitionBlocks.length > 24" class="sectionValue">其余 {{ visualOptions.transitionBlocks.length - 24 }} 个可用 Agent 查询</p>
+          </details>
           <ul v-if="gapShots.length">
             <li v-for="shot in gapShots" :key="shot.id">
               <strong>{{ shotLabel(shot) }}</strong>
@@ -228,7 +241,8 @@ type ReviewVersion = {
   review?: { fps: number; judgement: { evidence: string }; shots: { sceneId: string; fromFrame: number; toFrame: number; findings: Finding[];
     checks: { code: string; status: keyof typeof checkStatuses; evidence: string }[] }[] };
 };
-type VisualOptions = { proposalRevision: string; directions: { id: string; title: string; subject: string; action: string }[] };
+type VisualOptions = { proposalRevision: string; directions: { id: string; title: string; subject: string; action: string }[];
+  stylePacks?: string[]; transitionBlocks?: string[] };
 const checkStatuses = { passed: '通过', finding: '发现问题', unverified: '未能验证', error: '检查失败' };
 const checkLabels: Record<string, string> = { numberMismatch: '数字一致性', subtitleSafeArea: '字幕安全区', unreadableText: '文字对比度', emptyFrame: '空帧', avDrift: '音画偏差', missingGlyph: '缺字' };
 type Project = {
@@ -402,6 +416,43 @@ const archiveUrl = files.useFileUrl(computed(() => {
   if (archive && reviewLocation.value?.versionId === archive.versionId) return { url: archive.output, mimeType: "video/mp4" };
 }), () => { error.value = "审片来源视频读取失败"; });
 const displayUrl = computed(() => reviewLocation.value ? archiveUrl.value : selectedShotId.value || showSample.value || !filmPath.value ? reviewUrl.value : previewUrl.value);
+
+type CatalogState = { stylePackId?: string; transitionBlockId?: string };
+const catalogState = computed(() => node.data as typeof node.data & CatalogState);
+const stylePackId = ref<string>(catalogState.value.stylePackId ?? "");
+
+function selectStylePack(id: string) {
+  stylePackId.value = id;
+  catalogState.value.stylePackId = id;
+  ElMessage.success(`已选风格实现 ${id}`);
+  return { stylePackId: id };
+}
+
+function selectTransitionBlock(componentId: string) {
+  catalogState.value.transitionBlockId = componentId;
+  ElMessage.success(`已记录效果块 ${componentId.replace("transition:", "")}，可在镜头场景里引用`);
+  return { transitionBlockId: componentId };
+}
+
+nodeTools.register({
+  name: "readExplainerStyleCatalog",
+  description: "读取当前项目可用的风格实现与效果块清单（含块名），用于给镜头选风格或挑效果块。",
+  parameters: z.strictObject({}),
+  async execute(_input, { signal }) {
+    const options = await loadVisualDirections(signal);
+    return { stylePacks: options.stylePacks ?? [], transitionBlocks: options.transitionBlocks ?? [] };
+  },
+});
+nodeTools.register({
+  name: "selectExplainerStylePack",
+  description: "按用户明确选定的风格实现 ID 记录到节点，供后续镜头与审片对齐。只接受清单里存在的 ID。",
+  parameters: z.strictObject({ stylePackId: z.string().min(1).max(80) }),
+  async execute({ stylePackId: id }) {
+    const options = visualOptions.value ?? await loadVisualDirections();
+    if (!(options.stylePacks ?? []).includes(id)) throw new Error(`风格实现 ${id} 不在可用清单里`);
+    return selectStylePack(id);
+  },
+});
 
 async function loadVisualDirections(signal?: AbortSignal) {
   const options = await request<VisualOptions>("visualDirections", {}, signal);
@@ -915,6 +966,18 @@ onBeforeUnmount(() => clearInterval(poller));
     gap: 8px;
     align-items: center;
     padding: 4px 0;
+  }
+
+  // 风格实现与效果块：数量多、名称短，用紧凑 chips 呈现可选范围。
+  .catalog {
+    margin-block: 8px;
+    .styleChip { margin: 0 6px 6px 0; padding: 4px 10px; border-radius: 999px; font-size: 12px;
+      border: 1px solid var(--el-border-color); background: var(--el-fill-color-lighter); cursor: pointer;
+      color: var(--el-text-color-regular); }
+    .styleChip:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); }
+    .styleChip[aria-pressed="true"] { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9);
+      color: var(--el-color-primary); }
+    .blockChips { display: flex; flex-wrap: wrap; }
   }
 
   .directionGrid {

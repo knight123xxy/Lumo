@@ -33,6 +33,11 @@ metadata:
 - 镜头画面增量：用 `reviseExplainerShot` 的 `soundGiven`、`visualAdd` 字段写入，同样会改变方案版本。
 - 锁画：用户按 1× 看完首版整片并确认后，用 `lockExplainerFilm` 锁定该整片版本（只能锁已导出的整片）。之后每次读工程看 `lockStale`；为 true 说明草稿已偏离已确认版本，要请用户重新看完再锁画。未锁画或 lockStale 时整片导出会被拒绝。
 
+### 风格实现与效果块目录
+
+选风格或挑效果块前，先调 `readExplainerStyleCatalog` 拿到当前项目真实可用的清单：风格实现是能直接渲染的画风（首批 10 个 Canvas/DOM 实现），效果块是以 `transition:<块名>` 引用、可逐帧导出的归档块。不要凭记忆编造画风或块名。
+用户明确选定风格后调 `selectExplainerStylePack` 记录到节点；效果块在选择镜头场景时用 `transition:<块名>` 引用。清单里没有的 ID 一律拒绝。
+
 ### 科普视觉导演与制作审片
 
 逐句脚本保存后，在当前知识讲解节点调用 `readExplainerVisualDirections`。用真实返回的候选和方案版本向用户展示方向，等用户明确选定，再调用 `selectExplainerVisualDirection`。报告各镜的能力缺口及替代方案，请用户在节点确认方案后生成样片。
