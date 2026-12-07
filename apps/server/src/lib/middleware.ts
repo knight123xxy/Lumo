@@ -15,7 +15,9 @@ export function validateFields(
     if (!parseResult.success) {
       const errors = parseResult.error.issues.map((issue) => t`字段 ${issue.path.join(".")} ${translateMessage(issue.message)}`);
       console.error(errors);
-      return res.status(400).json(error("参数错误", errors));
+      // ACT: 只回「参数错误」时调用方（尤其 Agent）拿不到该改哪个字段，会原样重试；
+      // 把字段级明细并进 message，同时保留结构化 data。
+      return res.status(400).json(error(`参数错误：${errors.join("；")}`, errors));
     }
     next();
   };

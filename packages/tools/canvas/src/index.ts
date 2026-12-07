@@ -21,7 +21,16 @@ const plugin: ToolPlugin = {
       parameters: z.toJSONSchema(operation.parameters, { io: "input", target: "draft-07" }),
       executionMode: "sequential",
       async execute(_id, params, signal) {
-        const result = await canvas.call({ name: operation.name, args: operation.parameters.parse(params) }, signal);
+        // ACT: 直接 zod.parse 抛出的错误对模型不友好（只有一坨 JSON），这里翻译成「哪个字段不对」。
+        let args: Record<string, unknown>;
+        try {
+          args = operation.parameters.parse(params) as Record<string, unknown>;
+        } catch (error) {
+          if (!(error instanceof z.ZodError)) throw error;
+          const detail = error.issues.map(issue => `${issue.path.join(".") || "参数"}：${issue.message}`).join("；");
+          throw new Error(`画布操作 ${operation.name} 的参数不符，未执行（${detail}）。先调用 getNodeTools 或对应查询工具读取可用字段，再按提示修正；不要原样重试。`);
+        }
+        const result = await canvas.call({ name: operation.name, args }, signal);
         return { content: [{ type: "text", text: JSON.stringify(result ?? null) }], details: result };
       },
     }));
