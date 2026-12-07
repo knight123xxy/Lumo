@@ -59,7 +59,11 @@ async function htmlSearch(engine: "sogou" | "so360", query: string, maxResults: 
     const snippet = decode(snippetMatch ? (snippetMatch[1] ?? snippetMatch[2] ?? snippetMatch[3] ?? snippetMatch[4] ?? "") : "");
     sources.push({ url: href, title, snippet: snippet.slice(0, 300) });
   }
-  if (!sources.length) throw new Error(`${engine === "sogou" ? "搜狗" : "360"} 没有返回可解析的搜索结果`);
+  if (!sources.length) {
+    const label = engine === "sogou" ? "搜狗" : "360";
+    if (/验证码|安全验证|antispider|人机验证/.test(htmlText)) throw new Error(`${label} 要求人机验证，当前网络被限流`);
+    throw new Error(`${label} 没有返回可解析的搜索结果`);
+  }
   return { sources, truncated: false };
 }
 
@@ -134,7 +138,7 @@ const plugin: ToolPlugin = {
         // 依次尝试的免密钥通道：DuckDuckGo 在部分网络整体不可达，必应在中文查询上会退化成
         // 「只按首词给结果」，所以按可达性 + 相关性依次兜底到搜狗、360，并在结果里标注实际通道。
         const engines: ("duckduckgo" | "bing" | "sogou" | "so360")[] = config.provider === "duckduckgo" && Date.now() < duckBlockedUntil
-          ? ["sogou", "so360", "duckduckgo"]
+          ? ["sogou", "so360", "bing", "duckduckgo"]
           : config.provider === "sogou" ? ["sogou", "so360"]
           : config.provider === "so360" ? ["so360", "sogou"]
           : config.provider === "bing" ? ["bing", "sogou", "so360"]

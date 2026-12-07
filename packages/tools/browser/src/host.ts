@@ -126,6 +126,9 @@ async function readUserAgent(browser: Browser) {
   } finally { await page.close(); }
 }
 
+/** 记录哪些浏览器可执行文件必须免沙箱启动（受限环境）；进程内有效。 */
+const noSandboxSet = new Set<string>();
+
 export function createBrowserRuntime() {
   const browsers = new Map<string, Promise<Browser>>();
   const userAgents = new WeakMap<Browser, Awaited<ReturnType<typeof readUserAgent>>>();
@@ -353,7 +356,9 @@ export function createBrowserRuntime() {
   }
 
   async function getBrowser(executables: string[], signal: AbortSignal) {
+    const noSandboxExecutables = noSandboxSet;
     const failures: string[] = [];
+  // 记住哪些浏览器必须免沙箱启动，后续会话直接走快路径。
     // 优先复用已经启动的浏览器，避免每个新会话都重试刚刚失败的候选。
     executables.sort((left, right) => Number(browsers.has(right)) - Number(browsers.has(left)));
     for (const executablePath of executables) {
@@ -367,7 +372,9 @@ export function createBrowserRuntime() {
         // （它不承载用户日常浏览数据，profile 也是临时目录）。
         const launch = (extra: string[]) => puppeteer.launch({
           executablePath, headless: true, defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
-          timeout: 15000, protocolTimeout: 20000, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
+          // 第一轮只是探路：起不来就尽快进入免沙箱重试，别把整次操作的预算耗在等待上。
+          timeout: extra.length ? 15000 : 12000, protocolTimeout: extra.length ? 25000 : 15000,
+          handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
           ignoreDefaultArgs: ["--enable-automation"],
           args: ["--no-first-run", "--no-default-browser-check", "--disable-blink-features=AutomationControlled", "--window-size=1280,800", "--screen-info={1280x800}", ...extra],
         });
@@ -392,9 +399,11 @@ export function createBrowserRuntime() {
           });
           return browser;
         };
-        pending = boot([]).catch(error => {
+        const needsNoSandbox = noSandboxExecutables.has(executablePath);
+        pending = (needsNoSandbox ? boot(["--no-sandbox"]) : boot([])).catch(error => {
           const message = error instanceof Error ? error.message : String(error);
           if (!/main frame too early|Connection closed|Target closed|Failed to launch|Network\.enable timed out|protocol error/i.test(message)) throw error;
+          noSandboxExecutables.add(executablePath);
           return boot(["--no-sandbox"]);
         });
         browsers.set(executablePath, pending);
@@ -560,7 +569,8 @@ export function createBrowserRuntime() {
       if (!ownerSessionId) throw new Error("浏览器操作缺少 Agent 会话身份");
       const directory = resolve(cwd);
       const ownerKey = JSON.stringify([directory, ownerSessionId]);
-      const timeout = AbortSignal.timeout(30000);
+      // 首次启动可能要先试沙箱版再重试免沙箱版，预算要覆盖两轮，否则会在启动阶段被误判超时。
+      const timeout = AbortSignal.timeout(60_000);
       const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
       requestSignal.throwIfAborted();
       let session: BrowserSession | undefined;
@@ -617,7 +627,8 @@ export function createBrowserRuntime() {
       const navigationVersion = originalTab?.navigationVersion;
       const inputVersion = originalTab?.inputVersion;
       if (input.type === "release" && originalTab) originalTab.inputVersion++;
-      const timeout = AbortSignal.timeout(30000);
+      // 首次启动可能要先试沙箱版再重试免沙箱版，预算要覆盖两轮，否则会在启动阶段被误判超时。
+      const timeout = AbortSignal.timeout(60_000);
       const requestSignal = signal && input.type !== "release" ? AbortSignal.any([signal, timeout]) : timeout;
       requestSignal.throwIfAborted();
       const cancelled = Promise.withResolvers<never>();
