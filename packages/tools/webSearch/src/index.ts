@@ -111,6 +111,16 @@ async function bingSearch(query: string, maxResults: number, signal: AbortSignal
 const plugin: ToolPlugin = {
   validateConfig(config) {
     const parsed = configSchema.parse(config);
+    // ACT: 从网页/聊天里复制 key 常带尾部空格、换行或中文备注；这类值会让请求头直接失败，
+    // 所以在保存时就清掉首尾空白并拒绝内部空格/非 ASCII，给出能立刻改的提示。
+    const clean = (value: string) => value.trim().replace(/[\u200b-\u200d\ufeff]/g, "");
+    parsed.apiKey = clean(parsed.apiKey);
+    parsed.tavilyApiKey = clean(parsed.tavilyApiKey);
+    for (const [label, value] of [["DeepSeek API Key", parsed.apiKey], ["Tavily API Key", parsed.tavilyApiKey]] as const) {
+      if (value && (/\s/.test(value) || [...value].some(char => char.charCodeAt(0) > 127))) {
+        throw new Error(`${label} 里含有空格、换行或中文，请只粘贴 key 本身（形如 sk-...），不要带说明文字`);
+      }
+    }
     if (parsed.provider === "deepseek" && !parsed.apiKey) throw new Error("请输入官方 DeepSeek API Key");
     if (parsed.provider === "tavily" && !parsed.tavilyApiKey) throw new Error("请输入 Tavily API Key");
     return parsed;
