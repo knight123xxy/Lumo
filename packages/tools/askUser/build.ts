@@ -11,5 +11,5 @@ await createToolConfig({
 等待用户提交回答或明确跳过，不模拟答案，也不把没有操作当作已经跳过。返回 skipped: true 只表示用户跳过了本次提问；多问题的 values 只包含已提交的答案。普通补充信息被跳过或部分未回答时，可基于已有信息和合理假设继续；缺少不可推断的必要信息时说明具体限制。阶段确认被跳过时保留当前成果，暂停依赖该决定的后续制作，不自动通过该阶段，也不循环追问。跳过、取消或未回答都不表示同意或授权。不为可合理推断的细节反复中断工作。注意末尾必须要留一个其他的输入框来让用户能够补充信息。`,
   configRules: [],
   // saveContentResearch 用同一套「问题 + fields」交互，复用这张卡片，避免它自己不带界面时报「未提供可用的交互组件」。
-  components: { askUser: "src/questionCard.vue", saveContentResearch: "src/questionCard.vue" },
+  components: { askUser: "src/questionCard.vue", saveContentResearch: "src/researchReviewCard.vue" },
 }, import.meta.url);
