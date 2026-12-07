@@ -485,6 +485,15 @@ export function useTimeline(directory: string) {
     const track = ensureTrack(targetType);
     const kind = asset.kind === "audio" ? "audio" : (asset.kind === "image" ? "image" : "video");
     const sourceDuration = asset.duration ?? (kind === "image" ? 3 : 1);
+    // ACT: 同一个素材在同一位置重复落轨通常是拖放/导入被触发两次，会让播放器同时解两路视频而卡顿；
+    // 完全相同的片段直接复用已有的一条，只切换选中。
+    const duplicate = track.clips.find(item => item.source === asset.path
+      && Math.abs(item.timelineStart - timelineStart) < 0.001
+      && Math.abs(item.timelineDuration - sourceDuration) < 0.001);
+    if (duplicate) {
+      selection.value = { trackId: track.id, clipId: duplicate.id };
+      return;
+    }
     const clip = createClip({ kind, source: asset.path, sourceDuration, timelineStart, timelineDuration: sourceDuration });
     if (asset.sourceInfo) clip.sourceInfo = snapshot(asset.sourceInfo);
     track.clips.push(clip);
@@ -1024,6 +1033,17 @@ function normalizeProject(data: TimelineProject): TimelineProject {
   project.fps = data.fps || project.fps;
   project.assets = Array.isArray(data.assets) ? data.assets : [];
   project.tracks = Array.isArray(data.tracks) && data.tracks.length ? data.tracks : project.tracks;
+  // ACT: 旧工程里可能有拖放触发两次留下的完全重复片段（同轨、同素材、同起点同长度），
+  // 播放时会同时解两路视频导致卡顿；读入时就地去掉重复项。
+  for (const track of project.tracks) {
+    const seen = new Set<string>();
+    track.clips = track.clips.filter(clip => {
+      const key = [clip.source, clip.timelineStart.toFixed(3), clip.timelineDuration.toFixed(3), clip.inPoint.toFixed(3), clip.kind].join("\u0000");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
   project.style = data.style;
   if (Array.isArray(data.pendingFilmImports)) {
     project.pendingFilmImports = data.pendingFilmImports.filter(draft => draft && typeof draft.id === "string"

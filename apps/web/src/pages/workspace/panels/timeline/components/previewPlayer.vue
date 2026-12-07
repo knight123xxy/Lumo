@@ -280,7 +280,9 @@ function syncMedia(element: HTMLMediaElement | undefined, source: string | undef
     || previous.timelineStart !== clip.timelineStart || previous.inPoint !== clip.inPoint
     || previous.outPoint !== clip.outPoint || previous.speed !== clip.speed;
   mediaPositions.set(element, clip);
-  const drift = playing && !force && !clipChanged && !element.paused ? rate * 0.08 : 0.001;
+  // ACT: 播放中每帧强行 seek 会让长视频不断重新定位关键帧（看起来像卡顿）。
+  // 允许 0.35 秒偏差，只在明显跑偏或换片/手动定位时才 seek。
+  const drift = playing && !force && !clipChanged && !element.paused ? rate * 0.35 : 0.001;
   if (Math.abs(element.currentTime - target) > drift) element.currentTime = target;
   if (playing && element.paused && !blockedPlayback.has(element)) {
     void element.play().catch(error => {
@@ -315,15 +317,20 @@ watch(videoRef, (_, previous) => {
 // 时钟只以项目播放头为准。媒体换源或播完都不会中断项目播放。
 let clockFrame = 0;
 let clockLast = 0;
+let lastEmit = 0;
 let cursor = props.playhead;
 function clockTick(timestamp: number) {
   if (!props.playing) return;
   const delta = clockLast ? (timestamp - clockLast) / 1000 : 0;
   clockLast = timestamp;
   cursor = Math.min(props.duration, cursor + delta * previewSpeed.value);
-  emit("updatePlayhead", cursor);
+  // 每帧都推播放头会让整条时间线跟着重渲染；限制到约 30fps 足够顺滑。
+  if (timestamp - lastEmit >= 33) {
+    lastEmit = timestamp;
+    emit("updatePlayhead", cursor);
+  }
   updateMeter();
-  if (cursor >= props.duration) return void emit("updatePlaying", false);
+  if (cursor >= props.duration) { emit("updatePlayhead", cursor); return void emit("updatePlaying", false); }
   clockFrame = requestAnimationFrame(clockTick);
 }
 watch(() => props.playing, playing => {

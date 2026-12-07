@@ -295,7 +295,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
 import type { VideoCodingPlan } from "./videoCodingImport";
 import lyricSceneDialog, { type FilmScene, type LyricScene, type LyricScenePhase } from "./components/lyricSceneDialog.vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
@@ -1062,6 +1062,13 @@ const playheadLeft = computed(() => trackGutter + playhead.value * pps.value);
 function zoomTimeline(direction: number) {
   pps.value = Math.min(maxPps, Math.max(minPps, Math.round(pps.value * (direction > 0 ? 1.25 : 0.8))));
 }
+// 导入长素材后默认 48px/s 会把时间线拉得很长；这时自动适配视图一次，之后保持用户手动缩放。
+watch(() => project.value.tracks.reduce((sum, track) => sum + track.clips.length, 0), async () => {
+  await nextTick();
+  const width = timelineScrollRef.value?.clientWidth ?? 0;
+  if (width && duration.value * pps.value > width * 1.2) fitTimeline();
+});
+
 function fitTimeline() {
   const width = timelineScrollRef.value?.clientWidth ?? 0;
   if (!width || duration.value <= 0) return;
