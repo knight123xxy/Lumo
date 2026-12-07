@@ -235,7 +235,12 @@ const creatingConversation = ref(false);
 async function createProjectInMode(mode: ProjectMode) {
   const page = currentPage.value;
   if (!page || page.navigationBusy) return;
-  if (await page.createSidebarProject(mode)) {
+  const before = workspaceStore.project?.directory;
+  const handled = await page.createSidebarProject(mode);
+  // ACT: 只要项目目录已经切到新项目，就说明建好了；即使页面在后续步骤（保存设置、切面板）
+  // 抛错返回空值，也不能让「新建项目」弹窗留在屏幕上。
+  const created = workspaceStore.project?.directory && workspaceStore.project.directory !== before;
+  if (handled || created) {
     projectModeVisible.value = false;
     agentVisible.value = true;
   }
