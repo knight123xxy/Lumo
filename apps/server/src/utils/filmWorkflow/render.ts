@@ -1,6 +1,7 @@
 import { executeSceneRender } from "./renderExecution";
 import { buildComponentMarkup } from "./components";
 import { buildTransitionBlockMarkup, drawTransitionFrame, transitionBlockOf } from "./blocks";
+import { drawEvaFrame, evaCopyFromScene, evaPage, evaTemplateOf } from "./evaStyle";
 import type { RenderPlan } from "./renderPlan";
 import type { FilmPlan, Shot, StyleSheet } from "./model";
 
@@ -101,6 +102,14 @@ export type RenderShotOptions = {
   signal: AbortSignal;
 };
 
+/** 整页动效固定按 1920×1080 设计；投到其它画幅时等比缩放并居中。 */
+function fitToCanvas(markup: string, width: number, height: number) {
+  if (width === 1920 && height === 1080) return markup;
+  const scale = Math.min(width / 1920, height / 1080);
+  const style = `<style>html{zoom:${scale.toFixed(6)}!important}body{margin:${Math.max(0, (height / scale - 1080) / 2).toFixed(3)}px 0 0 0!important;background:#000!important}</style>`;
+  return markup.includes("<head>") ? markup.replace("<head>", `<head>${style}`) : style + markup;
+}
+
 export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["ratio"], bpm?: number) {
   const durationMs = shot.endMs - shot.startMs;
   if (durationMs <= 0) throw new Error("镜头时长无效");
@@ -109,6 +118,9 @@ export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["
   const block = shot.sceneSpec && transitionBlockOf(shot.sceneSpec.componentId);
   // 转场块是自带时间轴的整页动效，按目标画幅等比适配后整页渲染。
   if (block) return buildTransitionBlockMarkup(block, { width, height }, shot.sceneSpec?.copy);
+  // eva 模板同样是整页动效，页面自带 1920×1080 舞台，按画幅等比缩到目标尺寸。
+  const eva = shot.sceneSpec && evaTemplateOf(shot.sceneSpec.componentId);
+  if (eva) return fitToCanvas(evaPage(eva, evaCopyFromScene(shot.sceneSpec!, shot.visual)), width, height);
   return shot.sceneSpec
     ? buildComponentMarkup(shot.sceneSpec, {
       width, height, bpm,
@@ -123,6 +135,16 @@ export function buildShotMarkup(style: StyleSheet, shot: Shot, ratio: FilmPlan["
 /** 渲染单个镜头为无声视频，时长由镜头区间决定。 */
 export async function renderShot({ executable, style, shot, plan, ratio, output, signal }: RenderShotOptions) {
   const markup = buildShotMarkup(style, shot, ratio, plan.tempoMap?.[0].bpm);
+  const eva = shot.sceneSpec && evaTemplateOf(shot.sceneSpec.componentId);
+  if (eva) {
+    await executeSceneRender({
+      executable, markup, output, signal,
+      frameKey: frame => Math.min(plan.durationFrames - 1, frame) / plan.fps,
+      draw: (page, seconds) => drawEvaFrame(page, seconds),
+      composition: { plan, resolveAsset: async () => { throw new Error("eva 模板不引用外部素材"); } },
+    });
+    return;
+  }
   const block = shot.sceneSpec && transitionBlockOf(shot.sceneSpec.componentId);
   if (block) {
     await executeSceneRender({

@@ -7,6 +7,7 @@ import type { ChromePage } from "@/utils/showcase/chrome";
 import type { RenderPlan } from "../renderPlan";
 import { gsapScript } from "./gsap";
 import { blockPages } from "./pages";
+import { archiveBlockLibs, archiveBlockMeta, archiveBlockPages } from "./archive.generated";
 
 // 渲染约定：块页面把 GSAP 时间轴注册到 window.__timelines，宿主按帧 seek 后截图。
 
@@ -46,16 +47,26 @@ const blockSeconds = {
   "transitions-scale": 15,
   "whip-pan": 4,
 } as const;
-export type TransitionBlockId = keyof typeof blockSeconds;
-export const transitionBlockIds = Object.keys(blockSeconds) as TransitionBlockId[];
+// 归档批次的标称时长来自 registry-item.json；未登记的兜底 4 秒。
+const archiveSeconds = Object.fromEntries(Object.entries(archiveBlockMeta).map(([id, meta]) => [id, meta.duration])) as Record<string, number>;
+const allBlockSeconds: Record<string, number> = { ...blockSeconds, ...archiveSeconds };
+
+export type TransitionBlockId = string;
+export const transitionBlockIds = Object.keys(allBlockSeconds);
 
 export function isTransitionBlock(id: string): id is TransitionBlockId {
-  return Object.hasOwn(blockSeconds, id);
+  return Object.hasOwn(allBlockSeconds, id);
 }
 
 export function transitionBlockSeconds(id: TransitionBlockId) {
-  return blockSeconds[id];
+  return allBlockSeconds[id] ?? 4;
 }
+
+/** 已接块清单：33 个手工登记 + 归档批量接入的块，供工作台按类别展示。 */
+export const transitionBlockCatalog = [
+  ...Object.entries(blockSeconds).map(([id, duration]) => ({ id, duration, title: id, tags: [] as string[], seek: "timeline" as const, source: "curated" as const })),
+  ...Object.entries(archiveBlockMeta).map(([id, meta]) => ({ id, duration: meta.duration, title: meta.title, tags: meta.tags, seek: meta.seek, source: "archive" as const })),
+];
 
 /** 场景规格里用 `transition:<块名>` 引用已归档转场块，与通用组件区分开。 */
 export const transitionPrefix = "transition:";
@@ -82,8 +93,17 @@ function fitStyle(width: number, height: number) {
   return `<style>html{zoom:${scale.toFixed(6)}!important}body{margin:${offset.toFixed(3)}px 0 0 0!important;background:#000!important}</style>`;
 }
 
+/** 归档块把本地依赖改写成 lumo-lib:<key>，渲染前替换成内联脚本，离线也能跑。 */
+function inlineArchiveLibs(markup: string) {
+  return markup.replace(/<script([^>]*?)src="lumo-lib:([^"]+)"([^>]*)><\/script>/g, (_match, before: string, key: string, after: string) => {
+    const content = archiveBlockLibs[key];
+    if (content === undefined) return "";
+    return `<script${before}${after}>${content.replace(/<\/script>/gi, "<\\/script>")}</script>`;
+  });
+}
+
 export function buildTransitionBlockMarkup(id: TransitionBlockId, size?: { width: number; height: number }, copy?: Record<string, string>) {
-  const page = blockPages[id];
+  const page = blockPages[id] ?? archiveBlockPages[id];
   if (!page) throw Object.assign(new Error(`转场块 ${id} 未归档`), { status: 404 });
   const withCopy = copy ? injectTransitionBlockCopy(page, copy).markup : page;
   const inline = withCopy

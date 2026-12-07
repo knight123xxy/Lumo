@@ -562,7 +562,7 @@ nodeTools.register({
     previewReview = undefined;
     rendering.value = true;
     try {
-      const preview = await request<Version>("preview", storyPayload(), signal);
+      const preview = await previewViaJob<Version>(storyPayload(), signal);
       version.value = preview;
       setPreview(preview.output);
       return { output: preview.output, versionId: preview.versionId, durationMs: preview.durationMs, scenes: preview.scenes?.length ?? 0 };
@@ -592,6 +592,21 @@ function releaseSampleUrls() {
 onScopeDispose(releaseSampleUrls);
 
 // 用预览接口按 3 秒区间渲染样品，四个并行跑，先到的先出画面。
+
+// 预览与样片渲染可能超过浏览器单请求上限，统一走任务式接口。
+async function previewViaJob<T>(payload: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  const job = await request<{ jobId: string }>("previewStart", { input: payload }, signal);
+  const deadlineAt = Date.now() + 240_000;
+  for (;;) {
+    signal?.throwIfAborted();
+    const state = await request<{ status: string; result?: T; message?: string }>("previewResult", { jobId: job.jobId }, signal);
+    if (state.status === "done" && state.result) return state.result;
+    if (state.status === "error") throw new Error(state.message || "渲染失败");
+    if (Date.now() > deadlineAt) throw new Error("渲染超时，请重试");
+    await new Promise(resolve => setTimeout(resolve, 1200));
+  }
+}
+
 async function renderSamples(list: Plan[], tag: string, signal?: AbortSignal) {
   releaseSampleUrls();
   const generation = sampleGeneration;
@@ -603,7 +618,7 @@ async function renderSamples(list: Plan[], tag: string, signal?: AbortSignal) {
   samples.value = list.map(plan => ({ key: `${tag}-${plan.id}`, plan, name: plan.name, description: plan.description, url: "", pending: true }));
   await Promise.all(samples.value.map(async sample => {
     try {
-      const preview = await request<Version>("preview", {
+      const preview = await previewViaJob<Version>({
         ...sampleSource, range: sampleRange, style: sample.plan.style,
         ...(sample.plan.storyPlan ? { storyPlan: sample.plan.storyPlan, storyRange: sample.plan.storyRange } : { treatment: sample.plan.treatment }),
       }, signal);
@@ -748,9 +763,21 @@ async function loadPlans(signal?: AbortSignal) {
   proposing.value = true;
   try {
     const prior = shownStories.value.slice(-12);
-    const result = await request<{ plans: Plan[] }>("propose", { ...source.value, range: range.value, story: true, ...(prior.length ? { prior } : {}) }, signal);
-    plans.value = result.plans;
-    return result.plans;
+    const input = { ...source.value, range: range.value, story: true, ...(prior.length ? { prior } : {}) };
+    // 生成可能超过浏览器 60 秒上限，所以先领任务再轮询。
+    const job = await request<{ jobId: string }>("proposeStart", { input }, signal);
+    const deadlineAt = Date.now() + 180_000;
+    for (;;) {
+      signal?.throwIfAborted();
+      const state = await request<{ status: string; result?: { plans: Plan[] }; message?: string }>("proposeResult", { jobId: job.jobId }, signal);
+      if (state.status === "done" && state.result) {
+        plans.value = state.result.plans;
+        return state.result.plans;
+      }
+      if (state.status === "error") throw new Error(state.message || "故事生成失败");
+      if (Date.now() > deadlineAt) throw new Error("故事生成超时，请重试");
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    }
   } finally {
     proposing.value = false;
   }
@@ -766,7 +793,7 @@ function renderPreview() {
   const plan = chosenPlan.value?.plan;
   if (!plan || !analysis.value) return;
   void run(
-    signal => request<Version>("preview", storyPayload(), signal),
+    signal => previewViaJob<Version>(storyPayload(), signal),
     () => { rendering.value = true; },
     "正在渲染预览…",
     value => { version.value = value; setPreview(value.output); },

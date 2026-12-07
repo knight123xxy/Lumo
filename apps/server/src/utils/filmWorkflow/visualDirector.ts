@@ -1,11 +1,15 @@
 import { componentLibrary } from "./components";
 import { transitionBlockIds, transitionBlockOf } from "./blocks";
+import { stylePackIds } from "./stylePacks";
+import { evaTemplateIds, evaTemplateOf } from "./evaStyle";
 import { shot, type SceneLayer, type SceneTrack, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
 
 export const componentsAvailable = [...Object.keys(componentLibrary), "rect", "circle", "path", "polyline", "grid", "gradient", "strokeProgress"];
 /** 归档转场块按 `transition:<块名>` 单独登记，不混入通用组件集。 */
 export const transitionBlocksAvailable = transitionBlockIds.map(id => `transition:${id}`);
+/** eva 动效模板按 `eva:<模板>` 登记，规则与转场块一致：版本固定 1。 */
+export const evaTemplatesAvailable = evaTemplateIds.map(id => `eva:${id}`);
 export const componentsMissing = ["地图底图", "纸纤维材质", "层间柔阴影", "沿路径移动对象"];
 
 const languages = [
@@ -19,8 +23,9 @@ export function assertSceneCapabilities(shots: Shot[], style: StyleSheet) {
     const component = sceneSpec.componentId as keyof typeof componentLibrary;
     // 归档转场块自带完整动效页，用 transition:<块名> 引用，版本固定为 1。
     const block = transitionBlockOf(sceneSpec.componentId);
-    if (block) {
-      if (sceneSpec.componentVersion !== 1) throw new Error(`镜头 ${id} 的转场块版本不可用，请使用版本 1`);
+    const eva = evaTemplateOf(sceneSpec.componentId);
+    if (block || eva) {
+      if (sceneSpec.componentVersion !== 1) throw new Error(`镜头 ${id} 的整页动效版本不可用，请使用版本 1`);
     } else if (!Object.hasOwn(componentLibrary, component) || componentLibrary[component] !== sceneSpec.componentVersion) {
       throw new Error(`镜头 ${id} 的组件或版本不可用，请声明能力缺口并选用可运行的替代组件`);
     }
@@ -40,7 +45,8 @@ export function visualOptions(document: WorkflowDocument) {
   if (!/苏伊士/.test(`${document.brief?.topic ?? ""} ${document.plan.title}`)) {
     throw Object.assign(new Error("当前视觉方案适用于苏伊士航线示意项目"), { status: 422 });
   }
-  return { directions: languages, componentsAvailable, componentsMissing };
+  // 风格卡的可渲染实现与归档块一样，随视觉候选一起下发，工作台与 Agent 都能看到可选范围。
+  return { directions: languages, componentsAvailable, componentsMissing, stylePacks: stylePackIds, transitionBlocks: transitionBlockIds.map(id => `transition:${id}`), evaTemplates: evaTemplatesAvailable };
 }
 
 export function compileVisualDirection(document: WorkflowDocument, directionId: string) {

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { DefaultResourceLoader, SettingsManager, SessionManager, createAgentSession } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { createAgentModel, createTransportAgentModel } from "@/agent/runtime/model";
+import { listAiModels } from "@/utils/ai";
 import { configureAgentRequests } from "@/agent/runtime/requests";
 import type { AgentTextTransport } from "@/agent/runtime/types";
 import { assertNarrationGrounding, contentPlan, creativeBrief, scriptLine, type WorkflowDocument } from "./model";
@@ -103,11 +104,16 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
   if (transport && !published) {
     throw Object.assign(new Error("当前账号未提供所选 DeepSeek 模型"), { status: 400 });
   }
+  // 登录账号时用账号下发的文本模型（已含托管凭据）；只有本地模式才回落到自建供应商。
+  const catalog = transport && published ? undefined : await listAiModels();
+  const picked = catalog?.find(item => item.modelId === input.modelId) ?? catalog?.find(item => /deepseek/i.test(item.modelId)) ?? catalog?.[0];
+  if (!transport && !picked) throw Object.assign(new Error("当前账号没有可用的文本模型，请先登录或配置模型"), { status: 400 });
   const configured = transport && published
     ? await createTransportAgentModel(transport, published.providerId, input.modelId)
-    : await createAgentModel("ideamineText", input.modelId);
-  if ("provider" in configured && !configured.provider.apiKey?.trim() && !Object.keys(configured.provider.headers ?? {}).length) {
-    throw Object.assign(new Error("请先在设置中配置算力汇 DeepSeek 的访问凭据"), { status: 400 });
+    : await createAgentModel(picked!.providerId, picked!.modelId);
+  const localOnly = "provider" in configured && !configured.execution;
+  if (localOnly && !configured.provider.apiKey?.trim() && !Object.keys(configured.provider.headers ?? {}).length) {
+    throw Object.assign(new Error("请先在设置中配置模型供应商的访问凭据，或登录账号使用云端模型"), { status: 400 });
   }
   const { runtime, runtimeModel, effectiveThinkingLevel } = configured;
   signal.throwIfAborted();

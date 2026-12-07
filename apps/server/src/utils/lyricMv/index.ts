@@ -7,7 +7,7 @@ import { renderLyricPreview, type LyricStyle } from "./render";
 import { storyMedia, storyStyleIds } from "./storyScene";
 import { captionStyles } from "./stylePacks";
 const storyStyleLabel = Object.fromEntries(Object.entries(storyMedia).map(([id, media]) => [id, media.label])) as Record<LyricStyle, string>;
-import { directLyricStories, lyricStoryPlanSchema } from "./storyDirector";
+import { directLyricStories, lyricStoryPlanSchema, lyricStoryPriorSchema } from "./storyDirector";
 import type { AgentTextTransport } from "@/agent/runtime/types";
 import { frameAt, renderFrameRate, renderPlanSchema } from "@/utils/filmWorkflow/renderPlan";
 import { z } from "zod";
@@ -18,7 +18,8 @@ import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
 
-const versionFields = z.strictObject({ directory: z.string().min(1).max(4096), versionId: z.uuid() });
+const directoryField = z.string().min(1).max(4096);
+const versionFields = z.strictObject({ directory: directoryField, versionId: z.uuid() });
 export const getVersionFields = versionFields.shape;
 const versionPath = (versionId: string) => `lyricMv/version-${versionId}.json`;
 
@@ -461,7 +462,7 @@ const proposeSchema = analyzeSchema.extend({
   style: z.enum(styleIds).optional(),
   round: z.number().int().min(0).max(1_000_000).default(0),
   story: z.boolean().optional(),
-  prior: z.array(lyricStoryPlanSchema.pick({ name: true, description: true })).max(12).optional(),
+  prior: z.array(lyricStoryPriorSchema).max(12).optional(),
 });
 export const proposeFields = proposeSchema.shape;
 
@@ -474,7 +475,10 @@ export async function proposeSong(workspace: string, input: z.infer<typeof propo
     const cues = analysis.cues.filter(cue => cue.startMs < range.endMs && cue.endMs > range.startMs);
     if (!cues.length) throw Object.assign(new Error("当前选段没有歌词，请补充歌词或调整选段"), { status: 422 });
     const deadline = AbortSignal.timeout(150_000);
-    const stories = await directLyricStories(workspace, { cues, range, prior: input.prior ?? [] }, signal ? AbortSignal.any([signal, deadline]) : deadline, transport);
+    // 每批取四种画风，按轮次轮换，换一批就会换画风。
+    const offset = (input.round || Math.floor((input.prior?.length ?? 0) / 4)) % storyStyleIds.length;
+    const styles = storyStyleIds.map((_, index) => storyStyleIds[(offset + index) % storyStyleIds.length]!).slice(0, 4);
+    const stories = await directLyricStories(workspace, { cues, range, prior: input.prior ?? [] }, signal ? AbortSignal.any([signal, deadline]) : deadline, transport, styles);
     return { ...analysis, plans: stories.map(storyPlan => ({ id: crypto.randomUUID(), style: storyPlan.style,
       styleName: storyStyleLabel[storyPlan.style], name: storyPlan.name, description: storyPlan.description,
       storyPlan, storyRange: range })) };
@@ -535,14 +539,87 @@ export async function searchLyrics(req: Request, res: Response) {
   res.set("Cache-Control", "no-store").json(success({ query, candidates }));
 }
 
-export async function propose(req: Request, res: Response) {
+// 故事生成可能超过浏览器的 60 秒请求上限，改成先领任务再轮询结果。
+type RenderJob = { status: "running" | "done" | "error"; expiringAt: number; result?: unknown; message?: string };
+const proposeJobs = new Map<string, RenderJob>();
+const previewJobs = new Map<string, RenderJob>();
+const proposeJobTtl = 10 * 60_000;
+
+function sweepProposeJobs() {
+  const now = Date.now();
+  for (const jobs of [proposeJobs, previewJobs]) for (const [id, job] of jobs) if (job.expiringAt <= now) jobs.delete(id);
+}
+
+function startRenderJob(jobs: Map<string, RenderJob>, run: (signal: AbortSignal) => Promise<unknown>, timeoutMs: number) {
+  const jobId = crypto.randomUUID();
+  const job: RenderJob = { status: "running", expiringAt: Date.now() + proposeJobTtl };
+  jobs.set(jobId, job);
+  void run(AbortSignal.timeout(timeoutMs)).then(result => {
+    Object.assign(job, { status: "done", result });
+  }).catch((cause: unknown) => {
+    Object.assign(job, { status: "error", message: cause instanceof Error ? cause.message : "生成失败" });
+  }).finally(() => { job.expiringAt = Date.now() + proposeJobTtl; });
+  return jobId;
+}
+
+// 预览/样片渲染同样可能超过浏览器单请求上限，走「领任务→轮询」。
+export const previewStartFields = { directory: directoryField, input: previewSongSchema };
+const previewStartSchema = z.strictObject(previewStartFields);
+
+export async function previewStart(req: Request, res: Response) {
   assertAppRequest(req);
-  const { directory, ...input } = proposeSchema.parse(req.body);
-  const controller = new AbortController();
-  const cancel = () => { if (!res.writableFinished) controller.abort(); };
-  res.once("close", cancel);
-  try {
-    const result = await proposeSong(await resolveWorkspace(req, directory), input, controller.signal, res.locals.agentTextTransport);
-    if (!res.destroyed) res.set("Cache-Control", "no-store").json(success(result));
-  } finally { res.off("close", cancel); }
+  const { directory, input } = previewStartSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  sweepProposeJobs();
+  const jobId = startRenderJob(previewJobs, signal => renderSongPreview(workspace, input, signal), 300_000);
+  res.set("Cache-Control", "no-store").json(success({ jobId, status: "running" }));
+}
+
+const previewResultSchema = z.strictObject({ directory: directoryField, jobId: z.uuid() });
+export const previewResultFields = previewResultSchema.shape;
+
+export function previewResult(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { jobId } = previewResultSchema.parse(req.body);
+  sweepProposeJobs();
+  const job = previewJobs.get(jobId);
+  if (!job) throw Object.assign(new Error("渲染任务已过期，请重新生成"), { status: 404 });
+  res.set("Cache-Control", "no-store").json(success({ status: job.status, result: job.result, message: job.message }));
+}
+
+export const proposeStartFields = {
+  directory: directoryField,
+  input: proposeSongSchema,
+};
+const proposeStartSchema = z.strictObject(proposeStartFields);
+
+export async function proposeStart(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory, input } = proposeStartSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  sweepProposeJobs();
+  const jobId = crypto.randomUUID();
+  const job: RenderJob = { status: "running", expiringAt: Date.now() + proposeJobTtl };
+  proposeJobs.set(jobId, job);
+  const transport = res.locals.agentTextTransport;
+  // 独立 AbortController：请求返回后任务继续跑，直到完成或超时。
+  const signal = AbortSignal.timeout(150_000);
+  void proposeSong(workspace, input, signal, transport).then(result => {
+    Object.assign(job, { status: "done", result });
+  }).catch((cause: unknown) => {
+    Object.assign(job, { status: "error", message: cause instanceof Error ? cause.message : "故事生成失败" });
+  }).finally(() => { job.expiringAt = Date.now() + proposeJobTtl; });
+  res.set("Cache-Control", "no-store").json(success({ jobId, status: job.status }));
+}
+
+const proposeResultSchema = z.strictObject({ directory: directoryField, jobId: z.uuid() });
+export const proposeResultFields = proposeResultSchema.shape;
+
+export function proposeResult(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { jobId } = proposeResultSchema.parse(req.body);
+  sweepProposeJobs();
+  const job = proposeJobs.get(jobId);
+  if (!job) throw Object.assign(new Error("生成任务已过期，请重新生成"), { status: 404 });
+  res.set("Cache-Control", "no-store").json(success({ status: job.status, result: job.result, message: job.message }));
 }
