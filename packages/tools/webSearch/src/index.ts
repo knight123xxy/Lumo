@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { ToolDefinition, ToolPlugin } from "@lumo/tools-scaffold/runtime";
 
 const configSchema = z.object({
-  provider: z.enum(["duckduckgo", "bing", "deepseek", "tavily"]).default("duckduckgo"),
+  provider: z.enum(["duckduckgo", "sogou", "so360", "bing", "deepseek", "tavily"]).default("duckduckgo"),
   apiKey: z.string().trim().max(4096).default(""),
   tavilyApiKey: z.string().trim().max(4096).default(""),
   maxResults: z.number().int().min(1).max(20).default(8),
@@ -23,6 +23,55 @@ const tavilyResultSchema = z.object({
   results: z.array(z.object({ url: z.url(), title: z.string(), content: z.string(), published_date: z.string().optional() })),
 });
 
+
+
+/** 中文查询在部分网络里必应只按首个词给结果；搜狗与 360 的 HTML 结果可直接解析且更相关。 */
+async function htmlSearch(engine: "sogou" | "so360", query: string, maxResults: number, signal: AbortSignal) {
+  const url = engine === "sogou"
+    ? `https://www.sogou.com/web?query=${encodeURIComponent(query)}`
+    : `https://www.so.com/s?q=${encodeURIComponent(query)}`;
+  const response = await fetch(url, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+      "Accept-Language": "zh-CN,zh;q=0.9",
+      Accept: "text/html,application/xhtml+xml",
+    },
+    redirect: "follow",
+    signal,
+  });
+  if (!response.ok) throw new Error(`${engine === "sogou" ? "搜狗" : "360"} 搜索失败（HTTP ${response.status}）`);
+  const htmlText = await response.text();
+  const decode = (text: string) => text.replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ").trim();
+  const sources: { url: string; title: string; snippet: string }[] = [];
+  const blocks = engine === "sogou"
+    ? [...htmlText.matchAll(/<div class="vrwrap"[\s\S]*?(?=<div class="vrwrap"|<div id="pagebar_container"|$)/g)].map(m => m[0])
+    : [...htmlText.matchAll(/<li class="res-list[\s\S]*?(?=<li class="res-list|<div id="page"|$)/g)].map(m => m[0]);
+  for (const block of blocks) {
+    if (sources.length >= maxResults) break;
+    const anchor = /<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(block);
+    if (!anchor) continue;
+    const href = anchor[1] ?? "";
+    const title = decode(anchor[2] ?? "");
+    if (!title || !href.startsWith("http")) continue;
+    const snippetMatch = /<div class="text-layout"[^>]*>([\s\S]*?)<\/div>|<p class="res-desc"[^>]*>([\s\S]*?)<\/p>|<span class="content-right_8Zs40"[^>]*>([\s\S]*?)<\/span>|<div class="res-desc"[^>]*>([\s\S]*?)<\/div>/.exec(block);
+    const snippet = decode(snippetMatch ? (snippetMatch[1] ?? snippetMatch[2] ?? snippetMatch[3] ?? snippetMatch[4] ?? "") : "");
+    sources.push({ url: href, title, snippet: snippet.slice(0, 300) });
+  }
+  if (!sources.length) throw new Error(`${engine === "sogou" ? "搜狗" : "360"} 没有返回可解析的搜索结果`);
+  return { sources, truncated: false };
+}
+
+/** 结果相关性粗判：查询里的实词在标题或摘要里出现，才算命中，避免把「首词结果」当成答案。 */
+function relevantCount(query: string, sources: { title?: string; snippet?: string }[]) {
+  const tokens = query.split(/[\s,，、。?？!！:：;；"'“”()（）]+/).filter(token => token.length >= 2).slice(0, 6);
+  if (!tokens.length) return sources.length;
+  return sources.filter(source => {
+    const haystack = `${source.title ?? ""} ${source.snippet ?? ""}`;
+    return tokens.some(token => haystack.includes(token));
+  }).length;
+}
 
 /** DuckDuckGo 在部分网络会整体不可达；一次超时后短时内直接走 Bing，避免每次白白等满超时。 */
 let duckBlockedUntil = 0;
@@ -81,54 +130,65 @@ const plugin: ToolPlugin = {
         };
         let requestSignal = attemptSignal();
         let result: { sources: readonly { url: string; title?: string; snippet?: string; publishedAt?: string }[]; truncated: boolean };
-        if (config.provider === "duckduckgo" || config.provider === "bing") {
-          const runDuck = async () => {
-            const cancelled = Promise.withResolvers<never>();
-            const onAbort = () => cancelled.reject(requestSignal.reason);
-            requestSignal.addEventListener("abort", onAbort, { once: true });
-            try {
-              // ACT: Needle 在 Bun 下取消后可能不结束 Promise；signal 销毁请求，竞速保证工具及时退出。
-              const response = await Promise.race([cancelled.promise, search(query, undefined, {
-                headers: COMMON_HEADERS,
-                signal: requestSignal,
-                open_timeout: config.timeoutMs,
-                response_timeout: config.timeoutMs,
-                read_timeout: config.timeoutMs,
-              })]);
-              return {
-                sources: response.results.map(item => ({ url: item.url, title: item.title, snippet: item.description.replace(/<\/?b>/g, "") })),
-                truncated: false,
-              };
-            } finally {
-              requestSignal.removeEventListener("abort", onAbort);
-            }
-          };
-          if (config.provider === "bing") {
-            result = await bingSearch(query, config.maxResults, attemptSignal());
-          } else if (Date.now() < duckBlockedUntil) {
-            // 冷却期内直接走兜底通道，失败了再回头试 DuckDuckGo 一次。
-            try {
-              result = await bingSearch(query, config.maxResults, attemptSignal());
-            } catch {
-              result = await runDuck();
-            }
-          } else {
-            try {
-              result = await runDuck();
-            } catch (error) {
-              signal?.throwIfAborted();
-              // DuckDuckGo 在部分网络不可达（连接超时）：自动改走 Bing，并把实际通道写进结果说明。
-              const message = error instanceof Error ? error.message : String(error);
-              duckBlockedUntil = Date.now() + duckCooldownMs;
-              try {
-                requestSignal = attemptSignal();
-                result = await bingSearch(query, config.maxResults, requestSignal);
-              } catch (fallbackError) {
-                const reason = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
-                throw new Error(`联网搜索失败：DuckDuckGo 不可用（${message}），Bing 兜底也失败（${reason}）。请在「设置 → 插件市场 → 已安装 → 联网搜索 → 配置」里把搜索服务切换为可用的通道（Bing / DeepSeek / Tavily）。`, { cause: error });
-              }
-            }
+        if (config.provider !== "deepseek" && config.provider !== "tavily") {
+        // 依次尝试的免密钥通道：DuckDuckGo 在部分网络整体不可达，必应在中文查询上会退化成
+        // 「只按首词给结果」，所以按可达性 + 相关性依次兜底到搜狗、360，并在结果里标注实际通道。
+        const engines: ("duckduckgo" | "bing" | "sogou" | "so360")[] = config.provider === "duckduckgo" && Date.now() < duckBlockedUntil
+          ? ["sogou", "so360", "duckduckgo"]
+          : config.provider === "sogou" ? ["sogou", "so360"]
+          : config.provider === "so360" ? ["so360", "sogou"]
+          : config.provider === "bing" ? ["bing", "sogou", "so360"]
+          : ["duckduckgo", "sogou", "so360", "bing"];
+        const failures: string[] = [];
+        let best: { sources: { url: string; title?: string; snippet?: string }[]; truncated: boolean; engine: string; relevant: number } | undefined;
+        for (const engine of engines) {
+          if (engine === "duckduckgo" && Date.now() < duckBlockedUntil && config.provider === "duckduckgo") continue;
+          const attempt = attemptSignal();
+          try {
+            const outcome = engine === "duckduckgo"
+              ? await (async () => {
+                const cancelled = Promise.withResolvers<never>();
+                const onAbort = () => cancelled.reject(attempt.reason);
+                attempt.addEventListener("abort", onAbort, { once: true });
+                try {
+                  // ACT: Needle 在 Bun 下取消后可能不结束 Promise；signal 销毁请求，竞速保证工具及时退出。
+                  // DuckDuckGo 只需要探一次：不可达时尽快转兜底通道，别让用户等满整个超时。
+                  const duckTimeout = Math.min(config.timeoutMs, 5_000);
+                  const response = await Promise.race([cancelled.promise, search(query, undefined, {
+                    headers: COMMON_HEADERS, signal: attempt,
+                    open_timeout: duckTimeout, response_timeout: duckTimeout, read_timeout: duckTimeout,
+                  })]);
+                  return {
+                    sources: response.results.map(item => ({ url: item.url, title: item.title, snippet: item.description.replace(/<\/?b>/g, "") })),
+                    truncated: false,
+                  };
+                } finally {
+                  attempt.removeEventListener("abort", onAbort);
+                }
+              })()
+              : engine === "bing" ? await bingSearch(query, config.maxResults, attempt)
+              : await htmlSearch(engine, query, config.maxResults, attempt);
+            const relevant = relevantCount(query, outcome.sources);
+            const candidate = { ...outcome, engine, relevant };
+            if (!best || candidate.relevant > best.relevant) best = candidate;
+            // 有关键词命中且够两条，就认为这条通道可用，不再继续试。
+            if (relevant >= Math.min(2, outcome.sources.length)) break;
+            failures.push(`${engine}: 结果与查询不相关`);
+            if (engine === "duckduckgo") duckBlockedUntil = Date.now() + duckCooldownMs;
+          } catch (error) {
+            signal?.throwIfAborted();
+            const message = error instanceof Error ? error.message : String(error);
+            if (engine === "duckduckgo") duckBlockedUntil = Date.now() + duckCooldownMs;
+            failures.push(`${engine}: ${message}`);
           }
+        }
+        if (!best) throw new Error(`联网搜索失败，所有通道都不可用（${failures.join("；")}）。请在「设置 → 插件市场 → 已安装 → 联网搜索 → 配置」里换一个通道。`);
+        result = {
+          sources: best.sources,
+          truncated: best.truncated,
+          // 通道与相关性提示交给 Agent：结果不相关时要如实说明，而不是当作已核实的依据。
+          ...(best.relevant === 0 ? { note: `当前通道（${best.engine}）没有找到与查询关键词匹配的结果，请换更短的关键词或改用其他来源。` } : {}),
+        };
         } else if (config.provider === "deepseek") {
           context.requireDirectModelAccess?.();
           if (!config.apiKey) throw new Error("联网搜索需要官方 DeepSeek API Key，请在联网搜索的工具配置中填写");
@@ -157,7 +217,8 @@ const plugin: ToolPlugin = {
             truncated: false,
           };
         }
-        requestSignal.throwIfAborted();
+        // 走到这里说明已经拿到结果，只检查用户是否主动取消；不要用首个通道的计时器再判一次。
+        signal?.throwIfAborted();
         const limited = { ...result, sources: result.sources.slice(0, config.maxResults), truncated: result.truncated || result.sources.length > config.maxResults };
         return { content: [{ type: "text", text: JSON.stringify(limited) }], details: limited };
       },
