@@ -62,7 +62,17 @@ watch(() => [tool.name, tool.question?.callId] as const, async ([name], previous
     if (active && (!rendererError.value || component !== initialRenderer)) {
       renderer.value = component;
       rendererError.value = "";
-      if (!component && tool.status === "running" && tool.question?.callId) rendererError.value = "该工具未提供可用的交互组件";
+      if (!component && tool.status === "running" && tool.question?.callId) {
+        // ACT: 有些工具直接调用问答上下文、自己没有界面（例如审核科普资料）。这时退回通用提问卡片，
+        // 而不是丢一句「未提供可用的交互组件」把流程卡死。
+        const fallback = await loadToolComponent("askUser").catch(() => undefined);
+        if (active && fallback) {
+          renderer.value = fallback;
+          rendererError.value = "";
+        } else if (active) {
+          rendererError.value = "该工具未提供可用的交互组件";
+        }
+      }
     }
   } catch (error) {
     if (active) {
