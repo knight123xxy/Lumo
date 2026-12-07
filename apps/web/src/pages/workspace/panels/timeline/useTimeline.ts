@@ -552,17 +552,19 @@ export function useTimeline(directory: string) {
     if (selection.value) removeClip(selection.value.clipId);
   }
 
+  /** 返回是否真的切开了：播放头不在片段内部时调用方需要提示，而不是静默失败。 */
   function splitSelected() {
     const clip = selectedClip.value;
-    if (!clip) return;
+    if (!clip) return { ok: false as const, reason: "noClip" as const };
     const at = playhead.value;
-    if (at <= clip.timelineStart || at >= clip.timelineStart + clip.timelineDuration) return;
+    if (at <= clip.timelineStart || at >= clip.timelineStart + clip.timelineDuration) return { ok: false as const, reason: "playheadOutside" as const };
     commit("分割片段");
     const [left, right] = splitClip(clip, at);
     const track = project.value.tracks.find(item => item.id === selection.value!.trackId)!;
     const index = track.clips.findIndex(item => item.id === clip.id);
     track.clips.splice(index, 1, left, right);
     selection.value = { trackId: track.id, clipId: right.id };
+    return { ok: true as const };
   }
 
   function copySelected() {
