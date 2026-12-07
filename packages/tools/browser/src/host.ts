@@ -75,6 +75,24 @@ async function findExecutables(configured: string) {
   throw new Error(configured ? "浏览器程序不存在或不可执行，请检查 executablePath" : "未找到 Chrome、Chromium 或 Edge，请先安装浏览器，或在工具配置中填写 executablePath");
 }
 
+
+/** 导航失败时把 Chromium 的 net::ERR_* 翻成能判断的中文：带着 URL 和原因，并指出下一步。 */
+async function gotoWithHint(page: Page, url: string) {
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20_000 });
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : String(error);
+    const code = /net::(ERR_[A-Z_]+)/.exec(raw)?.[1];
+    const reason = raw.includes("Timeout") || code === "ERR_CONNECTION_TIMED_OUT"
+      ? "连接超时，当前网络可能访问不到这个站点"
+      : code === "ERR_NAME_NOT_RESOLVED" ? "域名解析失败"
+      : code === "ERR_CONNECTION_REFUSED" ? "连接被拒绝"
+      : code === "ERR_CERT_AUTHORITY_INVALID" ? "证书不受信任"
+      : "页面打不开";
+    throw Object.assign(new Error(`访问 ${url} 失败：${reason}${code ? `（${code}）` : ""}。可以换一个可达来源，或先用 web_search 找资料再决定是否打开。`), { status: 502 });
+  }
+}
+
 async function pressKey(page: Page, key: string, signal: AbortSignal) {
   const aliases: Record<string, string> = { Ctrl: "Control", Cmd: "Meta", Command: "Meta" };
   const keys = (key === "+" ? [key] : key.split("+")).map(value => aliases[value] ?? value);
@@ -343,12 +361,26 @@ export function createBrowserRuntime() {
       if (shuttingDown) throw new Error("浏览器运行时正在关闭");
       let pending = browsers.get(executablePath);
       if (!pending) {
-        pending = puppeteer.launch({
+        // ACT: 受限环境（宿主沙箱、部分 CI/桌面打包）里 Chrome 的沙箱起不来，表现为
+        // “Requesting main frame too early!”“Connection closed”“Network.enable timed out”。
+        // 先按默认参数启动；整体启动流程失败后，仅对这台上专用自动化浏览器追加 --no-sandbox 重试一次
+        // （它不承载用户日常浏览数据，profile 也是临时目录）。
+        const launch = (extra: string[]) => puppeteer.launch({
           executablePath, headless: true, defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
           timeout: 15000, protocolTimeout: 20000, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
           ignoreDefaultArgs: ["--enable-automation"],
-          args: ["--no-first-run", "--no-default-browser-check", "--disable-blink-features=AutomationControlled", "--window-size=1280,800", "--screen-info={1280x800}"],
-        }).then(async browser => {
+          args: ["--no-first-run", "--no-default-browser-check", "--disable-blink-features=AutomationControlled", "--window-size=1280,800", "--screen-info={1280x800}", ...extra],
+        });
+        const boot = async (extra: string[]) => {
+          const browser = await launch(extra);
+          try {
+            userAgents.set(browser, await readUserAgent(browser));
+          } catch (error) {
+            // 起不来的浏览器可能连 close() 都没响应：先杀进程再抛，避免重试时抢同一份资源。
+            browser.process()?.kill("SIGKILL");
+            await browser.close().catch(() => {});
+            throw error;
+          }
           const child = browser.process();
           if (child) {
             processes.add(child);
@@ -358,9 +390,12 @@ export function createBrowserRuntime() {
             browsers.delete(executablePath);
             for (const session of sessions.values()) if (session.browser === browser) void closeSession(session).catch(() => {});
           });
-          try { userAgents.set(browser, await readUserAgent(browser)); }
-          catch (error) { await browser.close(); throw error; }
           return browser;
+        };
+        pending = boot([]).catch(error => {
+          const message = error instanceof Error ? error.message : String(error);
+          if (!/main frame too early|Connection closed|Target closed|Failed to launch|Network\.enable timed out|protocol error/i.test(message)) throw error;
+          return boot(["--no-sandbox"]);
         });
         browsers.set(executablePath, pending);
         void pending.catch(() => { if (browsers.get(executablePath) === pending) browsers.delete(executablePath); });
@@ -463,7 +498,7 @@ export function createBrowserRuntime() {
     }
     signal.throwIfAborted();
     if (action.action === "navigate" || ((action.action === "open" || action.action === "newTab") && action.url)) {
-      await tab.page.goto(action.url!, { waitUntil: "domcontentloaded" });
+      await gotoWithHint(tab.page, action.url!);
     } else if (action.action === "snapshot") {
       data = await snapshot(session, tab.page, action.offset, signal);
     } else if (action.action === "read") {
