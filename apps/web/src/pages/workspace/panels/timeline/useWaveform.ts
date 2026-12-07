@@ -21,6 +21,12 @@ export async function computeWaveform(directory: string, path: string, buckets =
   const cached = cache.get(key);
   if (cached) return cached;
   const fallback = Array.from({ length: buckets }, (_, index) => 0.35 + 0.3 * Math.abs(Math.sin(index * 0.7)) * (0.4 + 0.6 * Math.abs(Math.sin(index * 0.13))));
+  // ACT: 对视频文件解码波形要把整段视频先下载进内存再 decodeAudioData，导入长视频时会明显卡顿；
+  // 视频轨没有波形也照样能剪，这里直接用确定性占位波形，避免一次导入吃满内存与主线程。
+  if (guessMime(path).startsWith("video/")) {
+    cache.set(key, fallback);
+    return fallback;
+  }
   try {
     const files = useWorkspaceFiles(directory);
     const handle = files.acquireUrl(path, guessMime(path));

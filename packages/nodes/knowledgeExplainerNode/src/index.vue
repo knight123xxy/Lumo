@@ -624,7 +624,9 @@ nodeTools.register({
     saving.value = true;
     try {
       const current = await request<Project>("get", {}, signal);
-      if (current.plan || current.script.length || current.shots.length) throw new Error("当前已有科普方案，请读取并沿用该方案");
+      if (current.plan || current.script.length || current.shots.length) {
+        throw new Error(`当前已有科普方案（方案版本 ${current.proposalRevision.slice(0, 12)}），不能再另起一份。请先调用 readExplainerProject 读取现有题目、资料与脚本并沿用；要改某一镜用 reviseExplainerShot，整份重做请让用户在工作台重建工程。`);
+      }
       const next = await request<Project>("save", { ...input, expectedProposalRevision: current.proposalRevision }, signal);
       applyProject(next);
       return { proposalRevision: next.proposalRevision, scriptLines: next.script.length };

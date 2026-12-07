@@ -21,7 +21,9 @@ export async function fetchPageViaBrowser(url: string, options: { timeoutMs?: nu
   const attempt = async (extra: string[]): Promise<BrowserPage> => {
     const browser = await puppeteer.launch({
       executablePath, headless: true, args: ["--no-first-run", "--no-default-browser-check", "--lang=zh-CN", ...extra],
-      timeout: extra.length ? 12_000 : 12_000, protocolTimeout: extra.length ? 25_000 : 15_000,
+      timeout: extra.length ? 12_000 : 12_000,
+      // 协议超时要覆盖整次导航，否则 page.goto 会被协议层先判超时（Page.navigate timed out）。
+      protocolTimeout: timeoutMs + 10_000,
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
     });
     try {
