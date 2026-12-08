@@ -504,10 +504,12 @@ function assertConfirmedSample(document: WorkflowDocument | null, output: string
 // ACT: 导出时 output 是成片目标路径，与样片路径必然不同，不能拿它和 sample.output 全等比较；
 // 只要样片是当前方案下已确认的那一版就够（regen 样片仍走 assertConfirmedSample 校验路径）。
 function assertExportReady(document: WorkflowDocument | null): asserts document is WorkflowDocument & { plan: NonNullable<WorkflowDocument["plan"]> } {
-  if (!document?.plan || document.stages.sample !== "confirmed" || !document.sample.confirmedAt || !document.sample.output) {
-    throw Object.assign(new Error("请先确认当前样片"), { status: 409 });
-  }
+  if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
+  // ACT: 先判方案再判样片——改稿后方案与样片会同时失效，先报「样片未确认」会把用户引到错的下一步。
   assertConfirmedProposal(document);
+  if (document.stages.sample !== "confirmed" || !document.sample.confirmedAt || !document.sample.output) {
+    throw Object.assign(new Error("样片已失效，请重新生成并确认样片后再导出"), { status: 409 });
+  }
 }
 
 export const voiceOverFields = {
@@ -842,7 +844,8 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
               effect: effectPath ? { path: effectPath, atMs: effectAtMs } : undefined,
             })),
           },
-          stages: { ...document.stages, film: "draft" },
+          // ACT: 跑到这一步说明整片已经真实落盘，film 应记为 confirmed；draft 会让人误以为还没出片。
+          stages: { ...document.stages, film: "confirmed" },
         };
     await updateDocument(workspace, async current => {
       signal.throwIfAborted();
