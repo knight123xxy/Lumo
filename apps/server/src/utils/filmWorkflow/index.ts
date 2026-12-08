@@ -501,8 +501,7 @@ function assertConfirmedSample(document: WorkflowDocument | null, output: string
   assertConfirmedProposal(document);
 }
 
-// ACT: 导出时 output 是成片目标路径，与样片路径必然不同，不能拿它和 sample.output 全等比较；
-// 只要样片是当前方案下已确认的那一版就够（regen 样片仍走 assertConfirmedSample 校验路径）。
+// 导出使用当前方案下已确认的样片。继续制作仍由 assertConfirmedSample 校验样片路径。
 function assertExportReady(document: WorkflowDocument | null): asserts document is WorkflowDocument & { plan: NonNullable<WorkflowDocument["plan"]> } {
   if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
   // ACT: 先判方案再判样片——改稿后方案与样片会同时失效，先报「样片未确认」会把用户引到错的下一步。
@@ -1176,7 +1175,12 @@ export async function lockFilm(req: Request, res: Response) {
 
 export const confirmSampleFields = { directory: directoryField, output: z.string().min(1).max(1024) };
 const confirmSampleSchema = z.strictObject(confirmSampleFields);
-const exportFilmSchema = confirmSampleSchema.extend({ narrationPaths: sampleFields.narrationPaths });
+// 旧客户端可继续传 output。成片统一写入独立的版本文件，实际路径由响应返回。
+const exportFilmSchema = z.strictObject({
+  directory: directoryField,
+  output: confirmSampleFields.output.optional(),
+  narrationPaths: sampleFields.narrationPaths,
+});
 export const exportFilmFields = exportFilmSchema.shape;
 
 /** 用户确认样片后，才允许继续制作其余镜头。 */

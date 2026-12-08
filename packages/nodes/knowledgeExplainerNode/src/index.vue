@@ -1037,7 +1037,7 @@ async function resumeShots() {
 async function exportFilm() {
   exporting.value = true;
   await run("导出整片", async () => {
-    await request("export", { output: project.value?.sample.output });
+    await request("export", {});
     await refresh();
   });
   exporting.value = false;
