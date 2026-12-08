@@ -729,13 +729,18 @@ export async function makeSample(req: Request, res: Response) {
 
 export async function exportFilm(req: Request, res: Response) {
   assertAppRequest(req);
-  const { directory, output, narrationPaths } = exportFilmSchema.parse(req.body);
+  const { directory, narrationPaths } = exportFilmSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
   assertExportReady(document);
   assertDesignConfirmed(document);
   assertShotNarrative(document);
   assertLockReady(document);
+  const lockedVersion = await readFilmVersion(workspace, document.lock!.versionId);
+  if (lockedVersion.proposalRevision !== document.lock!.proposalRevision
+    || (lockedVersion.kind === "sample" && lockedVersion.output !== document.sample.output)) {
+    throw Object.assign(new Error("已锁版本与当前方案或样片不一致，请审阅后重新锁画"), { status: 409 });
+  }
   const shots = [...document.shots].sort((a, b) => a.startMs - b.startMs);
   let cursor = 0;
   for (const shot of shots) {
@@ -1153,13 +1158,16 @@ export async function lockFilm(req: Request, res: Response) {
   if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
   assertConfirmedProposal(document);
   const version = await readFilmVersion(workspace, versionId);
-  // ACT: 锁画的对象是「已经按 1× 看过的版本」。样片就是被审阅的那一版，而整片版本由导出产生，
-  // 若只允许锁 export 会与「导出前必须先锁」形成死循环，所以 sample 也允许锁。
-  if (version.kind !== "sample" && version.kind !== "export") {
-    throw Object.assign(new Error("只能锁定已审阅的样片或已导出的整片版本"), { status: 422 });
+  if (version.proposalRevision !== proposalRevision(document)) {
+    throw Object.assign(new Error("该版本与当前方案不一致，请审阅当前版本后重新锁画"), { status: 409 });
   }
-  const lock = { versionId, proposalRevision: proposalRevision(document), lockedAt: new Date().toISOString() };
-  await updateDocument(workspace, current => ({ ...(current ?? emptyWorkflow()), lock }));
+  // 当前已确认样片可作为首次总装的依据。锁定的是归档版本，输出文件与审片报告仍各自按版本保存。
+  if (version.kind === "sample") assertConfirmedSample(document, version.output);
+  const lock = { versionId, proposalRevision: version.proposalRevision, lockedAt: new Date().toISOString() };
+  await updateDocument(workspace, current => {
+    assertCurrentDocument(current, document);
+    return { ...current, lock };
+  });
   res.set("Cache-Control", "no-store").json(success(lock));
 }
 

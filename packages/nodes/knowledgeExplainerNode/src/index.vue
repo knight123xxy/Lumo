@@ -202,7 +202,7 @@
           <span class="sectionTitle">{{ '成片' }}</span>
           <span class="sectionValue">{{ filmText }}</span>
           <el-button size="small" type="primary" :loading="exporting" :disabled="busy || project?.stages?.sample !== 'confirmed' || !project?.sample?.output" @click="exportFilm">{{ '导出整片' }}</el-button>
-          <el-button size="small" :loading="locking" :disabled="busy || !project?.export?.renderPlan?.versionId || (project?.lock?.versionId === project?.export?.renderPlan?.versionId && !project?.lockStale)" @click="lockFilm">{{ project?.lock ? '重新锁画' : '锁画' }}</el-button>
+          <el-button size="small" :loading="locking" :disabled="busy || !lockTarget || (project?.lock?.versionId === lockTarget.versionId && !project?.lockStale)" @click="lockFilm">{{ lockTarget?.kind === 'export' ? '锁定整片' : '锁定已确认样片' }}</el-button>
           <span v-if="project?.lock" class="sectionValue">{{ lockText }}</span>
           <p v-if="project?.lockStale" class="warnText" role="status">锁画之后草稿有改动，请重新看完新版本再锁画。</p>
         </div>
@@ -513,11 +513,13 @@ const canEditSelectedShot = computed(() => {
 const reviewVersions = computed(() => {
   const sample = project.value?.sample.renderPlan?.versionId;
   const film = project.value?.export.renderPlan?.versionId;
+  const locked = project.value?.lock?.versionId;
   const lastReviewed = z.uuid().safeParse(nodeState.value.reviewedFilmVersionId);
   return [
     ...(sample && sample !== film ? [{ id: sample, label: "读取样片审片" }] : []),
     ...(film ? [{ id: film, label: "读取成片审片" }] : []),
-    ...(lastReviewed.success && lastReviewed.data !== sample && lastReviewed.data !== film
+    ...(locked && locked !== sample && locked !== film ? [{ id: locked, label: "查看锁画版本" }] : []),
+    ...(lastReviewed.success && lastReviewed.data !== sample && lastReviewed.data !== film && lastReviewed.data !== locked
       ? [{ id: lastReviewed.data, label: "查看上次审片版本" }] : []),
   ];
 });
@@ -788,7 +790,7 @@ nodeTools.register({
 
 nodeTools.register({
   name: "lockExplainerFilm",
-  description: "用户按 1× 看完并确认首版整片后锁画（319 §4）：记录已确认的整片版本与当时的草稿指纹。只能锁定已导出的整片版本。",
+  description: "仅在用户明确确认已按 1× 看完相应版本后锁画。首次总装可锁定当前已确认样片，也可锁定当前方案的已导出整片。传入用户审阅的版本 ID。",
   parameters: z.strictObject({ versionId: z.uuid() }),
   async execute({ versionId }, { signal }) {
     if (busy.value) throw new Error("节点正在处理");
@@ -808,6 +810,14 @@ const shotDeltaDirty = computed(() => {
   const shot = selectedShot.value;
   return !!shot && (shotDeltaDraft.soundGiven !== (shot.soundGiven ?? "") || shotDeltaDraft.visualAdd !== (shot.visualAdd ?? ""));
 });
+const lockTarget = computed(() => {
+  const current = project.value;
+  if (!current || !confirmed.value) return;
+  const exportId = current.export.renderPlan?.versionId;
+  if (exportId) return { versionId: exportId, kind: "export" };
+  const sampleId = current.sample.renderPlan?.versionId;
+  if (sampleId && current.stages.sample === "confirmed") return { versionId: sampleId, kind: "sample" };
+});
 const lockText = computed(() => project.value?.lock ? `已锁画 · ${new Date(project.value.lock.lockedAt).toLocaleString()}` : "");
 watch(selectedShot, shot => {
   shotDeltaDraft.soundGiven = shot?.soundGiven ?? "";
@@ -826,7 +836,7 @@ async function saveShotDelta() {
 }
 
 async function lockFilm() {
-  const versionId = project.value?.export?.renderPlan?.versionId;
+  const versionId = lockTarget.value?.versionId;
   if (!versionId || busy.value) return;
   locking.value = true;
   await run("锁画", async () => {
