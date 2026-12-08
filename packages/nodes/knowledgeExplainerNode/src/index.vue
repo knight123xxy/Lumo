@@ -126,6 +126,9 @@
             </li>
           </ul>
         </details>
+        <div class="directorChain" role="status" aria-label="导演链路">
+          <span v-for="stage in directorChain" :key="stage.id" class="chainChip" :data-done="stage.done">{{ stage.label }} · {{ stage.state }}</span>
+        </div>
         <p class="stepHint" role="status">{{ '下一步：' + nextStep }}</p>
         <div class="section">
           <span class="sectionTitle">{{ '方案' }}</span>
@@ -378,16 +381,53 @@ const canSample = computed(() => confirmed.value && !!project.value?.shots.lengt
 const canLock = computed(() => !!project.value?.stages?.sample && project.value.stages.sample === "confirmed"
   && !project.value?.lockStale && !!(sampleVersionId.value || filmVersionId.value));
 const canExport = computed(() => !!lockedVersionId.value && !project.value?.lockStale && project.value?.stages?.sample === "confirmed");
+// ACT: 三导演（内容 / 视觉 / 制作审片）原来分散在三个折叠区，用户看不出走到哪一步；
+// 这里收敛成一条链，并把导演阶段并进「下一步」。
+const directorChain = computed(() => {
+  const current = project.value;
+  const reviewedShots = reviewedVersion.value?.review?.shots ?? [];
+  const checks = reviewedShots.reduce((sum, shot) => sum + (shot.checks?.length ?? 0), 0);
+  return [
+    {
+      id: "content",
+      label: "内容导演",
+      done: !!current?.contentPlan?.selectedDirectionId && !!current?.script?.length,
+      state: !current?.contentPlan?.directions?.length ? "未生成" : !current.contentPlan.selectedDirectionId ? "待选讲法"
+        : !current?.script?.length ? "待出脚本" : `${current.script.length} 句脚本`,
+    },
+    {
+      id: "visual",
+      label: "视觉导演",
+      done: !!current?.shots?.length && !!current.shots[0]?.sceneSpec,
+      state: !current?.shots?.length ? "未出分镜" : !current.shots[0]?.sceneSpec ? "待选视觉方案"
+        : gapShots.value.length ? `${gapShots.value.length} 处缺口` : "分镜已定",
+    },
+    {
+      id: "review",
+      label: "制作审片",
+      done: !!reviewedVersion.value?.review,
+      state: !reviewedVersion.value ? "无审片版本" : !reviewedVersion.value.review ? "待跑审片" : `${reviewedShots.length} 镜 · ${checks} 项`,
+    },
+  ];
+});
 const nextStep = computed(() => {
   const current = project.value;
-  if (!current?.shots?.length) return "先让 Agent 生成讲法与分镜，或在工作台补齐";
+  if (!current?.plan) return "先在「设定」里保存时长";
+  if (!current?.contentPlan?.directions?.length) return "内容导演：生成候选讲法";
+  if (!current.contentPlan.selectedDirectionId) return "内容导演：选一个讲法";
+  if (!current.script?.length) return "内容导演：用选定讲法生成脚本";
+  if (!current?.shots?.length) return "视觉导演：生成分镜";
+  if (!current.shots[0]?.sceneSpec) return "视觉导演：查看并选定视觉方案";
+  if (gapShots.value.length) return `视觉导演：补齐 ${gapShots.value.length} 处能力缺口（或改用它给出的替代方案）`;
   if (!confirmed.value) return "确认方案";
   if (pendingInvalidated.value.length) return `重渲改动镜（${pendingInvalidated.value.join("、")}）`;
   if (!allShotsReady.value) return "制作其余镜头，让每一镜都有成品";
   if (!current.sample?.output) return "生成样片";
   if (current.stages?.sample !== "confirmed") return "确认样片";
   if (!lockedVersionId.value || current.lockStale) return "锁画";
-  return "导出整片";
+  if (!current.export?.output) return "导出整片";
+  if (!reviewedVersion.value?.review) return "制作审片：选一个版本跑程序审片，核对逐镜检查";
+  return "已完成：可回看样片、审片与成片";
 });
 
 const sampleText = computed(() => {
@@ -1035,6 +1075,27 @@ onBeforeUnmount(() => clearInterval(poller));
   }
 
   // 风格实现与效果块：数量多、名称短，用紧凑 chips 呈现可选范围。
+  .directorChain {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-block: 8px 4px;
+
+    .chainChip {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: var(--el-text-color-regular);
+      background: var(--el-fill-color-lighter);
+      border: 1px solid var(--el-border-color-lighter);
+    }
+    .chainChip[data-done="true"] {
+      color: var(--el-color-success);
+      border-color: var(--el-color-success-light-5);
+      background: var(--el-color-success-light-9);
+    }
+  }
+
   .catalog {
     margin-block: 8px;
     .styleChip { margin: 0 6px 6px 0; padding: 4px 10px; border-radius: 999px; font-size: 12px;
