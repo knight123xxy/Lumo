@@ -571,7 +571,7 @@ async function runProgramReview(versionId: string, signal?: AbortSignal) {
   if (busy.value) throw new Error("节点正在处理");
   reviewing.value = true;
   try {
-    await request("review", { versionId }, signal);
+    await requestJob("review", { versionId });
     return await loadReview(versionId, signal);
   } finally { reviewing.value = false; }
 }
@@ -795,7 +795,7 @@ async function rerenderInvalidated() {
   if (!ids.length || busy.value) return;
   rendering.value = true;
   await run("重渲改动镜", async () => {
-    for (const shotId of ids) await request("renderShot", { shotId });
+    for (const shotId of ids) await requestJob("renderShot", { shotId });
     invalidatedShots.value = [];
     await refresh();
   });
@@ -878,6 +878,21 @@ async function request<T>(path: string, data: object, signal?: AbortSignal): Pro
   return payload.data;
 }
 
+// ACT: 逐镜渲染 / 内容导演 / AI 审片在 WebKit 里会撞 60 秒单请求上限（表现为 Load failed），
+// 所以改走「领任务 → 轮询」，页面只发短请求。
+async function requestJob<T>(action: "renderShot" | "draftContent" | "review", payload: object, signal?: AbortSignal): Promise<T> {
+  const { jobId } = await request<{ jobId: string }>("jobStart", { action, payload }, signal);
+  const deadline = Date.now() + 10 * 60_000;
+  for (;;) {
+    signal?.throwIfAborted();
+    const state = await request<{ status: string; result?: T; message?: string }>("jobStatus", { jobId }, signal);
+    if (state.status === "done") return state.result as T;
+    if (state.status === "error") throw new Error(state.message || "任务执行失败");
+    if (Date.now() > deadline) throw new Error("任务超时，请重试");
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+}
+
 async function run<T>(label: string, task: () => Promise<T>, done?: (value: T) => void) {
   error.value = label;
   try {
@@ -935,7 +950,7 @@ async function draftContent(selectedDirectionId?: string) {
   directorFallback.value = undefined;
   try {
     await run("内容导演正在生成", async () => {
-      const result = await request<{ status: "structured" } | DirectorFallback>("draftContent", {
+      const result = await requestJob<{ status: "structured" } | DirectorFallback>("draftContent", {
         topic: directorTopic.value,
         userSpec: directorUserSpec.value,
         modelId: directorModelId.value,
@@ -974,7 +989,7 @@ async function makeSample() {
   await run("生成样片", async () => {
     const shotId = selectedShotId.value || project.value?.shots[0]?.id;
     if (!shotId) return;
-    if (!readyShots.value.includes(shotId)) await request("renderShot", { shotId });
+    if (!readyShots.value.includes(shotId)) await requestJob("renderShot", { shotId });
     await request("sample", { shotIds: [shotId] });
     const next = await request<Project>("get", {});
     applyProject(next);
