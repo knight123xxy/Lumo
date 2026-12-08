@@ -126,6 +126,7 @@
             </li>
           </ul>
         </details>
+        <p class="stepHint" role="status">{{ '下一步：' + nextStep }}</p>
         <div class="section">
           <span class="sectionTitle">{{ '方案' }}</span>
           <span class="sectionValue">{{ confirmed ? '已确认' : '待确认' }}</span>
@@ -159,9 +160,9 @@
         <div class="section">
           <span class="sectionTitle">{{ '样片' }}</span>
           <span class="sectionValue">{{ sampleText }}</span>
-          <el-button size="small" :loading="sampling" :disabled="busy || !confirmed || !project?.shots.length" @click="makeSample">生成样片</el-button>
+          <el-button size="small" :loading="sampling" :disabled="busy || !canSample" @click="makeSample">生成样片</el-button>
           <el-button v-if="project?.sample.output" size="small" @click="selectedShotId = ''; reviewLocation = undefined; showSample = true">播放样片</el-button>
-          <el-button size="small" :disabled="busy || !project?.sample?.output || project?.stages?.sample === 'confirmed'" @click="confirmSample">{{ '确认样片' }}</el-button>
+          <el-button size="small" :disabled="busy || !canConfirmSample" @click="confirmSample">{{ '确认样片' }}</el-button>
         </div>
         <div v-if="reviewShots.length" class="shotReview" aria-label="样片镜头">
           <button v-for="shot in reviewShots" :key="shot.id" class="shotButton nodrag" type="button" :aria-pressed="selectedShotId === shot.id" @click="selectedShotId = shot.id; selectedLayerId = ''; reviewLocation = undefined; showSample = false">
@@ -196,13 +197,14 @@
         <div class="section">
           <span class="sectionTitle">{{ '制作' }}</span>
           <span class="sectionValue">{{ progressText }}</span>
-          <el-button size="small" :loading="rendering" :disabled="busy || project?.stages?.sample !== 'confirmed'" @click="resumeShots">{{ '制作其余镜头' }}</el-button>
+          <el-button size="small" :loading="rendering" :disabled="busy || !confirmed || !pendingInvalidated.length" @click="rerenderInvalidated">{{ '重渲改动镜' + (pendingInvalidated.length ? `（${pendingInvalidated.length}）` : '') }}</el-button>
+          <el-button size="small" :loading="rendering" :disabled="busy || !canResumeShots || allShotsReady" @click="resumeShots">{{ '制作其余镜头' }}</el-button>
         </div>
         <div class="section">
           <span class="sectionTitle">{{ '成片' }}</span>
           <span class="sectionValue">{{ filmText }}</span>
-          <el-button size="small" type="primary" :loading="exporting" :disabled="busy || project?.stages?.sample !== 'confirmed' || !project?.sample?.output" @click="exportFilm">{{ '导出整片' }}</el-button>
-          <el-button size="small" :loading="locking" :disabled="busy || !lockTarget || (project?.lock?.versionId === lockTarget.versionId && !project?.lockStale)" @click="lockFilm">{{ lockTarget?.kind === 'export' ? '锁定整片' : '锁定已确认样片' }}</el-button>
+          <el-button size="small" type="primary" :loading="exporting" :disabled="busy || locking || !canExport" @click="exportFilm">{{ '导出整片' }}</el-button>
+          <el-button size="small" :loading="locking" :disabled="busy || locking || !canLock" @click="lockFilm">{{ lockTarget?.kind === 'export' ? '锁定整片' : '锁定已确认样片' }}</el-button>
           <span v-if="project?.lock" class="sectionValue">{{ lockText }}</span>
           <p v-if="project?.lockStale" class="warnText" role="status">锁画之后草稿有改动，请重新看完新版本再锁画。</p>
         </div>
@@ -467,6 +469,35 @@ function shotStatus(id: string) {
 }
 const filmPath = ref<string>();
 const ratioText = computed(() => project.value?.plan?.ratio === "9:16" ? "竖屏 9:16" : "横屏 16:9");
+// ACT: 六步有严格先后（确认方案 → 重渲改动镜 → 样片 → 确认样片 → 锁画 → 导出），
+// 原来按钮各自判断、顺序错时只报 409，用户不知道该先做哪一步；这里统一算状态并给出下一步。
+const pendingInvalidated = computed(() => invalidatedShots.value.filter(id => project.value?.shots.some(shot => shot.id === id)));
+const allShotsReady = computed(() => {
+  const shots = project.value?.shots ?? [];
+  return shots.length > 0 && shots.every(shot => readyShots.value.includes(shot.id));
+});
+const canSample = computed(() => confirmed.value && !!project.value?.shots.length && !pendingInvalidated.value.length);
+const canConfirmSample = computed(() => canSample.value && !!project.value?.sample.output && project.value.stages.sample !== "confirmed");
+const canResumeShots = computed(() => confirmed.value && project.value?.stages.sample === "confirmed");
+const canLock = computed(() => !!lockTarget.value && (project.value?.lock?.versionId !== lockTarget.value.versionId || !!project.value?.lockStale));
+const canExport = computed(() => {
+  const current = project.value;
+  const lockedId = current?.lock?.versionId;
+  return canResumeShots.value && allShotsReady.value && !pendingInvalidated.value.length && !!lockedId && !current?.lockStale
+    && (lockedId === current?.sample.renderPlan?.versionId || lockedId === current?.export.renderPlan?.versionId);
+});
+const nextStep = computed(() => {
+  const current = project.value;
+  if (!current?.shots?.length) return "先让 Agent 生成讲法与分镜，或在工作台补齐";
+  if (!confirmed.value) return "确认方案";
+  if (pendingInvalidated.value.length) return `重渲改动镜（${pendingInvalidated.value.join("、")}）`;
+  if (!current.sample.output) return "生成样片";
+  if (!canResumeShots.value) return "确认样片";
+  if (!allShotsReady.value) return "制作其余镜头，让每一镜都有成品";
+  if (canExport.value) return current.stages.film === "confirmed" ? "整片已导出" : "导出整片";
+  return "审阅当前版本并锁画";
+});
+
 const sampleText = computed(() => {
   const sample = project.value?.sample;
   if (!sample?.output) return "未生成";
@@ -835,8 +866,20 @@ async function saveShotDelta() {
   }));
 }
 
+async function rerenderInvalidated() {
+  const ids = [...pendingInvalidated.value];
+  if (!ids.length || busy.value) return;
+  rendering.value = true;
+  await run("重渲改动镜", async () => {
+    for (const shotId of ids) await request("renderShot", { shotId });
+    invalidatedShots.value = [];
+    await refresh();
+  });
+  rendering.value = false;
+}
+
 async function lockFilm() {
-  const versionId = lockTarget.value?.versionId;
+  const versionId = canLock.value ? lockTarget.value?.versionId : undefined;
   if (!versionId || busy.value) return;
   locking.value = true;
   await run("锁画", async () => {

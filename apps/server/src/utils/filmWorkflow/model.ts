@@ -323,16 +323,40 @@ export function validateShots(shots: Shot[], durationMs: number, continuous = fa
   }
 }
 
-/** 未核实数字不能进入旁白：旁白引用的每条事实都必须有来源，且数字都已核实。 */
+const numberStatusLabels: Record<string, string> = {
+  verified: "已核实", attributed: "有出处", disputed: "有争议", pending: "待核实", unverified: "未核实",
+};
+
+/**
+ * 未核实数字不能进入旁白。
+ * ACT: 旧版只报「事实 f6 还有待核实数字」，用户既不知道是哪个数字、也不知道怎么改；
+ * 这里逐条列出「哪句旁白、哪个数字、当前状态」，并给出三种改法。
+ */
 export function assertNarrationGrounding(script: ScriptLine[], facts: FactCard[], sources: Source[]) {
   const sourceIds = new Set(sources.map(item => item.id));
   const factMap = new Map(facts.map(fact => [fact.id, fact]));
+  const problems: string[] = [];
   for (const line of script) {
+    const quoted = line.narration.length > 20 ? `${line.narration.slice(0, 20)}…` : line.narration;
+    const seen = new Set<string>();
     for (const factId of line.factIds) {
       const fact = factMap.get(factId);
-      if (!fact) throw new Error(`脚本 ${line.id} 引用了不存在的事实`);
-      const pending = fact.numbers.filter(number => number.status !== "verified" || !sourceIds.has(number.sourceId));
-      if (pending.length) throw new Error(`事实 ${fact.id} 仍有待核实或缺少来源的数字，不能直接写入旁白`);
+      if (!fact) throw new Error(`脚本 ${line.id}（「${quoted}」）引用了不存在的事实 ${factId}；请删掉这条引用，或先补上对应的资料卡。`);
+      for (const number of fact.numbers) {
+        if (number.status === "verified" && sourceIds.has(number.sourceId)) continue;
+        const label = `${number.value}${number.unit ?? ""}`;
+        const key = `${factId}:${label}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const reason = number.status !== "verified"
+          ? `状态是「${numberStatusLabels[number.status] ?? number.status}」`
+          : `引用的来源 ${number.sourceId} 不在工程来源里`;
+        problems.push(`· 脚本 ${line.id}「${quoted}」里的 ${label}（事实 ${factId}，${reason}）`);
+      }
     }
   }
+  if (!problems.length) return;
+  const shown = problems.slice(0, 4).join("\n");
+  const rest = problems.length > 4 ? `\n…还有 ${problems.length - 4} 处同类问题` : "";
+  throw new Error(`旁白里还有未核实的数字，不能确认方案：\n${shown}${rest}\n改法（任选其一）：① 亲自核对原文后，把该数字标为「已核实」并填上来源 id；② 改写这句旁白，不引用这个数字；③ 换成有出处、可核实的说法。核不了的数字就不要写进旁白。`);
 }
