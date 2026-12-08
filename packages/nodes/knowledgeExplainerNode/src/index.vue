@@ -126,6 +126,7 @@
             </li>
           </ul>
         </details>
+        <p class="stepHint" role="status">{{ '下一步：' + nextStep }}</p>
         <div class="section">
           <span class="sectionTitle">{{ '方案' }}</span>
           <span class="sectionValue">{{ confirmed ? '已确认' : '待确认' }}</span>
@@ -138,7 +139,7 @@
         <div class="section">
           <span class="sectionTitle">{{ '样片' }}</span>
           <span class="sectionValue">{{ sampleText }}</span>
-          <el-button size="small" :loading="sampling" :disabled="busy || !confirmed || !project?.shots.length" @click="makeSample">生成样片</el-button>
+          <el-button size="small" :loading="sampling" :disabled="busy || !canSample" @click="makeSample">生成样片</el-button>
           <el-button v-if="project?.sample.output" size="small" @click="selectedShotId = ''; reviewLocation = undefined; showSample = true">播放样片</el-button>
           <el-button size="small" :disabled="busy || !project?.sample?.output || project?.stages?.sample === 'confirmed'" @click="confirmSample">{{ '确认样片' }}</el-button>
         </div>
@@ -175,13 +176,14 @@
         <div class="section">
           <span class="sectionTitle">{{ '制作' }}</span>
           <span class="sectionValue">{{ progressText }}</span>
+          <el-button size="small" :loading="rendering" :disabled="busy || !pendingInvalidated.length" @click="rerenderInvalidated">{{ '重渲改动镜' + (pendingInvalidated.length ? `（${pendingInvalidated.length}）` : '') }}</el-button>
           <el-button size="small" :loading="rendering" :disabled="busy || project?.stages?.sample !== 'confirmed'" @click="resumeShots">{{ '制作其余镜头' }}</el-button>
         </div>
         <div class="section">
           <span class="sectionTitle">{{ '成片' }}</span>
           <span class="sectionValue">{{ filmText }}</span>
-          <el-button size="small" type="primary" :loading="exporting" :disabled="busy || project?.stages?.sample !== 'confirmed' || !project?.sample?.output" @click="exportFilm">{{ '导出整片' }}</el-button>
-          <el-button size="small" :loading="locking" :disabled="busy || !project?.export?.renderPlan?.versionId || (project?.lock?.versionId === project?.export?.renderPlan?.versionId && !project?.lockStale)" @click="lockFilm">{{ project?.lock ? '重新锁画' : '锁画' }}</el-button>
+          <el-button size="small" type="primary" :loading="exporting" :disabled="busy || !canExport" @click="exportFilm">{{ '导出整片' }}</el-button>
+          <el-button size="small" :loading="locking" :disabled="busy || !canLock" @click="lockFilm">{{ project?.lock ? '重新锁画' : '锁画' }}</el-button>
           <span v-if="project?.lock" class="sectionValue">{{ lockText }}</span>
           <p v-if="project?.lockStale" class="warnText" role="status">锁画之后草稿有改动，请重新看完新版本再锁画。</p>
         </div>
@@ -362,6 +364,32 @@ function shotStatus(id: string) {
 }
 const filmPath = ref<string>();
 const ratioText = computed(() => project.value?.plan?.ratio === "9:16" ? "竖屏 9:16" : "横屏 16:9");
+// ACT: 六步有严格先后（确认方案 → 重渲改动镜 → 样片 → 确认样片 → 锁画 → 导出），
+// 原来按钮各自判断、顺序错时只报 409，用户不知道该先做哪一步；这里统一算状态并给出下一步。
+const pendingInvalidated = computed(() => invalidatedShots.value.filter(id => project.value?.shots.some(shot => shot.id === id)));
+const allShotsReady = computed(() => {
+  const shots = project.value?.shots ?? [];
+  return shots.length > 0 && shots.every(shot => readyShots.value.includes(shot.id));
+});
+const lockedVersionId = computed(() => project.value?.lock?.versionId);
+const sampleVersionId = computed(() => project.value?.sample?.renderPlan?.versionId);
+const filmVersionId = computed(() => project.value?.export?.renderPlan?.versionId);
+const canSample = computed(() => confirmed.value && !!project.value?.shots.length && !pendingInvalidated.value.length && allShotsReady.value);
+const canLock = computed(() => !!project.value?.stages?.sample && project.value.stages.sample === "confirmed"
+  && !project.value?.lockStale && !!(sampleVersionId.value || filmVersionId.value));
+const canExport = computed(() => !!lockedVersionId.value && !project.value?.lockStale && project.value?.stages?.sample === "confirmed");
+const nextStep = computed(() => {
+  const current = project.value;
+  if (!current?.shots?.length) return "先让 Agent 生成讲法与分镜，或在工作台补齐";
+  if (!confirmed.value) return "确认方案";
+  if (pendingInvalidated.value.length) return `重渲改动镜（${pendingInvalidated.value.join("、")}）`;
+  if (!allShotsReady.value) return "制作其余镜头，让每一镜都有成品";
+  if (!current.sample?.output) return "生成样片";
+  if (current.stages?.sample !== "confirmed") return "确认样片";
+  if (!lockedVersionId.value || current.lockStale) return "锁画";
+  return "导出整片";
+});
+
 const sampleText = computed(() => {
   const sample = project.value?.sample;
   if (!sample?.output) return "未生成";
@@ -722,8 +750,21 @@ async function saveShotDelta() {
   }));
 }
 
+async function rerenderInvalidated() {
+  const ids = [...pendingInvalidated.value];
+  if (!ids.length || busy.value) return;
+  rendering.value = true;
+  await run("重渲改动镜", async () => {
+    for (const shotId of ids) await request("renderShot", { shotId });
+    invalidatedShots.value = [];
+    await refresh();
+  });
+  rendering.value = false;
+}
+
 async function lockFilm() {
-  const versionId = project.value?.export?.renderPlan?.versionId;
+  // 锁的对象是「按 1× 看过的版本」：优先锁已导出的成片版本，没有就锁样片版本。
+  const versionId = project.value?.export?.renderPlan?.versionId ?? project.value?.sample?.renderPlan?.versionId;
   if (!versionId || busy.value) return;
   locking.value = true;
   await run("锁画", async () => {

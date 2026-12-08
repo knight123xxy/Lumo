@@ -488,6 +488,14 @@ export async function resumeShots(req: Request, res: Response) {
   }
 }
 
+/** 导出前置：只要求当前样片已确认且方案未变；成片落盘路径由导出自己决定，不参与比较。 */
+function assertExportReady(document: WorkflowDocument | null): asserts document is WorkflowDocument & { plan: NonNullable<WorkflowDocument["plan"]> } {
+  if (!document?.plan || document.stages.sample !== "confirmed" || !document.sample.confirmedAt || !document.sample.output) {
+    throw Object.assign(new Error("请先确认当前样片，再导出整片"), { status: 409 });
+  }
+  assertConfirmedProposal(document);
+}
+
 function assertConfirmedSample(document: WorkflowDocument | null, output: string): asserts document is WorkflowDocument & { plan: NonNullable<WorkflowDocument["plan"]> } {
   if (!document?.plan || document.stages.sample !== "confirmed" || !document.sample.confirmedAt || document.sample.output !== output) {
     throw Object.assign(new Error("请先确认当前样片"), { status: 409 });
@@ -580,7 +588,7 @@ export async function exportFilm(req: Request, res: Response) {
   const { directory, output, narrationPaths } = exportFilmSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
-  assertConfirmedSample(document, output);
+  assertExportReady(document);
   assertDesignConfirmed(document);
   assertShotNarrative(document);
   assertLockReady(document);
@@ -870,7 +878,11 @@ export async function lockFilm(req: Request, res: Response) {
   if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
   assertConfirmedProposal(document);
   const version = await readFilmVersion(workspace, versionId);
-  if (version.kind !== "export") throw Object.assign(new Error("只能锁定已导出的整片版本"), { status: 422 });
+  // ACT: 锁画的对象是「用户按 1× 看过的那个版本」。样片同样是完整一遍成片，
+  // 只允许锁 export 会和导出前置（先锁后导）形成死锁，所以 export / sample 都能锁。
+  if (version.kind !== "export" && version.kind !== "sample") {
+    throw Object.assign(new Error("只能锁定已渲染的样片或整片版本"), { status: 422 });
+  }
   const lock = { versionId, proposalRevision: proposalRevision(document), lockedAt: new Date().toISOString() };
   await updateDocument(workspace, current => ({ ...(current ?? emptyWorkflow()), lock }));
   res.set("Cache-Control", "no-store").json(success(lock));
