@@ -501,6 +501,15 @@ function assertConfirmedSample(document: WorkflowDocument | null, output: string
   assertConfirmedProposal(document);
 }
 
+// ACT: 导出时 output 是成片目标路径，与样片路径必然不同，不能拿它和 sample.output 全等比较；
+// 只要样片是当前方案下已确认的那一版就够（regen 样片仍走 assertConfirmedSample 校验路径）。
+function assertExportReady(document: WorkflowDocument | null): asserts document is WorkflowDocument & { plan: NonNullable<WorkflowDocument["plan"]> } {
+  if (!document?.plan || document.stages.sample !== "confirmed" || !document.sample.confirmedAt || !document.sample.output) {
+    throw Object.assign(new Error("请先确认当前样片"), { status: 409 });
+  }
+  assertConfirmedProposal(document);
+}
+
 export const voiceOverFields = {
   directory: directoryField,
   providerId: z.string().trim().min(1).max(120),
@@ -723,7 +732,7 @@ export async function exportFilm(req: Request, res: Response) {
   const { directory, output, narrationPaths } = exportFilmSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const document = await readDocument(workspace);
-  assertConfirmedSample(document, output);
+  assertExportReady(document);
   assertDesignConfirmed(document);
   assertShotNarrative(document);
   assertLockReady(document);
@@ -1144,7 +1153,11 @@ export async function lockFilm(req: Request, res: Response) {
   if (!document?.plan) throw Object.assign(new Error("请先确认创作方案"), { status: 409 });
   assertConfirmedProposal(document);
   const version = await readFilmVersion(workspace, versionId);
-  if (version.kind !== "export") throw Object.assign(new Error("只能锁定已导出的整片版本"), { status: 422 });
+  // ACT: 锁画的对象是「已经按 1× 看过的版本」。样片就是被审阅的那一版，而整片版本由导出产生，
+  // 若只允许锁 export 会与「导出前必须先锁」形成死循环，所以 sample 也允许锁。
+  if (version.kind !== "sample" && version.kind !== "export") {
+    throw Object.assign(new Error("只能锁定已审阅的样片或已导出的整片版本"), { status: 422 });
+  }
   const lock = { versionId, proposalRevision: proposalRevision(document), lockedAt: new Date().toISOString() };
   await updateDocument(workspace, current => ({ ...(current ?? emptyWorkflow()), lock }));
   res.set("Cache-Control", "no-store").json(success(lock));
