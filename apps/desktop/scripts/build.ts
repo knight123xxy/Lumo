@@ -1,4 +1,5 @@
 import { $ } from "bun";
+import { statfsSync } from "node:fs";
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeAtomicSync } from "@lumo/file";
 import { dirname, resolve } from "node:path";
 import copyDocumentPackages from "../../server/scripts/copyDocumentPackages";
@@ -8,11 +9,27 @@ import desktopConfig from "../../../electrobun.config";
 import prepareRuntime from "./prepareRuntime";
 import prepareMacRuntime from "./prepareMacRuntime";
 
+// ACT: electrobun 在压缩完包之后如果写产物失败（最常见是磁盘不够），会只以退出码 1 结束、
+// 不打印任何原因，构建看起来「莫名其妙失败」。这里先在构建前把空间要求讲清楚。
+function ensureDiskSpace() {
+  const bundle = process.env.LUMO_OPENFILM_BUNDLE_DIR?.trim();
+  // 带 OpenFilm 运行时的包约 1.0G，压缩与产物另需空间；普通包约 300M。
+  const requiredGb = bundle ? 6 : 3;
+  const stats = statfsSync(projectDir);
+  const freeGb = (stats.bavail * stats.bsize) / 1024 ** 3;
+  if (freeGb < requiredGb) {
+    throw new Error(`磁盘剩余 ${freeGb.toFixed(1)} GB，${bundle ? "带 OpenFilm 运行时" : "桌面"}构建至少需要 ${requiredGb} GB：请先清理后再构建（否则会在压缩阶段以退出码 1 静默失败）`);
+  }
+}
+
 const projectDir = resolve(import.meta.dir, "../../..");
+
 const mode = process.argv[2];
 if (process.argv.length !== 3 || !["build", "dev", "typecheck", "package"].includes(mode!)) {
   throw new Error("用法：bun apps/desktop/scripts/build.ts <build|dev|typecheck|package>");
 }
+// dev 与 typecheck 不产出安装包，不做空间要求。
+if (mode === "build" || mode === "package") ensureDiskSpace();
 const isMac = process.platform === "darwin";
 const isWindows = process.platform === "win32";
 // ACT: typecheck 只读取当前源码和已有 SDK 文件，不安装依赖或生成文件。
