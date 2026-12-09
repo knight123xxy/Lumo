@@ -919,7 +919,8 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
 }
 
 .canvasMenu {
-  margin-left: 76px;
+  // 与下方 .menuExtension 的素材库按钮左对齐（原先 76px 偏移会让画布名右移一截）。
+  margin-left: 0;
   min-width: 0;
 
   .menuContent {
