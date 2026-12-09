@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
         max-width: 100%;
         padding: 16px;
         border-radius: var(--el-border-radius-base);
-        background: #fff;
+        background: var(--color-bg-panel);
 
         :deep(.t-qrcode) { min-width: 0; max-width: 100%; height: auto !important; }
         :deep(svg) { display: block; width: 100%; height: auto; }

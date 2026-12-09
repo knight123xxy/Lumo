@@ -244,7 +244,7 @@ defineExpose({ loadFavorites });
 
       em { color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); font-style: normal; }
       &:hover { color: var(--el-text-color-primary); }
-      &.active { color: #fff; background: var(--el-color-primary); em { color: rgb(255 255 255 / 72%); } }
+      &.active { color: var(--color-brand-ink); background: var(--el-color-primary); em { color: rgb(255 255 255 / 72%); } }
     }
   }
 
@@ -333,7 +333,7 @@ defineExpose({ loadFavorites });
       inset-block-end: 4px;
       inset-inline-end: 4px;
       padding: 0 5px;
-      color: #fff;
+      color: var(--color-brand-ink);
       font-size: var(--fs-caption-2);
       background: var(--el-color-primary);
       border-radius: var(--ui-radius-small);

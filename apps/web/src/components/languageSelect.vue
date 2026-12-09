@@ -132,7 +132,7 @@ defineExpose({ focusSelected });
   height: 18px;
   overflow: hidden;
   border-radius: var(--radius-sm);
-  background: #fff;
+  background: var(--color-bg-panel);
   box-shadow: 0 0 0 1px rgb(0 0 0 / 7%);
 }
 

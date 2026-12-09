@@ -111,7 +111,7 @@ import { QRCode } from "tdesign-vue-next";
       flex-shrink: 0;
       padding: 12px;
       border-radius: var(--el-border-radius-base);
-      background: #ffffff;
+      background: var(--color-bg-panel);
     }
 
     @media (max-width: 700px) {

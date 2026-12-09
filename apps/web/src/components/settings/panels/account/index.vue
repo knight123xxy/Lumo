@@ -668,7 +668,7 @@ onBeforeUnmount(() => {
             overflow: hidden;
 
             &.captchaLoaded {
-              background: #fff;
+              background: var(--color-bg-panel);
 
               :deep(> span) { width: 100%; height: 100%; min-width: 0; }
             }
