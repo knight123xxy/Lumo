@@ -37,10 +37,18 @@
         <details class="nodrag">
           <summary>方案设置</summary>
           <div class="section">
+            <span class="sectionTitle">画幅</span>
+            <el-select v-model="ratioDraft" size="small" :disabled="busy" aria-label="画幅">
+              <el-option label="横屏 16:9" value="16:9" />
+              <el-option label="竖屏 9:16" value="9:16" />
+            </el-select>
+          </div>
+          <div class="section">
             <span class="sectionTitle">时长</span>
             <el-input-number v-model="durationSeconds" :min="15" :max="180" :step="5" :disabled="busy" size="small" />
-            <el-button size="small" type="primary" :loading="saving" :disabled="busy || (!project?.plan && !directorTopic.trim())" @click="savePlan">保存时长</el-button>
+            <el-button size="small" type="primary" :loading="saving" :disabled="busy || (!project?.plan && !directorTopic.trim())" @click="savePlan">保存画幅与时长</el-button>
           </div>
+          <p v-if="planChangeWarning" class="warnText" role="status">{{ planChangeWarning }}</p>
           <div class="section">
             <span class="sectionTitle">风格</span>
             <el-select v-model="styleId" size="small" :disabled="busy || !styles.length" placeholder="选择风格参考">
@@ -367,6 +375,18 @@ function shotStatus(id: string) {
 }
 const filmPath = ref<string>();
 const ratioText = computed(() => project.value?.plan?.ratio === "9:16" ? "竖屏 9:16" : "横屏 16:9");
+const ratioDraft = ref<"16:9" | "9:16">("16:9");
+watch(() => project.value?.plan?.ratio, ratio => { if (ratio) ratioDraft.value = ratio; }, { immediate: true });
+// 改画幅或时长会让已渲染镜头与样片失效，这里提前说清楚，避免用户以为丢东西。
+const planChangeWarning = computed(() => {
+  const plan = project.value?.plan;
+  if (!plan) return "";
+  const ratioChanged = plan.ratio !== ratioDraft.value;
+  const durationChanged = plan.durationMs !== durationSeconds.value * 1000;
+  if (!ratioChanged && !durationChanged) return "";
+  if (!project.value?.shots.length) return "";
+  return ratioChanged ? "改画幅会让已有分镜的取景与所有已渲染镜头失效，需要重新确认方案并重渲。" : "改时长会重排分镜时长，已渲染镜头与样片会失效。";
+});
 // ACT: 六步有严格先后（确认方案 → 重渲改动镜 → 样片 → 确认样片 → 锁画 → 导出），
 // 原来按钮各自判断、顺序错时只报 409，用户不知道该先做哪一步；这里统一算状态并给出下一步。
 const pendingInvalidated = computed(() => invalidatedShots.value.filter(id => project.value?.shots.some(shot => shot.id === id)));
@@ -693,12 +713,48 @@ nodeTools.register({
     try {
       const current = await request<Project>("get", {}, signal);
       if (current.plan || current.script.length || current.shots.length) {
-        throw new Error(`当前已有科普方案（方案版本 ${current.proposalRevision.slice(0, 12)}），不能再另起一份。请先调用 readExplainerProject 读取现有题目、资料与脚本并沿用；要改某一镜用 reviseExplainerShot，整份重做请让用户在工作台重建工程。`);
+        throw new Error(`当前已有科普方案（方案版本 ${current.proposalRevision.slice(0, 12)}），不能再另起一份。请先调用 readExplainerProject 读取现有题目、资料与脚本并沿用；改画幅/时长/题目用 updateExplainerPlan，改某一镜用 reviseExplainerShot；只有用户明确要整份重做时才回工作台重建。`);
       }
       const next = await request<Project>("save", { ...input, expectedProposalRevision: current.proposalRevision }, signal);
       applyProject(next);
       return { proposalRevision: next.proposalRevision, scriptLines: next.script.length };
     } finally { saving.value = false; }
+  },
+});
+
+nodeTools.register({
+  name: "updateExplainerPlan",
+  description: "修改当前科普工程的设定：画幅（16:9 / 9:16）、时长（秒）、题目、角度、受众。全项目只有这一份方案，改设定不是另起一份。改画幅或时长会让已渲染镜头与样片失效；保存后需要重新确认方案并重渲失效镜头。",
+  parameters: z.strictObject({
+    ratio: z.enum(["16:9", "9:16"]).optional(),
+    durationSec: z.number().int().min(15).max(180).optional(),
+    title: z.string().trim().min(1).max(300).optional(),
+    angle: z.string().trim().min(1).max(500).optional(),
+    audience: z.string().trim().min(1).max(200).optional(),
+  }),
+  async execute(input, { signal }) {
+    if (busy.value) throw new Error("节点正在处理，请稍后再改设定");
+    if (!input.ratio && !input.durationSec && !input.title && !input.angle && !input.audience) {
+      throw new Error("没有要修改的设定：至少给 ratio、durationSec、title、angle、audience 其中一项");
+    }
+    const current = await request<Project>("get", {}, signal);
+    if (!current.plan) throw new Error("还没有方案设定，先调用 saveExplainerOutline 保存题目与时长");
+    const plan = {
+      ...current.plan,
+      ...(input.ratio ? { ratio: input.ratio } : {}),
+      ...(input.durationSec ? { durationMs: input.durationSec * 1000 } : {}),
+      ...(input.title ? { title: input.title } : {}),
+      ...(input.angle ? { angle: input.angle } : {}),
+      ...(input.audience ? { audience: input.audience } : {}),
+    };
+    const next = await request<Project & { invalidatedShotIds: string[] }>("save", { plan, expectedProposalRevision: current.proposalRevision }, signal);
+    applyProject(next);
+    const invalidated = next.invalidatedShotIds ?? [];
+    return {
+      ratio: plan.ratio, durationSec: Math.round(plan.durationMs / 1000), title: plan.title,
+      invalidatedShotIds: invalidated,
+      nextStep: invalidated.length ? "方案已改，需要重新确认方案，并重渲失效镜头后再出样片" : "方案设定已保存，按需重新确认方案",
+    };
   },
 });
 
@@ -936,7 +992,7 @@ async function savePlan() {
       angle: current?.plan?.angle ?? "用一组可核验的数据讲清一个具体问题",
       audience: current?.plan?.audience ?? "好奇的普通人",
       durationMs: durationSeconds.value * 1000,
-      ratio: current?.plan?.ratio ?? "16:9",
+      ratio: ratioDraft.value,
     };
     applyProject(await request<Project>("save", { plan, stages: { facts: "draft" } }));
   });
