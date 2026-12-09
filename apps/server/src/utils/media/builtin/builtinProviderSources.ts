@@ -380,8 +380,9 @@ export default {
 };
 `;
 
-// 豆包语音合成（火山引擎语音技术 v1）。鉴权是 Access Token，另需控制台的应用 APP ID。
-// 实测：只给 token 时接口回 「Missing required: app.appid」，说明 token 形态正确、缺 appid。
+// 豆包语音合成（火山引擎 语音合成大模型 3.0 · 单向流式 HTTP）。
+// 鉴权用控制台的 API Key（X-Api-Key）；路径里的 voice_id 只接受 3.0 音色，模型默认 doubao-seed-tts-3.0。
+// 响应是 JSONL 事件流：ready / audio(base64 片段) / alignment / final / error，音频按序拼接。
 export const doubaoAudioProviderSource = `type MediaAsset = { mediaType: "audio"; type: "base64"; data: string; mimeType: string };
 
 type AudioRequest = {
@@ -395,25 +396,43 @@ type AudioRequest = {
 };
 
 type Context = {
-  config: { apiKey?: string; apiUrl?: string; appId?: string; cluster?: string; voiceType?: string; pricePerKChar?: string };
+  config: { apiKey?: string; apiUrl?: string; voiceId?: string; modelId?: string; format?: string; sampleRate?: string; languageCode?: string; pricePerKChar?: string };
   signal?: AbortSignal;
   tool: { fetch: typeof fetch };
 };
 
+function toBytes(base64: string) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+function toBase64(bytes: Uint8Array) {
+  let binary = "";
+  const step = 0x8000;
+  for (let index = 0; index < bytes.length; index += step) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + step));
+  }
+  return btoa(binary);
+}
+
 export default {
   id: "doubaoAudio",
   label: "豆包语音合成",
-  version: "1.0.0",
-  readme: "豆包（火山引擎语音技术 v1）语音合成：逐句合成中文配音。需要控制台的 APP ID 与 Access Token；音色填 voice_type，例如从控制台复制的音色 ID。单句超时 30 秒。",
+  version: "2.0.0",
+  readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 API Key 与 3.0 音色 ID（voice_id）。单句超时 30 秒。",
   rules: [
-    { type: "input", field: "apiUrl", title: "服务地址", value: "https://openspeech.bytedance.com", props: { placeholder: "https://openspeech.bytedance.com" } },
-    { type: "input", field: "appId", title: "APP ID", value: "", props: { placeholder: "火山引擎控制台的应用 APP ID（数字）" } },
-    { type: "input", field: "apiKey", title: "Access Token", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
-    { type: "input", field: "cluster", title: "集群", value: "volcano_tts", props: { placeholder: "volcano_tts" } },
-    { type: "input", field: "voiceType", title: "默认音色 voice_type", value: "", props: { placeholder: "留空则必须在节点里选择音色" } },
+    { type: "input", field: "apiUrl", title: "服务地址", value: "https://voice.cn-beijing.volces.com", props: { placeholder: "https://voice.cn-beijing.volces.com" } },
+    { type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
+    { type: "input", field: "voiceId", title: "默认音色 voice_id", value: "", props: { placeholder: "3.0 音色 ID；留空则必须在节点里选择音色" } },
+    { type: "input", field: "modelId", title: "模型", value: "doubao-seed-tts-3.0", props: { placeholder: "doubao-seed-tts-3.0" } },
+    { type: "input", field: "format", title: "音频格式", value: "mp3", props: { placeholder: "mp3 / pcm / ogg_opus" } },
+    { type: "input", field: "sampleRate", title: "采样率", value: "24000", props: { placeholder: "mp3/pcm 默认 24000；ogg_opus 固定 48000" } },
+    { type: "input", field: "languageCode", title: "语种", value: "auto", props: { placeholder: "auto 或 zh-CN 等；方言可用 zh-CN-x-sichuan" } },
     { type: "input", field: "pricePerKChar", title: "每千字符单价（元）", value: "", props: { placeholder: "留空则不显示报价" } },
   ],
-  models: [{ id: "doubao-tts", label: "豆包语音合成", type: "audio" }],
+  models: [{ id: "doubao-seed-tts-3.0", label: "豆包语音合成 3.0", type: "audio" }],
   // ACT: 单价由配置提供，未配置时不给报价，避免编造上游价格。
   async getPrice(this: Context, request: AudioRequest) {
     const rate = Number(this.config.pricePerKChar);
@@ -423,40 +442,63 @@ export default {
   },
   async generateAudio(this: Context, request: AudioRequest): Promise<MediaAsset[]> {
     this.signal?.throwIfAborted();
-    const token = this.config.apiKey?.trim();
-    if (!token) throw new Error("请填写 Access Token");
-    const appId = this.config.appId?.trim();
-    if (!appId) throw new Error("请填写 APP ID（火山引擎控制台 · 语音技术 · 应用管理）");
+    const apiKey = this.config.apiKey?.trim();
+    if (!apiKey) throw new Error("请填写 API Key");
     const text = request.text?.trim();
     if (!text) throw new Error("请输入要合成的文本");
-    const voiceType = (request.voice?.trim() || this.config.voiceType?.trim() || "");
-    if (!voiceType) throw new Error("请选择音色，或在供应商设置里填写默认 voice_type");
-    const baseUrl = (this.config.apiUrl?.trim() || "https://openspeech.bytedance.com").replace(/\\/+$/, "");
-    const cluster = this.config.cluster?.trim() || "volcano_tts";
-    const speed = typeof request.speed === "number" && request.speed > 0 ? request.speed : 1;
+    if (text.length > 10000) throw new Error("文本超过 10000 字符上限，请分段合成");
+    const voiceId = (request.voice?.trim() || this.config.voiceId?.trim() || "");
+    if (!voiceId) throw new Error("请选择音色，或在供应商设置里填写默认 voice_id");
+    const baseUrl = (this.config.apiUrl?.trim() || "https://voice.cn-beijing.volces.com").replace(/\\/+$/, "");
+    const format = (this.config.format?.trim() || "mp3").toLowerCase();
+    if (!["mp3", "pcm", "ogg_opus"].includes(format)) throw new Error("音频格式只支持 mp3 / pcm / ogg_opus");
+    const sampleRate = Number(this.config.sampleRate);
+    const body: Record<string, unknown> = {
+      text,
+      model_id: request.model || this.config.modelId?.trim() || "doubao-seed-tts-3.0",
+      language_code: this.config.languageCode?.trim() || "auto",
+      output_format: { format, ...(Number.isFinite(sampleRate) && sampleRate > 0 ? { sample_rate: sampleRate } : {}) },
+      voice_settings: {
+        ...(typeof request.speed === "number" && request.speed > 0 ? { speed: request.speed } : {}),
+        ...(typeof request.volume === "number" && request.volume > 0 ? { volume: request.volume } : {}),
+        ...(typeof request.pitch === "number" ? { pitch: Math.max(-12, Math.min(12, Math.round(request.pitch))) } : {}),
+      },
+    };
     // ACT: 单句 30 秒超时按 310 规格；失败重试与逐句缓存由上层按句编排。
     const timeout = AbortSignal.timeout(30000);
     const signal = this.signal ? AbortSignal.any([this.signal, timeout]) : timeout;
-    const response = await this.tool.fetch(baseUrl + "/api/v1/tts", {
+    const response = await this.tool.fetch(baseUrl + "/api/v3/text-to-speech/" + encodeURIComponent(voiceId) + "/streaming", {
       method: "POST",
-      headers: { Authorization: "Bearer;" + token, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        app: { appid: appId, token, cluster },
-        user: { uid: "lumo" },
-        audio: { voice_type: voiceType, encoding: "mp3", speed_ratio: Math.round(speed * 100) / 100 },
-        request: { reqid: "lumo-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), text, operation: "query" },
-      }),
+      headers: { "X-Api-Key": apiKey, "Content-Type": "application/json",
+        "X-Request-Id": "lumo-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) },
+      body: JSON.stringify(body),
       signal,
     });
-    // ACT: 上游失败时把它的 message 透出来，否则只剩一个 HTTP 状态码，排查 APP ID / 音色很费劲。
-    const body = await response.json().catch(() => ({})) as { code?: number; message?: string; data?: string };
-    if (!response.ok || (body.code && body.code !== 3000)) {
-      throw new Error("语音合成失败：" + (body.message || ("HTTP " + response.status)));
+    const raw = await response.text();
+    // 失败时正文也是 JSONL 里的一行 error 事件，先解析再决定。
+    if (!response.ok) {
+      const first = raw.split("\\n").find(line => line.trim());
+      let detail = "HTTP " + response.status;
+      try { const parsed = JSON.parse(first || "{}"); detail = parsed?.error?.message || detail; } catch { /* 保留状态码 */ }
+      throw new Error("语音合成失败：" + detail);
     }
-    if (body.code !== 3000 || typeof body.data !== "string" || !body.data) {
-      throw new Error("语音合成失败：" + (body.message || ("code " + String(body.code))));
+    const chunks: Uint8Array[] = [];
+    for (const line of raw.split("\\n")) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let event: { event?: string; audio?: string; error?: { message?: string } };
+      try { event = JSON.parse(trimmed); } catch { continue; }
+      if (event.event === "error") throw new Error("语音合成失败：" + (event.error?.message || "上游返回错误"));
+      if (event.event === "audio" && typeof event.audio === "string" && event.audio) chunks.push(toBytes(event.audio));
+      if (event.event === "final" && chunks.length) break;
     }
-    return [{ mediaType: "audio", type: "base64", data: body.data, mimeType: "audio/mpeg" }];
+    if (!chunks.length) throw new Error("语音合成未返回音频");
+    const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.length; }
+    const mimeType = format === "mp3" ? "audio/mpeg" : format === "ogg_opus" ? "audio/ogg" : "audio/wav";
+    return [{ mediaType: "audio", type: "base64", data: toBase64(merged), mimeType }];
   },
 };
 `;
