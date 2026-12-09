@@ -2,7 +2,7 @@ import logger from "morgan";
 import express from "express";
 import cors from "cors";
 import { dirname, resolve } from "node:path";
-import { lstat, mkdir, readdir, unlink, writeAtomicSync } from "@lumo/file";
+import { lstat, mkdir, readFile, readdir, unlink, writeAtomicSync } from "@lumo/file";
 import type { Request, Response, NextFunction } from "express";
 import buildRoute from "@/core";
 import { errorFromCause } from "@/lib/responseFormat";
@@ -12,6 +12,15 @@ import initializePlugins from "@/utils/plugins/initialize";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
 import { ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
+
+function compareVersion(left: string, right: string) {
+  const [a, b] = [left.split(".").map(Number), right.split(".").map(Number)];
+  for (let index = 0; index < 3; index++) {
+    const diff = (a[index] ?? 0) - (b[index] ?? 0);
+    if (diff) return diff;
+  }
+  return 0;
+}
 
 export async function createApp({
   webRoot,
@@ -52,22 +61,23 @@ export async function createApp({
       });
     }
   }
-  // ACT: 预置算力汇媒体与文本供应商；本地已存在则跳过，不覆盖用户改动。
-  const ideamineProviderPath = resolve(providerDirectory, "ideamine.ts");
-  if (!(await lstat(ideamineProviderPath).catch(() => null))) {
-    await mkdir(providerDirectory, { recursive: true });
-    await writeAtomicSync(ideamineProviderPath, ideamineProviderSource);
+  // ACT: 预置算力汇媒体与文本供应商。内置脚本带 version：本地没有就写入；本地是旧版内置脚本
+  // 就用新版覆盖，这样上游价格/模型变更（如算力汇改价）才会进到已装机器；用户自己的同名脚本不动。
+  async function seedBuiltinProvider(path: string, source: string) {
+    const existing = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    const versionOf = (text: string) => /version:\s*"([0-9]+\.[0-9]+\.[0-9]+)"/.exec(text)?.[1];
+    const newer = versionOf(source);
+    if (existing === null || (newer && (!versionOf(existing) || compareVersion(versionOf(existing)!, newer) < 0))) {
+      await mkdir(providerDirectory, { recursive: true });
+      await writeAtomicSync(path, source);
+    }
   }
-  const ideamineTextProviderPath = resolve(providerDirectory, "ideamineText.ts");
-  if (!(await lstat(ideamineTextProviderPath).catch(() => null))) {
-    await mkdir(providerDirectory, { recursive: true });
-    await writeAtomicSync(ideamineTextProviderPath, ideamineTextProviderSource);
-  }
-  const siliconflowAudioProviderPath = resolve(providerDirectory, "siliconflowAudio.ts");
-  if (!(await lstat(siliconflowAudioProviderPath).catch(() => null))) {
-    await mkdir(providerDirectory, { recursive: true });
-    await writeAtomicSync(siliconflowAudioProviderPath, siliconflowAudioProviderSource);
-  }
+  await seedBuiltinProvider(resolve(providerDirectory, "ideamine.ts"), ideamineProviderSource);
+  await seedBuiltinProvider(resolve(providerDirectory, "ideamineText.ts"), ideamineTextProviderSource);
+  await seedBuiltinProvider(resolve(providerDirectory, "siliconflowAudio.ts"), siliconflowAudioProviderSource);
   // ACT: AI 文本系统（对话/Agent）读 settings.customProviders，不读 media providers 目录；预置算力汇文本供应商让文本模型开箱可用。
   const textProviders = Array.isArray(conf.get("settings", {}).customProviders)
     ? conf.get("settings", {}).customProviders as { id?: unknown }[]

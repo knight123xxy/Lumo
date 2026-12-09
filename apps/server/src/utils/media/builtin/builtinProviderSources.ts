@@ -44,12 +44,15 @@ function authHeaders(config: { apiKey?: string }): Record<string, string> {
   return { Authorization: "Bearer " + (config.apiKey || "").trim() };
 }
 
-const videoPrices: Record<string, { byResolution: Record<string, string>; unit: string; discount: string }> = {
-  "seedance-2.0-second": { byResolution: { "480p": "¥0.20", "720p": "¥0.40", "1080p": "¥0.95" }, unit: "/秒", discount: "官方4.0折" },
-  "seedance-2.5-second": { byResolution: { "480p": "¥0.35", "720p": "¥0.60", "1080p": "¥1.70" }, unit: "/秒", discount: "官方4.0折" },
-  "MiniMax-H3-X3": { byResolution: { "480p": "¥0.60", "720p": "¥0.73", "1080p": "¥0.85" }, unit: "/秒", discount: "官方4.9折" },
-  "seedance-2.0-call": { byResolution: { "720p": "¥1.50" }, unit: "/次", discount: "" },
-  "seedance-2.5-call": { byResolution: { "720p": "¥2.50" }, unit: "/次", discount: "" },
+const videoPrices: Record<string, { price: string; unit: string; tip: string }> = {
+  // 2026-12-09 按算力汇 /api/pricing 同步：视频改为统一单价，不再按分辨率分档。
+  "seedance-2.5-second": { price: "¥0.40", unit: "/秒", tip: "按秒计费" },
+  "seedance-2.0-fast-second": { price: "¥0.22", unit: "/秒", tip: "按秒计费" },
+  "seedance-2.0-mini-second": { price: "¥0.12", unit: "/秒", tip: "按秒计费" },
+  "seedance-2.0": { price: "¥0.29", unit: "/次", tip: "按次计费" },
+  "MiniMax-H3": { price: "¥0.15", unit: "/次", tip: "按次计费" },
+  "MiniMax-H3-X3": { price: "¥0.90", unit: "/次", tip: "按次计费" },
+  "MiniMax-H3-X3-Pro": { price: "¥0.73", unit: "/次", tip: "按次计费" },
 };
 
 const imagePrices: Record<string, { price: string; discount: string }> = {
@@ -61,18 +64,20 @@ const imagePrices: Record<string, { price: string; discount: string }> = {
 export default {
   id: "ideamine",
   label: "算力汇",
-  version: "1.1.0",
+  version: "1.2.0",
   readme: "算力汇（api.ideamine.cn）OpenAI 兼容服务：Seedance 视频、gpt-image 图片。参考图需使用可公开读取的 URL。 [去注册](https://api.ideamine.cn/register) · [去充值](https://api.ideamine.cn/topup)",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://api.ideamine.cn/v1", props: { placeholder: "https://api.ideamine.cn/v1" } },
     { type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
   ],
   models: [
-    { id: "seedance-2.0-second", label: "Seedance 2.0（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
     { id: "seedance-2.5-second", label: "Seedance 2.5（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
-    { id: "MiniMax-H3-X3", label: "MiniMax H3 X3", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
-    { id: "seedance-2.0-call", label: "Seedance 2.0（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
-    { id: "seedance-2.5-call", label: "Seedance 2.5（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
+    { id: "seedance-2.0-fast-second", label: "Seedance 2.0 Fast（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
+    { id: "seedance-2.0-mini-second", label: "Seedance 2.0 mini（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
+    { id: "seedance-2.0", label: "Seedance 2.0（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
+    { id: "MiniMax-H3", label: "MiniMax H3（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
+    { id: "MiniMax-H3-X3", label: "MiniMax H3 X3（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
+    { id: "MiniMax-H3-X3-Pro", label: "MiniMax H3 X3 Pro（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
     { id: "gpt-image-2.5", label: "GPT Image 2.5", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "gpt-image-2.6", label: "GPT Image 2.6", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "qwen-image-plus", label: "Qwen Image Plus", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
@@ -81,8 +86,7 @@ export default {
     if (request.type === "video") {
       const p = videoPrices[request.model];
       if (!p) return null;
-      const unitPrice = p.byResolution[request.resolution || "720p"] || Object.values(p.byResolution)[0];
-      return { price: unitPrice + p.unit, tips: p.discount || "按实际用量结算" };
+      return { price: p.price + p.unit, tips: p.tip };
     }
     if (request.type === "image") {
       const p = imagePrices[request.model];
