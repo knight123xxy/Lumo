@@ -142,14 +142,24 @@
           </el-select>
           <el-button size="small" :loading="previewing" :disabled="busy || !voiceId" @click="previewVoice">试听</el-button>
           <el-button size="small" type="primary" :loading="narrating" :disabled="busy || !voiceId || !project?.script.length" @click="synthesizeVoice">按句合成配音</el-button>
+          <el-button size="small" :loading="fitting" :disabled="busy || !voiceId || !project?.shots.length || !confirmed" @click="fitNarration">按镜头配音并对齐时长</el-button>
           <audio v-if="voicePreviewSrc" :src="voicePreviewSrc" controls aria-label="音色试听" />
           <p v-if="voiceHint" role="status">{{ voiceHint }}</p>
           <p v-if="voiceError" role="alert">{{ voiceError }}</p>
+          <p v-if="voiceFitSummary" :class="voiceOverflow ? 'warnText' : 'sectionValue'" role="status">{{ voiceFitSummary }}</p>
+          <p v-if="fitResult" role="status">{{ fitResult }}</p>
           <ul v-if="voiceLines.length" class="voiceLines">
             <li v-for="line in voiceLines" :key="line.lineId">
               {{ line.lineId }} · {{ line.durationMs ? `${(line.durationMs / 1000).toFixed(2)} 秒` : '未完成' }}
               <small v-if="line.cached"> · 复用缓存</small>
               <small v-if="line.error"> · {{ line.error }}</small>
+            </li>
+          </ul>
+          <ul v-if="voiceFit.length" class="voiceLines voiceFit">
+            <li v-for="item in voiceFit" :key="item.shotId" :class="{ overflow: item.overMs > 0 }">
+              镜头 {{ item.shotId }} · 可用 {{ (item.shotMs / 1000).toFixed(1) }} 秒 ← 配音
+              {{ item.voiceMs ? `${(item.voiceMs / 1000).toFixed(2)} 秒` : '未合成' }}
+              <strong v-if="item.overMs > 0"> · 超出 {{ (item.overMs / 1000).toFixed(2) }} 秒，会挤到下一镜</strong>
             </li>
           </ul>
         </details>
@@ -287,7 +297,7 @@ type Project = {
     segments?: { id: string; infoGoal: string; budgetChars: number; lineIds: string[]; point?: string }[];
   };
   script: { id: string; narration: string; factIds: string[] }[];
-  shots: { id: string; startMs: number; endMs: number; visual: string; text?: string; soundGiven?: string; visualAdd?: string;
+  shots: { id: string; lineIds: string[]; startMs: number; endMs: number; visual: string; text?: string; soundGiven?: string; visualAdd?: string;
     data: Record<string, string | number | boolean>;
     sceneSpec?: { capabilityGap?: { wanted: string; available: string; fallback: string }; layers: { id: string; kind: string; content: string }[] } }[];
   renders: Render[];
@@ -440,6 +450,48 @@ async function previewVoice() {
   } finally { previewing.value = false; }
 }
 
+// ACT: 配音按句合成，镜头按时间轴排——配音比镜头长时不会自动裁，音画会整体错位；
+// 这里按镜头把「可用时长 / 配音时长 / 超出多少」算出来，并提供按镜头重配 + 自动裁剪。
+const fitting = ref(false);
+const fitResult = ref("");
+const voiceFit = computed(() => {
+  const durations = new Map(voiceLines.value.map(line => [line.lineId, line.durationMs ?? 0]));
+  return (project.value?.shots ?? []).map(shot => {
+    const voiceMs = shot.lineIds.reduce((sum, id) => sum + (durations.get(id) ?? 0), 0);
+    const shotMs = shot.endMs - shot.startMs;
+    return { shotId: shot.id, shotMs, voiceMs, overMs: voiceMs ? Math.max(0, voiceMs - shotMs) : 0 };
+  });
+});
+const voiceTotalMs = computed(() => voiceFit.value.reduce((sum, item) => sum + item.voiceMs, 0));
+const voiceOverflow = computed(() => voiceFit.value.some(item => item.overMs > 0)
+  || (voiceTotalMs.value > 0 && voiceTotalMs.value > (project.value?.plan?.durationMs ?? 0)));
+const voiceFitSummary = computed(() => {
+  if (!voiceLines.value.length) return "";
+  const total = voiceTotalMs.value / 1000, film = (project.value?.plan?.durationMs ?? 0) / 1000;
+  const over = voiceFit.value.filter(item => item.overMs > 0).map(item => `${item.shotId} 超 ${(item.overMs / 1000).toFixed(2)}s`);
+  const head = `配音合计 ${total.toFixed(2)} 秒 / 成片 ${film.toFixed(1)} 秒`;
+  return over.length ? `${head}；${over.join("、")}` : `${head}，每镜都放得下`;
+});
+
+async function fitNarration() {
+  if (busy.value || fitting.value || !voiceId.value || !project.value?.shots.length) return;
+  fitting.value = true;
+  fitResult.value = "";
+  voiceError.value = "";
+  try {
+    await request("voiceSettingsSave", { project: { voice: voiceId.value } });
+    const result = await request<{ shots: { shotId: string; durationMs: number; targetMs: number; trimmed: boolean }[]; trimmedCount: number }>("narrateFit", {
+      providerId: voiceProviderId.value, modelId: voiceModelId.value, voice: voiceId.value });
+    await refresh();
+    const shortest = result.shots.length;
+    fitResult.value = result.trimmedCount
+      ? `${shortest} 镜配音完成，其中 ${result.trimmedCount} 镜超长已裁到镜头时长（末尾淡出）`
+      : `${shortest} 镜配音完成，都在镜头时长内`;
+  } catch (cause) {
+    voiceError.value = cause instanceof Error ? cause.message : "配音失败";
+  } finally { fitting.value = false; }
+}
+
 async function synthesizeVoice() {
   if (busy.value || narrating.value || !voiceId.value || !project.value?.script.length) return;
   narrating.value = true;
@@ -458,7 +510,7 @@ async function synthesizeVoice() {
 }
 
 const reviewing = ref(false);
-const busy = computed(() => directing.value || saving.value || drafting.value || sampling.value || rendering.value || exporting.value || reviewing.value);
+const busy = computed(() => directing.value || saving.value || drafting.value || sampling.value || rendering.value || exporting.value || reviewing.value || fitting.value);
 const confirmed = computed(() => !!project.value?.confirmedProposal && project.value.confirmedProposal === project.value.proposalRevision);
 const readyShots = computed(() => project.value?.shots.filter(shot => project.value!.renders.some(render => render.shotId === shot.id && render.status === "ready")) .map(shot => shot.id) ?? []);
 function shotStatus(id: string) {

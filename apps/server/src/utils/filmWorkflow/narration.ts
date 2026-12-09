@@ -61,6 +61,25 @@ function cacheKey(input: VoiceScriptInput, line: { text: string; voice?: string;
   return createHash("sha256").update(JSON.stringify([input.providerId, input.modelId, lineVoice(input, line), lineSpeed(input, line), line.text])).digest("hex");
 }
 
+/**
+ * 把一段配音裁到目标时长（用于「配音超镜头时长」）。
+ * ACT: 只裁不拉伸——拉长会改变语速和语气；末尾做 0.15 秒淡出，避免硬切爆音。
+ */
+export async function trimNarrationTo(workspace: string, relativePath: string, targetMs: number, signal: AbortSignal) {
+  const { ffmpeg, ffprobe } = await prepareWorkspaceFfmpeg(signal);
+  const source = await resolveWorkspacePath(workspace, relativePath);
+  const measured = await probeAudioMs(ffprobe, source.path, signal);
+  if (measured <= targetMs + 30) return { path: relativePath, durationMs: measured, trimmed: false as const, sourceMs: measured };
+  const seconds = Math.max(0.2, targetMs / 1000);
+  const fadeStart = Math.max(0, seconds - 0.15);
+  const output = await resolveWorkspacePath(workspace, relativePath.replace(/\.mp3$/i, "-fit.mp3"), true);
+  await execute(ffmpeg, ["-y", "-v", "error", "-i", source.path, "-t", seconds.toFixed(3),
+    "-af", "afade=t=out:st=" + fadeStart.toFixed(3) + ":d=0.15",
+    "-c:a", "libmp3lame", "-b:a", "128k", output.path], { signal, windowsHide: true, timeout: 120_000 });
+  const durationMs = await probeAudioMs(ffprobe, output.path, signal);
+  return { path: relativePath.replace(/\.mp3$/i, "-fit.mp3"), durationMs, trimmed: true as const, sourceMs: measured };
+}
+
 /** 按句合成配音：改一句只重合成该句，单句 30 秒超时，失败重试 2 次且只标记该句。 */
 export async function synthesizeVoiceScript(workspace: string, raw: unknown, signal: AbortSignal): Promise<VoiceScriptLineResult[]> {
   const input = voiceScriptInput.parse(raw);

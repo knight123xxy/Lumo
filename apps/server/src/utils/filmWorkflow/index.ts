@@ -19,7 +19,7 @@ import { renderPlanSchema } from "./renderPlan";
 import { executeRenderPlan } from "./renderExecution";
 import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
 import { reviewRenderPlan } from "./review";
-import { previewVoices, quoteVoiceScript, synthesizeVoiceScript, voiceScriptInput } from "./narration";
+import { previewVoices, quoteVoiceScript, synthesizeVoiceScript, trimNarrationTo, voiceScriptInput } from "./narration";
 import { renderShotCard, shotCardFields, shotCardRunnerStatus } from "./shotCardRunner";
 import { listProduceProfiles } from "./profiles";
 import { readGlobalVoice, readVoiceSettings as readVoiceSettingsFile, resolveVoice, saveGlobalVoice, saveVoiceSettings as saveVoiceSettingsFile, voiceSettings } from "./voiceSettings";
@@ -563,6 +563,70 @@ export async function makeNarration(req: Request, res: Response) {
       done.set(shot.id, media.path);
     }
     res.set("Cache-Control", "no-store").json(success({ narrations: Object.fromEntries(done) }));
+  } finally {
+    res.off("close", cancel);
+  }
+}
+
+export const narrateFitFields = {
+  directory: directoryField,
+  providerId: z.string().trim().min(1).max(120),
+  modelId: z.string().trim().min(1).max(200),
+  voice: z.string().trim().min(1).max(256),
+  speed: z.number().finite().min(0.4).max(2.5).optional(),
+  shotIds: z.array(z.string().trim().min(1).max(64)).min(1).max(40).optional(),
+};
+const narrateFitSchema = z.strictObject(narrateFitFields);
+
+/**
+ * 按镜头配音并对齐镜头时长：合成后配音更长就裁到镜头时长，并在结果里说明裁了多少。
+ * ACT: 科普片是按脚本逐句配音，配音常比镜头长；不裁会让后面所有镜头音画错位，而且界面看不出原因。
+ */
+export async function makeFittedNarration(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = narrateFitSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  const document = await readDocument(workspace);
+  assertConfirmedProposal(document);
+  const lines = new Map(document.script.map(line => [line.id, line]));
+  const shots = document.shots
+    .filter(shot => !input.shotIds || input.shotIds.includes(shot.id))
+    .sort((a, b) => a.startMs - b.startMs);
+  if (!shots.length || input.shotIds && shots.length !== input.shotIds.length) {
+    throw Object.assign(new Error("请选择存在且不重复的配音镜头"), { status: 400 });
+  }
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", cancel);
+  const done: { shotId: string; path: string; targetMs: number; durationMs: number; trimmed: boolean }[] = [];
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600_000)]);
+    let snapshot = document;
+    for (const shot of shots) {
+      signal.throwIfAborted();
+      assertCurrentDocument(await readDocument(workspace), snapshot);
+      const text = shot.lineIds.map(id => lines.get(id)?.narration ?? "").join("\n").trim();
+      if (!text) throw Object.assign(new Error(`镜头 ${shot.id} 没有可配音的旁白`), { status: 409 });
+      const [media] = await generateMedia(workspace, "audio", {
+        providerId: input.providerId, modelId: input.modelId, prompt: text, voice: input.voice, speed: input.speed,
+        outputDirectory: "filmWorkflow/narration",
+      }, signal);
+      if (!media?.path) throw Object.assign(new Error(`镜头 ${shot.id} 没有返回配音文件`), { status: 502 });
+      // 镜头时长留 100ms 余量，避免音频尾巴压到下一镜。
+      const targetMs = Math.max(300, shot.endMs - shot.startMs - 100);
+      const fitted = await trimNarrationTo(workspace, media.path, targetMs, signal);
+      snapshot = await updateDocument(workspace, current => {
+        signal.throwIfAborted();
+        assertCurrentDocument(current, snapshot);
+        const narrations = { ...current.narrations, [shot.id]: fitted.path };
+        const stages: WorkflowDocument["stages"] = { ...current.stages, film: "empty" };
+        const sample = current.sample.shotIds.includes(shot.id) ? { shotIds: [] } : current.sample;
+        if (sample !== current.sample) stages.sample = "empty";
+        return { ...current, narrations, sample, export: {}, stages };
+      });
+      done.push({ shotId: shot.id, path: fitted.path, targetMs, durationMs: fitted.durationMs, trimmed: fitted.trimmed });
+    }
+    res.set("Cache-Control", "no-store").json(success({ shots: done, trimmedCount: done.filter(item => item.trimmed).length }));
   } finally {
     res.off("close", cancel);
   }
