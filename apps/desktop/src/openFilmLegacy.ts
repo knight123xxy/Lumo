@@ -38,7 +38,9 @@ export async function readOpenFilmLegacy(directory: string) {
       }
       const still = type === "video" && clip.kind === "image";
       const extensions = still ? /\.(png|jpe?g|webp|avif|bmp)$/i
-        : type === "audio" ? /\.(wav|mp3|aac|m4a|flac|opus|ogg)$/i : type === "effect" ? /\.webm$/i : /\.(mp4|mov|m4v|webm)$/i;
+        // ACT: 「分离音频」生成的音频轨片段仍指向原视频文件，只播它的音轨；这里要接受视频扩展名，
+        // 否则这类旧工程一迁移就报「暂不支持的素材」。
+        : type === "audio" ? /\.(wav|mp3|aac|m4a|flac|opus|ogg|mp4|mov|m4v|webm)$/i : type === "effect" ? /\.webm$/i : /\.(mp4|mov|m4v|webm)$/i;
       if ((!still && clip.kind !== type) || typeof clip.source !== "string" || !extensions.test(extname(clip.source))
         || (type !== "audio" && (clip.fadeIn || clip.fadeOut))) throw new Error("旧剪辑包含暂不支持的素材或淡入淡出");
       let filter: string | undefined;
@@ -75,7 +77,11 @@ export async function readOpenFilmLegacy(directory: string) {
       // Studio 会压缩重叠的过渡。拒绝这种转换以保留旧工程的音量包络。
       if (fadeIn + fadeOut > (outPoint - inPoint) / speed + 1e-9) throw new Error("旧剪辑音频淡入淡出总时长超过片段长度");
       const fade: [number, number] | undefined = fadeIn || fadeOut ? [fadeIn, fadeOut] : undefined;
-      clips.push({ at: clip.timelineStart as number, media: { path: await localFile(clip.source), time: [inPoint, outPoint], speed, volume: type === "effect" ? 0 : volume, fade, crop, filter } });
+      const source = await localFile(clip.source);
+      clips.push({ at: clip.timelineStart as number, media: { path: source, time: [inPoint, outPoint], speed,
+        volume: type === "effect" ? 0 : volume, fade, crop, filter,
+        // 音频轨引用视频文件时，Studio 用 sound: true 只取它的音轨。
+        fromVideo: type === "audio" && /\.(mp4|mov|m4v|webm)$/i.test(extname(source)) } });
     }
     tracks.push({ type, name: typeof track.name === "string" ? track.name.trim().slice(0, 40) : "", hidden: track.hidden === true, muted: track.muted === true, clips });
   }

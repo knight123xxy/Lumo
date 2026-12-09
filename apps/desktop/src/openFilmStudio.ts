@@ -645,6 +645,7 @@ export default async function startOpenFilmStudio(dataDirectory: string, parentO
                   const style = [framing?.style, look].filter(Boolean).join("; ");
                   ops.push({ op: "insert", track: position === 0 ? { insert: index } : index, at,
                     clip: { id: ids[position], src, time: media.time, ...(framing ? { box: framing.box } : {}), ...(style ? { style } : {}),
+                      ...(media.fromVideo ? { sound: true } : {}),
                       ...(media.still ? {} : { speed: media.speed, volume: media.volume }),
                       ...(media.fade ? { overrides: [{ fade: media.fade }] } : {}) } });
                 }
