@@ -53,7 +53,8 @@ function readDraft(input: unknown) {
   const draft = input as { id?: unknown; video?: unknown; audio?: unknown; subtitles?: unknown };
   if (typeof draft.id !== "string" || !/^[a-f0-9-]{36}$/.test(draft.id)) throw new Error("成片草稿标识无效");
   function media(items: unknown): DraftMedia[] {
-    if (!Array.isArray(items) || !items.length || items.length > 6) throw new Error("成片媒体轨无效");
+    // ACT: 画布工程一镜一段，六镜以上很常见；上限按 40 段放宽（Studio 侧轨道本来就不限）。
+    if (!Array.isArray(items) || items.length > 40) throw new Error("成片媒体轨无效");
     for (const clip of items) {
       if (!clip || typeof clip.source !== "string" || !clip.source || !Number.isFinite(clip.inPoint) || clip.inPoint < 0
         || !Number.isFinite(clip.outPoint) || clip.outPoint <= clip.inPoint || !Number.isFinite(clip.timelineStart) || clip.timelineStart < 0
@@ -63,14 +64,17 @@ function readDraft(input: unknown) {
     }
     return items;
   }
-  if (!Array.isArray(draft.subtitles) || !draft.subtitles.length || draft.subtitles.length > 6) throw new Error("成片字幕轨无效");
+  // ACT: 字幕条数按 400 放宽：科普片逐句字幕常有一两百条，旧的 6 条上限只适合宣传草稿。
+  if (!Array.isArray(draft.subtitles) || draft.subtitles.length > 400) throw new Error("成片字幕轨无效");
   for (const cue of draft.subtitles) {
     if (!cue || typeof cue.text !== "string" || !cue.text.trim() || cue.text.length > 120 || /[\x00-\x09\x0b\x0c\x0e-\x1f]/.test(cue.text)
       || !Number.isFinite(cue.timelineStart) || cue.timelineStart < 0 || !Number.isFinite(cue.timelineDuration) || cue.timelineDuration <= 0) {
       throw new Error("成片字幕无效");
     }
   }
-  return { id: draft.id, video: media(draft.video), audio: media(draft.audio), subtitles: draft.subtitles as DraftCaption[] };
+  const video = media(draft.video);
+  if (!video.length) throw new Error("成片草稿至少要有一段画面");
+  return { id: draft.id, video, audio: media(draft.audio), subtitles: draft.subtitles as DraftCaption[] };
 }
 
 function cueText(text: string) {

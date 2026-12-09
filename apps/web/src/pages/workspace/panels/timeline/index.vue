@@ -264,6 +264,7 @@
     <section v-if="openFilmUrl" class="embeddedEditor" :aria-label="translate('剪辑工作区')">
       <div class="studioTransfer">
         <el-button v-if="studioDraft" size="small" :disabled="openFilmLoading" @click="requestStudio('importDraft', { draft: studioDraft })">{{ translate('加入成片草稿') }}</el-button>
+        <el-button v-if="canvasDraftReady" size="small" :loading="canvasDraftSending" @click="sendCanvasDraft">{{ translate('把画布成片发送到 OpenFilm') }}</el-button>
         <el-button text size="small" @click="showLegacyTimeline">{{ translate('旧版时间线') }}</el-button>
         <el-button v-if="studioClipUndo" size="small" @click="undoStudioClipEdit">{{ translate('撤销片段修改') }}</el-button>
         <span v-if="!studioEditorReady" role="status">{{ translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
@@ -722,6 +723,41 @@ function renderStudioRange() {
   if (!route?.startsWith("/projects/")) return;
   requestStudio("renderRange", { projectId: decodeURIComponent(route.slice("/projects/".length)), range: { ...range } });
 }
+// ACT: 画布（知识讲解）工程与 OpenFilm 并行期间，工作台要能一键把画布成片按草稿送进 Studio。
+// 适配层在服务端（/api/filmWorkflow/openFilmDraft），这里只负责探测有没有画布工程、把草稿交给 Studio 通道。
+const canvasDraftAvailable = ref(false);
+const canvasDraftSending = ref(false);
+
+async function probeCanvasDraft() {
+  const directory = props.directory;
+  if (!directory || workspaceStore.project?.directory !== directory) { canvasDraftAvailable.value = false; return; }
+  try {
+    await http<unknown>({ method: "POST", url: "/api/filmWorkflow/get", data: { directory } });
+    canvasDraftAvailable.value = true;
+  } catch {
+    canvasDraftAvailable.value = false;
+  }
+}
+
+const canvasDraftReady = computed(() => canvasDraftAvailable.value && !!props.directory);
+
+async function sendCanvasDraft() {
+  const directory = props.directory;
+  if (!directory || canvasDraftSending.value || openFilmLoading.value) return;
+  canvasDraftSending.value = true;
+  try {
+    const draft = await http<FilmImportDraft & { summary?: { shots: number; audio: number; cues: number } }>({
+      method: "POST", url: "/api/filmWorkflow/openFilmDraft", data: { directory },
+    });
+    ElMessage.success(translate(`已生成草稿：${draft.summary?.shots ?? draft.video.length} 段画面、${draft.summary?.audio ?? draft.audio.length} 段配音、${draft.summary?.cues ?? draft.subtitles.length} 条字幕`));
+    requestStudio("importDraft", { draft });
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : translate("画布草稿生成失败"));
+  } finally {
+    canvasDraftSending.value = false;
+  }
+}
+
 function requestStudio(action: StudioAction, options: { videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: FilmImportDraft; overlayAt?: number; projectId?: string; range?: StudioTimeRange } = {}) {
   const directory = props.directory;
   if (!openFilmAvailable.value || openFilmLoading.value || !directory || workspaceStore.project?.directory !== directory) return false;
@@ -1049,7 +1085,8 @@ function startDeskResize(side: "left" | "right", event: PointerEvent) {
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", finish, { once: true });
 }
-watch(() => props.directory, () => { void loadDeskLayout(); });
+watch(() => props.directory, () => { void loadDeskLayout(); void probeCanvasDraft(); });
+void probeCanvasDraft();
 const exportVisible = ref(false);
 const timelineScrollRef = ref<HTMLElement>();
 const timelineInnerRef = ref<HTMLElement>();

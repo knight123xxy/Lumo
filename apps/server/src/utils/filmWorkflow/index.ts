@@ -515,6 +515,50 @@ function assertExportReady(document: WorkflowDocument | null): asserts document 
   }
 }
 
+export const openFilmDraftFields = { directory: directoryField };
+const openFilmDraftSchema = z.strictObject(openFilmDraftFields);
+
+/**
+ * 画布产物 → OpenFilm 草稿（适配层）。
+ * OpenFilm 只认 { id, video[], audio[], subtitles[] }：秒为单位、路径是 Lumo 项目目录内的相对路径。
+ *   - 画布镜头：renders 里 ready 的成片，按 shot.startMs 排轨；
+ *   - 视频编码结果：同样是成片文件，按各自起点排轨；
+ *   - 我方字幕：按镜头时长切一条 cue（旁白本来就按镜头合成），由桥接层写成 VTT 交给 OpenFilm。
+ */
+export async function buildOpenFilmDraft(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory } = openFilmDraftSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  const document = await readDocument(workspace);
+  if (!document?.plan) throw Object.assign(new Error("还没有创作方案：先把画布方案与分镜确认完"), { status: 409 });
+  if (!document.shots.length) throw Object.assign(new Error("还没有分镜，无法生成 OpenFilm 草稿"), { status: 409 });
+  const lines = new Map(document.script.map(line => [line.id, line]));
+  const shots = [...document.shots].sort((a, b) => a.startMs - b.startMs);
+  const video: { source: string; inPoint: number; outPoint: number; timelineStart: number; speed: number; volume: number }[] = [];
+  const audio: typeof video = [];
+  const subtitles: { text: string; timelineStart: number; timelineDuration: number }[] = [];
+  const missing: string[] = [];
+  for (const shot of shots) {
+    const render = document.renders.filter(item => item.shotId === shot.id && item.status === "ready" && item.output).at(-1);
+    if (!render?.output) { missing.push(shot.id); continue; }
+    const start = shot.startMs / 1000;
+    const duration = Math.max(0.1, (shot.endMs - shot.startMs) / 1000);
+    video.push({ source: render.output, inPoint: 0, outPoint: duration, timelineStart: start, speed: 1, volume: 1 });
+    const narration = document.narrations[shot.id];
+    if (narration) audio.push({ source: narration, inPoint: 0, outPoint: duration, timelineStart: start, speed: 1, volume: 1 });
+    const text = (shot.lineIds.map(id => lines.get(id)?.narration ?? "").filter(Boolean).join(" ").trim()
+      || shot.text?.trim() || shot.visual.trim());
+    if (!text) continue;
+    subtitles.push({ text: text.length > 120 ? text.slice(0, 119) + "…" : text,
+      timelineStart: start, timelineDuration: Math.max(0.2, duration - 0.1) });
+  }
+  if (missing.length) throw Object.assign(new Error("镜头 " + missing.join("、") + " 还没有渲染成品：先制作其余镜头或重渲，再发送到 OpenFilm"), { status: 409 });
+  res.set("Cache-Control", "no-store").json(success({
+    id: crypto.randomUUID(), video, audio, subtitles,
+    summary: { shots: video.length, audio: audio.length, cues: subtitles.length, durationMs: shots.at(-1)!.endMs },
+  }));
+}
+
 export const voiceOverFields = {
   directory: directoryField,
   providerId: z.string().trim().min(1).max(120),
