@@ -2,7 +2,6 @@ import { caseThemes, productPromoCase, projectCase, templateCatalog } from "@/li
 import { t } from "@/lib/i18n";
 import { listMediaModels, generateMedia } from "@/utils/media/generation";
 import { createWorkspaceFfmpeg, executeWorkspaceFfmpeg } from "@/utils/ffmpeg";
-import { analyzeSong, analyzeSongSchema, proposeSong, proposeSongSchema, renderSongPreview, previewSongSchema, editSongSceneSchema, songVersionSchema, renderSongSceneEdit, renderSongExport } from "@/utils/lyricMv";
 import { createBrowserContext } from "@/utils/browser";
 import { createSandboxContext } from "@lumo/tool-sandbox/host";
 import { canvasSchemas, isNodeToolAllowed, nodeToolPermissionsSchema } from "@lumo/tool-canvas/runtime";
@@ -27,10 +26,9 @@ import { createMcpAgentTools } from "@/utils/mcp/servers";
 import { currentIdentity } from "@/utils/multiTenant/context";
 import { modelGateway, requireDirectModelAccess } from "@/utils/multiTenant/gateway";
 import { z } from "zod";
-import { productPromoOperations, studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, importVideoCodingPlanSchema, timelineOperations } from "@/agent/bridge/canvas";
+import { productPromoOperations, studioVolumeSchema, studioSpeedSchema, studioTrimSchema, studioDisabledSchema, automaticFilmSchema, timelineOperations } from "@/agent/bridge/canvas";
 import { renderTemplate, templateSlotsSchema } from "@/utils/showcase";
 import * as mediaTasks from "@/utils/media/tasks";
-import { directorInput } from "@/utils/filmWorkflow/contentDirector";
 import type { AgentTextTransport } from "@/agent/runtime/types";
 
 export function createAgentToolContext(cwd: string, config: Record<string, unknown> = {}, canvas?: CanvasContext, question?: QuestionContext, workspaceAvailable = true): ToolContext {
@@ -174,199 +172,9 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
   };
 }
 
-// 供确认卡片展示的中文名，与 render.ts 的风格保持一致。
-const lyricStyleNames: Record<string, string> = { pixel: "像素街机", paper: "纸偶剧场", editorial: "杂志排印", neon: "霓虹光轨" };
-const lyricStyleTreatments: Record<string, string[]> = {
-  pixel: ["像素逐字点亮", "街机字幕条滑入", "像素方块拼字", "像素残影逐行展开"],
-  paper: ["纸片从两侧合拢", "翻页揭示歌词", "剪纸幕布升起", "卡片叠放露出文字"],
-  editorial: ["粗体关键词先出现", "文字沿版心逐行展开", "双栏文字错拍进场", "边注先浮现再落主标题"],
-  neon: ["光线描出字形", "光束横扫揭开歌词", "轮廓字逐层叠亮", "发光文字沿纵深推进"],
-};
-
 export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true,
   textTransport?: AgentTextTransport): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
-  if (question) tools.push({
-    name: "draftContentDirections", label: "生成内容导演讲法或脚本",
-    description: "根据当前项目、用户原话和硬性要求生成两到三个候选讲法。展示讲法并等用户明确选择。选案后沿用同一主题和硬性要求，传入用户选定的 selectedDirectionId，按项目已保存的时长和资料卡生成脚本。有效结果保存到项目，未结构化时展示原文并说明。",
-    promptGuidelines: [
-      "用户要求科普内容导演时，复用当前项目已有资料。缺少资料时，若已启用 web_search 和 web_fetch，先搜索并阅读可靠原文，再用 saveContentResearch 提交来源和事实卡供用户审核。搜索摘要不能作为已核实的依据。检索工具不可用或未找到原文时，说明缺口并保留待核实状态。",
-      "用户指定 DeepSeek V4.1 Flash 1017 时传 modelId: deepseek-v4.1-flash-1017。只有用户明确选择了已展示的候选讲法，才传 selectedDirectionId。",
-    ],
-    parameters: z.toJSONSchema(directorInput, { io: "input" }), executionMode: "sequential",
-    async execute(_id, input, signal) {
-      const deadline = AbortSignal.timeout(120_000);
-      const { runContentDraft } = await import("@/utils/filmWorkflow");
-      const result = await runContentDraft(cwd, directorInput.parse(input), signal ? AbortSignal.any([signal, deadline]) : deadline, textTransport);
-      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-    },
-  });
-  if (question) {
-    const { contentResearchInput, readContentResearch, saveContentResearch } = await import("@/utils/filmWorkflow");
-    tools.push({
-      name: "readContentResearch", label: "读取科普简报与资料",
-      description: "读取当前工程已保存的时长、简报、候选讲法、来源和事实卡。开始调研或继续选案前使用。",
-      parameters: z.toJSONSchema(z.strictObject({})),
-      async execute(_id, _input, signal) {
-        signal?.throwIfAborted();
-        const result = await readContentResearch(cwd);
-        signal?.throwIfAborted();
-        return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-      },
-    });
-    tools.push({
-      name: "saveContentResearch", label: "审核并保存科普资料",
-      description: "将当前工程调研得到的来源和事实卡追加到工程。先展示完整资料供用户审核。只有亲自核对了原文的数字才标为 verified。无法确认的数字标为 pending 或留空。",
-      parameters: z.toJSONSchema(contentResearchInput), executionMode: "sequential",
-      async execute(toolCallId, input, signal) {
-        const research = contentResearchInput.parse(input);
-        const result = await saveContentResearch(cwd, research, async () => {
-          const answer = await question.ask(toolCallId, {
-            title: "审核科普资料",
-            question: JSON.stringify(research, null, 2),
-            fields: [{ field: "approved", title: "保存以上来源与事实卡", type: "switch", required: true }],
-          }, signal);
-          return !answer.skipped && answer.values?.approved === true;
-        }, signal);
-        return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-      },
-    });
-  }
-  tools.push({
-    name: "narrateVoiceScript", label: "按句合成配音",
-    description: "把当前科普脚本的句子逐句合成为配音，返回每句的音频路径与解码时长。只传需要配音的句子；同一文本、音色、语速和模型命中缓存，不会重复合成或重复计费。单句 30 秒超时，失败重试两次后只标记该句。需要先在设置里配置语音供应商。",
-    promptGuidelines: [
-      "开始前先读取工程脚本，把要配音的句子连同 id 一起传入，保持原句顺序。",
-      "改一句台词时只传这一句，其余句子的音频与时长不变。",
-      "返回里有 error 的句子要单独说明原因并可重试，不要把整片失败。",
-    ],
-    parameters: z.toJSONSchema(z.strictObject({
-      providerId: z.string().trim().min(1).max(120).describe("语音供应商 ID，例如 minimaxAudio"),
-      modelId: z.string().trim().min(1).max(200).describe("语音模型 ID，例如 speech-02-hd"),
-      voice: z.string().trim().min(1).max(256).describe("音色上游 ID，须在供应商白名单内"),
-      speed: z.number().finite().min(0.4).max(2.5).optional().describe("语速，科普默认 0.95、口播默认 1.0"),
-      lines: z.array(z.strictObject({ id: z.string().min(1).max(64), text: z.string().trim().min(1).max(2000) })).min(1).max(200),
-    })),
-    executionMode: "sequential",
-    async execute(_id, input, signal) {
-      const { synthesizeVoiceScript, voiceScriptInput } = await import("@/utils/filmWorkflow/narration");
-      const deadline = AbortSignal.timeout(600_000);
-      const lines = await synthesizeVoiceScript(cwd, voiceScriptInput.parse(input), signal ? AbortSignal.any([signal, deadline]) : deadline);
-      return { content: [{ type: "text", text: JSON.stringify({ lines }) }], details: { lines } };
-    },
-  });
-  tools.push({
-    name: "analyzeLyricMvSong", label: "分析歌词 MV 歌曲",
-    description: "读取当前项目内歌曲的时长与可选 LRC 时间轴，或校验指定选段。audioPath 和 lrcPath 都可省略：省略时自动使用项目里的音频。项目里没有音频时，请用户把歌曲拖进对话框或点歌词 MV 节点的上传按钮，不要向用户索要文件路径。时间单位为原曲毫秒。没有 LRC 时提示用户补充歌词或时间码。",
-    parameters: z.toJSONSchema(analyzeSongSchema),
-    async execute(_id, input, signal) {
-      const result = await analyzeSong(cwd, analyzeSongSchema.parse(input), signal);
-      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-    },
-  });
-  if (!canvas) tools.push({
-    name: "proposeLyricMvPlans", label: "生成歌词 MV 画面故事",
-    description: "根据用户已确认的原曲毫秒选段和歌词意境，返回四个互不相同的画面故事方案。每案给出片名、简介、开场钩子、结尾兑现和 3–6 个可见动作节拍，并各自使用一种画风。再次调用时传入上次已展示的 name 与 description 作为 prior，避免重复。音频与歌词路径可省略，省略时自动使用项目里的音频；不要向用户索要路径。返回各案供用户选案。",
-    parameters: z.toJSONSchema(proposeSongSchema),
-    async execute(_id, input, signal) {
-      const result = await proposeSong(cwd, { ...proposeSongSchema.parse(input), story: true }, signal);
-      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-    },
-  });
-  if (canvas && question) {
-    const nodeContext = createAgentToolContext(cwd, {}, canvas).canvas!;
-    const nodeSelectionSchema = z.strictObject({ nodeId: z.string().min(1).max(256) });
-    const selectionSchema = z.object({
-      song: z.string(), range: z.object({ startMs: z.number(), endMs: z.number() }), reviewToken: z.uuid(),
-      selection: z.object({
-        name: z.string(), description: z.string(), style: z.string(), styleName: z.string(),
-        hook: z.string().optional(), payoff: z.string().optional(), beats: z.array(z.string()).optional(),
-      }),
-    });
-    tools.push({
-      name: "renderLyricMvPreview", label: "在画布生成歌词 MV 预览",
-      description: "仅在用户在歌词 MV 节点选定画面故事后调用。读取该节点用户实际选中的故事、选段和方案，等待页面确认，然后把可播放预览写回同一节点。",
-      parameters: z.toJSONSchema(nodeSelectionSchema), executionMode: "sequential",
-      async execute(toolCallId, input, signal) {
-        const { nodeId } = nodeSelectionSchema.parse(input);
-        const selected = selectionSchema.safeParse(await nodeContext.call({ name: "nodeTools", args: { nodeId, name: "node:getLyricMvSelection", args: {} } }, signal));
-        if (!selected.success) throw new Error("请先在画布选定画面故事");
-        const { song, range, selection, reviewToken } = selected.data;
-        const answer = await question.ask(toolCallId, {
-          title: "确认生成歌词 MV 预览",
-          question: `歌曲：${song}\n段落：原曲 ${range.startMs / 1000}–${range.endMs / 1000} 秒\n画面故事：《${selection.name}》\n${selection.description}\n画风：${selection.styleName}`,
-          fields: [{ field: "approved", title: "确认生成", type: "switch", required: true }],
-        }, signal);
-        signal?.throwIfAborted();
-        if (answer.skipped || answer.values?.approved !== true) {
-          const result = { rendered: false, reason: "userDeclined" };
-          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-        }
-        const result = z.object({ output: z.string().min(1), versionId: z.uuid(), durationMs: z.number().positive() }).parse(
-          await nodeContext.call({ name: "nodeTools", args: { nodeId, name: "node:pickLyricMvPlan", args: { reviewToken } } }, signal),
-        );
-        return { content: [{ type: "text", text: JSON.stringify({ ...result, nodeId, playback: "请在画布歌词 MV 节点播放预览" }) }], details: result };
-      },
-    });
-  }
-  if (!canvas && question) tools.push({
-    name: "renderLyricMvPreview", label: "生成歌词 MV 有声预览",
-    description: "按用户选定的歌词 MV 画面故事渲染最多 12 秒的有声预览。使用同一项目的音频、可选 LRC、原曲毫秒区间，以及 proposeLyricMvPlans 返回的 storyPlan 和 storyRange。经页面确认后返回 MP4 路径和可重开的版本。",
-    parameters: z.toJSONSchema(previewSongSchema), executionMode: "sequential",
-    async execute(toolCallId, input, signal) {
-      const args = previewSongSchema.parse(input);
-      const { startMs, endMs } = args.range;
-      // 确认卡片写清用户能看懂的信息：哪首歌、哪一段、哪个故事。
-      const storyName = args.storyPlan?.name ?? lyricStyleNames[args.style] ?? args.style;
-      const storyLine = args.storyPlan?.description ?? lyricStyleTreatments[args.style]?.[args.treatment ?? 0] ?? "";
-      const answer = await question.ask(toolCallId, {
-        title: "确认生成歌词 MV 预览",
-        question: `歌曲：${(args.audioPath ?? "项目内音频").split("/").at(-1) ?? "项目内音频"}\n段落：原曲 ${(startMs / 1000).toFixed(1)}–${(Math.min(endMs, startMs + 12_000) / 1000).toFixed(1)} 秒\n画面故事：《${storyName}》\n${storyLine}`,
-        fields: [{ field: "approved", title: "确认生成", type: "switch", required: true }],
-      }, signal);
-      signal?.throwIfAborted();
-      const result = !answer.skipped && answer.values?.approved === true
-        ? await renderSongPreview(cwd, args, signal)
-        : { rendered: false, reason: "userDeclined" };
-      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-    },
-  });
-  if (question) {
-    const operations = [
-      {
-        name: "editLyricMvScene", label: "修改歌词 MV 场景",
-        description: "使用当前项目中已保存版本的 versionId 和场景 ID 修改该场景的歌词。经页面确认后生成新版本，可继续读取原版本。",
-        schema: editSongSceneSchema,
-        describe: (input: unknown) => {
-          const { versionId, sceneId, text } = editSongSceneSchema.parse(input);
-          return `${versionId}\n${sceneId}\n${text || "清除该场景歌词"}`;
-        },
-        render: (input: unknown, signal?: AbortSignal) => renderSongSceneEdit(cwd, editSongSceneSchema.parse(input), signal),
-      },
-      {
-        name: "exportLyricMvSelection", label: "导出歌词 MV 选段",
-        description: "按当前项目中已保存的 versionId 导出完整选段，保留歌词修改。经页面确认后返回新版本和项目内 MP4 路径。",
-        schema: songVersionSchema,
-        describe: (input: unknown) => songVersionSchema.parse(input).versionId,
-        render: (input: unknown, signal?: AbortSignal) => renderSongExport(cwd, songVersionSchema.parse(input).versionId, signal),
-      },
-    ];
-    for (const { name, label, description, schema, describe, render } of operations) {
-      tools.push({ name, label, description, parameters: z.toJSONSchema(schema), executionMode: "sequential",
-        async execute(toolCallId, input, signal) {
-          const details = describe(input);
-          const answer = await question.ask(toolCallId, {
-            title: label, question: details,
-            fields: [{ field: "approved", title: "确认执行", type: "switch", required: true }],
-          }, signal);
-          signal?.throwIfAborted();
-          const result = !answer.skipped && answer.values?.approved === true
-            ? await render(input, signal) : { rendered: false, reason: "userDeclined" };
-          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-        },
-      });
-    }
-  }
   if (canvas?.embeddedTimeline) {
     const descriptions = {
       readTimeline: { label: "读取内置时间线", description: "读取当前项目内置时间线的播放头、所选片段与其区间，以及按起点排列的片段列表。时间单位为秒，使用 nextOffset 读取下一页。", },
@@ -422,15 +230,6 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     parameters: z.toJSONSchema(studioDisabledSchema), executionMode: "sequential",
     async execute(_id, input, signal) {
       const result = await canvas.call({ name: "setStudioClipDisabled", args: studioDisabledSchema.parse(input) }, signal);
-      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-    },
-  });
-  if (canvas?.videoCodingTimeline) tools.push({
-    name: "importVideoCodingPlan", label: "将已保存场景分轨入剪辑台",
-    description: "用户要求入轨时，将当前项目内明确选定的已保存歌词 MV 或知识讲解版本追加到内置时间线。使用真实返回的归档版本 ID 和工作流类型。镜头未完成时先完成渲染。",
-    parameters: z.toJSONSchema(importVideoCodingPlanSchema), executionMode: "sequential",
-    async execute(_id, input, signal) {
-      const result = await canvas.call({ name: "importVideoCodingPlan", args: importVideoCodingPlanSchema.parse(input) }, signal);
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });

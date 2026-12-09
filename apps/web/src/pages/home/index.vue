@@ -5,7 +5,7 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll">
       <div class="pageBody">
         <el-main class="pageContent">
-          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @startLyricMv="startLyricMv" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
+          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
         </el-main>
       </div>
     </el-scrollbar>
@@ -126,14 +126,6 @@ async function createProductPromo({ target, title, sellingPoint, recording }: {
 }
 
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";
-function startLyricMv() {
-  return createWorkspaceProject("canvas", "agent", async (directory, signal) => {
-    const prompt = translate("我想做一支歌词 MV。请先提示我上传歌曲，歌词或 LRC 文件可选。收到歌曲后再开始分析。");
-    const skills = await http<{ name: string }[]>({ method: "GET", url: "/api/agent/skills", params: { directory }, signal, timeout: 3000 }).catch(() => []);
-    const skill = Array.isArray(skills) && skills.find(item => item?.name === "lyricmv");
-    return skill ? `/skill:${skill.name} ${prompt}` : prompt;
-  });
-}
 
 // 首屏提示词：用户点了发送即视为已提交，进工作区后直接由 Agent 开始执行，不用再点一次。
 function startPrompt({ text, files, destination, model }: { text: string; files: File[]; destination: "canvas" | "timeline"; model: string }) {

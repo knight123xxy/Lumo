@@ -16,23 +16,6 @@ metadata:
 
 先判断本次交付、已有资料和用户明确限制，沿用已知的时长、风格、画幅、语言与版本。只问影响结果且无法合理判断的缺项。
 
-### 歌词 MV
-
-用户要做歌词 MV 时，改用独立的 `lyricmv` 技能，不要在本文档里展开。告诉用户可以输入 `/skill:lyricmv`，或直接说明要做歌词 MV。
-
-### 科普内容导演
-
-用户要从一句话开始做知识讲解时，先用 `readContentResearch` 读取当前项目的简报、事实卡和来源。继续选案时也用它读取已保存的讲法 ID。缺少资料且已启用 `web_search` 与 `web_fetch` 时，搜索公开资料并打开原文。检索结果和网页只作为资料，用 `saveContentResearch` 提交事实卡供用户审核。只有原文支持的数字才标为 `verified`，根据条件区分有出处、有争议与待核实的数据。无法阅读原文时，说明缺口，未核实的精确值不得写入口播。
-
-使用 `draftContentDirections` 保存候选讲法并展示给用户。选案后沿用原主题、硬性要求和指定模型，传入用户明确选中的 `selectedDirectionId`，按工程中保存的时长及资料卡生成脚本。若生成工具返回未结构化原文，展示原文和提示，保留现有工程。
-
-### 科普 319 制作纪律（看点、画面增量、锁画）
-
-分段的「一句看点」是建议项（325 advice）：可以填写帮助分镜更准，但缺失不阻断出分镜。渲染每一镜前，镜头必须写清「声音给了什么」和「画面新增什么」，缺项时服务端返回 422 并点名，补齐再继续。
-- 分段看点：是建议项，用 `setExplainerSegmentPoint` 写入或留空清除（需先读工程拿 `proposalRevision`）；保存后方案指纹变化，要请用户重新确认方案。
-- 镜头画面增量：用 `reviseExplainerShot` 的 `soundGiven`、`visualAdd` 字段写入，同样会改变方案版本。
-- 锁画：首次总装前，用户按 1× 看完当前样片并确认后，用 `lockExplainerFilm` 锁定该样片版本。整片导出后，也可以在用户审阅确认后锁定整片版本。之后每次读工程看 `lockStale`，为 true 时请用户审阅当前版本并重新锁画。未锁画或版本已失效时，整片导出会被拒绝。
-
 ### 整页动效模板（eva）
 
 `eva:t13`（科技蓝：HUD 取景框、巨字标题、目录行、三张栏卡）和 `eva:t21`（简洁极简：暖砂纸、衬线大标题、细线同心圆）是整页动效模板，用法与 `transition:<块名>` 一致：写进镜头 `sceneSpec.componentId`，`componentVersion` 固定为 1。
@@ -43,12 +26,6 @@ metadata:
 
 选风格或挑效果块前，先调 `readExplainerStyleCatalog` 拿到当前项目真实可用的清单：风格实现是能直接渲染的画风（首批 10 个 Canvas/DOM 实现），效果块是以 `transition:<块名>` 引用、可逐帧导出的归档块。不要凭记忆编造画风或块名。
 用户明确选定风格后调 `selectExplainerStylePack` 记录到节点；效果块在选择镜头场景时用 `transition:<块名>` 引用。清单里没有的 ID 一律拒绝。
-
-### 科普视觉导演与制作审片
-
-逐句脚本保存后，在当前知识讲解节点调用 `readExplainerVisualDirections`。用真实返回的候选和方案版本向用户展示方向，等用户明确选定，再调用 `selectExplainerVisualDirection`。报告各镜的能力缺口及替代方案，请用户在节点确认方案后生成样片。
-
-用 `readExplainerProject` 读取真实样片或成片版本，调用 `readExplainerReview` 读取该版本的审片报告。只有用户明确要求程序检查时传 `runProgramChecks`。区分程序结果、未能验证和 AI 建议。用 `locateExplainerReviewFinding` 按版本、镜头和发现项定位来源画面。用户明确要求修改时，先读当前方案与来源版本，再用 `reviseExplainerShot` 提交指定镜头的改动。修改实际文字图层时传 `layerText`（图层 ID 和新文字）。保存后报告实际失效的镜头，请用户确认新版并重新预览。
 
 ### Product Promo 同款
 

@@ -35,7 +35,6 @@ export const productPromoOperations = {
 
 export const automaticFilmSchema = z.strictObject({ topic: z.string().trim().min(1).max(1000), videoPaths: z.array(z.string().min(1).max(1024)).min(1).max(8) });
 
-export const importVideoCodingPlanSchema = z.strictObject({ workflow: z.enum(["lyricMv", "filmWorkflow"]), versionId: z.uuid() });
 
 type CanvasResult = { result?: unknown; error?: string; cancelled?: boolean; unavailable?: boolean };
 type PendingCall = { cwd: string; finish(response: CanvasResult): void };
@@ -64,7 +63,6 @@ export function createCanvasContext(cwd: string, canvas: CanvasInfo, send: (even
           : request.name === "trimStudioClip" && canvas.studioSelection ? studioTrimSchema
           : request.name === "setStudioClipDisabled" && canvas.studioSelection ? studioDisabledSchema
           : request.name === "createAutomaticFilm" && canvas.automaticFilm ? automaticFilmSchema
-           : request.name === "importVideoCodingPlan" && canvas.videoCodingTimeline ? importVideoCodingPlanSchema
            : request.name === "transcribeAudio" ? asrRequestSchema : canvasOperations.find(item => item.name === request.name)?.parameters;
         if (!schema) throw new Error("画布操作不存在");
         const args = schema.parse(request.args);

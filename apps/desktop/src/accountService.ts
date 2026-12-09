@@ -175,8 +175,7 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
       res.locals.officialTextModels = await readOfficialModels(req);
       next();
     });
-    officialTextRouter.post(["/api/agent", "/api/filmWorkflow/draftContent", "/api/filmWorkflow/review"], express.json({ limit: "8mb" }), (req, res, next) => {
-      if (req.path === "/api/filmWorkflow/review" && req.body?.judgement !== true) return next("route");
+    officialTextRouter.post(["/api/agent"], express.json({ limit: "8mb" }), (req, res, next) => {
       requireSession(req, res, next);
     }, async (req, res, next) => {
       if (req.path === "/api/agent" && req.body?.providerId !== "multiTenant") return next();
