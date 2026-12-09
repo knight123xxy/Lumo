@@ -740,16 +740,23 @@ async function probeCanvasDraft() {
 }
 
 // 没有 OpenFilm 桥接（包内缺运行时）时不要露出这个按钮，否则点了只会静默失败。
-const canvasDraftReady = computed(() => canvasDraftAvailable.value && openFilmAvailable.value && !!props.directory);
+// 老工程没有画布工程，但有我们自己的时间线：同样可以生成草稿（视频编码结果 + 我方字幕走 timeline 源）。
+const timelineHasClips = computed(() => tracks.value.some(track => track.clips.length > 0));
+const canvasDraftReady = computed(() => (canvasDraftAvailable.value || timelineHasClips.value) && openFilmAvailable.value && !!props.directory);
 
 async function sendCanvasDraft() {
   const directory = props.directory;
   if (!directory || canvasDraftSending.value || openFilmLoading.value) return;
   canvasDraftSending.value = true;
   try {
-    const draft = await http<FilmImportDraft & { summary?: { shots: number; audio: number; cues: number } }>({
-      method: "POST", url: "/api/filmWorkflow/openFilmDraft", data: { directory },
-    });
+    // 先按画布工程取；没有画布工程（老剪辑工程）就改用时间线源，覆盖视频编码结果与我方字幕。
+    let draft: FilmImportDraft & { summary?: { shots: number; audio: number; cues: number } };
+    try {
+      draft = await http({ method: "POST", url: "/api/filmWorkflow/openFilmDraft", data: { directory } });
+    } catch (error) {
+      if (!timelineHasClips.value) throw error;
+      draft = await http({ method: "POST", url: "/api/filmWorkflow/openFilmDraft", data: { directory, source: "timeline" } });
+    }
     ElMessage.success(translate(`已生成草稿：${draft.summary?.shots ?? draft.video.length} 段画面、${draft.summary?.audio ?? draft.audio.length} 段配音、${draft.summary?.cues ?? draft.subtitles.length} 条字幕`));
     requestStudio("importDraft", { draft });
   } catch (error) {
