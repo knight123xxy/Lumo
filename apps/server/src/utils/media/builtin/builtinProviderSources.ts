@@ -45,12 +45,13 @@ function authHeaders(config: { apiKey?: string }): Record<string, string> {
 }
 
 const videoPrices: Record<string, { price: string; unit: string; tip: string }> = {
-  // 2026-12-09 按算力汇 /api/pricing 同步：视频改为统一单价，不再按分辨率分档。
-  "seedance-2.5-second": { price: "¥0.40", unit: "/秒", tip: "按秒计费" },
+  // 2026-12-09 第二次同步：算力汇恢复 seedance-2.0 按秒，MiniMax-H3 从按次改为按秒，
+  // seedance-2.0 的按次条目已下架。价格按 /api/pricing 的美元价 ×7 折算。
+  "seedance-2.0-second": { price: "¥0.29", unit: "/秒", tip: "按秒计费" },
   "seedance-2.0-fast-second": { price: "¥0.22", unit: "/秒", tip: "按秒计费" },
   "seedance-2.0-mini-second": { price: "¥0.12", unit: "/秒", tip: "按秒计费" },
-  "seedance-2.0": { price: "¥0.29", unit: "/次", tip: "按次计费" },
-  "MiniMax-H3": { price: "¥0.15", unit: "/次", tip: "按次计费" },
+  "seedance-2.5-second": { price: "¥0.40", unit: "/秒", tip: "按秒计费" },
+  "MiniMax-H3": { price: "¥0.15", unit: "/秒", tip: "按秒计费" },
   "MiniMax-H3-X3": { price: "¥0.90", unit: "/次", tip: "按次计费" },
   "MiniMax-H3-X3-Pro": { price: "¥0.73", unit: "/次", tip: "按次计费" },
 };
@@ -64,18 +65,18 @@ const imagePrices: Record<string, { price: string; discount: string }> = {
 export default {
   id: "ideamine",
   label: "算力汇",
-  version: "1.2.0",
+  version: "1.3.1",
   readme: "算力汇（api.ideamine.cn）OpenAI 兼容服务：Seedance 视频、gpt-image 图片。参考图需使用可公开读取的 URL。 [去注册](https://api.ideamine.cn/register) · [去充值](https://api.ideamine.cn/topup)",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://api.ideamine.cn/v1", props: { placeholder: "https://api.ideamine.cn/v1" } },
     { type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
   ],
   models: [
-    { id: "seedance-2.5-second", label: "Seedance 2.5（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
+    { id: "seedance-2.0-second", label: "Seedance 2.0（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
     { id: "seedance-2.0-fast-second", label: "Seedance 2.0 Fast（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
     { id: "seedance-2.0-mini-second", label: "Seedance 2.0 mini（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
-    { id: "seedance-2.0", label: "Seedance 2.0（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
-    { id: "MiniMax-H3", label: "MiniMax H3（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
+    { id: "seedance-2.5-second", label: "Seedance 2.5（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
+    { id: "MiniMax-H3", label: "MiniMax H3（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
     { id: "MiniMax-H3-X3", label: "MiniMax H3 X3（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
     { id: "MiniMax-H3-X3-Pro", label: "MiniMax H3 X3 Pro（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
     { id: "gpt-image-2.5", label: "GPT Image 2.5", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
@@ -144,7 +145,15 @@ export default {
       body: JSON.stringify(body),
       signal: this.signal,
     });
-    if (!create.ok) throw new Error("视频任务提交失败，HTTP " + create.status);
+    if (!create.ok) {
+      const detail = await create.text().catch(() => "");
+      // ACT: 算力汇按「令牌分组」放行视频渠道；分组不对时只回 503 和英文 no available channel，
+      // 用户看不出是权限问题，这里直接说清是哪个模型、该改什么。
+      if (create.status === 503 && /no available channel|model_not_found/i.test(detail)) {
+        throw new Error("算力汇没有为当前令牌分组开通「" + request.model + "」；请在算力汇后台把令牌分组切到 lumo，或让算力汇给该分组开通这个模型后再试");
+      }
+      throw new Error("视频任务提交失败，HTTP " + create.status + (detail ? "：" + detail.slice(0, 200) : ""));
+    }
     const created = (await create.json()) as { id?: string; task_id?: string };
     const taskId = created.id ?? created.task_id;
     if (!taskId) throw new Error("接口未返回任务 ID");
