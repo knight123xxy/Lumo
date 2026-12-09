@@ -12,7 +12,7 @@ const version = z.string().min(1);
 export const renderPlanSchema = z.strictObject({
   schemaVersion: z.literal(1),
   versionId: version,
-  source: z.enum(["lyricMv", "filmWorkflow"]),
+  source: z.enum(["filmWorkflow"]),
   fps: z.literal(renderFrameRate),
   width: z.int().positive(),
   height: z.int().positive(),

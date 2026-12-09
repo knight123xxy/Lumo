@@ -281,7 +281,7 @@ function getCanvasContext() {
       if (productPromoCommands.includes(request.name)) return callProductPromo(directory, request, signal);
       if (request.name === "importVideoCodingPlan") {
         const { workflow, versionId } = request.args;
-        if ((workflow !== "lyricMv" && workflow !== "filmWorkflow") || typeof versionId !== "string") throw new Error(translate("场景版本参数无效"));
+        if (workflow !== "filmWorkflow" || typeof versionId !== "string") throw new Error(translate("场景版本参数无效"));
         return importSavedVideoCodingPlan(directory, workflow, versionId, signal);
       }
       if (request.name === "createAutomaticFilm") {
@@ -726,7 +726,7 @@ window.addEventListener("lumo:open-film-available", updateStudioAvailability);
 updateStudioAvailability();
 onScopeDispose(() => window.removeEventListener("lumo:open-film-available", updateStudioAvailability));
 
-async function importSavedVideoCodingPlan(directory: string, workflow: "lyricMv" | "filmWorkflow", versionId: string, requestSignal?: AbortSignal, expectedOutput?: string) {
+async function importSavedVideoCodingPlan(directory: string, workflow: "filmWorkflow", versionId: string, requestSignal?: AbortSignal, expectedOutput?: string) {
   const signal = AbortSignal.any([controlLifetime.signal, AbortSignal.timeout(20000), ...(requestSignal ? [requestSignal] : [])]);
   const version = await http<{ output: string; renderPlan?: VideoCodingPlan }>({
     method: "POST", url: `/api/${workflow}/getVersion`, data: { directory, versionId }, signal,
@@ -750,10 +750,9 @@ async function sendVideoToTimeline() {
   if (!video || !directory || sendingVideo.value) return;
   sendingVideo.value = true;
   try {
-    const versionId = video.lyricMvVersionId ?? video.filmVersionId;
+    const versionId = video.filmVersionId;
     if (versionId) {
-      const workflow = video.lyricMvVersionId ? "lyricMv" : "filmWorkflow";
-      if (await importSavedVideoCodingPlan(directory, workflow, versionId, undefined, video.path)) {
+      if (await importSavedVideoCodingPlan(directory, "filmWorkflow", versionId, undefined, video.path)) {
         ElMessage.success(translate("场景与音频已分轨放入时间线"));
         return;
       }

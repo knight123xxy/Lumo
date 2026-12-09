@@ -35,7 +35,7 @@ export const productPromoOperations = {
 
 export const automaticFilmSchema = z.strictObject({ topic: z.string().trim().min(1).max(1000), videoPaths: z.array(z.string().min(1).max(1024)).min(1).max(8) });
 
-export const importVideoCodingPlanSchema = z.strictObject({ workflow: z.enum(["lyricMv", "filmWorkflow"]), versionId: z.uuid() });
+export const importVideoCodingPlanSchema = z.strictObject({ workflow: z.enum(["filmWorkflow"]), versionId: z.uuid() });
 
 type CanvasResult = { result?: unknown; error?: string; cancelled?: boolean; unavailable?: boolean };
 type PendingCall = { cwd: string; finish(response: CanvasResult): void };
