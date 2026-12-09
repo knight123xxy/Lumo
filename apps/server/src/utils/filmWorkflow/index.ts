@@ -7,8 +7,6 @@ import { assertAppRequest } from "@/utils/mcp/control";
 import { resolveWorkspace } from "@/utils/workspace";
 import { assertDesignConfirmed, assertShotNarrative } from "./contracts";
 import { isTransitionBlock, renderTransitionBlock, scanTransitionBlockCopy, transitionBlockIds, transitionBlockSeconds } from "./blocks";
-import { assertHardBudget, commonRules, evaluateCommonRules, evaluateExemptions, measureCommonMetrics, ruleGate, rulesForCreation, rulesForReview } from "./rules";
-import { getProduceProfile } from "./profiles";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { assertNarrationGrounding, emptyWorkflow, validateShots, workflowDocument, type ScriptLine, type Shot, type StyleSheet, type WorkflowDocument } from "./model";
 import { stylePresets, styleToSheet } from "./styles";
@@ -17,11 +15,9 @@ import { renderShot } from "./render";
 import { buildShotPlan, probeAudioFrames, shotDependencies, shotRevision } from "./shotPlan";
 import { renderPlanSchema } from "./renderPlan";
 import { executeRenderPlan } from "./renderExecution";
-import { readFilmVersion, saveFilmVersion, readVersionReview, saveVersionReview } from "./version";
-import { reviewRenderPlan } from "./review";
+import { readFilmVersion, saveFilmVersion } from "./version";
 import { previewVoices, quoteVoiceScript, synthesizeVoiceScript, voiceScriptInput } from "./narration";
 import { renderShotCard, shotCardFields, shotCardRunnerStatus } from "./shotCardRunner";
-import { listProduceProfiles } from "./profiles";
 import { readGlobalVoice, readVoiceSettings as readVoiceSettingsFile, resolveVoice, saveGlobalVoice, saveVoiceSettings as saveVoiceSettingsFile, voiceSettings } from "./voiceSettings";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { generateMedia } from "@/utils/media/generation";
@@ -674,12 +670,6 @@ export async function readVoiceScriptQuote(req: Request, res: Response) {
   res.set("Cache-Control", "no-store").json(success(await quoteVoiceScript(workspace, await applyVoiceSettings(workspace, input))));
 }
 
-/** 列出题材档制作档案，供创作端按题材取该档的定位、结构与专属检查。 */
-export async function readProduceProfiles(_req: Request, res: Response) {
-  assertAppRequest(_req);
-  res.set("Cache-Control", "no-store").json(success({ profiles: listProduceProfiles() }));
-}
-
 export const shotCardRunnerFields = shotCardFields;
 const shotCardSchema = z.strictObject(shotCardFields);
 
@@ -859,50 +849,6 @@ async function composeWorkflow(res: Response, workspace: string, document: Workf
   }
 }
 
-export const reviewFields = {
-  directory: directoryField,
-  versionId: z.uuid(),
-
-  judgement: z.boolean().optional(),
-  providerId: z.string().trim().min(1).max(128).optional(),
-  modelId: z.string().trim().min(1).max(128).optional(),
-  // ACT: 构图门禁的读字窗口与章界必须显式登记；不传即按全部计入，不给「方便比较」开口子。
-  readWindows: z.array(z.tuple([z.number().finite().nonnegative(), z.number().finite().positive()])).max(200).optional(),
-  cuts: z.array(z.number().finite().nonnegative()).max(200).optional(),
-  // ACT: 题材档只影响档内专属判定，L0 通用项始终执行。
-  profileId: z.enum(["short-drama", "explainer-science", "history", "lyric-mv", "product-promo", "talking-head", "social-review"]).optional(),
-};
-const reviewSchema = z.strictObject(reviewFields);
-/** 装载冻结版本用于审片取证。 */
-async function readReviewTarget(workspace: string, versionId: string) {
-  const version = await readFilmVersion(workspace, versionId);
-  return { plan: version.renderPlan, output: version.output, document: { ...version, facts: version.facts ?? [] } };
-}
-
-/** 通用审片入口：科普与歌词 MV 共用同一套取证；旧路由按 source 缺省为科普。 */
-export async function review(req: Request, res: Response) {
-  assertAppRequest(req);
-  const input = reviewSchema.parse(req.body);
-  const workspace = await resolveWorkspace(req, input.directory);
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  res.once("close", cancel);
-  try {
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
-    const target = await readReviewTarget(workspace, input.versionId);
-    const review = await reviewRenderPlan(workspace, target.plan, target.output, signal, {
-      document: target.document,
-      judgement: input.judgement ? { providerId: input.providerId, modelId: input.modelId, transport: res.locals.agentTextTransport } : undefined,
-      readWindows: input.readWindows, cuts: input.cuts, profileId: input.profileId,
-    });
-    signal.throwIfAborted();
-    await saveVersionReview(workspace, review);
-    res.set("Cache-Control", "no-store").json(success({ review }));
-  } finally {
-    res.off("close", cancel);
-  }
-}
-
 export async function readContentResearch(workspace: string) {
   const { plan, brief, contentPlan, sources, facts } = (await readDocument(workspace)) ?? emptyWorkflow();
   return { plan, brief, contentPlan, sources, facts };
@@ -985,60 +931,7 @@ export async function getVersion(req: Request, res: Response) {
   const { directory, versionId } = getVersionSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
   const version = await readFilmVersion(workspace, versionId);
-  const review = await readVersionReview(workspace, versionId);
-  res.set("Cache-Control", "no-store").json(success({ ...version, ...(review ? { review } : {}) }));
-}
-
-export const rulesFields = {
-  directory: directoryField, versionId: z.uuid().optional(),
-  profileId: z.string().trim().min(1).max(60).optional(),
-  phase: z.enum(["creation", "review"]).optional(),
-};
-const rulesSchema = z.strictObject(rulesFields);
-
-/** 返回 L0 规则表，并对指定工程（可选指定成片版本）逐条给出实测状态。 */
-export async function rules(req: Request, res: Response) {
-  assertAppRequest(req);
-  const { directory, versionId, profileId: profileIdOverride, phase: phaseOverride } = rulesSchema.parse(req.body);
-  const workspace = await resolveWorkspace(req, directory);
-  const document = (await readDocument(workspace)) ?? emptyWorkflow();
-  // 有版本时用它推出容器参数，其余指标仍需调用方实测后回填。
-  const version = versionId ? await readFilmVersion(workspace, versionId) : undefined;
-  // 有版本时读回成片并用 ffmpeg 实测可机器量的项；缺少 FFmpeg 时只保留计划参数。
-  let metrics: Parameters<typeof evaluateCommonRules>[0]["metrics"] = {};
-  if (version) {
-    metrics = {
-      spec: { width: version.renderPlan.width, height: version.renderPlan.height, fps: version.renderPlan.fps,
-        durationMs: Math.round(version.renderPlan.durationFrames * 1000 / version.renderPlan.fps) },
-    };
-    const { prepareWorkspaceFfmpeg } = await import("@/utils/ffmpeg");
-    const tools = await prepareWorkspaceFfmpeg(AbortSignal.timeout(15_000)).catch(() => undefined);
-    if (tools) {
-      const { path: file } = await resolveWorkspacePath(workspace, version.output);
-      const shots = version.shots.map(shot => ({ startMs: shot.startMs, endMs: shot.endMs }));
-      const measured = await measureCommonMetrics({ ffmpeg: tools.ffmpeg, ffprobe: tools.ffprobe, file, shots,
-        signal: AbortSignal.timeout(120_000) }).catch(() => undefined);
-      if (measured) metrics = { ...metrics, ...measured };
-    }
-  }
-  // 324：创作期只回 block+advice（硬约束最多 3 条），审片期才回全部含诊断项。
-  const phase = phaseOverride ?? "review";
-  const visible = phase === "creation" ? rulesForCreation().hard.concat(rulesForCreation().advice) : rulesForReview();
-  const evaluated = evaluateCommonRules({ document, metrics });
-  const results = evaluated.filter(result => visible.some(rule => rule.id === result.id));
-  const profileId = profileIdOverride ?? document.typeProfileId;
-  const profile = profileId ? getProduceProfile(profileId) : undefined;
-  const profileBlockCount = profile ? profile.checks.filter(check => check.level === "block").length : 0;
-  // 325 §十一①：预算只算 L0 画面 block 与档内 block，纪律 block 不占额度。
-  const budget = assertHardBudget(commonRules, profileBlockCount);
-  const exemptions = evaluateExemptions(document.exemptions ?? [], document.plan?.durationMs ?? 0);
-  res.set("Cache-Control", "no-store").json(success({
-    phase, rules: visible, results, gate: ruleGate(results),
-    profile: profile ? { id: profile.id, label: profile.label, timelineBasis: profile.timelineBasis,
-      checks: profile.checks, hardLimit: 3 } : undefined,
-    profileBlockCount, budget,
-    exemptions,
-  }));
+  res.set("Cache-Control", "no-store").json(success({ ...version }));
 }
 
 export const transitionBlocksFields = {

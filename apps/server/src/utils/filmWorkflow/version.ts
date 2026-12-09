@@ -6,7 +6,6 @@ import { factCard, filmPlan, scriptLine, shot, source, styleSheet, type Workflow
 import { renderPlanSchema, type RenderPlan } from "./renderPlan";
 import { probeAudioFrames } from "./shotPlan";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
-import { workflowReview, type WorkflowReview } from "./review";
 
 const savedVersion = z.strictObject({
   versionId: z.uuid(), kind: z.enum(["sample", "export"]), output: z.string(),
@@ -16,32 +15,6 @@ const savedVersion = z.strictObject({
   facts: z.array(factCard).max(30).optional(), sources: z.array(source).max(30).optional(),
 });
 const versionPath = (id: string) => `filmWorkflow/version-${id}.json`;
-// ACT: 审片报告改为与来源无关的通用目录；旧归档仍从 filmWorkflow 下读回。
-const reviewPath = (id: string) => `review/review-${id}.json`;
-const legacyReviewPath = (id: string) => `filmWorkflow/review-${id}.json`;
-
-export async function saveVersionReview(workspace: string, review: WorkflowReview) {
-  const { path } = await resolveWorkspacePath(workspace, reviewPath(z.uuid().parse(review.versionId)), true);
-  await mkdir(dirname(path), { recursive: true });
-  await writeAtomic(path, JSON.stringify(workflowReview.parse(review), null, 2));
-}
-
-export async function readVersionReview(workspace: string, versionId: string) {
-  const id = z.uuid().parse(versionId);
-  for (const candidate of [reviewPath(id), legacyReviewPath(id)]) {
-    const { path } = await resolveWorkspacePath(workspace, candidate);
-    const text = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return null;
-      throw error;
-    });
-    if (text === null) continue;
-    const review = workflowReview.parse(JSON.parse(text));
-    if (review.versionId !== versionId) throw Object.assign(new Error("审片报告版本不匹配"), { status: 422 });
-    return review;
-  }
-  return null;
-}
-
 export async function saveFilmVersion(workspace: string, document: WorkflowDocument, renderPlan: RenderPlan, kind: "sample" | "export", output: string, proposalRevision: string) {
   const shotIds = new Set(renderPlan.video.map(clip => clip.sceneId));
   const shots = document.shots.filter(item => shotIds.has(item.id));
