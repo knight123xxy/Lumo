@@ -114,7 +114,7 @@ const buildTiles = computed(() => {
           gap: 10px;
           margin: 0;
           color: var(--el-text-color-primary);
-          font-size: 20px;
+          font-size: var(--fs-title);
           line-height: 1.4;
           font-weight: 600;
           letter-spacing: -0.4px;
@@ -128,7 +128,7 @@ const buildTiles = computed(() => {
           flex-wrap: wrap;
           gap: 6px 10px;
           margin-top: 7px;
-          font-size: 11px;
+          font-size: var(--fs-caption-2);
           line-height: 1.6;
 
           .buildLabel { color: var(--el-text-color-secondary); }
@@ -180,7 +180,7 @@ const buildTiles = computed(() => {
           margin: 0;
           padding: 26px 26px 12px;
           color: var(--el-text-color-primary);
-          font-size: 14px;
+          font-size: var(--fs-body);
           font-weight: 600;
         }
 
@@ -188,13 +188,13 @@ const buildTiles = computed(() => {
           min-height: 130px;
           padding: 0 26px 16px;
           color: var(--el-text-color-regular);
-          font-size: 13px;
+          font-size: var(--fs-body-sm);
           line-height: 1.8;
 
           &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 
           .messageMarkdown {
-            h1, h2, h3, h4 { font-size: 14px; line-height: 1.7; }
+            h1, h2, h3, h4 { font-size: var(--fs-body); line-height: 1.7; }
             p, ul, ol { margin-top: 8px; margin-bottom: 8px; }
             ul, ol {
               li {

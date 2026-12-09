@@ -177,7 +177,7 @@ function confirmDirectory() {
   .entryName {
     max-width: 100%;
     color: var(--el-text-color-regular);
-    :deep(.el-icon) { font-size: 18px; color: var(--el-text-color-secondary); }
+    :deep(.el-icon) { font-size: var(--fs-title-sm); color: var(--el-text-color-secondary); }
     :deep(> span) { overflow: hidden; text-overflow: ellipsis; }
   }
 

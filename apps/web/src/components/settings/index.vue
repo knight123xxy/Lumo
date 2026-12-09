@@ -129,7 +129,7 @@ defineExpose({ openPanel });
 </script>
 
 <style lang="scss" scoped>
-.settingsHeader h1 { margin: 0; font-size: 19px; font-weight: 600; }
+.settingsHeader h1 { margin: 0; font-size: var(--fs-title); font-weight: 600; }
 
 .settings {
   display: grid;
@@ -149,7 +149,7 @@ defineExpose({ openPanel });
   .groupName {
     display: block;
     padding: 0 8px 6px;
-    font-size: 11px;
+    font-size: var(--fs-caption-2);
     color: var(--el-text-color-secondary);
   }
 
@@ -162,11 +162,11 @@ defineExpose({ openPanel });
     padding: 6px 8px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     text-align: start;
     background: transparent;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     cursor: pointer;
 
     svg { flex-shrink: 0; }
@@ -189,7 +189,7 @@ defineExpose({ openPanel });
     min-height: 0;
     min-width: 0;
 
-    .panelTitle { margin: 0; padding: 18px 20px 12px; font-size: 16px; font-weight: 600; }
+    .panelTitle { margin: 0; padding: 18px 20px 12px; font-size: var(--fs-title-sm); font-weight: 600; }
     .panelContent { flex: 1; min-height: 0; padding: 0 20px 16px; overflow: auto; overscroll-behavior: contain; }
   }
 }
@@ -198,7 +198,7 @@ defineExpose({ openPanel });
   .settings {
     grid-template-columns: 104px minmax(0, 1fr);
     .settingsNav { padding-inline: 4px; }
-    .settingsItem { gap: 5px; padding-inline: 5px; font-size: 12px; }
+    .settingsItem { gap: 5px; padding-inline: 5px; font-size: var(--fs-caption); }
     .content .panelTitle, .content .panelContent { padding-inline: 10px; }
   }
 }

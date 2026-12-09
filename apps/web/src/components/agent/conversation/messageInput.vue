@@ -692,7 +692,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         border-radius: calc(var(--ui-radius) * 2.75);
         background: var(--el-bg-color);
         color: var(--el-text-color-placeholder);
-        font-size: 14px;
+        font-size: var(--fs-body);
         line-height: 24px;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
@@ -716,7 +716,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
             > span {
               width: 3px;
               min-height: 3px;
-              border-radius: 3px;
+              border-radius: var(--radius-xs);
               background: currentColor;
               transition: height 60ms linear;
             }
@@ -743,7 +743,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
       border-radius: inherit;
       background: var(--el-bg-color);
       color: var(--el-text-color-primary);
-      font-size: 14px;
+      font-size: var(--fs-body);
       font-weight: 500;
       pointer-events: none;
 
@@ -753,7 +753,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 
       small {
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         font-weight: 400;
       }
     }
@@ -765,7 +765,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
       right: 12px;
       left: 12px;
       height: 8px;
-      border-radius: 4px;
+      border-radius: var(--radius-sm);
       cursor: ns-resize;
       touch-action: none;
       user-select: none;
@@ -781,7 +781,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
     }
 
     .senderEditor .chat-placeholder-wrap {
-      font-size: 14px;
+      font-size: var(--fs-body);
       font-style: normal;
       line-height: 24px;
     }
@@ -793,7 +793,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
       padding: 3px 12px;
       border-bottom: 1px solid var(--el-border-color-lighter);
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
     }
 
     .senderEditor .chat-tag-mention {
@@ -813,7 +813,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         display: inline-flex;
         flex-shrink: 0;
 
-        .mentionThumbnail { width: 24px; height: 24px; border-radius: 3px; }
+        .mentionThumbnail { width: 24px; height: 24px; border-radius: var(--radius-xs); }
       }
       .agentMentionLabel { min-width: 0; }
     }
@@ -959,11 +959,11 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
     padding: 9px 10px;
     color: var(--el-text-color-primary);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     text-align: start;
     background: transparent;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     cursor: pointer;
 
     &:hover, &:focus-visible { background: var(--el-fill-color-light); outline: none; }
@@ -972,7 +972,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 
     em {
       color: var(--el-text-color-secondary);
-      font-size: 11px;
+      font-size: var(--fs-caption-2);
       font-style: normal;
     }
   }

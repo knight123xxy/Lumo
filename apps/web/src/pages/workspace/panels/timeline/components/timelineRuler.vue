@@ -62,7 +62,7 @@ function seek(event: PointerEvent) {
       top: 4px;
       left: 4px;
       color: var(--el-text-color-secondary);
-      font-size: 11px;
+      font-size: var(--fs-caption-2);
       line-height: 1;
       white-space: nowrap;
     }

@@ -39,7 +39,7 @@ const tab = ref<"assets" | "characters">("assets");
   .assetsTab {
     padding: 6px 14px;
     color: var(--el-text-color-regular);
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     background: transparent;
     border: 0;
     border-bottom: 2px solid transparent;

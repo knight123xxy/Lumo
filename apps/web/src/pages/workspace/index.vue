@@ -914,7 +914,7 @@ function saveDocumentNode(directory: string, canvasPath: string, nodeId: string,
   .contactTip {
     margin: 0;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.7;
   }
 }

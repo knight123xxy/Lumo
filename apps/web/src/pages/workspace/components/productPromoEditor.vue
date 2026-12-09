@@ -192,7 +192,7 @@ defineExpose({ busy, dirty });
     input { max-width: 100%; }
     small { display: block; margin-top: 6px; color: var(--el-text-color-secondary); overflow-wrap: anywhere; }
   }
-  h3 { margin: 0 0 8px; font-size: 14px; }
+  h3 { margin: 0 0 8px; font-size: var(--fs-body); }
   img, video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #15161a; }
 }
 .notice, .error { margin-block: 12px 0; }

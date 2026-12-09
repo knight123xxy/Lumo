@@ -222,8 +222,8 @@ watch(() => props.active, active => { if (active && !characters.value.length) vo
     .searchInput { max-width: 280px; }
   }
 
-  .libraryError { margin: 0; color: var(--el-color-danger); font-size: 13px; }
-  .libraryStatus { margin: 12px 0; color: var(--el-text-color-secondary); font-size: 13px; }
+  .libraryError { margin: 0; color: var(--el-color-danger); font-size: var(--fs-body-sm); }
+  .libraryStatus { margin: 12px 0; color: var(--el-text-color-secondary); font-size: var(--fs-body-sm); }
 
   .libraryScroll { min-height: 0; }
 
@@ -240,7 +240,7 @@ watch(() => props.active, active => { if (active && !characters.value.length) vo
     overflow: hidden;
     background: var(--el-bg-color-overlay);
     border: 1px solid var(--el-border-color-light);
-    border-radius: 12px;
+    border-radius: var(--radius-xl);
 
     .characterImage {
       width: 100%;
@@ -257,13 +257,13 @@ watch(() => props.active, active => { if (active && !characters.value.length) vo
       padding: 10px 12px 6px;
     }
 
-    .characterName { font-size: 14px; }
+    .characterName { font-size: var(--fs-body); }
     .characterDescription {
       display: -webkit-box;
       margin: 0;
       overflow: hidden;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
       line-height: 1.6;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
@@ -273,9 +273,9 @@ watch(() => props.active, active => { if (active && !characters.value.length) vo
     .characterTag {
       padding: 1px 7px;
       color: var(--el-text-color-regular);
-      font-size: 11px;
+      font-size: var(--fs-caption-2);
       background: var(--el-fill-color-light);
-      border-radius: 999px;
+      border-radius: var(--radius-full);
     }
 
     .characterActions {
@@ -292,7 +292,7 @@ watch(() => props.active, active => { if (active && !characters.value.length) vo
     display: grid;
     gap: 8px;
 
-    .formLabel { margin-top: 4px; color: var(--el-text-color-regular); font-size: 13px; }
+    .formLabel { margin-top: 4px; color: var(--el-text-color-regular); font-size: var(--fs-body-sm); }
 
     .imagePicker {
       display: flex;
@@ -303,7 +303,7 @@ watch(() => props.active, active => { if (active && !characters.value.length) vo
       .imagePlaceholder {
         width: 96px;
         height: 128px;
-        border-radius: 10px;
+        border-radius: var(--radius-lg);
       }
 
       .imagePreview {
@@ -315,7 +315,7 @@ watch(() => props.active, active => { if (active && !characters.value.length) vo
         display: grid;
         place-items: center;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         background: var(--el-fill-color-lighter);
         border: 1px dashed var(--el-border-color);
       }

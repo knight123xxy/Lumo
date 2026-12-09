@@ -112,7 +112,7 @@ function resetShortcuts() {
 
     h3 {
       margin: 0;
-      font-size: 14px;
+      font-size: var(--fs-body);
       font-weight: 600;
       color: var(--el-text-color-primary);
     }
@@ -129,7 +129,7 @@ function resetShortcuts() {
 
   .description {
     margin: 8px 0 12px;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.6;
     color: var(--el-text-color-secondary);
   }
@@ -164,11 +164,11 @@ function resetShortcuts() {
           max-width: 50%;
           line-height: 1.5;
 
-          .shortcutName { font-size: 13px; }
+          .shortcutName { font-size: var(--fs-body-sm); }
           .shortcutHint {
             display: block;
             color: var(--el-text-color-secondary);
-            font-size: 11px;
+            font-size: var(--fs-caption-2);
           }
         }
 
@@ -183,7 +183,7 @@ function resetShortcuts() {
       gap: 12px;
       min-height: 42px;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
 
       .gestureValue { display: inline-flex; align-items: center; gap: 6px; }
     }

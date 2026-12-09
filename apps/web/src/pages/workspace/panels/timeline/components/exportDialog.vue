@@ -178,30 +178,30 @@ function reset() {
     label {
       flex: 0 0 56px;
       color: var(--el-text-color-secondary);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
     }
 
     .exportStatic {
       color: var(--el-text-color-primary);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
     }
   }
 
   .exportSize {
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   .exportError {
     margin: 0;
     color: var(--el-color-danger);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   .exportResult {
     margin: 0;
     color: var(--el-color-success);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     word-break: break-all;
   }
 }

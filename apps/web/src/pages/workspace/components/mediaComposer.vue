@@ -278,7 +278,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
   border-radius: var(--ui-radius-large);
 
   .referenceRow { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; align-items: center; }
-  .referenceHint { margin: 0; color: var(--el-text-color-placeholder); font-size: 12px; }
+  .referenceHint { margin: 0; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); }
 
   textarea {
     width: 100%;
@@ -288,7 +288,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
     padding: 0 2px;
     color: inherit;
     font: inherit;
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     line-height: 1.6;
     background: transparent;
     border: 0;
@@ -313,7 +313,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
       padding: 0 6px;
       color: var(--el-text-color-regular);
       font: inherit;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       white-space: nowrap;
       background: transparent;
       border: 0;
@@ -332,7 +332,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
       overflow: hidden;
       padding-inline-start: 4px;
       color: var(--el-text-color-placeholder);
-      font-size: 11px;
+      font-size: var(--fs-caption-2);
       white-space: nowrap;
       text-overflow: ellipsis;
     }
@@ -355,7 +355,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
     }
   }
 
-  .composerError { margin: 0; color: var(--el-color-danger); font-size: 12px; overflow-wrap: anywhere; }
+  .composerError { margin: 0; color: var(--el-color-danger); font-size: var(--fs-caption); overflow-wrap: anywhere; }
 
   .resultList { display: flex; flex-direction: column; gap: 4px; }
   .result {
@@ -363,10 +363,10 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
     gap: 6px;
     align-items: center;
     min-width: 0;
-    font-size: 12px;
+    font-size: var(--fs-caption);
 
     span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    button { flex: 0 0 auto; padding: 2px 8px; color: var(--color-accent); font: inherit; font-size: 11.5px; background: transparent; border: 0; cursor: pointer; }
+    button { flex: 0 0 auto; padding: 2px 8px; color: var(--color-accent); font: inherit; font-size: var(--fs-caption); background: transparent; border: 0; cursor: pointer; }
   }
 }
 </style>
@@ -386,7 +386,7 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
     padding: 7px 8px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     text-align: start;
     background: transparent;
     border: 0;
@@ -395,10 +395,10 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
 
     &:hover { background: var(--el-fill-color-light); }
     &.on { color: var(--color-accent); background: var(--el-fill-color); }
-    em { margin-inline-start: auto; color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; }
+    em { margin-inline-start: auto; color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); font-style: normal; }
   }
   .menuLabel { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .menuEmpty { margin: 6px 8px; color: var(--el-text-color-placeholder); font-size: 12px; }
+  .menuEmpty { margin: 6px 8px; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); }
   .menuAction { justify-content: flex-start; color: var(--color-accent); }
 
   .paramPanel { display: flex; flex-direction: column; gap: 10px; padding: 4px 6px; max-height: min(60vh, 520px); overflow-y: auto; }
@@ -407,14 +407,14 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
     flex-direction: column;
     gap: 4px;
 
-    span { color: var(--el-text-color-regular); font-size: 12px; }
+    span { color: var(--el-text-color-regular); font-size: var(--fs-caption); }
     select {
       width: 100%;
       height: 30px;
       padding: 0 8px;
       color: var(--el-text-color-primary);
       font: inherit;
-      font-size: 12.5px;
+      font-size: var(--fs-label);
       background: var(--el-fill-color-lighter);
       border: 1px solid var(--el-border-color-lighter);
       border-radius: var(--ui-radius);

@@ -106,7 +106,7 @@ function apply() {
 
     .styleTitle {
       flex: 1;
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       font-weight: 600;
     }
 
@@ -116,7 +116,7 @@ function apply() {
       white-space: nowrap;
       text-overflow: ellipsis;
       color: var(--color-accent);
-      font-size: 11px;
+      font-size: var(--fs-caption-2);
     }
   }
 
@@ -129,7 +129,7 @@ function apply() {
     .groupTitle {
       padding: 8px 4px 4px;
       color: var(--el-text-color-secondary);
-      font-size: 11px;
+      font-size: var(--fs-caption-2);
       font-weight: 600;
     }
 
@@ -140,7 +140,7 @@ function apply() {
       width: 100%;
       padding: 6px 8px;
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--radius-md);
       background: transparent;
       color: var(--el-text-color-primary);
       text-align: left;
@@ -155,20 +155,20 @@ function apply() {
       }
 
       .styleName {
-        font-size: 12px;
+        font-size: var(--fs-caption);
         font-weight: 600;
       }
 
       .appliedMark {
         color: var(--color-accent);
-        font-size: 10px;
+        font-size: var(--fs-caption-2);
       }
 
       .styleSummary {
         width: 100%;
         overflow: hidden;
         color: var(--el-text-color-secondary);
-        font-size: 11px;
+        font-size: var(--fs-caption-2);
         white-space: nowrap;
         text-overflow: ellipsis;
       }
@@ -190,20 +190,20 @@ function apply() {
       gap: 8px;
 
       .detailName {
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         font-weight: 600;
       }
 
       .detailMood {
         color: var(--el-text-color-secondary);
-        font-size: 11px;
+        font-size: var(--fs-caption-2);
       }
     }
 
     .detailUse {
       margin: 2px 0 8px;
       color: var(--el-text-color-secondary);
-      font-size: 11px;
+      font-size: var(--fs-caption-2);
     }
 
     .applyButton {
@@ -217,13 +217,13 @@ function apply() {
       .detailLabel {
         margin-bottom: 4px;
         color: var(--el-text-color-regular);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         font-weight: 600;
       }
 
       .detailText {
         color: var(--el-text-color-secondary);
-        font-size: 11px;
+        font-size: var(--fs-caption-2);
         line-height: 1.6;
         white-space: pre-wrap;
         word-break: break-word;

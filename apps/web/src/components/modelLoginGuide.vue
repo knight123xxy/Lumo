@@ -25,7 +25,7 @@ function openModelSettings() {
   gap: 12px;
   padding: 16px;
   color: var(--el-text-color-secondary);
-  font-size: 13px;
+  font-size: var(--fs-body-sm);
   line-height: 1.5;
   text-align: center;
   white-space: normal;

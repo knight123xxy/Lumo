@@ -365,15 +365,15 @@ defineExpose({ refresh });
       padding: 6px 0;
       overflow-wrap: anywhere;
 
-      strong { color: var(--el-text-color-primary); font-size: 13px; }
-      time { color: var(--el-text-color-secondary); font-size: 11px; }
+      strong { color: var(--el-text-color-primary); font-size: var(--fs-body-sm); }
+      time { color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); }
     }
     .credentialCell {
       display: flex;
       align-items: center;
       gap: 8px;
 
-      code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+      code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-caption); }
       .credentialActions { display: flex; align-items: center; flex-shrink: 0; gap: 8px; .el-button { margin: 0; } }
     }
   }

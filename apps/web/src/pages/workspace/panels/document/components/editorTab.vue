@@ -56,13 +56,13 @@ async function openMenu(event: MouseEvent) {
   height: 100%;
   gap: 7px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   > svg { flex-shrink: 0; }
   .fileIcon { width: 14px; height: 14px; flex-shrink: 0; object-fit: contain; }
   .tabLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   &.previewTab .tabLabel { font-style: italic; }
-  .tabDescription { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--el-text-color-secondary); font-size: 10px; }
-  .dirtyMark { flex-shrink: 0; font-size: 9px; }
+  .tabDescription { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); }
+  .dirtyMark { flex-shrink: 0; font-size: var(--fs-caption-2); }
   .closeTab {
     flex-shrink: 0;
     display: inline-flex;
@@ -71,7 +71,7 @@ async function openMenu(event: MouseEvent) {
     width: 20px;
     height: 20px;
     border: 0;
-    border-radius: 3px;
+    border-radius: var(--radius-xs);
     padding: 0;
     color: inherit;
     background: transparent;

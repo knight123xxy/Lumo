@@ -185,7 +185,7 @@ html {
         display: flex;
         flex-direction: column;
         gap: 5px;
-        code { font-size: 12px; overflow-wrap: anywhere; }
+        code { font-size: var(--fs-caption); overflow-wrap: anywhere; }
       }
     }
   }

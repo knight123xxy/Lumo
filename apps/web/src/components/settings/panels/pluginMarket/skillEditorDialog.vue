@@ -357,7 +357,7 @@ async function save() {
       align-items: center;
       gap: 6px;
       min-width: 0;
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       overflow-wrap: anywhere;
 
       svg {

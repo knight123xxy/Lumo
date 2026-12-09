@@ -163,7 +163,7 @@ const themes = [
   { value: "system", label: "跟随系统", description: "自动切换", icon: IconDeviceDesktop },
 ];
 const colors = [
-  { value: "#409eff", label: "天空蓝" },
+  { value: "var(--color-state-info)", label: "天空蓝" },
   { value: "#6366f1", label: "鸢尾紫" },
   { value: "#a855f7", label: "薰衣紫" },
   { value: "#e34b83", label: "蔷薇粉" },
@@ -206,7 +206,7 @@ function changeTheme(value: string) {
   .description {
     margin: 0;
     color: var(--el-text-color-secondary);
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     line-height: 1.6;
   }
 
@@ -219,7 +219,7 @@ function changeTheme(value: string) {
       gap: 8px;
       margin: 0 0 12px;
       color: var(--el-text-color-primary);
-      font-size: 14px;
+      font-size: var(--fs-body);
       font-weight: 600;
     }
 
@@ -234,7 +234,7 @@ function changeTheme(value: string) {
       }
       .settingValue {
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         font-variant-numeric: tabular-nums;
       }
     }
@@ -273,12 +273,12 @@ function changeTheme(value: string) {
         white-space: normal;
 
         strong {
-          font-size: 13px;
+          font-size: var(--fs-body-sm);
           font-weight: 500;
         }
         small {
           color: var(--el-text-color-secondary);
-          font-size: 12px;
+          font-size: var(--fs-caption);
         }
       }
     }
@@ -343,14 +343,14 @@ function changeTheme(value: string) {
       flex: 1;
       min-width: 0;
       strong {
-        font-size: 15px;
+        font-size: var(--fs-body);
         font-weight: 500;
         color: var(--el-text-color-primary);
       }
       p {
         margin: 6px 0 0;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         line-height: 1.6;
       }
     }

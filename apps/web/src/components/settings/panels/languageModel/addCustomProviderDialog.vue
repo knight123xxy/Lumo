@@ -618,11 +618,11 @@ async function addProvider() {
                 align-items: center;
                 gap: 8px;
                 color: var(--el-text-color-primary);
-                font-size: 13px;
+                font-size: var(--fs-body-sm);
 
                 .reasoningKey {
                   color: var(--el-text-color-secondary);
-                  font-size: 12px;
+                  font-size: var(--fs-caption);
                 }
               }
 

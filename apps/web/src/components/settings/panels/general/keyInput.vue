@@ -134,7 +134,7 @@ function setBinding(value: string) {
     &:hover { background: var(--el-fill-color-light); }
     &:focus-visible, &.recording { outline: 2px solid var(--el-color-primary-light-5); }
     &:disabled { opacity: 0.5; cursor: not-allowed; }
-    .placeholder { color: var(--el-text-color-placeholder); font-size: 12px; }
+    .placeholder { color: var(--el-text-color-placeholder); font-size: var(--fs-caption); }
     .bindings {
       display: flex;
       flex-wrap: wrap;
@@ -146,15 +146,15 @@ function setBinding(value: string) {
         align-items: center;
         gap: 4px;
 
-        .separator { color: var(--el-text-color-secondary); font-size: 12px; }
+        .separator { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
         kbd {
           min-width: 22px;
           padding: 1px 5px;
           border: 1px solid var(--el-border-color-lighter);
-          border-radius: 5px;
+          border-radius: var(--radius-sm);
           background: var(--el-fill-color-blank);
           font: inherit;
-          font-size: 12px;
+          font-size: var(--fs-caption);
           line-height: 22px;
           white-space: nowrap;
         }

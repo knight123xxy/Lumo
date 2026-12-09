@@ -57,7 +57,7 @@ const metrics = [
     h3 {
       margin: 0 0 12px;
       color: var(--el-text-color-primary);
-      font-size: 14px;
+      font-size: var(--fs-body);
       font-weight: 600;
     }
 
@@ -73,7 +73,7 @@ const metrics = [
     .description {
       margin: 8px 0 0;
       color: var(--el-text-color-secondary);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       line-height: 1.6;
     }
 
@@ -87,7 +87,7 @@ const metrics = [
         display: grid;
         grid-template-columns: 88px minmax(0, 1fr);
         gap: 12px;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.6;
 
         dt { color: var(--el-text-color-regular); }
@@ -104,7 +104,7 @@ const metrics = [
       overflow-wrap: anywhere;
       user-select: text;
       font-family: monospace;
-      font-size: 12px;
+      font-size: var(--fs-caption);
     }
   }
 }

@@ -301,7 +301,7 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     color: var(--el-text-color-secondary);
     background: var(--el-bg-color);
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     cursor: pointer;
 
     &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }

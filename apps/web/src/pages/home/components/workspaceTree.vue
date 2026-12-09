@@ -218,12 +218,12 @@ watch(() => store.agentHistoryChange, change => {
 <style scoped lang="scss">
 .workspaceTree {
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--fs-body-sm);
   color: var(--el-text-color-regular);
 
   .workspaceTreeHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; font-weight: 600; color: var(--el-text-color-secondary); }
   .treeActions { display: flex; gap: 2px; }
-  .treeIcon { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+  .treeIcon { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: inherit; cursor: pointer; }
   .treeIcon:hover, .treeIcon:focus-visible { background: var(--el-fill-color-light); }
   .rowAction { opacity: 0; flex-shrink: 0; }
   .workspaceFolderRow:hover .rowAction, .workspaceFolderRow:focus-within .rowAction { opacity: 1; }
@@ -234,7 +234,7 @@ watch(() => store.agentHistoryChange, change => {
     align-items: center;
     gap: 2px;
     padding-inline-end: 3px;
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
 
     &:hover, &:focus-within { background: var(--el-fill-color-light); }
     &:has(> [aria-current="true"]) { background: var(--el-fill-color); }
@@ -270,7 +270,7 @@ watch(() => store.agentHistoryChange, change => {
     color: var(--el-text-color-secondary);
     background: transparent;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     cursor: pointer;
 
     &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
@@ -280,6 +280,6 @@ watch(() => store.agentHistoryChange, change => {
   .workspaceFolderToggle, .workspaceChat { flex: 1; min-width: 0; }
   .workspaceChat { width: 100%; }
   .workspaceChats { margin-inline-start: 17px; padding-inline-start: 4px; border-inline-start: 1px solid var(--el-border-color-lighter); }
-  .workspaceEmpty { margin: 4px 6px 8px; color: var(--el-text-color-secondary); font-size: 12px; }
+  .workspaceEmpty { margin: 4px 6px 8px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
 }
 </style>

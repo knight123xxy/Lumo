@@ -131,7 +131,7 @@ async function completeSetup() {
       .providerHeader {
         h1 {
           margin: 16px 0 0;
-          font-size: 28px;
+          font-size: var(--fs-display);
           font-weight: 650;
         }
       }
@@ -163,7 +163,7 @@ async function completeSetup() {
       .description {
         margin: 0 0 24px;
         color: var(--el-text-color-secondary);
-        font-size: 14px;
+        font-size: var(--fs-body);
         line-height: 1.8;
         text-align: center;
       }
@@ -205,7 +205,7 @@ async function completeSetup() {
 
         .separator {
           color: var(--el-text-color-secondary);
-          font-size: 13px;
+          font-size: var(--fs-body-sm);
         }
 
         .secondaryButton {
@@ -214,7 +214,7 @@ async function completeSetup() {
           margin: 0;
           padding: 8px 16px;
           white-space: normal;
-          font-size: 13px;
+          font-size: var(--fs-body-sm);
         }
       }
     }
@@ -223,7 +223,7 @@ async function completeSetup() {
       grid-row: 2;
       align-self: end;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
 
       .deviceLink {
         margin: 0;
@@ -298,7 +298,7 @@ async function completeSetup() {
       }
 
       .artName {
-        font-size: 30px;
+        font-size: var(--fs-display);
         font-weight: 600;
         letter-spacing: 0.4px;
       }
@@ -363,7 +363,7 @@ async function completeSetup() {
     .eyebrow {
       margin: 0 0 18px;
       color: var(--color-text-3);
-      font-size: 12px;
+      font-size: var(--fs-caption);
       font-weight: 600;
       letter-spacing: 0.32em;
       text-transform: uppercase;
@@ -381,7 +381,7 @@ async function completeSetup() {
       max-width: 420px;
       margin: 0 auto 28px;
       color: var(--el-text-color-regular);
-      font-size: 15px;
+      font-size: var(--fs-body);
       line-height: 1.7;
     }
 
@@ -389,7 +389,7 @@ async function completeSetup() {
       width: 100%;
       max-width: 320px;
       height: 52px;
-      font-size: 16px;
+      font-size: var(--fs-title-sm);
       font-weight: 600;
       border-radius: 14px;
     }

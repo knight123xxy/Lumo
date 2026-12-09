@@ -50,7 +50,7 @@ watch(viewportEmpty, empty => {
   .hintText {
     min-width: 0;
     color: var(--el-text-color-regular);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 18px;
   }
 
@@ -70,7 +70,7 @@ watch(viewportEmpty, empty => {
   .returnButton {
     padding: 0 6px;
     font-family: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     font-weight: 500;
     line-height: 18px;
   }

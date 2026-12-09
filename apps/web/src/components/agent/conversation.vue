@@ -740,7 +740,7 @@ onBeforeUnmount(abortRequest);
     gap: 6px;
     margin: 0 12px 8px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   .messageQueue {
@@ -759,7 +759,7 @@ onBeforeUnmount(abortRequest);
       gap: 8px;
       padding: 5px 10px;
       color: var(--el-text-color-regular);
-      font-size: 12px;
+      font-size: var(--fs-caption);
 
       & + .queueMessage { border-top: 1px solid var(--el-border-color-extra-light); }
 

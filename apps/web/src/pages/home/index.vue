@@ -234,10 +234,10 @@ async function loadAdvertisements() {
       <svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
         <defs><linearGradient id="background" x2="1" y2="1"><stop stop-color="${slide.color}"/><stop offset="1" stop-color="#13202f"/></linearGradient></defs>
         <rect width="640" height="360" fill="url(#background)"/>
-        <circle cx="562" cy="60" r="150" fill="#409eff" opacity=".15"/>
+        <circle cx="562" cy="60" r="150" fill="var(--color-state-info)" opacity=".15"/>
         <path d="M330 235H400V160H485" fill="none" stroke="#6db5ff" stroke-width="4"/>
         <rect x="280" y="205" width="100" height="64" rx="12" fill="#337ecc"/>
-        <rect x="450" y="125" width="110" height="70" rx="12" fill="#409eff"/>
+        <rect x="450" y="125" width="110" height="70" rx="12" fill="var(--color-state-info)"/>
         <circle cx="330" cy="237" r="12" fill="#fff" opacity=".85"/>
         <path d="m495 146 25 14-25 14z" fill="#fff"/>
         <g fill="#fff" font-family="Arial, Microsoft YaHei, sans-serif">

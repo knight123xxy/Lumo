@@ -168,12 +168,12 @@ function onSkill(name: string) {
     justify-content: space-between;
     padding: 4px 8px 6px;
     color: var(--el-text-color-secondary);
-    font-size: 11.5px;
+    font-size: var(--fs-caption);
 
     em { color: var(--el-text-color-placeholder); font-style: normal; }
   }
 
-  .menuAction { color: var(--color-accent); font: inherit; font-size: 11.5px; background: transparent; border: 0; cursor: pointer; }
+  .menuAction { color: var(--color-accent); font: inherit; font-size: var(--fs-caption); background: transparent; border: 0; cursor: pointer; }
 
   .railRow {
     display: flex;
@@ -183,7 +183,7 @@ function onSkill(name: string) {
     padding: 6px 8px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     text-align: start;
     background: transparent;
     border: 0;
@@ -196,8 +196,8 @@ function onSkill(name: string) {
   }
 
   .railText { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-  .railText b { color: inherit; font-size: 12px; font-weight: 600; }
-  .railText em { display: -webkit-box; overflow: hidden; color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .railText b { color: inherit; font-size: var(--fs-caption); font-weight: 600; }
+  .railText em { display: -webkit-box; overflow: hidden; color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); font-style: normal; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
   .railSearch {
     display: flex;
@@ -209,10 +209,10 @@ function onSkill(name: string) {
     background: var(--el-fill-color-light);
     border-radius: var(--ui-radius);
 
-    input { flex: 1; min-width: 0; color: var(--el-text-color-primary); font: inherit; font-size: 12px; background: transparent; border: 0; outline: none; }
+    input { flex: 1; min-width: 0; color: var(--el-text-color-primary); font: inherit; font-size: var(--fs-caption); background: transparent; border: 0; outline: none; }
   }
 
-  .railEmpty { margin: 6px 8px; color: var(--el-text-color-placeholder); font-size: 11.5px; }
+  .railEmpty { margin: 6px 8px; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); }
   .menuFoot { padding: 4px 8px 2px; border-top: 1px solid var(--el-border-color-lighter); }
 }
 </style>

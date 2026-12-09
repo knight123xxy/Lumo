@@ -53,18 +53,18 @@ function timeLabel(at: number) {
     padding: 6px 10px;
     border-bottom: 1px solid var(--el-border-color-lighter);
 
-    .historyCount { color: var(--el-text-color-placeholder); font-size: 11px; }
-    .toolButton { margin: 0; padding: 0 6px; font-size: 11.5px; }
+    .historyCount { color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); }
+    .toolButton { margin: 0; padding: 0 6px; font-size: var(--fs-caption); }
   }
 
   .historyEmpty {
     padding: 20px 14px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.7;
 
     p { margin: 0; }
-    .historyHint { margin-top: 6px; color: var(--el-text-color-placeholder); font-size: 11.5px; }
+    .historyHint { margin-top: 6px; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); }
   }
 
   .historyList {
@@ -102,7 +102,7 @@ function timeLabel(at: number) {
     padding: 5px 6px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     text-align: start;
     background: transparent;
     border: 0;
@@ -114,6 +114,6 @@ function timeLabel(at: number) {
   }
 
   .historyLabel { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .historyTime { flex: 0 0 auto; color: var(--el-text-color-placeholder); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .historyTime { flex: 0 0 auto; color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); font-variant-numeric: tabular-nums; }
 }
 </style>

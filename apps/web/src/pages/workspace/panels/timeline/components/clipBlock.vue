@@ -96,10 +96,10 @@ function handleDoubleClick() {
   overflow: hidden;
   padding: 0 8px;
   border: 1px solid var(--el-border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--el-fill-color);
   color: var(--el-text-color-primary);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   line-height: 1.3;
   cursor: grab;
   user-select: none;
@@ -139,10 +139,10 @@ function handleDoubleClick() {
     right: 4px;
     z-index: 1;
     padding: 0 4px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: rgba(0, 0, 0, 0.55);
     color: #fff;
-    font-size: 10px;
+    font-size: var(--fs-caption-2);
   }
 
   .clipWaveform {

@@ -437,10 +437,10 @@ async function removeServer(server: McpServerConfig) {
         align-items: flex-start;
         justify-content: space-between;
         gap: 12px;
-        .serverName { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+        .serverName { margin: 0; font-size: var(--fs-body); overflow-wrap: anywhere; }
         .el-tag { flex-shrink: 0; }
       }
-      .serverAddress { color: var(--el-text-color-secondary); font-size: 12px; overflow-wrap: anywhere; }
+      .serverAddress { color: var(--el-text-color-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
       .serverFooter {
         display: flex;
         align-items: center;
@@ -452,7 +452,7 @@ async function removeServer(server: McpServerConfig) {
           display: flex;
           align-items: center;
           gap: 8px;
-          font-size: 12px;
+          font-size: var(--fs-caption);
           color: var(--el-text-color-secondary);
         }
         .serverActions { display: flex; gap: 8px; .el-button { margin-left: 0; } }
@@ -481,7 +481,7 @@ async function removeServer(server: McpServerConfig) {
     .codeInput {
       :deep(.el-input__inner), :deep(.el-textarea__inner) {
         font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.6;
       }
     }
@@ -501,7 +501,7 @@ async function removeServer(server: McpServerConfig) {
         display: flex;
         align-items: center;
         gap: 8px;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         color: var(--el-text-color-regular);
       }
     }
@@ -522,7 +522,7 @@ async function removeServer(server: McpServerConfig) {
     margin-bottom: 14px;
     color: var(--el-text-color-regular);
     text-align: left;
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     > svg { flex-shrink: 0; }
     .loadingIcon { animation: statusSpin 1s linear infinite; }
     .successIcon { color: var(--el-color-success); }
@@ -553,8 +553,8 @@ async function removeServer(server: McpServerConfig) {
     padding: 10px 4px;
     overflow-wrap: anywhere;
     & + .toolItem { border-top: 1px solid var(--el-border-color-lighter); }
-    .toolName { font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); }
-    .toolDescription { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
+    .toolName { font-size: var(--fs-body-sm); font-weight: 600; color: var(--el-text-color-primary); }
+    .toolDescription { margin: 6px 0 0; font-size: var(--fs-caption); line-height: 1.6; color: var(--el-text-color-secondary); }
   }
 }
 @keyframes statusSpin {

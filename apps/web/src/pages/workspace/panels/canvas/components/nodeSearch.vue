@@ -115,7 +115,7 @@ defineExpose({ open });
 
       &[aria-selected="true"] { background: var(--el-color-primary-light-9); }
       .nodeLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .nodeType { flex-shrink: 0; color: var(--el-text-color-secondary); font-size: 12px; }
+      .nodeType { flex-shrink: 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
     }
     .empty { margin: 24px 0; color: var(--el-text-color-secondary); text-align: center; }
   }

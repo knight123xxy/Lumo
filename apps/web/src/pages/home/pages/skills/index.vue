@@ -551,7 +551,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     h2 {
       margin: 0;
       color: var(--color-text);
-      font-size: 16px;
+      font-size: var(--fs-title-sm);
       font-weight: 600;
       letter-spacing: -0.01em;
     }
@@ -565,14 +565,14 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     padding: 4px 2px;
     color: var(--color-text-3);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     background: transparent;
     border: 0;
     cursor: pointer;
     transition: color .15s ease;
 
     &:hover { color: var(--color-text); }
-    &:focus-visible { outline: 2px solid var(--color-border-2); outline-offset: 2px; border-radius: 6px; }
+    &:focus-visible { outline: 2px solid var(--color-border-2); outline-offset: 2px; border-radius: var(--radius-md); }
     &:dir(rtl) svg { transform: scaleX(-1); }
   }
 
@@ -610,7 +610,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
       padding: 4px 2px;
       color: var(--el-text-color-primary);
       font: inherit;
-      font-size: 14px;
+      font-size: var(--fs-body);
       line-height: 1.6;
       background: transparent;
       border: 0;
@@ -651,7 +651,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     overflow: hidden;
     max-width: 40%;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -665,10 +665,10 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     align-items: center;
     padding: 4px 9px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     text-decoration: none;
     background: var(--el-fill-color-light);
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     transition: color .16s ease;
 
     &:hover { color: var(--el-color-primary); }
@@ -680,18 +680,18 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     margin-left: auto;
     padding: 2px;
     background: var(--el-fill-color-light);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
   }
 
   .heroDestinationItem {
     padding: 3px 11px;
     color: var(--el-text-color-secondary);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     cursor: pointer;
     background: transparent;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     transition: color .16s ease, background .16s ease;
 
     &[aria-pressed="true"] { color: var(--el-text-color-primary); background: var(--el-bg-color-overlay); }
@@ -732,11 +732,11 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
       padding: 4px 8px;
       overflow: hidden;
       color: var(--el-text-color-regular);
-      font-size: 12px;
+      font-size: var(--fs-caption);
       white-space: nowrap;
       text-overflow: ellipsis;
       background: var(--el-fill-color-light);
-      border-radius: 7px;
+      border-radius: var(--radius-md);
     }
 
     button {
@@ -766,11 +766,11 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     padding: 6px 13px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--fs-label);
     cursor: pointer;
     background: var(--el-bg-color-overlay);
     border: 1px solid var(--el-border-color-light);
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     transition: color .16s ease, border-color .16s ease;
 
     &:hover:not(:disabled) { color: var(--el-text-color-primary); border-color: var(--el-border-color-darker); }
@@ -823,7 +823,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     margin-top: 9px;
     overflow: hidden;
     color: var(--el-text-color-primary);
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     line-height: 1.5;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -835,7 +835,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
       gap: 12px;
       padding: 8px 0 16px;
 
-      h1 { font-size: 20px; text-wrap: balance; }
+      h1 { font-size: var(--fs-title); text-wrap: balance; }
     }
 
     .heroComposer { padding: 12px 12px 8px; border-radius: 20px; }
@@ -900,7 +900,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     text-decoration: none;
     background: transparent;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--radius-xl);
     cursor: pointer;
     transition: background-color .15s ease;
 
@@ -917,7 +917,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
       overflow: hidden;
       color: #fff;
       background: var(--storeIconBg);
-      border-radius: 12px;
+      border-radius: var(--radius-xl);
 
       img {
         width: 100%;
@@ -939,7 +939,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
         align-items: center;
         overflow: hidden;
         color: var(--color-text);
-        font-size: 15px;
+        font-size: var(--fs-body);
         font-weight: 600;
         white-space: nowrap;
         text-overflow: ellipsis;
@@ -949,7 +949,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     .appDesc {
       overflow: hidden;
       color: var(--color-text-3);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       line-height: 1.5;
       white-space: nowrap;
       text-overflow: ellipsis;
@@ -964,24 +964,24 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
   .skillBadge {
     padding: 1px 7px;
     color: var(--color-text-2);
-    font-size: 11px;
+    font-size: var(--fs-caption-2);
     font-weight: 500;
     background: var(--color-panel-2);
-    border-radius: 999px;
+    border-radius: var(--radius-full);
 
     &.muted { color: var(--color-text-3); }
   }
 
-  .skillsEmpty { padding: 16px 0; color: var(--color-text-3); font-size: 13px; }
-  .skillsError { margin: 0; color: var(--el-color-danger); font-size: 13px; }
+  .skillsEmpty { padding: 16px 0; color: var(--color-text-3); font-size: var(--fs-body-sm); }
+  .skillsError { margin: 0; color: var(--el-color-danger); font-size: var(--fs-body-sm); }
 
   .startForm {
     display: grid;
     gap: 8px;
 
-    .startSummary { margin: 0 0 4px; color: var(--color-text-2); font-size: 13px; line-height: 1.7; }
-    .formLabel { margin-top: 4px; color: var(--color-text-2); font-size: 13px; }
-    .startHint { margin: 4px 0 0; color: var(--color-text-3); font-size: 12px; }
+    .startSummary { margin: 0 0 4px; color: var(--color-text-2); font-size: var(--fs-body-sm); line-height: 1.7; }
+    .formLabel { margin-top: 4px; color: var(--color-text-2); font-size: var(--fs-body-sm); }
+    .startHint { margin: 4px 0 0; color: var(--color-text-3); font-size: var(--fs-caption); }
   }
 }
 
@@ -990,8 +990,8 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
 .marketOffline {
   margin: 0 0 4px;
   padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: var(--radius-lg);
+  font-size: var(--fs-body-sm);
   color: var(--el-text-color-secondary);
   background: var(--color-panel-2);
 }
@@ -1010,7 +1010,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
   .caseLayout { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   .caseMedia {
     min-width: 0;
-    video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #15161a; border-radius: 12px; }
+    video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #15161a; border-radius: var(--radius-xl); }
     video.portrait { aspect-ratio: 9 / 16; width: min(100%, 35vh); margin-inline: auto; }
     .caseThemes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; .el-button { margin: 0; } }
     .caseThemes [aria-pressed="true"] { color: var(--el-color-primary); border-color: var(--el-color-primary); }
@@ -1061,7 +1061,7 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     padding-top: 16px;
     border-top: 1px solid var(--el-border-color-light);
 
-    h2 { margin: 0; font-size: 16px; em { font-style: normal; color: var(--el-text-color-secondary); font-weight: 400; } }
+    h2 { margin: 0; font-size: var(--fs-title-sm); em { font-style: normal; color: var(--el-text-color-secondary); font-weight: 400; } }
     ol { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
     li { display: flex; gap: 12px; align-items: flex-start; }
     .stageIndex { flex: 0 0 auto; color: var(--el-color-primary); font-variant-numeric: tabular-nums; font-weight: 600; }

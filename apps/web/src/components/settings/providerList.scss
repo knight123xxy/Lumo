@@ -38,7 +38,7 @@
 
             .providerName {
               color: var(--el-text-color-primary);
-              font-size: 15px;
+              font-size: var(--fs-body);
               line-height: 1.5;
               overflow-wrap: anywhere;
             }

@@ -264,8 +264,8 @@ defineExpose({ refresh });
           flex: 1;
           min-width: 0;
 
-          h3 { margin: 0 0 5px; color: var(--el-text-color-primary); font-size: 14px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
-          .modelType { color: var(--el-text-color-secondary); font-size: 12px; }
+          h3 { margin: 0 0 5px; color: var(--el-text-color-primary); font-size: var(--fs-body); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+          .modelType { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
         }
 
         .statusTag { flex-shrink: 0; }
@@ -303,7 +303,7 @@ defineExpose({ refresh });
           flex: 1;
           gap: 6px;
           min-width: 0;
-          font-size: 12px;
+          font-size: var(--fs-caption);
           line-height: 1.5;
           overflow-wrap: anywhere;
 
@@ -315,10 +315,10 @@ defineExpose({ refresh });
 
             .priceLabel { margin-right: 8px; color: var(--el-text-color-secondary); }
           }
-          .fixedPrice { font-size: 15px; font-weight: 600; }
+          .fixedPrice { font-size: var(--fs-body); font-weight: 600; }
         }
 
-        .detailsButton { flex-shrink: 0; margin-left: auto; font-size: 12px; }
+        .detailsButton { flex-shrink: 0; margin-left: auto; font-size: var(--fs-caption); }
       }
     }
   }
@@ -331,8 +331,8 @@ defineExpose({ refresh });
 
   .detailTags { display: flex; flex-wrap: wrap; gap: 6px; }
   .modelDescription { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
-  h3 { margin: 6px 0 0; color: var(--el-text-color-primary); font-size: 15px; }
-  .currencyNote, .timeNote { margin: 0; color: var(--el-text-color-secondary); font-size: 12px; }
+  h3 { margin: 6px 0 0; color: var(--el-text-color-primary); font-size: var(--fs-body); }
+  .currencyNote, .timeNote { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
   .priceList {
     display: flex;
     flex-wrap: wrap;
@@ -343,7 +343,7 @@ defineExpose({ refresh });
       display: grid;
       gap: 6px;
 
-      dt { color: var(--el-text-color-secondary); font-size: 12px; }
+      dt { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
       dd { margin: 0; font-variant-numeric: tabular-nums; }
     }
   }
@@ -359,8 +359,8 @@ defineExpose({ refresh });
     gap: 12px;
     min-width: 0;
 
-    h4 { margin: 0; color: var(--el-text-color-primary); font-size: 13px; }
-    .periodSchedule { margin: 0; color: var(--el-text-color-secondary); font-size: 12px; }
+    h4 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-body-sm); }
+    .periodSchedule { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
   }
 }
 </style>

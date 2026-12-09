@@ -188,7 +188,7 @@ async function renameHistory(item: AgentHistory) {
     margin: 0;
     padding: 0;
     color: var(--el-text-color-secondary);
-    :deep(.el-icon) { font-size: 16px; }
+    :deep(.el-icon) { font-size: var(--fs-title-sm); }
   }
 
   .conversationName {
@@ -197,7 +197,7 @@ async function renameHistory(item: AgentHistory) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 14px;
+    font-size: var(--fs-body);
     font-weight: 500;
 
     .conversationTitle {
@@ -225,10 +225,10 @@ async function renameHistory(item: AgentHistory) {
         height: 14px;
         padding: 0 3px;
         border: 1px solid var(--el-bg-color);
-        border-radius: 7px;
+        border-radius: var(--radius-md);
         background: var(--el-color-primary);
         color: var(--el-color-white);
-        font-size: 10px;
+        font-size: var(--fs-caption-2);
         line-height: 12px;
         font-variant-numeric: tabular-nums;
       }
@@ -240,7 +240,7 @@ async function renameHistory(item: AgentHistory) {
       margin: 0;
       padding: 0;
       color: var(--el-text-color-secondary);
-      .el-icon { font-size: 16px; }
+      .el-icon { font-size: var(--fs-title-sm); }
     }
   }
 }
@@ -252,7 +252,7 @@ async function renameHistory(item: AgentHistory) {
     gap: 8px;
     padding: 2px 8px 10px;
     color: var(--el-text-color-primary);
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     font-weight: 500;
 
     span { color: var(--el-text-color-secondary); font-weight: 400; }
@@ -314,7 +314,7 @@ async function renameHistory(item: AgentHistory) {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            font-size: 13px;
+            font-size: var(--fs-body-sm);
             line-height: 20px;
           }
 
@@ -325,7 +325,7 @@ async function renameHistory(item: AgentHistory) {
             overflow: hidden;
             overflow-wrap: anywhere;
             color: var(--el-text-color-secondary);
-            font-size: 12px;
+            font-size: var(--fs-caption);
             line-height: 18px;
           }
         }
@@ -346,7 +346,7 @@ async function renameHistory(item: AgentHistory) {
   .historyTips {
     margin: 12px 8px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.7;
     text-align: center;
   }

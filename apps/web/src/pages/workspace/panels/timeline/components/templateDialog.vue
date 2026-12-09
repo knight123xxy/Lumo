@@ -172,7 +172,7 @@ async function render() {
   display: grid;
   gap: 8px;
 
-  .templateTip { margin: 0 0 4px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+  .templateTip { margin: 0 0 4px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
   .templateSlot {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -180,7 +180,7 @@ async function render() {
   }
   .templateError { color: var(--el-color-danger); margin: 0; }
   .templateTitleCard { display: flex; align-items: center; gap: 8px; }
-  .templateHint { color: var(--el-text-color-secondary); font-size: 12px; }
+  .templateHint { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
   .templateActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 }
 </style>

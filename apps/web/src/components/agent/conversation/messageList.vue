@@ -295,11 +295,11 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
           }
         }
 
-        .welcomeLabel { margin: 0 0 4px; font-size: 12px; color: var(--el-text-color-secondary); }
-        h3 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.4; }
+        .welcomeLabel { margin: 0 0 4px; font-size: var(--fs-caption); color: var(--el-text-color-secondary); }
+        h3 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; line-height: 1.4; }
       }
 
-      .welcomeDescription { margin: 0; font-size: 13px; line-height: 1.7; color: var(--el-text-color-regular); }
+      .welcomeDescription { margin: 0; font-size: var(--fs-body-sm); line-height: 1.7; color: var(--el-text-color-regular); }
 
       .welcomeSuggestions {
         display: grid;
@@ -315,11 +315,11 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
           padding: 7px 9px 7px 7px;
           color: var(--el-text-color-regular);
           font: inherit;
-          font-size: 12.5px;
+          font-size: var(--fs-label);
           text-align: start;
           background: var(--el-bg-color);
           border: 1px solid var(--el-border-color-lighter);
-          border-radius: 10px;
+          border-radius: var(--radius-lg);
           cursor: pointer;
           transition: border-color .15s ease, background-color .15s ease;
 
@@ -333,7 +333,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
           height: 30px;
           object-fit: cover;
           background: var(--el-fill-color);
-          border-radius: 7px;
+          border-radius: var(--radius-md);
         }
 
         .suggestionCoverIcon { display: grid; place-items: center; color: var(--el-text-color-placeholder); }
@@ -348,7 +348,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
         }
       }
 
-      .welcomeHint { margin: 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
+      .welcomeHint { margin: 0; font-size: var(--fs-caption); line-height: 1.6; color: var(--el-text-color-secondary); }
     }
 
     .messageRow {
@@ -441,7 +441,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
         gap: 4px;
         align-self: flex-start;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         line-height: 18px;
       }
 
@@ -453,7 +453,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
 
           .t-collapse-panel__header {
             padding: 2px 0;
-            font-size: 13px;
+            font-size: var(--fs-body-sm);
             line-height: 20px;
           }
 
@@ -489,13 +489,13 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
 
       .messageText {
         white-space: pre-wrap;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.6;
       }
 
       .messageError {
         color: var(--el-color-danger);
-        font-size: 12px;
+        font-size: var(--fs-caption);
       }
 
       .reportHeader {
@@ -503,14 +503,14 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
         align-items: center;
         gap: 6px;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
       }
 
       .messageMarkdown {
         display: block;
         min-width: 0;
         max-width: 100%;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.6;
       }
     }

@@ -271,7 +271,7 @@ async function saveModels() {
             min-width: 0;
             overflow-wrap: anywhere;
 
-            .modelName { font-size: 15px; font-weight: 600; }
+            .modelName { font-size: var(--fs-body); font-weight: 600; }
             .modelId { align-self: flex-start; }
           }
         }

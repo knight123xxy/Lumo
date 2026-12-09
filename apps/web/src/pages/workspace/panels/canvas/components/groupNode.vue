@@ -190,7 +190,7 @@ watch(
 
   .groupLabel {
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     user-select: none;
     display: inline-block;
     overflow: hidden;
@@ -208,7 +208,7 @@ watch(
     background: var(--el-bg-color);
     color: var(--el-text-color-primary);
     font-family: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   .resizeCorner {
@@ -217,7 +217,7 @@ watch(
     height: 9px;
     padding: 0;
     border: 1px solid var(--el-color-primary);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--el-bg-color);
     opacity: 0;
     touch-action: none;

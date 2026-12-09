@@ -55,7 +55,7 @@ const emit = defineEmits<{ select: [mode: ProjectMode] }>();
       place-items: center;
       width: 30px;
       height: 30px;
-      border-radius: 7px;
+      border-radius: var(--radius-md);
       background: var(--el-fill-color-light);
     }
 

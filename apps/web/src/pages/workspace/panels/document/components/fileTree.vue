@@ -859,7 +859,7 @@ function loadChildren(item: FileTreeItem): Promise<void> {
     justify-content: space-between;
     flex-shrink: 0;
     padding: 8px 10px 6px;
-    font-size: 12px;
+    font-size: var(--fs-caption);
 
     .treeTitle {
       display: flex;
@@ -901,7 +901,7 @@ function loadChildren(item: FileTreeItem): Promise<void> {
     align-items: center;
     gap: 2px;
     padding: 0 8px 6px;
-    font-size: 11px;
+    font-size: var(--fs-caption-2);
     > span { flex: 1; }
     :deep(.el-button) { margin-left: 0; padding: 4px; }
   }
@@ -914,7 +914,7 @@ function loadChildren(item: FileTreeItem): Promise<void> {
     overscroll-behavior: contain;
     outline: none;
 
-    .emptyTree { padding: 18px 8px; text-align: center; font-size: 12px; color: var(--el-text-color-secondary); }
+    .emptyTree { padding: 18px 8px; text-align: center; font-size: var(--fs-caption); color: var(--el-text-color-secondary); }
     .treeRows { position: relative; width: 100%; }
     .treeRow {
       position: absolute;
@@ -951,7 +951,7 @@ function loadChildren(item: FileTreeItem): Promise<void> {
       flex: 1;
       min-width: 0;
       padding-right: 6px;
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       &.cutItem { opacity: 0.5; }
 
       svg {
@@ -965,7 +965,7 @@ function loadChildren(item: FileTreeItem): Promise<void> {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        small { margin-left: 8px; color: var(--el-text-color-secondary); font-size: 10px; }
+        small { margin-left: 8px; color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); }
       }
     }
   }

@@ -186,7 +186,7 @@ onBeforeUnmount(() => {
     display: grid;
     place-items: center;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
   .chartAccessible {
     position: absolute;

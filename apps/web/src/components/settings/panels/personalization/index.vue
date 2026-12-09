@@ -361,7 +361,7 @@ onActivated(refreshDocument);
     h4 {
       margin: 0;
       color: var(--el-text-color-primary);
-      font-size: 14px;
+      font-size: var(--fs-body);
       font-weight: 600;
     }
 
@@ -371,7 +371,7 @@ onActivated(refreshDocument);
       .description {
         margin: 6px 0 0;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         line-height: 1.6;
       }
     }
@@ -406,7 +406,7 @@ onActivated(refreshDocument);
         flex-wrap: wrap;
         gap: 8px;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
       }
 
       .editorActions {
@@ -439,7 +439,7 @@ onActivated(refreshDocument);
 
   .editorStatus {
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   .editorActions {

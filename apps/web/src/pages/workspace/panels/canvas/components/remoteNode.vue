@@ -54,13 +54,13 @@ async function retry() {
     align-items: center;
     gap: 8px;
     strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    .stateLabel { font-size: 12px; color: var(--el-text-color-secondary); }
+    .stateLabel { font-size: var(--fs-caption); color: var(--el-text-color-secondary); }
     .stateActions {
       display: flex;
       .el-button { width: 28px; height: 28px; margin: 0; padding: 0; }
     }
   }
   &.failed .stateLabel { color: var(--el-color-danger); }
-  p { margin: 10px 0 0; font-size: 12px; color: var(--el-text-color-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+  p { margin: 10px 0 0; font-size: var(--fs-caption); color: var(--el-text-color-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 </style>

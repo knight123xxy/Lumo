@@ -1621,7 +1621,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
 
 <style scoped lang="scss">
 .effectForm { display: grid; align-content: start; gap: 8px; padding: 10px; }
-.effectSummary { margin: 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+.effectSummary { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
 .timelinePanel {
   position: relative;
   display: flex;
@@ -1694,7 +1694,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
 
       .nameInput :deep(.el-input__inner) {
         height: 26px;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         font-weight: 600;
       }
 
@@ -1767,7 +1767,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         overflow: hidden;
         color: var(--el-text-color-secondary);
         font: inherit;
-        font-size: 12px;
+        font-size: var(--fs-caption);
         white-space: nowrap;
         text-overflow: ellipsis;
         background: transparent;
@@ -1779,11 +1779,11 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
         &.active { color: var(--el-text-color-primary); font-weight: 600; background: var(--el-fill-color); }
         &:disabled { cursor: not-allowed; opacity: .45; }
-        em { margin-left: 4px; padding: 0 4px; color: var(--el-text-color-placeholder); font-size: 10px; font-style: normal; background: var(--el-fill-color-dark); border-radius: var(--ui-radius-small); }
+        em { margin-left: 4px; padding: 0 4px; color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); font-style: normal; background: var(--el-fill-color-dark); border-radius: var(--ui-radius-small); }
       }
 
-      .paneTitle { padding: 0 4px 0 8px; color: var(--el-text-color-secondary); font-size: 12px; }
-      .paneSource { flex: 1; min-width: 0; padding-right: 8px; overflow: hidden; color: var(--el-text-color-placeholder); font-size: 11.5px; font-style: normal; text-align: end; white-space: nowrap; text-overflow: ellipsis; }
+      .paneTitle { padding: 0 4px 0 8px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
+      .paneSource { flex: 1; min-width: 0; padding-right: 8px; overflow: hidden; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); font-style: normal; text-align: end; white-space: nowrap; text-overflow: ellipsis; }
     }
 
     .leftPane, .rightPane {
@@ -1808,7 +1808,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       overflow: auto;
     }
 
-    .paneEmpty { margin: 0; padding: 14px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+    .paneEmpty { margin: 0; padding: 14px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
 
     .paneSplitter {
       position: relative;
@@ -1824,7 +1824,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         inset-block: 0;
         inset-inline-start: -2px;
         width: 4px;
-        border-radius: 2px;
+        border-radius: var(--radius-xs);
         transition: background-color .15s ease;
       }
 
@@ -1845,9 +1845,9 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       padding: 24px;
       background: linear-gradient(160deg, var(--el-fill-color-light), var(--el-bg-color));
 
-      .libraryPreviewName { margin: 0; color: var(--el-text-color-primary); font-size: 17px; font-weight: 700; }
-      .libraryPreviewSummary { margin: 0; color: var(--el-text-color-regular); font-size: 12.5px; line-height: 1.65; }
-      .libraryPreviewHint { margin: 0; color: var(--el-text-color-placeholder); font-size: 11.5px; line-height: 1.6; }
+      .libraryPreviewName { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 700; }
+      .libraryPreviewSummary { margin: 0; color: var(--el-text-color-regular); font-size: var(--fs-label); line-height: 1.65; }
+      .libraryPreviewHint { margin: 0; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); line-height: 1.6; }
     }
 
     .previewColumn {
@@ -1911,7 +1911,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         .ccButton {
           width: auto;
           padding: 0 5px;
-          font-size: 11px;
+          font-size: var(--fs-caption-2);
           font-weight: 700;
           letter-spacing: .02em;
 
@@ -1924,12 +1924,12 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
           width: auto;
           min-width: 26px;
           padding: 0 6px;
-          font-size: 12px;
+          font-size: var(--fs-caption);
           font-variant-numeric: tabular-nums;
         }
 
         .toolbarDivider { flex: 0 0 1px; height: 16px; margin: 0 6px; background: var(--el-border-color-lighter); }
-        .toolbarTime { flex: 0 0 auto; color: var(--el-text-color-regular); font-size: 12px; font-variant-numeric: tabular-nums; }
+        .toolbarTime { flex: 0 0 auto; color: var(--el-text-color-regular); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
         .toolbarSpacer { flex: 1; }
       }
 
@@ -1999,7 +1999,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   padding: 8px !important;
   border-radius: var(--ui-radius-large) !important;
 
-  .menuTitle { margin: 2px 4px 6px; color: var(--el-text-color-secondary); font-size: 12px; }
+  .menuTitle { margin: 2px 4px 6px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
   .menuDivider { margin: 8px 0; border-top: 1px solid var(--el-border-color-lighter); }
 
   .panelList { display: flex; flex-direction: column; }
@@ -2012,7 +2012,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     padding: 7px 8px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     text-align: start;
     background: transparent;
     border: 0;
@@ -2031,7 +2031,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     padding: 5px 10px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     background: var(--el-fill-color-lighter);
     border: 1px solid var(--el-border-color-lighter);
     border-radius: var(--ui-radius-small);

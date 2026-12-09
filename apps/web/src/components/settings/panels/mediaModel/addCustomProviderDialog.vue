@@ -362,7 +362,7 @@ async function copyPrompt() {
 
         .urlHint {
           color: var(--el-text-color-secondary);
-          font-size: 12px;
+          font-size: var(--fs-caption);
           line-height: 1.6;
 
           p {
@@ -398,7 +398,7 @@ async function copyPrompt() {
         min-height: 140px;
         padding: 12px;
         font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.7;
       }
     }
@@ -412,14 +412,14 @@ async function copyPrompt() {
     h4 {
       margin: 0;
       color: var(--el-text-color-primary);
-      font-size: 14px;
+      font-size: var(--fs-body);
       font-weight: 500;
     }
 
     p {
       margin: 8px 0 12px;
       color: var(--el-text-color-secondary);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       line-height: 1.6;
     }
 
@@ -443,7 +443,7 @@ async function copyPrompt() {
       summary {
         width: fit-content;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         line-height: 20px;
         cursor: pointer;
 
@@ -460,7 +460,7 @@ async function copyPrompt() {
 
         :deep(.el-textarea__inner) {
           padding: 12px;
-          font-size: 12px;
+          font-size: var(--fs-caption);
           line-height: 1.7;
         }
       }

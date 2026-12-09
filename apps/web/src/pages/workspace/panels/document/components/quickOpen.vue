@@ -100,7 +100,7 @@ defineExpose({ open });
 
 <style scoped lang="scss">
 .quickOpen {
-  .status { color: var(--el-text-color-secondary); font-size: 12px; }
+  .status { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
   .resultList {
     max-height: 50vh; overflow: auto; margin-top: 8px;
     .resultItem {

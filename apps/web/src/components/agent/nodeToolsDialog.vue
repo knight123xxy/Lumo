@@ -121,7 +121,7 @@ async function saveConfig() {
   .description {
     margin: 0 0 20px;
     color: var(--el-text-color-secondary);
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
@@ -146,8 +146,8 @@ async function saveConfig() {
         cursor: pointer;
         overflow-wrap: anywhere;
 
-        .permissionLabel { color: var(--el-text-color-primary); font-size: 14px; font-weight: 600; }
-        .permissionDescription { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+        .permissionLabel { color: var(--el-text-color-primary); font-size: var(--fs-body); font-weight: 600; }
+        .permissionDescription { color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
       }
 
       :deep(.el-switch) { flex-shrink: 0; }
@@ -157,7 +157,7 @@ async function saveConfig() {
   .scopeHint {
     margin: 20px 0 12px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.6;
   }
 
@@ -166,7 +166,7 @@ async function saveConfig() {
       width: fit-content;
       padding: 4px 0;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
       line-height: 20px;
       cursor: pointer;
 
@@ -182,7 +182,7 @@ async function saveConfig() {
       .inputHint {
         margin: 0 0 16px;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         line-height: 1.6;
         overflow-wrap: anywhere;
 
@@ -196,7 +196,7 @@ async function saveConfig() {
         .defaultTool {
           margin: 0 0 8px;
           color: var(--el-text-color-secondary);
-          font-size: 12px;
+          font-size: var(--fs-caption);
           line-height: 1.6;
           overflow-wrap: anywhere;
 

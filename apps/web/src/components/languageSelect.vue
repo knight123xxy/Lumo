@@ -131,7 +131,7 @@ defineExpose({ focusSelected });
   width: 24px;
   height: 18px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: #fff;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 7%);
 }
@@ -144,11 +144,11 @@ defineExpose({ focusSelected });
   min-height: 40px;
   padding: 8px 12px;
   border: 1px solid var(--el-border-color-light);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--el-bg-color-overlay);
   color: var(--el-text-color-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-body-sm);
   cursor: pointer;
   transition: border-color 0.18s, box-shadow 0.18s;
 
@@ -180,8 +180,8 @@ defineExpose({ focusSelected });
       align-items: center;
       gap: 10px;
       color: var(--el-text-color-primary);
-      .headingIcon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--el-fill-color-light); }
-      strong { font-size: 15px; font-weight: 600; }
+      .headingIcon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-lg); background: var(--el-fill-color-light); }
+      strong { font-size: var(--fs-body); font-weight: 600; }
     }
     .closeButton {
       display: grid;
@@ -191,7 +191,7 @@ defineExpose({ focusSelected });
       height: 28px;
       padding: 0;
       border: 0;
-      border-radius: 8px;
+      border-radius: var(--radius-lg);
       color: var(--el-text-color-secondary);
       background: transparent;
       cursor: pointer;
@@ -211,7 +211,7 @@ defineExpose({ focusSelected });
   .languageCard {
     min-width: 0;
     border: 1px solid var(--el-border-color-lighter);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     background: var(--el-bg-color-overlay);
     color: var(--el-text-color-primary);
     font: inherit;
@@ -246,7 +246,7 @@ defineExpose({ focusSelected });
     width: 100%;
     padding: 8px 10px;
 
-    .systemIcon { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 8px; background: var(--el-fill-color-light); color: var(--el-text-color-regular); }
+    .systemIcon { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: var(--radius-lg); background: var(--el-fill-color-light); color: var(--el-text-color-regular); }
     .systemText {
       display: flex;
       flex: 1;
@@ -254,8 +254,8 @@ defineExpose({ focusSelected });
       gap: 2px;
       min-width: 0;
       overflow-wrap: anywhere;
-      strong { font-size: 13px; font-weight: 500; line-height: 1.45; }
-      small { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.4; }
+      strong { font-size: var(--fs-body-sm); font-weight: 500; line-height: 1.45; }
+      small { color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.4; }
     }
   }
   .languageGrid {
@@ -272,7 +272,7 @@ defineExpose({ focusSelected });
       padding: 8px;
 
       .cardTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .languageName { font-size: 13px; line-height: 1.45; font-weight: 500; text-align: start; overflow-wrap: anywhere; }
+      .languageName { font-size: var(--fs-body-sm); line-height: 1.45; font-weight: 500; text-align: start; overflow-wrap: anywhere; }
     }
   }
   @container (max-width: 460px) {

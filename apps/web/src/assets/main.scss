@@ -1,94 +1,184 @@
-// Lumo 品牌 token。两套语义：默认浅色（蓝青科技感）+ html.dark 深色。
-// 主色统一为蓝青 #0EA5E9（浅）/ #38BDF8（深），强调色只用一处，避免多彩。
+// Lumo 设计规范 338 · 变量层（此文件是唯一色值/字号来源，批量替换不得改动本文件）。
+// 原始层只给语义层引用；组件一律用语义层 --color-{域}-{角色}-{状态}。
+// 主题：:root 为亮色，html.dark 只覆盖语义层。
 :root {
   // 桌面端 macOS 隐藏标题栏时的顶部预留（红绿灯按钮高度）。
   --titlebarInset: 0px;
-  // 中性为主：大面积黑白灰，颜色只做极少量点缀（Vercel / Linear 路线）
-  --color-bg: #fafafa;
-  --color-window: #ffffff;
-  --color-panel: #ffffff;
-  --color-panel-2: #f5f5f5;
-  --color-field: #ffffff;
-  --color-dark: #0a0a0a;
-  --color-border: #e8e8e8;
-  --color-border-2: #d9d9d9;
-  --color-text: #0a0a0a;
-  --color-text-2: #5c5c5c;
-  --color-text-3: #8f8f8f;
-  // 品牌色：行动橙做实底主按钮，浅色下强调文字与焦点用深橙，选中底色用浅橙。
-  --color-brand: #ffa630;
-  --color-brand-ink: #2b0f05;
-  --color-accent: #9a4600;
-  --color-accent-soft: #fff5e6;
-  --color-accent-text: #9a4600;
-  --color-success: #16a34a;
-  --color-danger: #dc2626;
-  --color-warning: #b45309;
 
-  // Element Plus 主色 = 近黑，按钮因此是黑底白字，不抢画面
-  --el-color-primary: #ffa630;
+  // A1 品牌橙（色相保留，橙底只配深字）
+  --color-brand: #ffa630;
+  --color-brand-hover: #e88a0d;
+  --color-brand-active: #c46f00;
+  --color-brand-ink: #231303;
+  --color-brand-subtle: #fff4e5;
+  --color-brand-track: #ffe3bf;
+
+  // A3 语义层 · 亮色
+  --color-bg-app: #faf9f7;
+  --color-bg-panel: #ffffff;
+  --color-bg-card: #ffffff;
+  --color-bg-hover: #edeae6;
+  --color-bg-input: #ffffff;
+  --color-border: #e0dcd6;
+  --color-border-input: #857f79;
+  --color-border-focus: #ffa630;
+  --color-divider: #edeae6;
+  --color-text-1: #1c1917;
+  --color-text-2: #57524d;
+  --color-text-3: #6e6862;
+  --color-text-placeholder: #a8a29e;
+  --color-text-disabled: #a8a29e;
+  --color-icon: #a8a29e;
+  --color-state-success: #15803d;
+  --color-state-success-bg: #e7f8ee;
+  --color-state-danger: #c81e1e;
+  --color-state-danger-bg: #fdecec;
+  --color-state-warning: #a16207;
+  --color-state-warning-bg: #fef6da;
+  --color-state-info: #1d4ed8;
+  --color-state-info-bg: #e8f0fe;
+  --color-state-running: #6d28d9;
+  --color-state-running-bg: #f1eafe;
+
+  // 旧变量名别名：组件无需改动即切换到新语义色
+  --color-bg: var(--color-bg-app);
+  --color-window: var(--color-bg-panel);
+  --color-panel: var(--color-bg-panel);
+  --color-panel-2: var(--color-bg-hover);
+  --color-field: var(--color-bg-input);
+  --color-dark: var(--color-text-1);
+  --color-border-2: var(--color-border-input);
+  --color-text: var(--color-text-1);
+  --color-accent: var(--color-brand-active);
+  --color-accent-soft: var(--color-brand-subtle);
+  --color-accent-text: var(--color-brand-active);
+  --color-success: var(--color-state-success);
+  --color-danger: var(--color-state-danger);
+  --color-warning: var(--color-state-warning);
+
+  // B1 字体与字号阶梯（10 级，不可新增）
+  --font-sans: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Inter",
+    "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fs-caption-2: 11px;
+  --fs-caption-2-line: 16px;
+  --fs-caption: 12px;
+  --fs-caption-line: 18px;
+  --fs-body-sm: 13px;
+  --fs-body-sm-line: 20px;
+  --fs-label: 13px;
+  --fs-label-line: 18px;
+  --fs-body: 14px;
+  --fs-body-line: 22px;
+  --fs-body-strong: 14px;
+  --fs-title-sm: 16px;
+  --fs-title-sm-line: 24px;
+  --fs-title: 20px;
+  --fs-title-line: 28px;
+  --fs-display: 28px;
+  --fs-display-line: 36px;
+  --fs-numeral: 32px;
+  --fs-numeral-line: 36px;
+
+  // C1 间距（基准 4px）
+  --space-0: 0;
+  --space-05: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  // C1 圆角 / 描边 / 阴影
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 999px;
+  --stroke-hairline: 1px;
+  --stroke-brand: 1.5px;
+  --stroke-select: 2px;
+  --shadow-1: 0 1px 2px rgba(28, 25, 23, 0.06), 0 2px 8px rgba(28, 25, 23, 0.08);
+  --shadow-2: 0 4px 12px rgba(28, 25, 23, 0.1), 0 12px 32px rgba(28, 25, 23, 0.12);
+  --shadow-3: 0 8px 24px rgba(28, 25, 23, 0.14), 0 24px 64px rgba(28, 25, 23, 0.18);
+
+  // Element Plus 映射：主色即品牌橙，橙底固定深字
+  --el-color-primary: var(--color-brand);
   --el-color-primary-light-3: #ffc16e;
   --el-color-primary-light-5: #ffd298;
   --el-color-primary-light-7: #ffe4c1;
   --el-color-primary-light-8: #ffedd6;
-  --el-color-primary-light-9: #fff6ea;
-  --el-color-primary-dark-2: #cc8526;
+  --el-color-primary-light-9: var(--color-brand-subtle);
+  --el-color-primary-dark-2: var(--color-brand-hover);
 
-  --el-bg-color-page: #fafafa;
-  --el-bg-color: #ffffff;
-  --el-bg-color-overlay: #ffffff;
-  --el-border-color: #e8e8e8;
-  --el-border-color-light: #efefef;
-  --el-text-color-primary: #0a0a0a;
-  --el-text-color-regular: #5c5c5c;
-  --el-text-color-secondary: #8f8f8f;
-  --el-border-radius-base: 10px;
-  --el-font-size-base: 15px;
-  --el-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --el-bg-color-page: var(--color-bg-app);
+  --el-bg-color: var(--color-bg-panel);
+  --el-bg-color-overlay: var(--color-bg-panel);
+  --el-border-color: var(--color-border);
+  --el-border-color-light: var(--color-divider);
+  --el-text-color-primary: var(--color-text-1);
+  --el-text-color-regular: var(--color-text-2);
+  --el-text-color-secondary: var(--color-text-3);
+  --el-color-success: var(--color-state-success);
+  --el-color-danger: var(--color-state-danger);
+  --el-color-warning: var(--color-state-warning);
+  --el-color-info: var(--color-state-info);
+  --el-border-radius-base: var(--radius-lg);
+  --el-font-size-base: var(--fs-body);
+  --el-font-family: var(--font-sans);
 }
 
 html.hiddenTitlebar { --titlebarInset: 28px; }
 
 html.dark {
-  --color-bg: #0a0a0a;
-  --color-window: #111111;
-  --color-panel: #161616;
-  --color-panel-2: #1c1c1c;
-  --color-field: #121212;
-  --color-dark: #050505;
-  --color-border: #262626;
-  --color-border-2: #333333;
-  --color-text: #f5f5f5;
-  --color-text-2: #a3a3a3;
-  --color-text-3: #737373;
-  --color-brand: #ffa630;
-  --color-brand-ink: #2b0f05;
-  --color-accent: #ffa630;
-  --color-accent-soft: rgba(255, 166, 48, 0.16);
-  --color-accent-text: #ffc16e;
-  --color-success: #4ade80;
-  --color-danger: #f87171;
-  --color-warning: #fbbf24;
+  // A3 语义层 · 暗色。原始层不复写，只换语义镜像。
+  --color-brand-subtle: #3a2a12;
+  --color-brand-track: #4a3418;
+  --color-bg-app: #141210;
+  --color-bg-panel: #1c1917;
+  --color-bg-card: #221f1c;
+  --color-bg-hover: #2a2724;
+  --color-bg-input: #141210;
+  --color-border: #332f2b;
+  --color-border-input: #6e6862;
+  --color-divider: #2a2724;
+  --color-text-1: #edeae6;
+  --color-text-2: #c9c4bc;
+  --color-text-3: #948e88;
+  --color-text-placeholder: #8f8983;
+  --color-text-disabled: #6e6862;
+  --color-icon: #a8a29e;
+  --color-state-success: #4ade80;
+  --color-state-success-bg: #12301f;
+  --color-state-danger: #f87171;
+  --color-state-danger-bg: #3a1516;
+  --color-state-warning: #facc15;
+  --color-state-warning-bg: #3a2e0c;
+  --color-state-info: #60a5fa;
+  --color-state-info-bg: #14263f;
+  --color-state-running: #a78bfa;
+  --color-state-running-bg: #241a3d;
 
-  --el-color-primary: #ffa630;
+  // 深色分层只用面板/边框色，不用阴影做分层。
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.55), 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.6), 0 24px 64px rgba(0, 0, 0, 0.65);
+
   --el-color-primary-light-3: #cc8526;
   --el-color-primary-light-5: #996323;
   --el-color-primary-light-7: #66421c;
   --el-color-primary-light-8: #4d3218;
   --el-color-primary-light-9: #332314;
   --el-color-primary-dark-2: #ffb85a;
-
-  --el-bg-color-page: #0a0a0a;
-  --el-bg-color: #111111;
-  --el-bg-color-overlay: #161616;
-  --el-border-color: #262626;
-  --el-border-color-light: #333333;
-  --el-text-color-primary: #f5f5f5;
-  --el-text-color-regular: #a3a3a3;
-  --el-text-color-secondary: #737373;
-  --el-border-radius-base: 10px;
-  --el-font-size-base: 15px;
-  --el-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
 // 实底主按钮是品牌橙，文字固定深棕；提高选择器权重，压过懒加载的组件样式。
@@ -103,9 +193,9 @@ html body .el-button--primary {
 }
 
 html:root {
-  --ui-radius: 10px;
-  --ui-radius-small: calc(var(--ui-radius) * 0.5);
-  --ui-radius-large: calc(var(--ui-radius) * 1.5);
+  --ui-radius: var(--radius-lg);
+  --ui-radius-small: var(--radius-sm);
+  --ui-radius-large: var(--radius-xl);
   --el-border-radius-base: var(--ui-radius);
   --el-border-radius-small: var(--ui-radius-small);
   --td-radius-small: var(--ui-radius-small);
@@ -146,6 +236,15 @@ body,
   margin: 0;
 }
 
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--fs-body-line);
+  color: var(--color-text-1);
+  background-color: var(--color-bg-app);
+  -webkit-font-smoothing: antialiased;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -163,10 +262,10 @@ body,
   width: 6px;
 }
 *::-webkit-scrollbar-thumb {
-  background-color: var(--el-border-color);
-  border-radius: 4px;
+  background-color: var(--color-border);
+  border-radius: var(--radius-sm);
   &:hover {
-    background-color: var(--el-border-color-darker);
+    background-color: var(--color-border-input);
   }
 }
 *::-webkit-scrollbar-track {
