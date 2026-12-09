@@ -379,3 +379,84 @@ export default {
   },
 };
 `;
+
+// 豆包语音合成（火山引擎语音技术 v1）。鉴权是 Access Token，另需控制台的应用 APP ID。
+// 实测：只给 token 时接口回 「Missing required: app.appid」，说明 token 形态正确、缺 appid。
+export const doubaoAudioProviderSource = `type MediaAsset = { mediaType: "audio"; type: "base64"; data: string; mimeType: string };
+
+type AudioRequest = {
+  model: string;
+  text?: string;
+  voice?: string;
+  speed?: number;
+  volume?: number;
+  pitch?: number;
+  other?: Record<string, unknown>;
+};
+
+type Context = {
+  config: { apiKey?: string; apiUrl?: string; appId?: string; cluster?: string; voiceType?: string; pricePerKChar?: string };
+  signal?: AbortSignal;
+  tool: { fetch: typeof fetch };
+};
+
+export default {
+  id: "doubaoAudio",
+  label: "豆包语音合成",
+  version: "1.0.0",
+  readme: "豆包（火山引擎语音技术 v1）语音合成：逐句合成中文配音。需要控制台的 APP ID 与 Access Token；音色填 voice_type，例如从控制台复制的音色 ID。单句超时 30 秒。",
+  rules: [
+    { type: "input", field: "apiUrl", title: "服务地址", value: "https://openspeech.bytedance.com", props: { placeholder: "https://openspeech.bytedance.com" } },
+    { type: "input", field: "appId", title: "APP ID", value: "", props: { placeholder: "火山引擎控制台的应用 APP ID（数字）" } },
+    { type: "input", field: "apiKey", title: "Access Token", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
+    { type: "input", field: "cluster", title: "集群", value: "volcano_tts", props: { placeholder: "volcano_tts" } },
+    { type: "input", field: "voiceType", title: "默认音色 voice_type", value: "", props: { placeholder: "留空则必须在节点里选择音色" } },
+    { type: "input", field: "pricePerKChar", title: "每千字符单价（元）", value: "", props: { placeholder: "留空则不显示报价" } },
+  ],
+  models: [{ id: "doubao-tts", label: "豆包语音合成", type: "audio" }],
+  // ACT: 单价由配置提供，未配置时不给报价，避免编造上游价格。
+  async getPrice(this: Context, request: AudioRequest) {
+    const rate = Number(this.config.pricePerKChar);
+    const chars = typeof request.text === "string" ? request.text.trim().length : 0;
+    if (!Number.isFinite(rate) || rate <= 0 || !chars) return null;
+    return { amount: Math.round(rate * chars / 1000 * 10000) / 10000, unit: "元" };
+  },
+  async generateAudio(this: Context, request: AudioRequest): Promise<MediaAsset[]> {
+    this.signal?.throwIfAborted();
+    const token = this.config.apiKey?.trim();
+    if (!token) throw new Error("请填写 Access Token");
+    const appId = this.config.appId?.trim();
+    if (!appId) throw new Error("请填写 APP ID（火山引擎控制台 · 语音技术 · 应用管理）");
+    const text = request.text?.trim();
+    if (!text) throw new Error("请输入要合成的文本");
+    const voiceType = (request.voice?.trim() || this.config.voiceType?.trim() || "");
+    if (!voiceType) throw new Error("请选择音色，或在供应商设置里填写默认 voice_type");
+    const baseUrl = (this.config.apiUrl?.trim() || "https://openspeech.bytedance.com").replace(/\\/+$/, "");
+    const cluster = this.config.cluster?.trim() || "volcano_tts";
+    const speed = typeof request.speed === "number" && request.speed > 0 ? request.speed : 1;
+    // ACT: 单句 30 秒超时按 310 规格；失败重试与逐句缓存由上层按句编排。
+    const timeout = AbortSignal.timeout(30000);
+    const signal = this.signal ? AbortSignal.any([this.signal, timeout]) : timeout;
+    const response = await this.tool.fetch(baseUrl + "/api/v1/tts", {
+      method: "POST",
+      headers: { Authorization: "Bearer;" + token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        app: { appid: appId, token, cluster },
+        user: { uid: "lumo" },
+        audio: { voice_type: voiceType, encoding: "mp3", speed_ratio: Math.round(speed * 100) / 100 },
+        request: { reqid: "lumo-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), text, operation: "query" },
+      }),
+      signal,
+    });
+    // ACT: 上游失败时把它的 message 透出来，否则只剩一个 HTTP 状态码，排查 APP ID / 音色很费劲。
+    const body = await response.json().catch(() => ({})) as { code?: number; message?: string; data?: string };
+    if (!response.ok || (body.code && body.code !== 3000)) {
+      throw new Error("语音合成失败：" + (body.message || ("HTTP " + response.status)));
+    }
+    if (body.code !== 3000 || typeof body.data !== "string" || !body.data) {
+      throw new Error("语音合成失败：" + (body.message || ("code " + String(body.code))));
+    }
+    return [{ mediaType: "audio", type: "base64", data: body.data, mimeType: "audio/mpeg" }];
+  },
+};
+`;
