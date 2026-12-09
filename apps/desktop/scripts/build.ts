@@ -12,7 +12,9 @@ import prepareMacRuntime from "./prepareMacRuntime";
 // ACT: electrobun 在压缩完包之后如果写产物失败（最常见是磁盘不够），会只以退出码 1 结束、
 // 不打印任何原因，构建看起来「莫名其妙失败」。这里先在构建前把空间要求讲清楚。
 function ensureDiskSpace() {
-  const bundle = process.env.LUMO_OPENFILM_BUNDLE_DIR?.trim();
+  // 带运行时有两种情形：显式指定目录，或稳定目录里已有 bundle（构建会打进包）。
+  const declared = process.env.LUMO_OPENFILM_BUNDLE_DIR?.trim();
+  const bundle = declared || (existsSync(resolve(projectDir, "build/openFilmStudio/bundle")) ? "bundle" : "");
   // 带 OpenFilm 运行时的包约 1.0G，压缩与产物另需空间；普通包约 300M。
   const requiredGb = bundle ? 6 : 3;
   const stats = statfsSync(projectDir);
