@@ -264,7 +264,7 @@ defineExpose({ refresh });
           flex: 1;
           min-width: 0;
 
-          h3 { margin: 0 0 5px; color: var(--el-text-color-primary); font-size: var(--fs-body); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+          h3 { margin: 0 0 5px; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
           .modelType { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
         }
 
@@ -315,7 +315,7 @@ defineExpose({ refresh });
 
             .priceLabel { margin-right: 8px; color: var(--el-text-color-secondary); }
           }
-          .fixedPrice { font-size: var(--fs-body); font-weight: 600; }
+          .fixedPrice { font-size: var(--fs-title-sm); font-weight: 600; }
         }
 
         .detailsButton { flex-shrink: 0; margin-left: auto; font-size: var(--fs-caption); }

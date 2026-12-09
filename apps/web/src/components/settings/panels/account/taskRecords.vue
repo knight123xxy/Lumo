@@ -354,7 +354,7 @@ defineExpose({ refresh });
           gap: 2px;
           min-width: 0;
 
-          strong { color: var(--el-text-color-primary); font-size: var(--fs-body-sm); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+          strong { color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
           .keyName { color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); line-height: 1.5; overflow-wrap: anywhere; }
         }
       }

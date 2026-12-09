@@ -146,7 +146,7 @@ async function saveConfig() {
         cursor: pointer;
         overflow-wrap: anywhere;
 
-        .permissionLabel { color: var(--el-text-color-primary); font-size: var(--fs-body); font-weight: 600; }
+        .permissionLabel { color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; }
         .permissionDescription { color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
       }
 

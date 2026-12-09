@@ -390,7 +390,7 @@ onBeforeUnmount(() => {
     gap: 12px;
     flex-wrap: wrap;
 
-    h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--el-text-color-primary); }
+    h3 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; color: var(--el-text-color-primary); }
     .menuActions {
       display: flex;
       gap: 4px;
@@ -572,7 +572,7 @@ onBeforeUnmount(() => {
   }
 }
 .menuItemEditor {
-  .editorHeader { margin-bottom: 12px; color: var(--el-text-color-primary); font-size: var(--fs-body-sm); font-weight: 600; overflow-wrap: anywhere; }
+  .editorHeader { margin-bottom: 12px; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; overflow-wrap: anywhere; }
   .editorField {
     display: flex;
     flex-direction: column;

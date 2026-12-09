@@ -297,7 +297,7 @@ async function renameHistory(item: AgentHistory) {
           border-radius: 50%;
           background: var(--el-text-color-placeholder);
 
-          &[data-status="running"] { background: var(--el-color-primary); }
+          &[data-status="running"] { background: var(--color-state-running); }
           &[data-status="completed"] { background: var(--el-color-success); }
           &[data-status="error"] { background: var(--el-color-danger); }
           &[data-status="limited"], &[data-status="inputRequired"], &[data-status="unknown"] { background: var(--el-color-warning); }

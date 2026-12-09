@@ -2024,7 +2024,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     span { flex: 1; min-width: 0; }
   }
 
-  .panelDot { flex: 0 0 auto; width: 6px; height: 6px; background: var(--el-color-primary); border-radius: 50%; }
+  .panelDot { flex: 0 0 auto; width: 6px; height: 6px; background: var(--color-icon); border-radius: 50%; }
 
   .presetChips { display: flex; flex-wrap: wrap; gap: 6px; }
   .presetChip {

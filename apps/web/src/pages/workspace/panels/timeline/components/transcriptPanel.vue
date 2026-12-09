@@ -253,7 +253,7 @@ function applyPause() {
   border-radius: var(--ui-radius-large) !important;
 
   .pausePanel { display: flex; flex-direction: column; gap: 8px; }
-  .pauseTitle { color: var(--el-text-color-primary); font-size: var(--fs-label); font-weight: 600; }
+  .pauseTitle { color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; }
   .pauseValue {
     display: flex;
     gap: 10px;

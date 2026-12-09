@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
   max-width: 520px;
   padding: 20px 0 4px;
 
-  h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; }
+  h3 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; }
   p { margin: 0; color: var(--el-text-color-regular); font-size: var(--fs-body-sm); line-height: 1.75; }
   .localHint { color: var(--el-text-color-secondary); font-size: var(--fs-label); }
 }
@@ -498,7 +498,7 @@ onBeforeUnmount(() => {
         flex: 1;
         min-width: 0;
 
-        h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
+        h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; overflow-wrap: anywhere; }
         p { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.5; overflow-wrap: anywhere; }
       }
     }
@@ -628,7 +628,7 @@ onBeforeUnmount(() => {
         .authInfo {
           min-width: 0;
 
-          h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-body); font-weight: 600; }
+          h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; }
           p { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.5; }
         }
 

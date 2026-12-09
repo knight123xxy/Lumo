@@ -109,6 +109,6 @@ function save() {
   canvas { display: block; flex: 0 0 auto; width: auto; height: auto; max-width: 100%; max-height: calc(100cqh - 66px); touch-action: none; cursor: crosshair; }
   .annotationTools { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px; }
   button { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 7px; border-radius: var(--radius-sm); color: #fff; background: rgb(30 30 34 / 92%); font-size: var(--fs-caption); cursor: pointer;
-    &[aria-pressed=true], &.confirmButton { background: var(--el-color-primary); color: white; } &:disabled { opacity: .45; cursor: default; } }
+    &[aria-pressed=true], &.confirmButton { background: var(--el-color-primary); color: var(--color-brand-ink); } &:disabled { opacity: .45; cursor: default; } }
 }
 </style>

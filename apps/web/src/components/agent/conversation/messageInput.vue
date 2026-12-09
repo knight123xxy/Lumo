@@ -913,7 +913,7 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 
         &.voiceActive {
           background-color: var(--color-accent);
-          color: white;
+          color: var(--color-brand-ink);
           box-shadow: 0 0 0 4px var(--el-color-primary-light-8);
         }
       }

@@ -181,7 +181,7 @@ defineExpose({ focusSelected });
       gap: 10px;
       color: var(--el-text-color-primary);
       .headingIcon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-lg); background: var(--el-fill-color-light); }
-      strong { font-size: var(--fs-body); font-weight: 600; }
+      strong { font-size: var(--fs-title-sm); font-weight: 600; }
     }
     .closeButton {
       display: grid;

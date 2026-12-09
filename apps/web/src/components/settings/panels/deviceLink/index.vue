@@ -396,7 +396,7 @@ onBeforeUnmount(() => {
   padding: 0 4px 8px;
   container-type: inline-size;
 
-  h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-body); font-weight: 600; }
+  h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; }
   .description { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
 
   .settingSection {

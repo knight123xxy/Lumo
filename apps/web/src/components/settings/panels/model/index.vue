@@ -122,7 +122,7 @@ onScopeDispose(() => { request?.abort(); unsubscribe(); });
     padding-top: 12px;
     border-top: 1px solid var(--el-border-color-lighter);
 
-    h3 { margin: 0 0 12px; font-size: var(--fs-body); font-weight: 600; }
+    h3 { margin: 0 0 12px; font-size: var(--fs-title-sm); font-weight: 600; }
   }
 }
 

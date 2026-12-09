@@ -553,7 +553,7 @@ async function removeServer(server: McpServerConfig) {
     padding: 10px 4px;
     overflow-wrap: anywhere;
     & + .toolItem { border-top: 1px solid var(--el-border-color-lighter); }
-    .toolName { font-size: var(--fs-body-sm); font-weight: 600; color: var(--el-text-color-primary); }
+    .toolName { font-size: var(--fs-title-sm); font-weight: 600; color: var(--el-text-color-primary); }
     .toolDescription { margin: 6px 0 0; font-size: var(--fs-caption); line-height: 1.6; color: var(--el-text-color-secondary); }
   }
 }
