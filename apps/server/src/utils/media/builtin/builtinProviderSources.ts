@@ -432,7 +432,10 @@ export default {
     { type: "input", field: "languageCode", title: "语种", value: "auto", props: { placeholder: "auto 或 zh-CN 等；方言可用 zh-CN-x-sichuan" } },
     { type: "input", field: "pricePerKChar", title: "每千字符单价（元）", value: "", props: { placeholder: "留空则不显示报价" } },
   ],
-  models: [{ id: "doubao-seed-tts-3.0", label: "豆包语音合成 3.0", type: "audio" }],
+  // ACT: 只收录账号里实测可用的音色；未核实的音色不写进来，避免选了报错。
+  models: [{ id: "doubao-seed-tts-3.0", label: "豆包语音合成 3.0", type: "audio", voices: [
+    { group: "多语种", title: "multi_male_taocheng（v3）", voice: "multi_male_taocheng_v3_uranus_bigtts" },
+  ] }],
   // ACT: 单价由配置提供，未配置时不给报价，避免编造上游价格。
   async getPrice(this: Context, request: AudioRequest) {
     const rate = Number(this.config.pricePerKChar);
