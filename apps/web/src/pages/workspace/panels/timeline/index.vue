@@ -739,7 +739,8 @@ async function probeCanvasDraft() {
   }
 }
 
-const canvasDraftReady = computed(() => canvasDraftAvailable.value && !!props.directory);
+// 没有 OpenFilm 桥接（包内缺运行时）时不要露出这个按钮，否则点了只会静默失败。
+const canvasDraftReady = computed(() => canvasDraftAvailable.value && openFilmAvailable.value && !!props.directory);
 
 async function sendCanvasDraft() {
   const directory = props.directory;
