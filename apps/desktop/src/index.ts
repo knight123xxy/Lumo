@@ -628,7 +628,9 @@ async function start() {
       },
       async ready(failed = false, awaitingAccount = false) {
         if (isClosing) return;
-        if (!failed && !awaitingAccount) installStudioBridge();
+        // ACT: OpenFilm 只读本地工程，不该被登录态挡住：运行时在包里就装上桥接，
+        // 否则未登录的构建里「剪辑编辑器」入口和默认进 OpenFilm 都会失效（实测踩到）。
+        if (!failed && (!awaitingAccount || openFilmEnabled)) installStudioBridge();
         if (!isShowing) {
           trace?.(failed ? "主窗口页面报告初始化失败" : "主窗口页面已完成初始化");
           await splash?.finish();
