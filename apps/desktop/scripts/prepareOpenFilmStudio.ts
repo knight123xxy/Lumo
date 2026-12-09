@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { mkdir, mkdtemp, createReadStream, cp, copyFile, constants, realpath, readFile, existsSync, lstat } from "@lumo/file";
+import { mkdir, mkdtemp, createReadStream, cp, copyFile, constants, realpath, readFile, existsSync, lstat, rm } from "@lumo/file";
 import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 
@@ -40,8 +40,10 @@ await $`pnpm --filter openfilm build:ui`.cwd(source);
 await $`pnpm --filter openfilm exec playwright-core install chromium --only-shell`
   .cwd(source).env({ ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsers });
 
-const bundle = bundleMac ? resolve(build, "bundle") : undefined;
+// ACT: 固定目录，构建脚本据此判断运行时是否已就绪（此前是临时目录，构建无法复用）。
+const bundle = bundleMac ? resolve(buildRoot, "bundle") : undefined;
 if (bundle) {
+  await rm(bundle, { recursive: true, force: true });
   await mkdir(bundle);
   const nodePath = await realpath(node);
   const studioPackage = "packages/openfilm";

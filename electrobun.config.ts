@@ -1,5 +1,6 @@
 import type { ElectrobunConfig } from "./.hutch/devkit/api/config/ElectrobunConfig";
 import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
 
 const startupTarget = process.platform === "darwin" ? (process.arch === "x64" ? "macX64" : "macArm64")
   : process.platform === "win32" && process.arch === "x64" ? "windowsX64" : undefined;
@@ -26,8 +27,12 @@ export default {
       } : {}),
     },
     copy: {
-      ...(process.platform === "darwin" && process.env.LUMO_OPENFILM_BUNDLE_DIR ? {
-        [process.env.LUMO_OPENFILM_BUNDLE_DIR]: "openFilmStudio",
+      // ACT: OpenFilm 运行时固定放 build/openFilmStudio/bundle；存在就随包发布，
+      // 不再依赖调用方先导出环境变量（批次3：build.ts 负责把它准备好）。
+      ...(process.platform === "darwin" && (process.env.LUMO_OPENFILM_BUNDLE_DIR
+        || existsSync(fileURLToPath(new URL("./build/openFilmStudio/bundle", import.meta.url)))) ? {
+        [process.env.LUMO_OPENFILM_BUNDLE_DIR
+          ?? fileURLToPath(new URL("./build/openFilmStudio/bundle", import.meta.url))]: "openFilmStudio",
       } : {}),
       "build/desktop/ffmpeg/ffmpegWorker.js": "bun/ffmpegWorker.js",
       "build/desktop/sandbox/sandboxProcess.js": "bun/sandboxProcess.js",

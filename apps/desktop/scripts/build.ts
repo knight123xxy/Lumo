@@ -58,6 +58,20 @@ if (isMac) {
     }
   }
 }
+// ACT: 批次3 要求 OpenFilm 包由构建自己产出运行时：缺 bundle 就跑准备脚本，
+// 已存在则复用（重跑要 10–25 分钟，且需要 node ≥22.18 与 pnpm 9.15.9）。
+if (isMac && (mode === "build" || mode === "package") && process.env.LUMO_OPENFILM !== "0") {
+  const openFilmBundle = resolve(projectDir, "build/openFilmStudio/bundle");
+  const entry = resolve(openFilmBundle, "source/packages/openfilm/studio/server/main.mjs");
+  if (process.env.LUMO_OPENFILM_REBUILD === "1" || !existsSync(entry)) {
+    console.info("[build] 准备 OpenFilm 运行时（首次或显式重建，约 10–25 分钟）…");
+    await $`${process.execPath} ${resolve(projectDir, "apps/desktop/scripts/prepareOpenFilmStudio.ts")}`
+      .cwd(projectDir).env({ ...process.env, LUMO_OPENFILM_BUNDLE: "1" });
+  } else {
+    console.info("[build] 复用已有 OpenFilm 运行时:", openFilmBundle);
+  }
+}
+
 const ffmpegBuild = await Bun.build({
   entrypoints: [resolve(projectDir, "packages/ffmpeg/src/ffmpegWorker.ts")],
   outdir: resolve(projectDir, "build/desktop/ffmpeg"),
