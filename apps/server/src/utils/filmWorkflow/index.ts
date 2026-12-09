@@ -516,7 +516,11 @@ function assertExportReady(document: WorkflowDocument | null): asserts document 
   }
 }
 
-export const openFilmDraftFields = { directory: directoryField };
+export const openFilmDraftFields = {
+  directory: directoryField,
+  // canvas：直接读画布工程（filmWorkflow）；timeline：读我们自己的 timeline.json（含视频编码结果与字幕轨）
+  source: z.enum(["canvas", "timeline"]).optional(),
+};
 // 字幕时间微调：OpenFilm 检查器没有「数值改起止时间」的入口，这里把每镜的偏移量存在工程里，
 // 生成草稿时叠加到 cue 上，用户重发草稿即可看到修正后的字幕时间。
 const openFilmCueOffsetSchema = z.strictObject({
@@ -562,6 +566,62 @@ export async function saveOpenFilmCueOffsets(req: Request, res: Response) {
 const openFilmDraftSchema = z.strictObject(openFilmDraftFields);
 
 /**
+ * 我们自己的时间线 → OpenFilm 草稿。
+ * ACT: 「视频编码结果」和我方字幕最终都落在 timeline.json 里，所以这条路径同时覆盖两类内容：
+ *   - 视频轨片段 → video[]（保留 in/out、速度、音量、轨道先后）
+ *   - 音频轨片段 → audio[]（含「分离音频」的片段：source 是视频文件，桥接层按 sound 处理）
+ *   - 字幕轨片段 → subtitles[]（文字与起止时间原样搬过去，由我们生成 VTT，不依赖 OpenFilm 识别）
+ */
+async function timelineDraft(res: Response, workspace: string) {
+  const file = await resolveWorkspacePath(workspace, "timeline.json");
+  const raw = await readFile(file.path, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") throw Object.assign(new Error("这个工程还没有时间线，先剪辑或先用画布生成成片"), { status: 409 });
+    throw error;
+  });
+  const project = JSON.parse(raw) as {
+    version?: number; fps?: number; tracks?: { type?: string; hidden?: boolean; clips?: Record<string, unknown>[] }[];
+  };
+  if (project.version !== 1 || !Array.isArray(project.tracks)) throw Object.assign(new Error("时间线格式无效"), { status: 409 });
+  const video: { source: string; inPoint: number; outPoint: number; timelineStart: number; speed: number; volume: number }[] = [];
+  const audio: typeof video = [];
+  const subtitles: { text: string; timelineStart: number; timelineDuration: number }[] = [];
+  for (const track of project.tracks) {
+    if (!Array.isArray(track.clips)) continue;
+    for (const clip of track.clips) {
+      const source = typeof clip.source === "string" ? clip.source : "";
+      const start = Number(clip.timelineStart);
+      const duration = Number(clip.timelineDuration);
+      if (!Number.isFinite(start) || start < 0) continue;
+      if (track.type === "subtitle") {
+        const text = typeof clip.text === "string" ? clip.text.trim() : "";
+        if (!text || !Number.isFinite(duration) || duration <= 0) continue;
+        subtitles.push({ text: text.length > 120 ? text.slice(0, 119) + "…" : text,
+          timelineStart: Math.round(start * 1000) / 1000, timelineDuration: Math.round(Math.max(0.2, duration) * 1000) / 1000 });
+        continue;
+      }
+      if (track.type !== "video" && track.type !== "audio") continue;
+      if (!source || !Number.isFinite(duration) || duration <= 0) continue;
+      const inPoint = Number.isFinite(Number(clip.inPoint)) ? Number(clip.inPoint) : 0;
+      const outPoint = Number.isFinite(Number(clip.outPoint)) ? Number(clip.outPoint) : inPoint + duration;
+      if (outPoint <= inPoint) continue;
+      const item = {
+        source, inPoint: Math.round(inPoint * 1000) / 1000, outPoint: Math.round(outPoint * 1000) / 1000,
+        timelineStart: Math.round(start * 1000) / 1000,
+        speed: Number.isFinite(Number(clip.speed)) ? Math.min(16, Math.max(0.1, Number(clip.speed))) : 1,
+        volume: Number.isFinite(Number(clip.volume)) ? Math.min(2, Math.max(0, Number(clip.volume))) : 1,
+      };
+      if (track.type === "video") video.push(item); else audio.push(item);
+    }
+  }
+  if (!video.length) throw Object.assign(new Error("时间线上还没有画面片段，无法生成 OpenFilm 草稿"), { status: 409 });
+  res.set("Cache-Control", "no-store").json(success({
+    id: crypto.randomUUID(), video, audio, subtitles,
+    summary: { shots: video.length, audio: audio.length, cues: subtitles.length,
+      durationMs: Math.round(Math.max(...video.map(item => item.timelineStart + (item.outPoint - item.inPoint) / item.speed)) * 1000) },
+  }));
+}
+
+/**
  * 画布产物 → OpenFilm 草稿（适配层）。
  * OpenFilm 只认 { id, video[], audio[], subtitles[] }：秒为单位、路径是 Lumo 项目目录内的相对路径。
  *   - 画布镜头：renders 里 ready 的成片，按 shot.startMs 排轨；
@@ -570,8 +630,9 @@ const openFilmDraftSchema = z.strictObject(openFilmDraftFields);
  */
 export async function buildOpenFilmDraft(req: Request, res: Response) {
   assertAppRequest(req);
-  const { directory } = openFilmDraftSchema.parse(req.body);
+  const { directory, source } = openFilmDraftSchema.parse(req.body);
   const workspace = await resolveWorkspace(req, directory);
+  if (source === "timeline") return timelineDraft(res, workspace);
   const document = await readDocument(workspace);
   if (!document?.plan) throw Object.assign(new Error("还没有创作方案：先把画布方案与分镜确认完"), { status: 409 });
   if (!document.shots.length) throw Object.assign(new Error("还没有分镜，无法生成 OpenFilm 草稿"), { status: 409 });
