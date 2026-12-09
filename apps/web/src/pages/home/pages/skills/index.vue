@@ -253,9 +253,13 @@ const route = useRoute();
 // ACT: 阶段 1 清单远程化。远程失败时回退到上次缓存，再退到随包快照并标注离线。
 const marketCases = ref<MarketCase[]>([]);
 const marketOffline = ref(false);
-const catalogCases = computed<MarketCase[]>(() => marketCases.value.length
+// ACT: 产品决定（2026-12-09）——科普（知识讲解）与歌词 MV 端到端尚未走通，先撤掉首页入口。
+// 只过滤展示，案例内容与技能包都保留，恢复时删掉对应 id 即可。
+const withdrawnCaseIds = new Set<string>(["lyricMv", "explainer"]);
+const catalogCases = computed<MarketCase[]>(() => (marketCases.value.length
   ? marketCases.value
-  : [...templateCatalog, projectCase, productPromoCase].map(item => ({ ...item, listed: true }) as MarketCase));
+  : [...templateCatalog, projectCase, productPromoCase].map(item => ({ ...item, listed: true }) as MarketCase))
+  .filter(item => !withdrawnCaseIds.has(item.id as string)));
 
 async function loadCatalog() {
   const result = await loadMarketCatalog();
@@ -264,7 +268,7 @@ async function loadCatalog() {
 }
 
 const caseRoute = computed(() => route.name === "marketCase");
-const lyricMvRoute = computed(() => caseRoute.value && route.params.caseId === "lyricMv");
+const lyricMvRoute = computed(() => caseRoute.value && route.params.caseId === "lyricMv" && !withdrawnCaseIds.has("lyricMv"));
 // ACT: 创作流水线也走下级路由，与案例详情共用一套详情版式，不再弹窗。
 const pipelineRoute = computed(() => route.name === "pipelineDetail");
 const detailRoute = computed(() => caseRoute.value || pipelineRoute.value);
@@ -323,7 +327,8 @@ const railCases = computed<RailCase[]>(() => {
       return { id: item.id as string, name: railDisplayName(item.id as string, item.name, online), coverUrl: item.coverUrl, previewUrl: item.previewUrl };
     })
     .filter(item => item.id !== "lyricMv");
-  const lyric = lyricMvCase.value;
+  const lyric = withdrawnCaseIds.has("lyricMv") ? undefined : lyricMvCase.value;
+  if (!lyric) return cases;
   const lyricOnline = Boolean(lyric?.coverUrl || lyric?.previewUrl);
   return [{ id: "lyricMv", name: railDisplayName("lyricMv", lyric?.name ?? "歌词 MV", lyricOnline), coverUrl: lyric?.coverUrl, previewUrl: lyric?.previewUrl }, ...cases];
 });
