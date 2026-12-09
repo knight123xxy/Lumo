@@ -27,7 +27,10 @@ export function error<T = unknown>(message: string | MessageDescriptor = "", dat
 
 export function errorFromCause(cause: unknown): ApiResponse {
   if (cause instanceof z.ZodError) {
-    return error("参数错误", cause.issues.map(issue => ({ ...issue, message: translateMessage(issue.message) })), 400);
+    const issues = cause.issues.map(issue => ({ ...issue, message: translateMessage(issue.message) }));
+    // 同上：明细进 message，避免调用方只看到「参数错误」而无从修正。
+    const detail = issues.map(issue => `${issue.path.join(".") || "参数"}：${issue.message}`).join("；");
+    return error(detail ? `参数错误：${detail}` : "参数错误", issues, 400);
   }
   const failure = cause as { status?: number; code?: string } | null;
   const code = failure?.code;

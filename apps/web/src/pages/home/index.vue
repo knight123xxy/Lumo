@@ -144,9 +144,13 @@ async function createWorkspaceProject(mode: ProjectMode, destination?: Workspace
   if (creating.value || opening.value) return;
   // ACT: 不再让用户先起名——默认「未命名」，进工作区后由 Agent 总结或用户在顶栏改名。
   creating.value = true;
+  // ACT: 项目一旦在后端建好，后续步骤（保存设置、跳转路由）失败也不能让「新建项目」弹窗留在屏幕上，
+  // 否则用户会看到一个已经建好项目却关不掉的弹窗；失败只提示，不再回滚成功状态。
+  let created = false;
   try {
     const signal = pageLifetime.signal;
     const project = await workspaceStore.createProject(mode, signal);
+    created = true;
     const draftText = prepareDraft ? await prepareDraft(project.directory, signal) : undefined;
     signal.throwIfAborted();
     await nextTick();
@@ -169,6 +173,7 @@ async function createWorkspaceProject(mode: ProjectMode, destination?: Workspace
     return true;
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : translate("无法新建项目，请重试"));
+    return created ? true : undefined;
   } finally {
     creating.value = false;
   }

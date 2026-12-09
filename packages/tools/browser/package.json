@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./host": "./src/host.ts",
+    "./fetchPage": "./src/fetchPage.ts",
     "./protocol": "./src/protocol.ts",
     "./panel": "./src/browserPanel.vue",
     "./client": "./src/client.ts"

@@ -24,6 +24,7 @@ import { renderShotCard, shotCardFields, shotCardRunnerStatus } from "./shotCard
 import { listProduceProfiles } from "./profiles";
 import { readGlobalVoice, readVoiceSettings as readVoiceSettingsFile, resolveVoice, saveGlobalVoice, saveVoiceSettings as saveVoiceSettingsFile, voiceSettings } from "./voiceSettings";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
+import { jobStart, jobStartFields, jobStatus, jobStatusFields } from "./jobs";
 import { generateMedia } from "@/utils/media/generation";
 import { directorInput, draftContentDirections, validateSavedContentScript } from "./contentDirector";
 
@@ -96,6 +97,8 @@ export function assertLockReady(document: WorkflowDocument) {
 
 export const confirmProposalFields = { directory: directoryField, proposalRevision: z.string().regex(/^[a-f0-9]{64}$/) };
 const confirmProposalSchema = z.strictObject(confirmProposalFields);
+
+export { jobStart, jobStartFields, jobStatus, jobStatusFields };
 
 export async function confirmProposal(req: Request, res: Response) {
   assertAppRequest(req);
@@ -406,7 +409,8 @@ async function renderAndSaveShot(workspace: string, document: WorkflowDocument, 
 async function renderShotAttempt(workspace: string, document: WorkflowDocument, shot: Shot, cancel: AbortSignal, attempt: number, style: StyleSheet, ratio: NonNullable<WorkflowDocument["plan"]>["ratio"]) {
   let output: string;
   try {
-    const signal = AbortSignal.any([cancel, AbortSignal.timeout(120_000)]);
+    // 机器负载高时单镜渲一次可能接近两分钟；改成任务式后页面不再等，服务端可以给足预算。
+    const signal = AbortSignal.any([cancel, AbortSignal.timeout(300_000)]);
     signal.throwIfAborted();
     const { ffmpeg } = await prepareWorkspaceFfmpeg(signal);
     const folder = await resolveWorkspacePath(workspace, "filmWorkflow/shots", true);

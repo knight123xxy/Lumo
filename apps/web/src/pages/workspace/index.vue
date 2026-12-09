@@ -594,10 +594,16 @@ function openSidebarProject(project: Project, mode?: ProjectMode) {
 }
 
 function createSidebarProject(mode: ProjectMode) {
+  // ACT: 项目建好之后，切换面板/替换路由失败不该让调用方以为「没建成」而把新建弹窗留在屏幕上；
+  // 这里把后续步骤的错误就地提示并照常返回成功。
   return changeSidebarProject(async () => {
     await prepareProjectSwitch();
     const opened = await workspaceStore.createProject(mode, controlLifetime.signal);
-    await showOpenedProject(opened.mode);
+    try {
+      await showOpenedProject(opened.mode);
+    } catch (error) {
+      if (!controlLifetime.signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("项目已创建，但切换到面板失败，请手动打开"));
+    }
     return true;
   });
 }

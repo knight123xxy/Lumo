@@ -40,7 +40,8 @@ export function assertSceneCapabilities(shots: Shot[], style: StyleSheet) {
 
 export function visualOptions(document: WorkflowDocument) {
   if (!document.plan || !document.script.length || !document.contentPlan?.selectedDirectionId) {
-    throw Object.assign(new Error("请先选定讲法并保存逐句脚本"), { status: 409 });
+    const missing = [!document.contentPlan?.selectedDirectionId ? "选定的讲法" : "", !document.script.length ? "逐句脚本" : ""].filter(Boolean);
+    throw Object.assign(new Error(`还不能做视觉方案：缺少${missing.join("、") || "前置内容"}。先在内容导演里选定讲法并保存逐句脚本，再回来读取视觉方案。`), { status: 409 });
   }
   if (!/苏伊士/.test(`${document.brief?.topic ?? ""} ${document.plan.title}`)) {
     throw Object.assign(new Error("当前视觉方案适用于苏伊士航线示意项目"), { status: 422 });

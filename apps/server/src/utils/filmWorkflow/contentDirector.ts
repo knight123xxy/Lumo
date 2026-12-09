@@ -84,7 +84,14 @@ export async function draftContentDirections(cwd: string, input: z.infer<typeof 
   const durationMs = project?.plan?.durationMs;
   if (input.selectedDirectionId && (!previous || !selected || !durationMs
     || JSON.stringify(previous.userSpec) !== JSON.stringify(input.userSpec))) {
-    throw Object.assign(new Error("请先保存时长与当前简报，并选择其中一个候选讲法"), { status: 409 });
+    // 说清缺哪一项、下一步做什么，避免 Agent 反复原样重试同一个调用。
+    const missing = [
+      durationMs ? "" : "成片时长",
+      previous ? "" : "当前主题的简报",
+      selected ? "" : `候选讲法 ${input.selectedDirectionId}`,
+      previous && JSON.stringify(previous.userSpec) !== JSON.stringify(input.userSpec) ? "与本次硬性要求一致的简报" : "",
+    ].filter(Boolean);
+    throw Object.assign(new Error(`还不能按选定讲法写脚本：缺少${missing.join("、")}。先在工程里保存时长与简报，生成候选讲法后再把用户选中的 selectedDirectionId 传回来。`), { status: 409 });
   }
   const maxChars = Math.floor((durationMs ?? 0) * 3 / 1000);
   const systemPrompt = selected

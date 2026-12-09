@@ -231,14 +231,20 @@ function goSection(section: string) {
 
 const projectModeVisible = ref(false);
 const creatingConversation = ref(false);
+// 刚建完项目的一小段时间内忽略 URL 里的 create=1，避免收尾导航把弹窗再弹一次。
+let suppressModeDialogUntil = 0;
 
 async function createProjectInMode(mode: ProjectMode) {
   const page = currentPage.value;
   if (!page || page.navigationBusy) return;
-  if (await page.createSidebarProject(mode)) {
-    projectModeVisible.value = false;
-    agentVisible.value = true;
-  }
+  // ACT: 选定模式就立刻关弹窗。创建过程要几秒，弹窗留在屏幕上既挡视线，也会在异步收尾时
+  // 出现「关掉又弹出再关掉」的闪回；失败用提示告知，用户再点一次新建即可。
+  projectModeVisible.value = false;
+  suppressModeDialogUntil = Date.now() + 5_000;
+  const before = workspaceStore.project?.directory;
+  const handled = await page.createSidebarProject(mode);
+  const created = workspaceStore.project?.directory && workspaceStore.project.directory !== before;
+  if (handled || created) agentVisible.value = true;
 }
 
 async function openChat(project: Project, file: string, mode?: ProjectMode) {
@@ -271,6 +277,13 @@ async function createConversation(project: Project) {
 
 watch(() => [route.path, route.query.create], ([path, create]) => {
   if (path !== "/home" || create !== "1") return;
+  if (Date.now() < suppressModeDialogUntil) {
+    // 创建刚结束：只清掉 URL 参数，不再弹窗。
+    const query = { ...route.query };
+    delete query.create;
+    void router.replace({ query });
+    return;
+  }
   projectModeVisible.value = true;
   const query = { ...route.query };
   delete query.create;

@@ -50,6 +50,8 @@ function t13Scenes(copy: EvaCopy) {
 
   C.scene({ t0: 0, t1: 2.02, bg: T.techBg, quiet: true, build(L) {
       const st = {}; st.f = T.techFrame(L); st.t = T.techTitle(L, COPY.title, COPY.subtitle, 200, 400, 120);
+      // 中文文案长短差异大：按可用宽度收敛字号，长标题不会被画布右缘裁掉。
+      C.fit(st.t.a, 1500, 54); C.fit(st.t.b, 1500, 22);
       st.c = T.corner(L, 1180, 90); return st; },
     update(lt, st) { T.techFrameAt(st.f, P(lt, 0, 1.2)); tf(st.t.a, C.slide(lt, .2, .5, -60, 0)); tf(st.t.b, { o: P(lt, .9, .5) }); st.c.style.opacity = P(lt, .1, .4); } });
 
@@ -90,7 +92,9 @@ function t21Scenes(copy: EvaCopy) {
       st.kick = el(L, "div", "abs", { left: "128px", top: "150px", fontFamily: M.SANS, fontWeight: "700", fontSize: "22px", letterSpacing: ".22em", color: M.MUTE }, COPY.kicker);
       st.h1 = el(L, "div", "abs", { left: "124px", top: "210px", fontFamily: M.SERIF, fontWeight: "400", fontSize: "150px", lineHeight: "1.05", color: M.INK, letterSpacing: "-1px" }, COPY.title);
       st.h2 = el(L, "div", "abs", { left: "124px", top: "370px", fontFamily: M.SERIF, fontStyle: "italic", fontSize: "150px", lineHeight: "1.05", color: M.INK }, COPY.italic);
+      C.fit(st.h1, 1600, 64); C.fit(st.h2, 1600, 64);
       st.par = el(L, "div", "abs", { left: "128px", top: "580px", width: "820px", fontFamily: M.SANS, fontSize: "34px", lineHeight: "1.5", color: M.MUTE, whiteSpace: "normal" }, COPY.body);
+      C.fit(st.par, 820, 20);
       st.meta = COPY.meta.map(([a, b], i) => { const d = el(L, "div", "abs", { left: (128 + i * 260) + "px", top: "800px" });
         el(d, "div", "", { fontFamily: M.SERIF, fontSize: "34px", color: M.INK }, a);
         el(d, "div", "", { fontFamily: M.SANS, fontSize: "15px", letterSpacing: ".2em", color: M.MUTE, marginTop: "6px" }, b); return d; });

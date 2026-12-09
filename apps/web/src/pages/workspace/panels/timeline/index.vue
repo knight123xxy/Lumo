@@ -158,10 +158,10 @@
             <el-button class="toolButton" text size="small" @click="timeline.clearSelection()"><icon-pointer :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('切割（Cmd/Ctrl+K）')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" :disabled="!selectedClip" @click="timeline.splitSelected()"><icon-scissors :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" :disabled="!selectedClip" @click="onSplit"><icon-scissors :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('变速')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" @click="desk.panels.inspector = true"><icon-gauge :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" @click="openInspector"><icon-gauge :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('剪沉默')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :disabled="!canSilenceEdit" @click="onSilenceEdit('tighten')"><icon-eraser :size="16" /></el-button>
@@ -173,10 +173,10 @@
             <el-button class="toolButton" text size="small" :disabled="!selectedClip || (selectedClip.kind !== 'video' && selectedClip.kind !== 'audio')" @click="onGenerateSubtitles"><icon-subtitles :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('调色')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" @click="desk.panels.inspector = true"><icon-palette :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" @click="openInspector"><icon-palette :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('配音')" placement="top" :showArrow="false">
-            <el-button class="toolButton" text size="small" @click="desk.panels.inspector = true"><icon-microphone :size="16" /></el-button>
+            <el-button class="toolButton" text size="small" @click="openInspector"><icon-microphone :size="16" /></el-button>
           </el-tooltip>
           <el-tooltip :content="translate('删除（Delete）')" placement="top" :showArrow="false">
             <el-button class="toolButton" text size="small" :disabled="!selectedClip" @click="timeline.removeSelected()"><icon-trash :size="16" /></el-button>
@@ -295,7 +295,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
 import type { VideoCodingPlan } from "./videoCodingImport";
 import lyricSceneDialog, { type FilmScene, type LyricScene, type LyricScenePhase } from "./components/lyricSceneDialog.vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
@@ -1062,6 +1062,13 @@ const playheadLeft = computed(() => trackGutter + playhead.value * pps.value);
 function zoomTimeline(direction: number) {
   pps.value = Math.min(maxPps, Math.max(minPps, Math.round(pps.value * (direction > 0 ? 1.25 : 0.8))));
 }
+// 导入长素材后默认 48px/s 会把时间线拉得很长；这时自动适配视图一次，之后保持用户手动缩放。
+watch(() => project.value.tracks.reduce((sum, track) => sum + track.clips.length, 0), async () => {
+  await nextTick();
+  const width = timelineScrollRef.value?.clientWidth ?? 0;
+  if (width && duration.value * pps.value > width * 1.2) fitTimeline();
+});
+
 function fitTimeline() {
   const width = timelineScrollRef.value?.clientWidth ?? 0;
   if (!width || duration.value <= 0) return;
@@ -1356,6 +1363,19 @@ function onGenerateSubtitles() {
   void timeline.generateSubtitles(clip.id).catch(error => ElMessage.error(error instanceof Error ? error.message : translate("识别字幕失败")));
 }
 
+// ACT: 变速/调色/配音原来只把右栏打开，但右栏可能停在历史等其他页签，看起来像没反应；
+// 这里同时切到「检查器」，没选片段时直接告诉用户要先选。
+function openInspector() {
+  desk.value = { ...desk.value, panels: { ...desk.value.panels, inspector: true }, rightTab: "inspector" };
+  if (!selectedClip.value) ElMessage.info(translate("先在时间线上选中一个片段，再在检查器里调整"));
+}
+
+// ACT: 切割原来在播放头不在片段内时静默 return，用户会以为按钮坏了；这里明确提示怎么切。
+function onSplit() {
+  const result = timeline.splitSelected();
+  if (!result.ok && result.reason === "playheadOutside") ElMessage.warning(translate("先把播放头移到片段中间，再切割"));
+}
+
 function onSilenceEdit(mode: SilenceEditMode) {
   const directory = props.directory;
   const isCurrent = () => props.directory === directory && workspaceStore.project?.directory === directory;
@@ -1413,7 +1433,7 @@ function handleKeydown(event: KeyboardEvent) {
   }
   if ((command && event.key.toLowerCase() === "k") || (!command && event.key.toLowerCase() === "s")) {
     event.preventDefault();
-    timeline.splitSelected();
+    onSplit();
     return;
   }
   if (event.key === "Home") {
