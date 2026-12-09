@@ -436,7 +436,16 @@ export function configureAgentRequests(session: AgentSession, limits?: { maxRequ
         const message: AssistantMessage = {
           role: "assistant", content: partial?.content ?? [], api: model.api, provider: model.provider, model: model.id,
           stopReason: options?.signal?.aborted ? "aborted" : "error",
-          errorMessage: configured?.route ? "模型请求失败，请稍后重试" : reason instanceof Error ? reason.message : String(reason),
+          errorMessage: (() => {
+            const raw = reason instanceof Error ? reason.message : String(reason);
+            // ACT: 只回「模型请求失败，请稍后重试」会让用户和我们都不知道为什么失败；
+            // 带出供应商的原始原因，并对「没有该模型路由」这类情况直接给出换模型的提示。
+            const trimmed = raw.replace(/\s+/g, " ").trim().slice(0, 240);
+            const modelHint = /no route|model not found|not supported|invalid model|unsupported model|does not exist/i.test(raw)
+              ? "（当前账号可能没有这个模型的路由，请换一个可用模型）" : "";
+            if (!configured?.route) return trimmed + modelHint;
+            return `模型请求失败：${trimmed || "请稍后重试"}${modelHint}`;
+          })(),
           usage: partial?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
           timestamp: Date.now(),
         };
