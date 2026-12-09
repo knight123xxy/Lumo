@@ -421,7 +421,7 @@ export default {
   id: "doubaoAudio",
   label: "豆包语音合成",
   version: "2.0.0",
-  readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 API Key 与 3.0 音色 ID（voice_id）。单句超时 30 秒。",
+  readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 API Key 与 3.0 音色 ID（voice_id）。单句超时 30 秒。按字数计费：每万字 2 元。",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://voice.cn-beijing.volces.com", props: { placeholder: "https://voice.cn-beijing.volces.com" } },
     { type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
@@ -430,17 +430,18 @@ export default {
     { type: "input", field: "format", title: "音频格式", value: "mp3", props: { placeholder: "mp3 / pcm / ogg_opus" } },
     { type: "input", field: "sampleRate", title: "采样率", value: "24000", props: { placeholder: "mp3/pcm 默认 24000；ogg_opus 固定 48000" } },
     { type: "input", field: "languageCode", title: "语种", value: "auto", props: { placeholder: "auto 或 zh-CN 等；方言可用 zh-CN-x-sichuan" } },
-    { type: "input", field: "pricePerKChar", title: "每千字符单价（元）", value: "", props: { placeholder: "留空则不显示报价" } },
+    { type: "input", field: "pricePerKChar", title: "每千字符单价（元）", value: "0.2", props: { placeholder: "0.2 = 每万字 2 元" } },
   ],
   // ACT: 只收录账号里实测可用的音色；未核实的音色不写进来，避免选了报错。
   models: [{ id: "doubao-seed-tts-3.0", label: "豆包语音合成 3.0", type: "audio", voices: [
     { group: "多语种", title: "multi_male_taocheng（v3）", voice: "multi_male_taocheng_v3_uranus_bigtts" },
   ] }],
-  // ACT: 单价由配置提供，未配置时不给报价，避免编造上游价格。
+  // ACT: 这是我们的售价（每万字 2 元 = 每千字 0.2 元），不是上游成本；可在供应商设置里覆盖。
   async getPrice(this: Context, request: AudioRequest) {
-    const rate = Number(this.config.pricePerKChar);
+    const configured = Number(this.config.pricePerKChar);
+    const rate = Number.isFinite(configured) && configured > 0 ? configured : 0.2;
     const chars = typeof request.text === "string" ? request.text.trim().length : 0;
-    if (!Number.isFinite(rate) || rate <= 0 || !chars) return null;
+    if (!chars) return null;
     return { amount: Math.round(rate * chars / 1000 * 10000) / 10000, unit: "元" };
   },
   async generateAudio(this: Context, request: AudioRequest): Promise<MediaAsset[]> {
