@@ -166,6 +166,19 @@
               <small v-if="line.error"> · {{ line.error }}</small>
             </li>
           </ul>
+          <div class="section">
+            <span class="sectionTitle">字幕时间微调</span>
+            <span class="sectionValue">OpenFilm 里不能改字幕起止，改这里后重发草稿</span>
+          </div>
+          <ul v-if="cueOffsetRows.length" class="voiceLines voiceFit">
+            <li v-for="row in cueOffsetRows" :key="row.shotId">
+              镜头 {{ row.shotId }} · 起 {{ row.startSeconds >= 0 ? '+' : '' }}{{ row.startSeconds.toFixed(1) }}s · 长 {{ row.durationSeconds >= 0 ? '+' : '' }}{{ row.durationSeconds.toFixed(1) }}s
+              <el-button size="small" :disabled="busy" @click="shiftCue(row.shotId, 'startSeconds', -0.1)">{{ '起 -0.1' }}</el-button>
+              <el-button size="small" :disabled="busy" @click="shiftCue(row.shotId, 'startSeconds', 0.1)">{{ '起 +0.1' }}</el-button>
+              <el-button size="small" :disabled="busy" @click="shiftCue(row.shotId, 'durationSeconds', -0.1)">{{ '长 -0.1' }}</el-button>
+              <el-button size="small" :disabled="busy" @click="shiftCue(row.shotId, 'durationSeconds', 0.1)">{{ '长 +0.1' }}</el-button>
+            </li>
+          </ul>
           <ul v-if="voiceFit.length" class="voiceLines voiceFit">
             <li v-for="item in voiceFit" :key="item.shotId" :class="{ overflow: item.overMs > 0 }">
               镜头 {{ item.shotId }} · 可用 {{ (item.shotMs / 1000).toFixed(1) }} 秒 ← 配音
@@ -501,6 +514,39 @@ async function fitNarration() {
   } catch (cause) {
     voiceError.value = cause instanceof Error ? cause.message : "配音失败";
   } finally { fitting.value = false; }
+}
+
+// 字幕时间微调：OpenFilm 的字幕检查器只能改文字和样式，起止时间只能在草稿层修正。
+// 偏移量存在工程里（filmWorkflow/openFilmCues.json），生成草稿时叠加，重发草稿即生效。
+const cueOffsets = ref<Record<string, { startSeconds: number; durationSeconds: number }>>({});
+const cueOffsetRows = computed(() => (project.value?.shots ?? []).map(shot => ({
+  shotId: shot.id,
+  startSeconds: cueOffsets.value[shot.id]?.startSeconds ?? 0,
+  durationSeconds: cueOffsets.value[shot.id]?.durationSeconds ?? 0,
+})));
+
+async function loadCueOffsets() {
+  try {
+    const data = await request<{ offsets: Record<string, { startSeconds: number; durationSeconds: number }> }>("openFilmCueOffsetsRead", {});
+    cueOffsets.value = data.offsets ?? {};
+  } catch { cueOffsets.value = {}; }
+}
+
+async function shiftCue(shotId: string, field: "startSeconds" | "durationSeconds", delta: number) {
+  if (busy.value) return;
+  const current = cueOffsets.value[shotId] ?? { startSeconds: 0, durationSeconds: 0 };
+  const next = {
+    ...cueOffsets.value,
+    [shotId]: { ...current, [field]: Math.round((current[field] + delta) * 10) / 10 },
+  };
+  cueOffsets.value = next;
+  try {
+    const saved = await request<{ offsets: Record<string, { startSeconds: number; durationSeconds: number }> }>("openFilmCueOffsets", { offsets: next });
+    cueOffsets.value = saved.offsets;
+    voiceHint.value = "字幕偏移已保存：重新点「把画布成片发送到 OpenFilm」后生效";
+  } catch (cause) {
+    voiceError.value = cause instanceof Error ? cause.message : "保存字幕偏移失败";
+  }
 }
 
 async function synthesizeVoice() {

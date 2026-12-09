@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { dirname } from "node:path";
 import type { Request, Response } from "express";
 import { mkdir, readFile, rm, stat, writeAtomic } from "@lumo/file";
 import { success } from "@/lib/responseFormat";
@@ -516,6 +517,48 @@ function assertExportReady(document: WorkflowDocument | null): asserts document 
 }
 
 export const openFilmDraftFields = { directory: directoryField };
+// 字幕时间微调：OpenFilm 检查器没有「数值改起止时间」的入口，这里把每镜的偏移量存在工程里，
+// 生成草稿时叠加到 cue 上，用户重发草稿即可看到修正后的字幕时间。
+const openFilmCueOffsetSchema = z.strictObject({
+  startSeconds: z.number().finite().min(-30).max(30),
+  durationSeconds: z.number().finite().min(-30).max(30),
+});
+export const openFilmCueOffsetsFields = {
+  directory: directoryField,
+  offsets: z.record(z.string().min(1).max(64), openFilmCueOffsetSchema),
+};
+const openFilmCueOffsetsSchema = z.strictObject(openFilmCueOffsetsFields);
+const openFilmCueFile = "filmWorkflow/openFilmCues.json";
+
+async function readOpenFilmCueOffsets(workspace: string) {
+  const file = await resolveWorkspacePath(workspace, openFilmCueFile);
+  const text = await readFile(file.path, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  });
+  if (!text.trim()) return {} as Record<string, { startSeconds: number; durationSeconds: number }>;
+  const parsed = z.record(z.string(), openFilmCueOffsetSchema).safeParse(JSON.parse(text));
+  return parsed.success ? parsed.data : {};
+}
+
+export async function readOpenFilmCueOffsetsHandler(req: Request, res: Response) {
+  assertAppRequest(req);
+  const { directory } = z.strictObject({ directory: directoryField }).parse(req.body);
+  const workspace = await resolveWorkspace(req, directory);
+  res.set("Cache-Control", "no-store").json(success({ offsets: await readOpenFilmCueOffsets(workspace) }));
+}
+
+export async function saveOpenFilmCueOffsets(req: Request, res: Response) {
+  assertAppRequest(req);
+  const input = openFilmCueOffsetsSchema.parse(req.body);
+  const workspace = await resolveWorkspace(req, input.directory);
+  const file = await resolveWorkspacePath(workspace, openFilmCueFile, true);
+  const kept = Object.fromEntries(Object.entries(input.offsets)
+    .filter(([, value]) => Math.abs(value.startSeconds) > 0.0001 || Math.abs(value.durationSeconds) > 0.0001));
+  await mkdir(dirname(file.path), { recursive: true });
+  await writeAtomic(file.path, JSON.stringify(kept, null, 2));
+  res.set("Cache-Control", "no-store").json(success({ offsets: kept }));
+}
 const openFilmDraftSchema = z.strictObject(openFilmDraftFields);
 
 /**
@@ -534,6 +577,7 @@ export async function buildOpenFilmDraft(req: Request, res: Response) {
   if (!document.shots.length) throw Object.assign(new Error("还没有分镜，无法生成 OpenFilm 草稿"), { status: 409 });
   const lines = new Map(document.script.map(line => [line.id, line]));
   const shots = [...document.shots].sort((a, b) => a.startMs - b.startMs);
+  const cueOffsets = await readOpenFilmCueOffsets(workspace);
   const video: { source: string; inPoint: number; outPoint: number; timelineStart: number; speed: number; volume: number }[] = [];
   const audio: typeof video = [];
   const subtitles: { text: string; timelineStart: number; timelineDuration: number }[] = [];
@@ -549,8 +593,11 @@ export async function buildOpenFilmDraft(req: Request, res: Response) {
     const text = (shot.lineIds.map(id => lines.get(id)?.narration ?? "").filter(Boolean).join(" ").trim()
       || shot.text?.trim() || shot.visual.trim());
     if (!text) continue;
+    const offset = cueOffsets[shot.id];
+    const cueStart = Math.max(0, start + (offset?.startSeconds ?? 0));
+    const cueDuration = Math.max(0.2, duration - 0.1 + (offset?.durationSeconds ?? 0));
     subtitles.push({ text: text.length > 120 ? text.slice(0, 119) + "…" : text,
-      timelineStart: start, timelineDuration: Math.max(0.2, duration - 0.1) });
+      timelineStart: Math.round(cueStart * 1000) / 1000, timelineDuration: Math.round(cueDuration * 1000) / 1000 });
   }
   if (missing.length) throw Object.assign(new Error("镜头 " + missing.join("、") + " 还没有渲染成品：先制作其余镜头或重渲，再发送到 OpenFilm"), { status: 409 });
   res.set("Cache-Control", "no-store").json(success({
