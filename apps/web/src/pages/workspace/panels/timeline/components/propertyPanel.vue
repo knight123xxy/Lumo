@@ -9,9 +9,6 @@
           <icon-layout-sidebar-right :size="14" aria-hidden="true" />
           {{ translate('发送到画布') }}
         </el-button>
-        <el-button v-if="clip.kind === 'video' && clip.videoCodingSource" size="small" :disabled="busy" @click="emit('openOriginalScene')">
-          {{ translate('打开原场景') }}
-        </el-button>
         <template v-if="clip.kind !== 'text'">
           <div class="field">
             <label>{{ translate("变速") }}</label>

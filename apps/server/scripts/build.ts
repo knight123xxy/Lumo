@@ -21,7 +21,6 @@ await $`${process.execPath} build packages/ffmpeg/src/ffmpegWorker.ts --target=b
 await $`${process.execPath} build packages/tools/sandbox/src/sandboxProcess.ts --target=bun --minify --external just-bash --outdir ${outputDirectory}`.cwd(projectDir);
 // ACT: 模板渲染脚本以独立 Node 进程运行（Bun 的 WebSocket 不能连接 Chrome DevTools），需随构建复制。
 await cp(resolve(projectDir, "apps/server/src/utils/showcase/renderCards.mjs"), resolve(outputDirectory, "renderCards.mjs"));
-await cp(resolve(projectDir, "apps/server/src/utils/filmWorkflow/stillness.mjs"), resolve(outputDirectory, "stillness.mjs"));
 const photonOutput = resolve(projectDir, "build/server/node_modules/@silvia-odwyer/photon-node");
 await rm(photonOutput, { recursive: true, force: true });
 await cp(photonDirectory, photonOutput, { recursive: true });
