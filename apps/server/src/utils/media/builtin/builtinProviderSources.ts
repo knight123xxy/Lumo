@@ -65,7 +65,7 @@ const imagePrices: Record<string, { price: string; discount: string }> = {
 export default {
   id: "ideamine",
   label: "算力汇",
-  version: "1.3.1",
+  version: "1.3.2",
   readme: "算力汇（api.ideamine.cn）OpenAI 兼容服务：Seedance 视频、gpt-image 图片。参考图需使用可公开读取的 URL。 [去注册](https://api.ideamine.cn/register) · [去充值](https://api.ideamine.cn/topup)",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://api.ideamine.cn/v1", props: { placeholder: "https://api.ideamine.cn/v1" } },
@@ -79,6 +79,12 @@ export default {
     { id: "MiniMax-H3", label: "MiniMax H3（按秒）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["480p", "720p", "1080p"] }] },
     { id: "MiniMax-H3-X3", label: "MiniMax H3 X3（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
     { id: "MiniMax-H3-X3-Pro", label: "MiniMax H3 X3 Pro（按次）", type: "video", mode: ["text", "singleImage"], durationResolutionMap: [{ duration: [5, 10], resolution: ["720p"] }] },
+    // ACT: 2026-12-11 补录算力汇已上架、本地目录缺失的 3 个视频模型。规格（时长档/分辨率档/
+    // 是否支持首帧与参考图）渠道与 /v1/models 均未公开，尚未实测，故先不声明 mode 与
+    // durationResolutionMap：界面按文生视频+默认 5 秒/720p 提交，实测确认后再补档位。
+    { id: "HappyWan", label: "HappyWan（按次）", type: "video" },
+    { id: "HappyWan-Prime", label: "HappyWan Prime（按次）", type: "video" },
+    { id: "vidu-q2", label: "Vidu Q2（按次）", type: "video" },
     { id: "gpt-image-2.5", label: "GPT Image 2.5", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "gpt-image-2.6", label: "GPT Image 2.6", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "qwen-image-plus", label: "Qwen Image Plus", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
