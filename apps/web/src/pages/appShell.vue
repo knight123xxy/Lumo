@@ -21,7 +21,7 @@
       @section="goSection"
       @openProject="project => currentPage?.openSidebarProject(project)"
       @openChat="openChat"
-      @settings="openSettingsPanel()"
+      @settings="openSettingsPanel"
       @account="openSettingsPanel('account')"
       @update="openSettingsPanel('about')" />
     <agentColumn v-show="route.path === '/workspace' && workspaceStore.project" ref="agentRef" v-model="agentVisible" :mode="workspacePage?.agentMode ?? workspaceStore.project?.mode ?? 'canvas'" :active="route.path === '/workspace'" @command="runAgentCommand">

@@ -21,7 +21,7 @@
     </nav>
     <workspaceTree class="sidebarTree" :disabled="disabled" @openProject="project => emit('openProject', project)" @openChat="(project, file, mode) => emit('openChat', project, file, mode)" @createProject="emit('createProject')" @createChat="project => emit('createChat', project)" />
     <div class="sidebarFooter">
-      <homeAccount :collapsed="false" @openSettings="emit('settings')" @openAccount="emit('account')" @openUpdate="emit('update')" />
+      <homeAccount :collapsed="false" @openSettings="(panelId?: string) => emit('settings', panelId)" @openAccount="emit('account')" @openUpdate="emit('update')" />
     </div>
   </aside>
 </template>
@@ -43,7 +43,7 @@ const emit = defineEmits<{
   openChat: [project: Project, file: string, mode?: ProjectMode];
   createProject: [];
   createChat: [project: Project];
-  settings: [];
+  settings: [panelId?: string];
   account: [];
   update: [];
 }>();
