@@ -1113,11 +1113,17 @@ async function importTimelineSource(source: string, options: { at?: number; inPo
     while (!studioProjectId() && Date.now() < deadline) await new Promise(done => setTimeout(done, 200));
   }
   if (!studioProjectId()) throw new Error("OpenFilm 工程还没打开，请先在剪辑台打开工程");
-  const outPoint = options.outPoint;
-  const inPoint = typeof options.inPoint === "number" ? options.inPoint : 0;
-  if (typeof outPoint !== "number" || !Number.isFinite(outPoint) || outPoint <= inPoint) {
-    throw new Error("需要素材的源区间终点（outPoint，秒）才能导入剪辑台");
-  }
+  // ACT: 真机报过「插入片段参数无效」——数值字段任何一个是 NaN 都会被桥接拒绝。
+  // 这里统一按「能转成有限数字才采用」兜底，并在 web 层给出可读错误，避免把 NaN 传到桌面。
+  const finite = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : undefined);
+  const rawOutPoint = finite(options.outPoint);
+  if (rawOutPoint === undefined) throw new Error("需要素材的源区间终点（outPoint，秒）才能导入剪辑台");
+  const inPoint = finite(options.inPoint) ?? 0;
+  const outPoint = rawOutPoint;
+  if (inPoint < 0) throw new Error("入点必须是 ≥0 的数字（秒）");
+  if (outPoint <= inPoint) throw new Error("出点必须晚于入点");
+  const speed = Math.min(16, Math.max(0.1, finite(options.speed) ?? 1));
+  const volume = Math.min(2, Math.max(0, finite(options.volume) ?? 1));
   const root = directoryRoot();
   const normalized = source.replace(/\\/g, "/");
   // 桌面桥接只接受项目内相对路径（insertClip 会校验并 /files/bring 进 Studio 媒体库）。
@@ -1126,16 +1132,31 @@ async function importTimelineSource(source: string, options: { at?: number; inPo
     throw new Error("素材必须在当前项目目录内");
   }
   const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
-  const tail = clips.reduce((end, clip) => Math.max(end, clip.at + (clip.outPoint - clip.inPoint) / Math.max(0.1, clip.speed)), 0);
-  const at = typeof options.at === "number" ? options.at : Math.round(tail * 1000) / 1000;
+  // ACT: 逐字段兜底——桥接返回的片段可能缺 at/outPoint/speed（旧工程或仍在写入），
+  // 原来的 Math.max(0, NaN) 会得到 NaN 并一路传给 insertClip，真机表现为「插入片段参数无效」。
+  const clipNumber = (value: unknown, fallback: number) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
+  const tail = clips.reduce((end, clip) => {
+    const start = Math.max(0, clipNumber(clip?.at, 0));
+    const sourceIn = Math.max(0, clipNumber(clip?.inPoint, 0));
+    const sourceOut = Math.max(sourceIn, clipNumber(clip?.outPoint, sourceIn));
+    const rate = Math.max(0.1, clipNumber(clip?.speed, 1));
+    return Math.max(end, start + (sourceOut - sourceIn) / rate);
+  }, 0);
+  const requestedAt = finite(options.at);
+  const at = requestedAt !== undefined && requestedAt >= 0
+    ? Math.round(requestedAt * 1000) / 1000
+    : Number.isFinite(tail) ? Math.round(tail * 1000) / 1000 : 0;
   const name = relativeSource.split("/").at(-1) || relativeSource;
   const confirmed = await ElMessageBox.confirm(
     `${name} · 起点 ${at} s · 源 ${inPoint}–${outPoint} s`,
     translate("导入到剪辑台"),
   ).then(() => true, () => false);
   if (!confirmed) return { status: "cancelled" };
+  if (![at, inPoint, outPoint, speed, volume].every(Number.isFinite)) {
+    throw new Error("起点/入点/出点/倍速/音量必须是数字（秒）");
+  }
   const { clipId } = await callStudioAction<{ clipId: string }>("insertClip", {
-    source: relativeSource, at, inPoint, outPoint, speed: options.speed ?? 1, volume: options.volume ?? 1,
+    source: relativeSource, at, inPoint, outPoint, speed, volume,
   }, 120_000, signal);
   return { status: "applied", clipId, at, inPoint, outPoint, source: relativeSource, absolutePath: `${root}/${relativeSource}` };
 }
