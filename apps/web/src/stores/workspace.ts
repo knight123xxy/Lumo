@@ -91,7 +91,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   async function createProject(mode: ProjectMode, signal: AbortSignal, directory?: string) {
     if (!directory) {
-      const name = mode === "edit" ? translate("未命名剪辑") : translate("未命名画布");
+      // tfnqo51e：列表里不再出现一串「未命名画布」，默认带上创建时间，先可区分再等 Agent 按内容改名。
+      const now = new Date();
+      const pad = (value: number) => String(value).padStart(2, "0");
+      const stamp = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}${pad(now.getMinutes())}`;
+      const name = `${translate(mode === "edit" ? "新剪辑" : "新画布")} ${stamp}`;
       ({ directory } = await http<{ directory: string }>({ method: "POST", url: "/api/workspaces/create", data: { name }, signal }));
     }
     signal.throwIfAborted();
