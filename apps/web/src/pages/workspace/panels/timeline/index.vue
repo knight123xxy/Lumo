@@ -1126,8 +1126,29 @@ async function importTimelineSource(source: string, options: { at?: number; inPo
   const volume = Math.min(2, Math.max(0, finite(options.volume) ?? 1));
   const root = directoryRoot();
   const normalized = source.replace(/\\/g, "/");
+  const absolutePath = /^(?:\/|[a-z]:\/)/i.test(normalized);
+  let copiedFrom: string | undefined;
   // 桌面桥接只接受项目内相对路径（insertClip 会校验并 /files/bring 进 Studio 媒体库）。
-  const relativeSource = normalized.startsWith(`${root}/`) ? normalized.slice(root.length + 1) : normalized;
+  // ACT: 跨目录素材（Studio exports/、其他 workspace）不直接报错，先复制进本项目 assets 再插入。
+  let relativeSource: string;
+  if (absolutePath && !normalized.startsWith(`${root}/`)) {
+    const files = useWorkspaceFiles(props.directory);
+    await files.mkdir("assets").catch(() => {});
+    const baseName = normalized.split("/").at(-1) || `clip-${crypto.randomUUID().slice(0, 8)}`;
+    relativeSource = `assets/${baseName}`;
+    try {
+      await files.copy(normalized, relativeSource);
+    } catch {
+      // 同名文件已存在或跨盘复制失败时换一个名字，再退化为按字节读写。
+      relativeSource = `assets/${crypto.randomUUID().slice(0, 8)}-${baseName}`;
+      await files.copy(normalized, relativeSource).catch(async () => {
+        await files.write(relativeSource, await files.read(normalized), true);
+      });
+    }
+    copiedFrom = normalized;
+  } else {
+    relativeSource = normalized.startsWith(`${root}/`) ? normalized.slice(root.length + 1) : normalized;
+  }
   if (!relativeSource || relativeSource.startsWith("/") || /^[a-z][a-z\d+.-]*:\/\//i.test(relativeSource)) {
     throw new Error("素材必须在当前项目目录内");
   }
@@ -1158,7 +1179,7 @@ async function importTimelineSource(source: string, options: { at?: number; inPo
   const { clipId } = await callStudioAction<{ clipId: string }>("insertClip", {
     source: relativeSource, at, inPoint, outPoint, speed, volume,
   }, 120_000, signal);
-  return { status: "applied", clipId, at, inPoint, outPoint, source: relativeSource, absolutePath: `${root}/${relativeSource}` };
+  return { status: "applied", clipId, at, inPoint, outPoint, source: relativeSource, absolutePath: `${root}/${relativeSource}`, ...(copiedFrom ? { copiedFrom } : {}) };
 }
 
 /** 以 OpenFilm 为执行者的 Agent 时间线工具（取代自研时间线）。 */

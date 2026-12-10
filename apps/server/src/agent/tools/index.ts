@@ -178,7 +178,13 @@ async function resolveImportTimelineArgs(cwd: string, args: Record<string, unkno
   const source = typeof args.source === "string" ? args.source.trim() : "";
   if (!source) throw new Error("缺少要导入的素材路径");
   const absolute = isAbsolute(source) ? source : resolve(cwd, source);
-  if (!isWithin(cwd, absolute)) throw new Error("素材必须在当前项目目录内");
+  if (!isWithin(cwd, absolute)) {
+    // ACT: 跨目录素材（Studio exports/、其他 workspace）交给 web 侧复制进本项目 assets；
+    // FFprobe 只能读工作区内文件，因此这类素材必须显式给 outPoint。
+    const rawOut = typeof args.outPoint === "number" ? args.outPoint : undefined;
+    if (rawOut === undefined) throw new Error("跨目录素材无法读取时长，请用 outPoint 指定源区间终点（秒）");
+    return { ...args, source: absolute, inPoint: typeof args.inPoint === "number" ? args.inPoint : 0, outPoint: rawOut };
+  }
   const inPoint = typeof args.inPoint === "number" ? args.inPoint : 0;
   let outPoint = typeof args.outPoint === "number" ? args.outPoint : undefined;
   if (outPoint === undefined) {
