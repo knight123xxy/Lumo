@@ -510,13 +510,24 @@ async function start() {
             return;
           }
           if ("action" in detail && detail.action === "insertClip") {
-            const { projectId, clip } = detail as { projectId?: unknown; clip?: { source?: unknown; at?: unknown; inPoint?: unknown; outPoint?: unknown; speed?: unknown; volume?: unknown } };
-            if (typeof projectId !== "string" || !clip || typeof clip.source !== "string"
-              || typeof clip.at !== "number" || typeof clip.inPoint !== "number" || typeof clip.outPoint !== "number") throw new Error("插入片段参数无效");
-            deliver({ result: await studio.insertClip(directory, projectId, {
-              source: clip.source, at: clip.at, inPoint: clip.inPoint, outPoint: clip.outPoint,
-              ...(typeof clip.speed === "number" ? { speed: clip.speed } : {}),
-              ...(typeof clip.volume === "number" ? { volume: clip.volume } : {}),
+            // ACT: 与其它动作一致，从 detail 顶层解构（web 的 callStudioAction 发扁平 payload）。
+            // 这里曾按嵌套 clip 字段解构，导致 clip 永远 undefined、必抛「插入片段参数无效」。
+            const { projectId, source, at, inPoint, outPoint, speed, volume } = detail as Record<string, unknown>;
+            const num = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
+            const resolvedIn = num(inPoint, 0);
+            const resolvedOut = num(outPoint, resolvedIn + 1);
+            const invalid: string[] = [];
+            if (typeof projectId !== "string" || !projectId) invalid.push(`projectId=${String(projectId)}`);
+            if (typeof source !== "string" || !source) invalid.push(`source=${String(source)}`);
+            if (!(num(at, 0) >= 0)) invalid.push(`at=${String(at)}`);
+            if (!(resolvedIn >= 0)) invalid.push(`inPoint=${String(inPoint)}`);
+            if (!(resolvedOut > resolvedIn)) invalid.push(`outPoint=${String(outPoint)}<=inPoint=${resolvedIn}`);
+            if (!(num(speed, 1) >= 0.1 && num(speed, 1) <= 16)) invalid.push(`speed=${String(speed)}`);
+            if (!(num(volume, 1) >= 0 && num(volume, 1) <= 2)) invalid.push(`volume=${String(volume)}`);
+            if (invalid.length) throw new Error(`插入片段的参数无效：${invalid.join("，")}`);
+            deliver({ result: await studio.insertClip(directory, projectId as string, {
+              source: source as string, at: num(at, 0), inPoint: resolvedIn, outPoint: resolvedOut,
+              speed: num(speed, 1), volume: num(volume, 1),
             }) });
             return;
           }
