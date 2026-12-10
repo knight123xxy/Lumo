@@ -228,7 +228,8 @@ defineExpose({ focusSelected });
       border: 1px solid var(--el-border-color);
       border-radius: 50%;
       background: var(--el-bg-color-overlay);
-      color: var(--el-color-white);
+      // 338 A1：橙底只准深字，对勾不能压白。
+      color: var(--color-brand-ink);
     }
     &:hover { border-color: var(--el-color-primary-light-5); background: var(--el-fill-color-extra-light); }
     &[aria-checked="true"] {

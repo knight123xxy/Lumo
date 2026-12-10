@@ -293,6 +293,15 @@ html:root {
     box-shadow: var(--shadow-3);
   }
 
+  // 341 §7.2：确认框（ElMessageBox）与弹窗同一套观感——大圆角 + 细边框 + L3 阴影，
+  // 避免 55 个弹层里混出 8px 小圆角的「系统提示」。
+  .el-message-box {
+    --el-messagebox-border-radius: var(--radius-2xl);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-2xl);
+    box-shadow: var(--shadow-3);
+  }
+
   // 弹层打开时背景压暗并轻模糊，焦点更集中。
   .el-overlay { backdrop-filter: blur(3px); }
   .el-tag { --el-tag-border-radius: var(--ui-radius-small); }
