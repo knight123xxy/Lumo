@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" width="min(960px, calc(100vw - 32px))" alignCenter appendToBody class="lumo-settings">
+  <el-dialog v-model="visible" width="min(1200px, calc(100vw - 96px))" alignCenter appendToBody class="lumo-settings" modalClass="lumo-settings-overlay">
     <template #header>
       <header class="settingsHeader">
         <h1>{{ translate('设置') }}</h1>
@@ -182,7 +182,8 @@ defineExpose({ openPanel });
 .settings {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
-  height: min(680px, 74dvh);
+  // 对标 TapNow：固定大尺寸（≈1200×780），内容少时不缩、内容多时内部滚动，避免弹窗忽大忽小。
+  height: min(720px, calc(100vh - 156px));
   border-top: 1px solid var(--el-border-color-lighter);
 
   .settingsNav {
@@ -334,6 +335,12 @@ defineExpose({ openPanel });
 </style>
 
 <style lang="scss">
+// 341 §7.2 / task-9：设置弹窗自带深色遮罩，背后的侧栏/对话/画布不可辨认，视觉上只剩「左导航 + 右内容」两块。
+.el-overlay.lumo-settings-overlay {
+  background-color: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(2px);
+}
+
 .lumo-settings {
   border-radius: 16px;
   padding: 0;
