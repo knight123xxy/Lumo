@@ -10,7 +10,10 @@
     <img v-else :src="previewUrl" alt="" />
     <figcaption>
       <span class="toolPreviewName">{{ previewName.split('/').at(-1) }}</span>
-      <el-button text size="small" @click="openPreview">{{ translate('在新窗口打开') }}</el-button>
+      <span class="toolPreviewActions">
+        <el-button v-if="actualPlatform.isDesktop" text size="small" @click="revealInFinder">{{ translate('在文件夹中显示') }}</el-button>
+        <el-button v-if="actualPlatform.isDesktop" text size="small" @click="openWithDefaultApp">{{ translate('用默认播放器打开') }}</el-button>
+      </span>
     </figcaption>
   </figure>
   <div v-if="marketCases.length" class="marketCaseLinks">
@@ -49,6 +52,7 @@ import chatReasoning from "@tdesign-vue-next/chat/es/chat-reasoning";
 import type { AgentToolCall } from "@lumo/server/agent/types";
 import messageMarkdown from "@/components/messageMarkdown.vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
+import { actualPlatform } from "@/lib/platform";
 import marketInstallApproval from "./marketInstallApproval.vue";
 import { productPromoCase, projectCase, templateCatalog } from "@lumo/server/templateCatalog";
 
@@ -83,6 +87,23 @@ watch([() => previewName.value, () => directory], async ([path, dir], _old, onCl
     if (!cancelled) previewUrl.value = url;
   } catch { /* 预览失败保持静默：路径仍可复制或发送到剪辑台 */ }
 }, { immediate: true });
+// 产物卡片的两个桌面动作：在文件夹中显示 / 用默认播放器打开。都要求绝对路径。
+const hostBridge = window as Window & { __electrobunSendToHost?: (message: { type: "showItemInFolder" | "openPath"; path: string }) => void };
+const absolutePath = computed(() => {
+  const root = (directory ?? "").replace(/\\/g, "/").replace(/\/$/, "");
+  const normalized = previewName.value.replace(/\\/g, "/");
+  if (!normalized) return "";
+  return root && !normalized.startsWith(`${root}/`) ? `${root}/${normalized}` : normalized;
+});
+function revealInFinder() {
+  const path = absolutePath.value;
+  if (path) hostBridge.__electrobunSendToHost?.({ type: "showItemInFolder", path });
+}
+function openWithDefaultApp() {
+  const path = absolutePath.value;
+  if (path) hostBridge.__electrobunSendToHost?.({ type: "openPath", path });
+}
+// 纯 web 调试环境没有宿主桥接时退化为浏览器新窗口（桌面主路径走 Utils.openPath）。
 function openPreview() {
   if (previewUrl.value) window.open(previewUrl.value, "_blank", "noopener");
 }
@@ -189,6 +210,12 @@ function formatToolData(value: unknown) {
     justify-content: space-between;
     gap: 8px;
     font-size: 12px;
+  }
+  .toolPreviewActions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
   }
   .toolPreviewName {
     min-width: 0;
