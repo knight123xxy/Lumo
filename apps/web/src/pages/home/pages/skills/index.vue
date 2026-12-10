@@ -358,11 +358,9 @@ watchEffect(() => {
 const heroModelLabel = computed(() => modelChoices.value.find(model => model.value === promptModel.value)?.label ?? "");
 const promptChips = [
   { label: "口播快剪", text: "帮我把这段口播剪快一点：去掉长停顿和口癖，加上逐句字幕，出片前给我确认。" },
-  { label: "歌词 MV", text: "我想用一首歌做一支歌词 MV，先帮我分析歌曲并推荐一副歌选段。" },
   { label: "产品宣传", text: "用产品录屏做一条 20 秒的动效宣传片，先出片头预览。" },
   { label: "MG 动画", text: "用 MG 动画做一段 10 秒的字卡开场，风格简洁克制。" },
   { label: "视频翻译", text: "把这条视频翻译成英文，字幕和配音同步更新。" },
-  { label: "知识讲解", text: "把这段内容做成知识讲解视频：提问、拆解、例证、收束。" },
 ];
 
 function selectPromptFiles(event: Event) {
