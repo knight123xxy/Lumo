@@ -54,7 +54,7 @@ import messageMarkdown from "@/components/messageMarkdown.vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { actualPlatform } from "@/lib/platform";
 import marketInstallApproval from "./marketInstallApproval.vue";
-import { productPromoCase, projectCase, templateCatalog } from "@lumo/server/templateCatalog";
+import { projectCase, templateCatalog } from "@lumo/server/templateCatalog";
 
 const { tool, directory, toolSessionId } = defineProps<{ tool: AgentToolCall; directory?: string; toolSessionId?: string }>();
 const emit = defineEmits<{ copy: [content: string] }>();
@@ -169,7 +169,7 @@ const marketCases = computed(() => {
   try {
     const matches: unknown = JSON.parse(tool.result);
     if (!Array.isArray(matches)) return [];
-    return [...templateCatalog, projectCase, productPromoCase].filter(item => matches.some(match => match?.id === item.id));
+    return [...templateCatalog, projectCase].filter(item => matches.some(match => match?.id === item.id));
   } catch { return []; }
 });
 

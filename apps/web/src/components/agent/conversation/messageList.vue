@@ -222,8 +222,6 @@ const canvasSuggestions: WelcomeSuggestion[] = [
 const editingSuggestions: WelcomeSuggestion[] = [
   { label: "口播剪辑", cover: "/cases/lumoPromo.jpg", icon: IconMovie,
     prompt: "把这条口播剪成一条节奏紧凑的成片。先确认目标时长和用途，再决定去掉哪些停顿和口癖。" },
-  { label: "产品宣传", cover: "/cases/productPromo.jpg", icon: IconMovie,
-    prompt: "用产品录屏和结果录屏做一条横屏产品宣传片。先和我确认卖点、目标人群和可用素材。" },
   { label: "数据播报", cover: "/cases/dataBrief.jpg", icon: IconChartBar,
     prompt: "把这份数据做成一分钟的数据播报。先确认关键数字和结论，再决定图表形式。" },
   { label: "竖屏卡点", cover: "/cases/verticalBeat.jpg", icon: IconMovie,
