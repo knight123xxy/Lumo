@@ -289,7 +289,7 @@ function getCanvasContext() {
         }
         return createFilmFromConversation(directory, topic, videoPaths, signal);
       }
-      if (["readTimeline", "trimTimelineClip", "setTimelineClipVolume", "tightenTimelineSpeech", "subtitleTimelineSpeech", "subtitleTimelineFromScript", "exportTimelineMp4"].includes(request.name)) {
+      if (["readTimeline", "trimTimelineClip", "importTimelineClip", "setTimelineClipVolume", "tightenTimelineSpeech", "subtitleTimelineSpeech", "subtitleTimelineFromScript", "exportTimelineMp4"].includes(request.name)) {
         if (activePanel.value !== "timeline" || !timeline || timeline !== timelinePanelRef.value) throw new Error("内置时间线已切换");
         return timeline.callEmbeddedTimeline(request, signal);
       }
@@ -627,6 +627,16 @@ defineExpose({
   async openFilmTimeline() {
     if (!await switchPanel("timeline")) return;
     await router.replace({ query: { ...route.query, panel: "timeline" } });
+  },
+  // ACT: 聊天里的「发送到剪辑台」复用 Agent 的导入通道（同一个 insertClip + 媒体库 bring）。
+  async sendToTimeline(path: string) {
+    if (!await switchPanel("timeline")) return;
+    await router.replace({ query: { ...route.query, panel: "timeline" } });
+    const deadline = Date.now() + 10_000;
+    while (!timelinePanelRef.value && Date.now() < deadline) await new Promise(done => setTimeout(done, 100));
+    const panel = timelinePanelRef.value;
+    if (!panel) throw new Error("剪辑台还没有就绪，请先打开剪辑面板");
+    await panel.importTimelineSource(path);
   },
   navigationBusy: switchingProject,
   openSidebarProject,

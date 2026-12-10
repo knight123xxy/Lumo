@@ -1099,6 +1099,47 @@ function callStudioAction<T>(action: StudioAction, extra: Record<string, unknown
 
 type StudioClipInfoLite = { id: string; track: number; at: number; inPoint: number; outPoint: number; speed: number; volume: number; src: string };
 
+/** 项目目录统一成不带结尾斜杠的绝对路径，用于拼可点击的绝对路径。 */
+function directoryRoot() {
+  return props.directory.replace(/\\/g, "/").replace(/\/$/, "");
+}
+
+/** 把项目内素材导入 OpenFilm 剪辑台：Agent 工具与聊天「发送到剪辑台」共用同一条通道。 */
+async function importTimelineSource(source: string, options: { at?: number; inPoint?: number; outPoint?: number; speed?: number; volume?: number } = {}, signal?: AbortSignal) {
+  // 聊天按钮进来时工程可能还没打开，先打开 Studio 再等工程 id。
+  if (!openFilmUrl.value) {
+    await openStudio();
+    const deadline = Date.now() + 20_000;
+    while (!studioProjectId() && Date.now() < deadline) await new Promise(done => setTimeout(done, 200));
+  }
+  if (!studioProjectId()) throw new Error("OpenFilm 工程还没打开，请先在剪辑台打开工程");
+  const outPoint = options.outPoint;
+  const inPoint = typeof options.inPoint === "number" ? options.inPoint : 0;
+  if (typeof outPoint !== "number" || !Number.isFinite(outPoint) || outPoint <= inPoint) {
+    throw new Error("需要素材的源区间终点（outPoint，秒）才能导入剪辑台");
+  }
+  const root = directoryRoot();
+  const normalized = source.replace(/\\/g, "/");
+  // 桌面桥接只接受项目内相对路径（insertClip 会校验并 /files/bring 进 Studio 媒体库）。
+  const relativeSource = normalized.startsWith(`${root}/`) ? normalized.slice(root.length + 1) : normalized;
+  if (!relativeSource || relativeSource.startsWith("/") || /^[a-z][a-z\d+.-]*:\/\//i.test(relativeSource)) {
+    throw new Error("素材必须在当前项目目录内");
+  }
+  const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
+  const tail = clips.reduce((end, clip) => Math.max(end, clip.at + (clip.outPoint - clip.inPoint) / Math.max(0.1, clip.speed)), 0);
+  const at = typeof options.at === "number" ? options.at : Math.round(tail * 1000) / 1000;
+  const name = relativeSource.split("/").at(-1) || relativeSource;
+  const confirmed = await ElMessageBox.confirm(
+    `${name} · 起点 ${at} s · 源 ${inPoint}–${outPoint} s`,
+    translate("导入到剪辑台"),
+  ).then(() => true, () => false);
+  if (!confirmed) return { status: "cancelled" };
+  const { clipId } = await callStudioAction<{ clipId: string }>("insertClip", {
+    source: relativeSource, at, inPoint, outPoint, speed: options.speed ?? 1, volume: options.volume ?? 1,
+  }, 120_000, signal);
+  return { status: "applied", clipId, at, inPoint, outPoint, source: relativeSource, absolutePath: `${root}/${relativeSource}` };
+}
+
 /** 以 OpenFilm 为执行者的 Agent 时间线工具（取代自研时间线）。 */
 async function callStudioTimeline(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
   const args = request.args as Record<string, unknown>;
@@ -1147,6 +1188,11 @@ async function callStudioTimeline(request: { name: string; args: Record<string, 
     await callStudioAction("setClipProperty", { clipId, field: "volume", value: volume, expectedValue: clip.volume }, 60_000, signal);
     return { status: "applied", clipId, volume };
   }
+  if (request.name === "importTimelineClip") {
+    const { source, at, inPoint, outPoint, speed, volume } = args as { source?: string; at?: number; inPoint?: number; outPoint?: number; speed?: number; volume?: number };
+    if (typeof source !== "string" || !source.trim()) throw new Error("缺少要导入的素材路径");
+    return await importTimelineSource(source, { at, inPoint, outPoint, speed, volume }, signal);
+  }
   if (request.name === "exportTimelineMp4") {
     const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
     const duration = clips.reduce((end, clip) => Math.max(end, clip.at + (clip.outPoint - clip.inPoint) / Math.max(0.1, clip.speed)), 0);
@@ -1163,7 +1209,7 @@ async function callStudioTimeline(request: { name: string; args: Record<string, 
       // copy 不可用时退化为读写成字节（导出文件可能不大）。
       await files.write(output, await files.read(path), true);
     });
-    return { status: "exported", output };
+    return { status: "exported", output, absolutePath: `${directoryRoot()}/${output}` };
   }
   throw new Error("内置时间线操作不存在");
 }
@@ -1323,7 +1369,7 @@ function annotateSelection(kind: AnnotationKind) {
   appendDraft(`${translate(kind === "sentence" ? "文字稿句子" : "片段区间")} · ${formatTime(start, fps)}–${formatTime(end, fps)}\n${JSON.stringify({ clipId: clip.id, start, end, fps, ...(kind === "sentence" ? { text: clip.text } : {}) })}`);
 }
 
-defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, sendProjectVideo, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline, canAnnotate, annotateSelection });
+defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanvasVideo: timeline.appendCanvasVideo, getTemplateTimeline: () => timeline, getSelectedVideo, openStudio, sendProjectVideo, setStudioClipProperty, studioEditAvailable, embeddedTimelineAvailable, callEmbeddedTimeline, canAnnotate, annotateSelection, importTimelineSource });
 </script>
 
 <style scoped lang="scss">
