@@ -177,8 +177,9 @@ async function checkUpdate() {
 }
 
 function openPanel(id: string) {
-  // 账户弹层的「账户与算力」按余额语义打开「兑换充值」；导航里的账号项仍是个人资料。
-  const target = id === "languageModel" || id === "mediaModel" ? "model" : id === "account" ? "redeem" : id;
+  // 账户弹层的「账户与算力」按余额语义打开「兑换充值」；管理员账号没有余额区块，仍落到个人资料。
+  const consumer = (desktopAccountUser.value ?? currentUser.value)?.role === "user";
+  const target = id === "languageModel" || id === "mediaModel" ? "model" : id === "account" ? (consumer ? "redeem" : "account") : id;
   const panel = settingsPanels.value.find(item => item.id === target);
   if (!panel) return false;
   activePanel.value = panel;
