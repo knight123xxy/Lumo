@@ -1242,7 +1242,100 @@ onScopeDispose(() => timeline.dispose());
 
 const savingAgentEdit = ref(false);
 function embeddedTimelineAvailable() {
-  return timelineActive.value && timeline.ready.value && !timeline.error.value && !openFilmUrl.value && !openFilmLoading.value;
+  // 336 步骤三：剪辑台换成 OpenFilm 后，Agent 的时间线操作改走 Studio 桥接。
+  if (openFilmUrl.value) return studioEditorReady.value && !openFilmLoading.value;
+  return timelineActive.value && timeline.ready.value && !timeline.error.value && !openFilmLoading.value;
+}
+
+/** OpenFilm 工程的 id（来自内嵌地址的 `to=/projects/<id>`）。 */
+function studioProjectId() {
+  const url = openFilmUrl.value && new URL(openFilmUrl.value);
+  const route = url ? url.searchParams.get("to") : "";
+  return route?.startsWith("/projects/") ? decodeURIComponent(route.slice("/projects/".length)) : "";
+}
+
+/** 发一条 Studio 动作并等回执（Agent 的时间线工具都走这里）。 */
+function callStudioAction<T>(action: StudioAction, extra: Record<string, unknown>, timeout = 60_000, signal?: AbortSignal): Promise<T> {
+  const directory = props.directory;
+  const projectId = studioProjectId();
+  if (!projectId) throw new Error("OpenFilm 工程还没打开");
+  const isCurrent = (current: string) => current === directory && workspaceStore.project?.directory === current && studioProjectId() === projectId;
+  return requestStudioBridge({ directory, request: { action, projectId, ...extra }, timeout, isCurrent })
+    .then(result => {
+      if (result.error) throw new Error(result.error);
+      return result.result as T;
+    });
+}
+
+type StudioClipInfoLite = { id: string; track: number; at: number; inPoint: number; outPoint: number; speed: number; volume: number; src: string };
+
+/** 以 OpenFilm 为执行者的 Agent 时间线工具（取代自研时间线）。 */
+async function callStudioTimeline(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
+  const args = request.args as Record<string, unknown>;
+  const projectId = studioProjectId();
+  if (!projectId) throw new Error("OpenFilm 工程还没打开");
+  if (request.name === "readTimeline") {
+    const offset = typeof args.offset === "number" && Number.isSafeInteger(args.offset) && args.offset >= 0 ? args.offset : 0;
+    const { clips } = await callStudioAction<{ revision: string; clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
+    const ordered = [...clips].sort((a, b) => a.at - b.at).map(clip => ({
+      id: clip.id, kind: "video" as const, source: clip.src, trackId: `studio-${clip.track ?? 0}`, trackName: `Studio`,
+      trackHidden: false, trackMuted: false, timelineStart: clip.at,
+      timelineEnd: clip.at + (clip.outPoint - clip.inPoint) / Math.max(0.1, clip.speed),
+      inPoint: clip.inPoint, outPoint: clip.outPoint, speed: clip.speed, volume: clip.volume,
+    }));
+    const pageSize = 40;
+    const selectedId = studioSelectedIds.value.length === 1 ? studioSelectedIds.value[0] : "";
+    return {
+      duration: ordered.reduce((end, clip) => Math.max(end, clip.timelineEnd), 0),
+      playhead: 0,
+      selectedClip: ordered.find(clip => clip.id === selectedId) ?? null,
+      clips: ordered.slice(offset, offset + pageSize),
+      nextOffset: offset + pageSize < ordered.length ? offset + pageSize : null,
+    };
+  }
+  if (request.name === "trimTimelineClip") {
+    const { clipId, start, end } = args as { clipId?: string; start?: number; end?: number };
+    if (typeof clipId !== "string" || typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end)
+      || start < 0 || end <= start) throw new Error("保留范围必须位于片段的当前源入点与出点之间");
+    const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
+    const clip = clips.find(item => item.id === clipId);
+    if (!clip) throw new Error("Studio 片段已不可用");
+    if (start < clip.inPoint - 1e-6 || end > clip.outPoint + 1e-6) throw new Error("保留范围必须位于片段的当前源入点与出点之间");
+    const confirmed = await ElMessageBox.confirm(`${clipId} · 源 ${start}–${end} s`, translate("确认裁切剪辑视频片段（源素材时间）")).then(() => true, () => false);
+    if (!confirmed) return { status: "cancelled", clipId };
+    await callStudioAction("setClipProperty", { clipId, field: "time", value: [start, end], expectedValue: [clip.inPoint, clip.outPoint] }, 60_000, signal);
+    return { status: "applied", clipId, inPoint: start, outPoint: end };
+  }
+  if (request.name === "setTimelineClipVolume") {
+    const { clipId, volume } = args as { clipId?: string; volume?: number };
+    if (typeof clipId !== "string" || typeof volume !== "number" || !Number.isFinite(volume) || volume < 0 || volume > 2) throw new Error("剪辑片段音量无效");
+    const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
+    const clip = clips.find(item => item.id === clipId);
+    if (!clip) throw new Error("Studio 片段已不可用");
+    const confirmed = await ElMessageBox.confirm(`${clipId} · ${Math.round(volume * 100)}%`, translate("确认修改剪辑片段音量")).then(() => true, () => false);
+    if (!confirmed) return { status: "cancelled", clipId };
+    await callStudioAction("setClipProperty", { clipId, field: "volume", value: volume, expectedValue: clip.volume }, 60_000, signal);
+    return { status: "applied", clipId, volume };
+  }
+  if (request.name === "exportTimelineMp4") {
+    const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
+    const duration = clips.reduce((end, clip) => Math.max(end, clip.at + (clip.outPoint - clip.inPoint) / Math.max(0.1, clip.speed)), 0);
+    if (!(duration > 0)) throw new Error("时间线是空的，无法导出");
+    const confirmed = await ElMessageBox.confirm(translate("确认导出当前时间线"), translate("导出 MP4")).then(() => true, () => false);
+    if (!confirmed) return { status: "cancelled" };
+    const rendered = await callStudioAction<{ video?: { path: string; name: string; mimeType: string } }>("renderRange", { range: { start: 0, end: duration } }, 600_000, signal);
+    const path = rendered.video?.path;
+    if (!path) throw new Error("Studio 没有返回导出文件");
+    const files = useWorkspaceFiles(props.directory);
+    await files.mkdir("exports").catch(() => {});
+    const output = `exports/OpenFilm-${crypto.randomUUID()}.mp4`;
+    await files.copy(path, output).catch(async () => {
+      // copy 不可用时退化为读写成字节（导出文件可能不大）。
+      await files.write(output, await files.read(path), true);
+    });
+    return { status: "exported", output };
+  }
+  throw new Error("内置时间线操作不存在");
 }
 
 async function callEmbeddedTimeline(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
@@ -1255,6 +1348,7 @@ async function callEmbeddedTimeline(request: { name: string; args: Record<string
     }
   };
   checkContext();
+  if (openFilmUrl.value) return await callStudioTimeline(request, signal);
   if (request.name === "readTimeline") {
     const { offset = 0 } = request.args;
     if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) throw new Error("时间线分页位置无效");
