@@ -823,14 +823,23 @@ export default async function startOpenFilmStudio(dataDirectory: string, parentO
           };
         }
 
-        function insertClip(directory: string, projectId: string, input: { source: string; at: number; inPoint: number; outPoint: number; speed?: number; volume?: number }) {
-          const { source, at, inPoint, outPoint } = input;
-          const speed = input.speed ?? 1;
-          const volume = input.volume ?? 1;
-          if (typeof source !== "string" || !source || ![at, inPoint, outPoint, speed, volume].every(Number.isFinite)
-            || at < 0 || inPoint < 0 || outPoint <= inPoint || speed < 0.1 || speed > 16 || volume < 0 || volume > 2) {
-            throw new Error("插入片段的参数无效");
-          }
+        function insertClip(directory: string, projectId: string, input: { source: string; at?: number; inPoint?: number; outPoint: number; speed?: number; volume?: number }) {
+          const { source, outPoint } = input;
+          // ACT: 起点缺省按 0 处理（追加到头部），其余数值缺省取默认；校验失败时点名具体字段，
+          // 避免只报「插入片段参数无效」这种无法定位的文案（真机曾因此卡住一轮）。
+          const at = Number.isFinite(input.at) ? Number(input.at) : 0;
+          const inPoint = Number.isFinite(input.inPoint) ? Number(input.inPoint) : 0;
+          const speed = Number.isFinite(input.speed) ? Number(input.speed) : 1;
+          const volume = Number.isFinite(input.volume) ? Number(input.volume) : 1;
+          const invalid: string[] = [];
+          if (typeof source !== "string" || !source) invalid.push(`source=${String(source)}`);
+          if (!Number.isFinite(at) || at < 0) invalid.push(`at=${String(input.at)}`);
+          if (!Number.isFinite(inPoint) || inPoint < 0) invalid.push(`inPoint=${String(input.inPoint)}`);
+          if (!Number.isFinite(outPoint)) invalid.push(`outPoint=${String(outPoint)}`);
+          if (Number.isFinite(outPoint) && outPoint <= inPoint) invalid.push(`outPoint=${outPoint}<=inPoint=${inPoint}`);
+          if (!(speed >= 0.1 && speed <= 16)) invalid.push(`speed=${String(input.speed)}`);
+          if (!(volume >= 0 && volume <= 2)) invalid.push(`volume=${String(input.volume)}`);
+          if (invalid.length) throw new Error(`插入片段的参数无效：${invalid.join("，")}`);
           return queueProjectWrite(directory, async canonical => {
             const project = await accessProject(directory);
             if (new URL(project.url).searchParams.get("to") !== `/projects/${encodeURIComponent(projectId)}`) throw new Error("Studio 工程已切换");
