@@ -461,7 +461,7 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   padding-bottom: 8px;
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--fs-body-sm);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 </style>

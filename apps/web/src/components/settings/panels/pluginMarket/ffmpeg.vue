@@ -269,7 +269,7 @@ onBeforeUnmount(stopReading);
   .sourceDescription {
     text-align: right;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     font-weight: 400;
   }
 }
@@ -278,7 +278,7 @@ onBeforeUnmount(stopReading);
   .description {
     margin: 6px 0 0;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
@@ -308,7 +308,7 @@ onBeforeUnmount(stopReading);
           align-items: center;
           gap: 6px;
           margin: 0;
-          font-size: 14px;
+          font-size: var(--fs-body);
           font-weight: 600;
         }
       }
@@ -317,14 +317,14 @@ onBeforeUnmount(stopReading);
     .introduction {
       margin: 10px 0 0;
       color: var(--el-text-color-regular);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       line-height: 1.6;
     }
 
     .downloadHeader {
       margin-top: 16px;
       color: var(--el-text-color-regular);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
     }
 
     .downloadActions {
@@ -344,7 +344,7 @@ onBeforeUnmount(stopReading);
       gap: 4px 12px;
       margin-top: 10px;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
       line-height: 1.6;
 
       .el-link { font-size: inherit; }
@@ -356,7 +356,7 @@ onBeforeUnmount(stopReading);
       .progressHeader {
         margin-bottom: 8px;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
       }
     }
   }
@@ -369,7 +369,7 @@ onBeforeUnmount(stopReading);
 
     .toolInfo {
       margin-top: 16px;
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
 
       strong { margin-right: 12px; }
     }
@@ -378,7 +378,7 @@ onBeforeUnmount(stopReading);
       display: block;
       margin-top: 8px;
       color: var(--el-text-color-regular);
-      font-size: 12px;
+      font-size: var(--fs-caption);
       overflow-wrap: anywhere;
       user-select: text;
     }

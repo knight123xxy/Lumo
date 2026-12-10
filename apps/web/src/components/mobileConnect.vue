@@ -417,7 +417,7 @@ onBeforeUnmount(() => {
     overscroll-behavior: contain;
 
     > section { flex-shrink: 0; }
-    .description { margin: 0; color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.7; }
+    .description { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-body-sm); line-height: 1.7; }
 
     .manualPanel {
       display: grid;
@@ -443,7 +443,7 @@ onBeforeUnmount(() => {
       padding: 12px 0;
       text-align: center;
 
-      h3 { margin: 0; font-size: 20px; }
+      h3 { margin: 0; font-size: var(--fs-title); }
       code { max-width: 100%; overflow-wrap: anywhere; color: var(--el-text-color-regular); user-select: text; }
       .connectionActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; .el-button { margin-left: 0; } }
     }
@@ -457,7 +457,7 @@ onBeforeUnmount(() => {
       .scanInfo {
         grid-area: info;
         text-align: center;
-        h3 { margin: 0 0 6px; color: var(--el-text-color-primary); font-size: 14px; font-weight: 500; }
+        h3 { margin: 0 0 6px; color: var(--el-text-color-primary); font-size: var(--fs-body); font-weight: 500; }
       }
 
       .scannerView {
@@ -484,7 +484,7 @@ onBeforeUnmount(() => {
           padding: 24px;
           color: var(--el-text-color-secondary);
           text-align: center;
-          span { font-size: 12px; line-height: 1.6; }
+          span { font-size: var(--fs-caption); line-height: 1.6; }
         }
       }
 

@@ -189,7 +189,7 @@ defineExpose({ loadFavorites });
       min-width: 0;
       color: var(--el-text-color-primary);
       font: inherit;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       background: transparent;
       border: 0;
       outline: none;
@@ -234,7 +234,7 @@ defineExpose({ loadFavorites });
       padding: 0 9px;
       color: var(--el-text-color-regular);
       font: inherit;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       white-space: nowrap;
       background: var(--el-fill-color-light);
       border: 0;
@@ -242,9 +242,9 @@ defineExpose({ loadFavorites });
       cursor: pointer;
       transition: color .15s ease, background-color .15s ease;
 
-      em { color: var(--el-text-color-placeholder); font-size: 11px; font-style: normal; }
+      em { color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); font-style: normal; }
       &:hover { color: var(--el-text-color-primary); }
-      &.active { color: #fff; background: var(--el-color-primary); em { color: rgb(255 255 255 / 72%); } }
+      &.active { color: var(--color-brand-ink); background: var(--el-color-primary); em { color: rgb(255 255 255 / 72%); } }
     }
   }
 
@@ -299,7 +299,7 @@ defineExpose({ loadFavorites });
       height: 100%;
       padding: 12px 10px;
 
-      .toneBar { display: block; height: 3px; background: currentColor; border-radius: 2px; opacity: .9; }
+      .toneBar { display: block; height: 3px; background: currentColor; border-radius: var(--radius-xs); opacity: .9; }
       .toneBar:nth-child(1) { width: 62%; }
       .toneBar:nth-child(2) { width: 88%; opacity: .55; }
       .toneBar:nth-child(3) { width: 46%; opacity: .3; }
@@ -322,7 +322,7 @@ defineExpose({ loadFavorites });
       inset-inline-start: 4px;
       padding: 0 4px;
       color: #fff;
-      font-size: 10px;
+      font-size: var(--fs-caption-2);
       font-variant-numeric: tabular-nums;
       background: rgb(0 0 0 / 52%);
       border-radius: var(--ui-radius-small);
@@ -333,8 +333,8 @@ defineExpose({ loadFavorites });
       inset-block-end: 4px;
       inset-inline-end: 4px;
       padding: 0 5px;
-      color: #fff;
-      font-size: 10px;
+      color: var(--color-brand-ink);
+      font-size: var(--fs-caption-2);
       background: var(--el-color-primary);
       border-radius: var(--ui-radius-small);
     }
@@ -368,7 +368,7 @@ defineExpose({ loadFavorites });
     overflow: hidden;
     padding: 0 1px;
     color: var(--el-text-color-regular);
-    font-size: 11.5px;
+    font-size: var(--fs-caption);
     line-height: 1.35;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -380,7 +380,7 @@ defineExpose({ loadFavorites });
     grid-column: 1 / -1;
     padding: 24px 14px;
     color: var(--el-text-color-placeholder);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.7;
     text-align: center;
   }

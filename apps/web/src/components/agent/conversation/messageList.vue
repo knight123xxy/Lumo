@@ -224,8 +224,6 @@ const editingSuggestions: WelcomeSuggestion[] = [
     prompt: "把这条口播剪成一条节奏紧凑的成片。先确认目标时长和用途，再决定去掉哪些停顿和口癖。" },
   { label: "产品宣传", cover: "/cases/productPromo.jpg", icon: IconMovie,
     prompt: "用产品录屏和结果录屏做一条横屏产品宣传片。先和我确认卖点、目标人群和可用素材。" },
-  { label: "知识讲解", cover: "/cases/knowledgeQa.jpg", icon: IconPhoto,
-    prompt: "做一条知识讲解视频。先确认要讲清的概念、受众和时长，再拆成分镜。" },
   { label: "数据播报", cover: "/cases/dataBrief.jpg", icon: IconChartBar,
     prompt: "把这份数据做成一分钟的数据播报。先确认关键数字和结论，再决定图表形式。" },
   { label: "竖屏卡点", cover: "/cases/verticalBeat.jpg", icon: IconMovie,
@@ -295,11 +293,11 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
           }
         }
 
-        .welcomeLabel { margin: 0 0 4px; font-size: 12px; color: var(--el-text-color-secondary); }
-        h3 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.4; }
+        .welcomeLabel { margin: 0 0 4px; font-size: var(--fs-caption); color: var(--el-text-color-secondary); }
+        h3 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; line-height: 1.4; }
       }
 
-      .welcomeDescription { margin: 0; font-size: 13px; line-height: 1.7; color: var(--el-text-color-regular); }
+      .welcomeDescription { margin: 0; font-size: var(--fs-body-sm); line-height: 1.7; color: var(--el-text-color-regular); }
 
       .welcomeSuggestions {
         display: grid;
@@ -315,11 +313,11 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
           padding: 7px 9px 7px 7px;
           color: var(--el-text-color-regular);
           font: inherit;
-          font-size: 12.5px;
+          font-size: var(--fs-label);
           text-align: start;
           background: var(--el-bg-color);
           border: 1px solid var(--el-border-color-lighter);
-          border-radius: 10px;
+          border-radius: var(--radius-lg);
           cursor: pointer;
           transition: border-color .15s ease, background-color .15s ease;
 
@@ -333,7 +331,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
           height: 30px;
           object-fit: cover;
           background: var(--el-fill-color);
-          border-radius: 7px;
+          border-radius: var(--radius-md);
         }
 
         .suggestionCoverIcon { display: grid; place-items: center; color: var(--el-text-color-placeholder); }
@@ -348,7 +346,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
         }
       }
 
-      .welcomeHint { margin: 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
+      .welcomeHint { margin: 0; font-size: var(--fs-caption); line-height: 1.6; color: var(--el-text-color-secondary); }
     }
 
     .messageRow {
@@ -441,7 +439,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
         gap: 4px;
         align-self: flex-start;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         line-height: 18px;
       }
 
@@ -453,7 +451,7 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
 
           .t-collapse-panel__header {
             padding: 2px 0;
-            font-size: 13px;
+            font-size: var(--fs-body-sm);
             line-height: 20px;
           }
 
@@ -489,13 +487,13 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
 
       .messageText {
         white-space: pre-wrap;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.6;
       }
 
       .messageError {
         color: var(--el-color-danger);
-        font-size: 12px;
+        font-size: var(--fs-caption);
       }
 
       .reportHeader {
@@ -503,14 +501,14 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
         align-items: center;
         gap: 6px;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
       }
 
       .messageMarkdown {
         display: block;
         min-width: 0;
         max-width: 100%;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.6;
       }
     }

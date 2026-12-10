@@ -245,8 +245,8 @@ defineExpose({ refresh });
       margin: 0;
 
       div { display: grid; gap: 6px; min-width: 0; }
-      dt { color: var(--el-text-color-secondary); font-size: 12px; }
-      dd { margin: 0; color: var(--el-text-color-primary); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      dt { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
+      dd { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     }
     .el-button { margin: 0; }
   }
@@ -261,10 +261,10 @@ defineExpose({ refresh });
     min-width: 0;
     min-height: 100px;
 
-    .batchIdentity, .batchFields { display: grid; gap: 4px; padding: 4px 0; font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .batchIdentity { strong { color: var(--el-text-color-primary); font-size: 13px; } span { color: var(--el-text-color-regular); } }
+    .batchIdentity, .batchFields { display: grid; gap: 4px; padding: 4px 0; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .batchIdentity { strong { color: var(--el-text-color-primary); font-size: var(--fs-body-sm); } span { color: var(--el-text-color-regular); } }
     .batchFields > :nth-child(2) { color: var(--el-text-color-regular); }
-    .batchAmount { font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .batchAmount { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   }
   .bonusPagination { justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 }

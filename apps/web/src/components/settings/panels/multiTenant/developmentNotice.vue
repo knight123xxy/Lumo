@@ -60,13 +60,13 @@ import { QRCode } from "tdesign-vue-next";
       h3 {
         margin: 0;
         color: var(--el-text-color-primary);
-        font-size: 16px;
+        font-size: var(--fs-title-sm);
       }
 
       p {
         margin: 0;
         color: var(--el-text-color-regular);
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.7;
       }
     }
@@ -90,20 +90,20 @@ import { QRCode } from "tdesign-vue-next";
       h3 {
         margin: 0 0 10px;
         color: var(--el-text-color-primary);
-        font-size: 14px;
+        font-size: var(--fs-body);
       }
 
       p {
         margin: 0;
         color: var(--el-text-color-regular);
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.7;
       }
 
       .scanTip {
         margin-top: 12px;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
       }
     }
 
@@ -111,7 +111,7 @@ import { QRCode } from "tdesign-vue-next";
       flex-shrink: 0;
       padding: 12px;
       border-radius: var(--el-border-radius-base);
-      background: #ffffff;
+      background: var(--color-bg-panel);
     }
 
     @media (max-width: 700px) {

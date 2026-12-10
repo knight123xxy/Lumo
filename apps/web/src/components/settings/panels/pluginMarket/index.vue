@@ -976,7 +976,7 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
               bottom: 0;
               left: 0;
               height: 2px;
-              border-radius: 2px;
+              border-radius: var(--radius-xs);
               background: currentColor;
               content: "";
             }
@@ -1064,14 +1064,14 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
         background: transparent;
         color: var(--el-text-color-secondary);
         font: inherit;
-        font-size: 12px;
+        font-size: var(--fs-caption);
         cursor: pointer;
 
         .filterCount {
           padding: 1px 6px;
-          border-radius: 6px;
+          border-radius: var(--radius-md);
           background: var(--el-fill-color);
-          font-size: 11px;
+          font-size: var(--fs-caption-2);
           font-weight: 500;
         }
 
@@ -1166,7 +1166,7 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
             gap: 6px;
             min-width: 0;
             margin: 0;
-            font-size: 14px;
+            font-size: var(--fs-body);
             font-weight: 600;
             overflow-wrap: anywhere;
 
@@ -1197,7 +1197,7 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            font-size: 12px;
+            font-size: var(--fs-caption);
             line-height: 1.5;
             color: var(--el-text-color-placeholder);
           }
@@ -1211,7 +1211,7 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
         flex-wrap: wrap;
         gap: 8px 12px;
         margin-top: 12px;
-        font-size: 12px;
+        font-size: var(--fs-caption);
         line-height: 1.5;
         color: var(--el-text-color-secondary);
         overflow-wrap: anywhere;
@@ -1232,7 +1232,7 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
         -webkit-line-clamp: 3;
         overflow: hidden;
         margin: 10px 0 0;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.6;
         color: var(--el-text-color-regular);
         overflow-wrap: anywhere;
@@ -1248,13 +1248,13 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
 
         &.rejected {
           padding: 10px;
-          border-radius: 6px;
+          border-radius: var(--radius-md);
           background: var(--el-color-danger-light-9);
         }
 
         .reviewReason {
           margin: 0;
-          font-size: 12px;
+          font-size: var(--fs-caption);
           line-height: 1.6;
           color: var(--el-text-color-regular);
           white-space: pre-wrap;
@@ -1293,7 +1293,7 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
           justify-content: space-between;
           gap: 12px;
           color: var(--el-text-color-secondary);
-          font-size: 12px;
+          font-size: var(--fs-caption);
           cursor: pointer;
 
           > .el-switch {
@@ -1350,7 +1350,7 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
   overflow: auto;
   overflow-wrap: anywhere;
   padding: 0 4px;
-  font-size: 14px;
+  font-size: var(--fs-body);
   line-height: 1.7;
 
   .detailMeta {
@@ -1360,7 +1360,7 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
     gap: 8px 16px;
     margin-bottom: 16px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   .detailLabels {
@@ -1397,7 +1397,7 @@ async function updatePlugin(plugin: Plugin, action: "setEnabled" | "uninstall", 
 
     h3 {
       margin: 0 0 12px;
-      font-size: 14px;
+      font-size: var(--fs-body);
     }
 
     .demoPlayer {

@@ -124,7 +124,7 @@ onBeforeUnmount(() => {
     width: 100%;
     height: auto;
     padding: 5px 8px;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.25;
 
     :deep(> span) {
@@ -143,13 +143,13 @@ onBeforeUnmount(() => {
     }
 
     .balanceRow {
-      .providerLabel { color: var(--el-text-color-secondary); font-size: 11px; }
-      .balanceAmount { color: var(--el-text-color-primary); font-size: 12px; font-weight: 500; }
+      .providerLabel { color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); }
+      .balanceAmount { color: var(--el-text-color-primary); font-size: var(--fs-caption); font-weight: 500; }
     }
 
     .bonusRow {
       color: var(--el-text-color-secondary);
-      font-size: 11px;
+      font-size: var(--fs-caption-2);
     }
   }
 }
@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
       display: grid;
       gap: 4px;
       min-width: 0;
-      strong { color: var(--el-text-color-primary); font-size: 24px; line-height: 1.3; overflow-wrap: anywhere; }
+      strong { color: var(--el-text-color-primary); font-size: var(--fs-title); line-height: 1.3; overflow-wrap: anywhere; }
     }
 
     .accountActions {
@@ -189,7 +189,7 @@ onBeforeUnmount(() => {
     gap: 12px;
     margin-top: 16px;
 
-    > div { display: grid; gap: 4px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+    > div { display: grid; gap: 4px; min-width: 0; font-size: var(--fs-caption); overflow-wrap: anywhere; }
   }
 }
 </style>

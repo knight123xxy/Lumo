@@ -176,7 +176,7 @@ onBeforeUnmount(() => {
   height: 36px;
   margin: 0;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--fs-caption);
 }
 
 .smsCaptcha {

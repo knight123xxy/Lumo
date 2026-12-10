@@ -121,7 +121,7 @@
           h3 {
             margin: 0;
             color: var(--el-text-color-primary);
-            font-size: 18px;
+            font-size: var(--fs-title-sm);
             font-weight: 600;
             line-height: 1.5;
             overflow-wrap: anywhere;
@@ -135,7 +135,7 @@
 
         .sectionTitle {
           margin: 0 0 16px;
-          font-size: 14px;
+          font-size: var(--fs-body);
           font-weight: 600;
           line-height: 1.5;
         }

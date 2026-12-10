@@ -539,7 +539,7 @@ async function sendMessage(source?: AgentMessage) {
     const response = await fetch("/api/agent", {
       method: "POST",
       headers: { "Accept-Language": locale.value, "Content-Type": "application/json", "x-lumo-workspace": "1" },
-      body: JSON.stringify({ prompt, mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, conversationMode: props.conversationMode, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection, embeddedTimeline: canvasContext.embeddedTimeline, automaticFilm: canvasContext.automaticFilm, videoCodingTimeline: canvasContext.videoCodingTimeline, productPromo: canvasContext.productPromo } : undefined }),
+      body: JSON.stringify({ prompt, mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, conversationMode: props.conversationMode, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection, embeddedTimeline: canvasContext.embeddedTimeline, automaticFilm: canvasContext.automaticFilm, productPromo: canvasContext.productPromo } : undefined }),
       signal: requestController.signal,
     });
     connected = response.ok;
@@ -740,7 +740,7 @@ onBeforeUnmount(abortRequest);
     gap: 6px;
     margin: 0 12px 8px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   .messageQueue {
@@ -759,7 +759,7 @@ onBeforeUnmount(abortRequest);
       gap: 8px;
       padding: 5px 10px;
       color: var(--el-text-color-regular);
-      font-size: 12px;
+      font-size: var(--fs-caption);
 
       & + .queueMessage { border-top: 1px solid var(--el-border-color-extra-light); }
 

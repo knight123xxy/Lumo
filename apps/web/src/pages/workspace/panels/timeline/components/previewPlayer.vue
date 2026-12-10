@@ -433,15 +433,15 @@ function togglePlay() {
       font-size: clamp(12px, 3cqh, 28px);
       pointer-events: none;
 
-      span { padding: 2px 7px; background: rgb(0 0 0 / 72%); border-radius: 4px; }
+      span { padding: 2px 7px; background: rgb(0 0 0 / 72%); border-radius: var(--radius-sm); }
     }
 
-    .markTools { position: absolute; top: 9px; right: 9px; display: flex; gap: 2px; padding: 3px; background: rgb(10 10 10 / 86%); border-radius: 7px;
+    .markTools { position: absolute; top: 9px; right: 9px; display: flex; gap: 2px; padding: 3px; background: rgb(10 10 10 / 86%); border-radius: var(--radius-md);
       button { display: grid; place-items: center; width: 28px; height: 28px; background: transparent; color: #fff; border-radius: var(--ui-radius-small); cursor: pointer; &:hover:not(:disabled) { background: rgb(255 255 255 / 18%); } &:disabled { opacity: .35; cursor: default; } }
     }
     .previewEmpty {
       color: var(--color-text-3);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
     }
   }
 
@@ -467,13 +467,13 @@ function togglePlay() {
       height: 6px;
       overflow: hidden;
       background: var(--el-fill-color);
-      border-radius: 3px;
+      border-radius: var(--radius-xs);
 
       i { display: block; width: 100%; height: 100%; background: var(--el-color-primary); transform-origin: left center; transition: transform 60ms linear; }
     }
 
     .timeIndicator {
-      font-size: 12px;
+      font-size: var(--fs-caption);
       font-variant-numeric: tabular-nums;
     }
 

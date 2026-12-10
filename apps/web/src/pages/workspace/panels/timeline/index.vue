@@ -29,18 +29,12 @@
     </section>
     <templateDialog v-if="marketTemplate" v-model="marketTemplateVisible" :directory="directory" :assets="assets" :busy="busy"
       :initialTemplate="marketTemplate" :initialTheme="marketTheme" :importFiles="timeline.importFiles" :saveVideo="timeline.appendCanvasVideo" @closed="marketTemplate = undefined" />
-    <lyricSceneDialog v-if="originalScene" :scene="originalScene.scene" :filmScene="originalScene.filmScene"
-      :readOnly="originalScene.expected.workflow === 'filmWorkflow'" :phase="originalScene.phase" :error="originalScene.error"
-      :busy="busy" :canReferFilmScene="!!explainShotDraft" @close="closeOriginalScene" @save="saveLyricScene"
-      @referFilmScene="referFilmScene" @applyFilmScene="applyFilmScene" />
     <exportDialog v-model="exportVisible" :directory="directory" :project="project" :duration="duration" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, inject, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
-import type { VideoCodingPlan } from "./videoCodingImport";
-import lyricSceneDialog, { type FilmScene, type LyricScene, type LyricScenePhase } from "./components/lyricSceneDialog.vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import http from "@/lib/http";
@@ -115,7 +109,6 @@ const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canv
 const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
 
 const workspaceStore = useWorkspaceStore();
-const explainShotDraft = inject<(text: string) => void>("explainShotDraft");
 const router = useRouter();
 const openFilmAvailable = computed(() => props.openFilmAvailable === true && studioBridgeAvailable());
 const openFilmLoading = ref(false);
@@ -555,169 +548,6 @@ const {
   canUndo,
   canRedo,
 } = timeline;
-
-type LyricVersion = { versionId: string; parentVersionId?: string; scenes: LyricScene[]; renderPlan?: VideoCodingPlan };
-type FilmVersion = {
-  versionId: string;
-  renderPlan: VideoCodingPlan;
-  shots: (Omit<FilmScene, "script"> & { lineIds: string[] })[];
-  script: FilmScene["script"];
-};
-type OriginalScene = {
-  directory: string;
-  clipId: string;
-  assetPath: string;
-  expected: NonNullable<TimelineClip["videoCodingSource"]>;
-  controller: AbortController;
-  phase: LyricScenePhase;
-  scene?: LyricScene;
-  filmScene?: FilmScene;
-  error: string;
-};
-const originalScene = shallowRef<OriginalScene>();
-
-function closeOriginalScene() {
-  originalScene.value?.controller.abort();
-  originalScene.value = undefined;
-}
-
-function isCurrentOriginalScene(edit: OriginalScene) {
-  const clip = selectedClip.value;
-  const source = clip?.videoCodingSource;
-  const { expected, directory } = edit;
-  return originalScene.value === edit && !edit.controller.signal.aborted && !openFilmUrl.value
-    && props.directory === directory && workspaceStore.project?.directory === directory
-    && clip?.id === edit.clipId && clip.kind === "video" && clip.source === edit.assetPath && source?.workflow === expected.workflow
-    && source.versionId === expected.versionId && source.sceneId === expected.sceneId && source.sceneRevision === expected.sceneRevision;
-}
-
-watch([() => props.directory, () => workspaceStore.project?.directory, openFilmUrl], closeOriginalScene, { flush: "sync" });
-watch(() => originalScene.value && isCurrentOriginalScene(originalScene.value), current => {
-  if (!current && originalScene.value?.phase !== "applying") closeOriginalScene();
-}, { flush: "sync" });
-onDeactivated(closeOriginalScene);
-onScopeDispose(closeOriginalScene);
-
-async function openOriginalScene() {
-  const clip = selectedClip.value;
-  const directory = props.directory;
-  const source = clip?.videoCodingSource;
-  if (originalScene.value || busy.value || !timeline.ready.value || openFilmUrl.value
-    || !directory || workspaceStore.project?.directory !== directory || clip?.kind !== "video" || !source) return;
-  const edit = reactive<OriginalScene>({
-    directory, clipId: clip.id, assetPath: clip.source, expected: { ...source },
-    controller: new AbortController(), phase: "loading", error: "",
-  });
-  originalScene.value = edit;
-  const { workflow, versionId, sceneId, sceneRevision } = edit.expected;
-  const url = workflow === "lyricMv" ? "/api/lyricMv/getVersion" : "/api/filmWorkflow/getVersion";
-  try {
-    const version = await http<LyricVersion | FilmVersion>({
-      method: "POST", url, data: { directory, versionId }, signal: edit.controller.signal,
-    });
-    if (!isCurrentOriginalScene(edit)) return;
-    const plan = version.renderPlan;
-    const rendered = plan?.video.find(item => item.sceneId === sceneId && item.sceneRevision === sceneRevision);
-    if (!plan || version.versionId !== versionId || plan.versionId !== versionId || plan.source !== workflow || rendered?.asset?.path !== edit.assetPath) {
-      throw new Error(translate("无法匹配原场景"));
-    }
-    if (workflow === "lyricMv" && "scenes" in version) {
-      edit.scene = version.scenes.find(item => item.id === sceneId);
-      if (edit.scene) return;
-    }
-    if (workflow === "filmWorkflow" && "shots" in version) {
-      const shot = version.shots.find(item => item.id === sceneId);
-      if (shot) {
-        edit.filmScene = { ...shot, script: version.script.filter(line => shot.lineIds.includes(line.id)) };
-        return;
-      }
-    }
-    throw new Error(translate("无法匹配原场景"));
-  } catch (error) {
-    if (isCurrentOriginalScene(edit)) edit.error = error instanceof Error ? error.message : translate("读取原场景失败");
-  } finally {
-    if (isCurrentOriginalScene(edit)) edit.phase = "editing";
-  }
-}
-
-function referFilmScene() {
-  const scene = originalScene.value;
-  if (!explainShotDraft || !timelineActive.value || !scene?.filmScene || scene.phase !== "editing"
-    || scene.expected.workflow !== "filmWorkflow" || !isCurrentOriginalScene(scene)) return;
-  const { versionId, sceneId, sceneRevision } = scene.expected;
-  explainShotDraft(`${translate("请帮我细改以下科普镜头")}\n${JSON.stringify({ versionId, sceneId, sceneRevision })}`);
-  closeOriginalScene();
-}
-
-async function applyFilmScene() {
-  const edit = originalScene.value;
-  if (edit?.expected.workflow !== "filmWorkflow" || !edit.filmScene || edit.phase !== "editing" || busy.value || !isCurrentOriginalScene(edit)) return;
-  const { directory, expected, clipId, controller } = edit;
-  edit.phase = "loading";
-  edit.error = "";
-  try {
-    const current = await http<{ export?: { renderPlan?: VideoCodingPlan } }>({
-      method: "POST", url: "/api/filmWorkflow/get", data: { directory }, signal: controller.signal,
-    });
-    if (!isCurrentOriginalScene(edit)) return;
-    const versionId = current.export?.renderPlan?.versionId;
-    if (!versionId) throw new Error(translate("请先导出包含该镜头的新版科普成片"));
-    const version = await http<FilmVersion>({
-      method: "POST", url: "/api/filmWorkflow/getVersion", data: { directory, versionId }, signal: controller.signal,
-    });
-    if (!isCurrentOriginalScene(edit)) return;
-    const plan = version.renderPlan;
-    const replacement = plan?.video.find(item => item.sceneId === expected.sceneId);
-    if (!plan || plan.versionId !== versionId || version.versionId !== versionId || replacement?.status !== "ready" || !replacement.asset) {
-      throw new Error(translate("当前成片没有此镜头的可用版本"));
-    }
-    if (replacement.sceneRevision === expected.sceneRevision && replacement.asset.path === edit.assetPath) {
-      throw new Error(translate("当前成片中的镜头没有变化"));
-    }
-    edit.phase = "applying";
-    await timeline.replaceVideoCodingScene(clipId, expected, plan);
-    if (originalScene.value === edit) {
-      closeOriginalScene();
-      ElMessage.success(translate("已应用新版科普镜头"));
-    }
-  } catch (error) {
-    if (originalScene.value !== edit) return;
-    if (!isCurrentOriginalScene(edit)) { closeOriginalScene(); return; }
-    edit.error = error instanceof Error ? error.message : translate("更新科普场景失败");
-    edit.phase = "editing";
-  }
-}
-
-async function saveLyricScene(text: string) {
-  const edit = originalScene.value;
-  if (edit?.expected.workflow !== "lyricMv" || !edit.scene || edit.phase !== "editing"
-    || text === edit.scene.text || text.length > 2000 || busy.value || !isCurrentOriginalScene(edit)) return;
-  const { clipId, directory, expected, controller } = edit;
-  const { versionId, sceneId } = expected;
-  edit.phase = "rendering";
-  edit.error = "";
-  try {
-    const version = await http<LyricVersion>({
-      method: "POST", url: "/api/lyricMv/editScene", data: { directory, versionId, sceneId, text }, signal: controller.signal, timeout: 610_000,
-    });
-    if (!isCurrentOriginalScene(edit)) return;
-    const plan = version.renderPlan;
-    if (!plan || version.parentVersionId !== versionId || version.versionId === versionId || plan.versionId !== version.versionId) {
-      throw new Error(translate("新版歌词场景的渲染计划无效"));
-    }
-    edit.phase = "applying";
-    await timeline.replaceVideoCodingScene(clipId, expected, plan);
-    if (originalScene.value === edit) {
-      closeOriginalScene();
-      ElMessage.success(translate("已应用新版歌词场景"));
-    }
-  } catch (error) {
-    if (originalScene.value !== edit) return;
-    if (!isCurrentOriginalScene(edit)) { closeOriginalScene(); return; }
-    edit.error = error instanceof Error ? error.message : translate("更新歌词场景失败");
-    edit.phase = "editing";
-  }
-}
 
 const studioSilenceOutput = computed(() => {
   const clip = selectedClip.value;
@@ -1498,7 +1328,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
 
 <style scoped lang="scss">
 .effectForm { display: grid; align-content: start; gap: 8px; padding: 10px; }
-.effectSummary { margin: 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+.effectSummary { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
 .timelinePanel {
   position: relative;
   display: flex;
@@ -1571,7 +1401,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
 
       .nameInput :deep(.el-input__inner) {
         height: 26px;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         font-weight: 600;
       }
 
@@ -1644,7 +1474,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         overflow: hidden;
         color: var(--el-text-color-secondary);
         font: inherit;
-        font-size: 12px;
+        font-size: var(--fs-caption);
         white-space: nowrap;
         text-overflow: ellipsis;
         background: transparent;
@@ -1656,11 +1486,11 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
         &.active { color: var(--el-text-color-primary); font-weight: 600; background: var(--el-fill-color); }
         &:disabled { cursor: not-allowed; opacity: .45; }
-        em { margin-left: 4px; padding: 0 4px; color: var(--el-text-color-placeholder); font-size: 10px; font-style: normal; background: var(--el-fill-color-dark); border-radius: var(--ui-radius-small); }
+        em { margin-left: 4px; padding: 0 4px; color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); font-style: normal; background: var(--el-fill-color-dark); border-radius: var(--ui-radius-small); }
       }
 
-      .paneTitle { padding: 0 4px 0 8px; color: var(--el-text-color-secondary); font-size: 12px; }
-      .paneSource { flex: 1; min-width: 0; padding-right: 8px; overflow: hidden; color: var(--el-text-color-placeholder); font-size: 11.5px; font-style: normal; text-align: end; white-space: nowrap; text-overflow: ellipsis; }
+      .paneTitle { padding: 0 4px 0 8px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
+      .paneSource { flex: 1; min-width: 0; padding-right: 8px; overflow: hidden; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); font-style: normal; text-align: end; white-space: nowrap; text-overflow: ellipsis; }
     }
 
     .leftPane, .rightPane {
@@ -1685,7 +1515,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       overflow: auto;
     }
 
-    .paneEmpty { margin: 0; padding: 14px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+    .paneEmpty { margin: 0; padding: 14px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
 
     .paneSplitter {
       position: relative;
@@ -1701,7 +1531,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         inset-block: 0;
         inset-inline-start: -2px;
         width: 4px;
-        border-radius: 2px;
+        border-radius: var(--radius-xs);
         transition: background-color .15s ease;
       }
 
@@ -1722,9 +1552,9 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       padding: 24px;
       background: linear-gradient(160deg, var(--el-fill-color-light), var(--el-bg-color));
 
-      .libraryPreviewName { margin: 0; color: var(--el-text-color-primary); font-size: 17px; font-weight: 700; }
-      .libraryPreviewSummary { margin: 0; color: var(--el-text-color-regular); font-size: 12.5px; line-height: 1.65; }
-      .libraryPreviewHint { margin: 0; color: var(--el-text-color-placeholder); font-size: 11.5px; line-height: 1.6; }
+      .libraryPreviewName { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 700; }
+      .libraryPreviewSummary { margin: 0; color: var(--el-text-color-regular); font-size: var(--fs-label); line-height: 1.65; }
+      .libraryPreviewHint { margin: 0; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); line-height: 1.6; }
     }
 
     .previewColumn {
@@ -1788,7 +1618,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
         .ccButton {
           width: auto;
           padding: 0 5px;
-          font-size: 11px;
+          font-size: var(--fs-caption-2);
           font-weight: 700;
           letter-spacing: .02em;
 
@@ -1801,12 +1631,12 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
           width: auto;
           min-width: 26px;
           padding: 0 6px;
-          font-size: 12px;
+          font-size: var(--fs-caption);
           font-variant-numeric: tabular-nums;
         }
 
         .toolbarDivider { flex: 0 0 1px; height: 16px; margin: 0 6px; background: var(--el-border-color-lighter); }
-        .toolbarTime { flex: 0 0 auto; color: var(--el-text-color-regular); font-size: 12px; font-variant-numeric: tabular-nums; }
+        .toolbarTime { flex: 0 0 auto; color: var(--el-text-color-regular); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
         .toolbarSpacer { flex: 1; }
       }
 
@@ -1876,7 +1706,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   padding: 8px !important;
   border-radius: var(--ui-radius-large) !important;
 
-  .menuTitle { margin: 2px 4px 6px; color: var(--el-text-color-secondary); font-size: 12px; }
+  .menuTitle { margin: 2px 4px 6px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
   .menuDivider { margin: 8px 0; border-top: 1px solid var(--el-border-color-lighter); }
 
   .panelList { display: flex; flex-direction: column; }
@@ -1889,7 +1719,7 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     padding: 7px 8px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     text-align: start;
     background: transparent;
     border: 0;
@@ -1901,14 +1731,14 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     span { flex: 1; min-width: 0; }
   }
 
-  .panelDot { flex: 0 0 auto; width: 6px; height: 6px; background: var(--el-color-primary); border-radius: 50%; }
+  .panelDot { flex: 0 0 auto; width: 6px; height: 6px; background: var(--color-icon); border-radius: 50%; }
 
   .presetChips { display: flex; flex-wrap: wrap; gap: 6px; }
   .presetChip {
     padding: 5px 10px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     background: var(--el-fill-color-lighter);
     border: 1px solid var(--el-border-color-lighter);
     border-radius: var(--ui-radius-small);

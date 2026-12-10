@@ -390,14 +390,14 @@ onBeforeUnmount(() => {
     gap: 12px;
     flex-wrap: wrap;
 
-    h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
+    h3 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; color: var(--el-text-color-primary); }
     .menuActions {
       display: flex;
       gap: 4px;
       .el-button { margin-left: 0; }
     }
   }
-  .description { margin: 8px 0 12px; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
+  .description { margin: 8px 0 12px; font-size: var(--fs-caption); line-height: 1.6; color: var(--el-text-color-secondary); }
   .loadError {
     display: flex;
     align-items: center;
@@ -407,7 +407,7 @@ onBeforeUnmount(() => {
     border-radius: var(--el-border-radius-base);
     background: var(--el-color-danger-light-9);
     color: var(--el-color-danger);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
   .menuBoard {
     display: flex;
@@ -415,7 +415,7 @@ onBeforeUnmount(() => {
     gap: 12px;
     overflow-x: auto;
     padding: 16px;
-    border-radius: 12px;
+    border-radius: var(--radius-xl);
     background-color: var(--el-fill-color-lighter);
     background-image: radial-gradient(var(--el-border-color) 0.7px, transparent 0.7px);
     background-size: 12px 12px;
@@ -425,7 +425,7 @@ onBeforeUnmount(() => {
       min-width: 0;
       padding: 6px;
       border: 1px solid var(--el-border-color-light);
-      border-radius: 12px;
+      border-radius: var(--radius-xl);
       background: var(--el-bg-color-overlay);
       box-shadow: 0 4px 16px rgb(0 0 0 / 6%);
       transition: border-color 0.15s, box-shadow 0.15s;
@@ -438,8 +438,8 @@ onBeforeUnmount(() => {
       .cardHeader {
         padding: 7px 9px 9px;
 
-        .cardLevel { font-size: 10px; color: var(--el-text-color-placeholder); }
-        h4 { margin: 3px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--el-text-color-secondary); }
+        .cardLevel { font-size: var(--fs-caption-2); color: var(--el-text-color-placeholder); }
+        h4 { margin: 3px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); font-weight: 500; color: var(--el-text-color-secondary); }
       }
       .menuList {
         min-height: 42px;
@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
           gap: 7px;
           min-height: 35px;
           padding: 0 8px;
-          border-radius: 7px;
+          border-radius: var(--radius-md);
           color: var(--el-text-color-primary);
           cursor: grab;
           user-select: none;
@@ -477,7 +477,7 @@ onBeforeUnmount(() => {
             left: 4px;
             z-index: 1;
             height: 2px;
-            border-radius: 2px;
+            border-radius: var(--radius-xs);
             background: var(--el-color-primary);
             content: "";
           }
@@ -500,8 +500,8 @@ onBeforeUnmount(() => {
             cursor: inherit;
 
             .itemIcon { flex-shrink: 0; }
-            .itemLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-            .itemStatus { flex-shrink: 0; color: var(--el-text-color-placeholder); font-size: 10px; }
+            .itemLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); }
+            .itemStatus { flex-shrink: 0; color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); }
           }
           .rowActions {
             position: absolute;
@@ -509,7 +509,7 @@ onBeforeUnmount(() => {
             right: 4px;
             display: flex;
             gap: 1px;
-            border-radius: 5px;
+            border-radius: var(--radius-sm);
             pointer-events: none;
 
             .rowAction {
@@ -520,7 +520,7 @@ onBeforeUnmount(() => {
               height: 27px;
               padding: 0;
               border: 0;
-              border-radius: 5px;
+              border-radius: var(--radius-sm);
               outline: none;
               background: transparent;
               color: var(--el-text-color-secondary);
@@ -544,9 +544,9 @@ onBeforeUnmount(() => {
           min-height: 112px;
           margin: 3px;
           border: 1px dashed var(--el-border-color);
-          border-radius: 7px;
+          border-radius: var(--radius-md);
           color: var(--el-text-color-placeholder);
-          font-size: 11px;
+          font-size: var(--fs-caption-2);
         }
       }
       .newGroupButton {
@@ -562,24 +562,24 @@ onBeforeUnmount(() => {
         background: transparent;
         color: var(--el-color-primary);
         font: inherit;
-        font-size: 11px;
+        font-size: var(--fs-caption-2);
         cursor: pointer;
 
         &:hover { color: var(--el-color-primary-light-3); }
-        &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; border-radius: 4px; }
+        &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; border-radius: var(--radius-sm); }
       }
     }
   }
 }
 .menuItemEditor {
-  .editorHeader { margin-bottom: 12px; color: var(--el-text-color-primary); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+  .editorHeader { margin-bottom: 12px; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; overflow-wrap: anywhere; }
   .editorField {
     display: flex;
     flex-direction: column;
     gap: 6px;
     margin-top: 10px;
 
-    > span { color: var(--el-text-color-secondary); font-size: 11px; }
+    > span { color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); }
     .el-input { width: 100%; }
   }
 }

@@ -1527,7 +1527,7 @@ const defaultEdgeOptions = markRaw({
     padding: 24px;
     background: var(--el-bg-color);
     color: var(--el-text-color-secondary);
-    font-size: 14px;
+    font-size: var(--fs-body);
     line-height: 1.6;
     text-align: center;
     cursor: default;
@@ -1566,7 +1566,7 @@ const defaultEdgeOptions = markRaw({
     box-sizing: content-box;
     padding: 8px;
     margin: -8px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
   }
 
   &.multiSelectionMode :deep(.vue-flow__nodesselection-rect) {

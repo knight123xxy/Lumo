@@ -129,7 +129,7 @@ watch([textPreviewVisible, () => props.attachment, () => props.directory], async
     padding: 6px 8px;
     box-sizing: border-box;
     border: 1px solid var(--el-border-color);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: var(--el-fill-color-extra-light);
 
     .textAttachmentButton,
@@ -143,14 +143,14 @@ watch([textPreviewVisible, () => props.attachment, () => props.directory], async
       background: transparent;
       color: var(--el-text-color-primary);
       font: inherit;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       &.textAttachmentButton { cursor: pointer; }
 
       svg { flex-shrink: 0; color: var(--el-color-primary); }
       span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     }
 
-    .restoreAttachment { height: 20px; margin: 2px 0 0 24px; padding: 0; font-size: 11px; }
+    .restoreAttachment { height: 20px; margin: 2px 0 0 24px; padding: 0; font-size: var(--fs-caption-2); }
   }
 
   .thumbnailButton,
@@ -163,7 +163,7 @@ watch([textPreviewVisible, () => props.attachment, () => props.directory], async
     padding: 0;
     overflow: hidden;
     border: 1px solid var(--el-border-color);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     background: transparent;
     color: var(--el-text-color-secondary);
     cursor: pointer;

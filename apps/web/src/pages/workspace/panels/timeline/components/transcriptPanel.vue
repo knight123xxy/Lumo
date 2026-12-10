@@ -148,7 +148,7 @@ function applyPause() {
       padding: 0 8px;
       color: var(--el-text-color-regular);
       font: inherit;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       white-space: nowrap;
       background: transparent;
       border: 0;
@@ -163,11 +163,11 @@ function applyPause() {
   .transcriptEmpty {
     padding: 20px 14px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.7;
 
     p { margin: 0; }
-    .transcriptHint { margin-top: 6px; color: var(--el-text-color-placeholder); font-size: 11.5px; }
+    .transcriptHint { margin-top: 6px; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); }
   }
 
   // 段落视图：连续成段，句子可点，当前句高亮。
@@ -177,7 +177,7 @@ function applyPause() {
     padding: 16px 14px;
     overflow-y: auto;
 
-    .paragraphText { margin: 0; color: var(--el-text-color-primary); font-size: 13.5px; line-height: 2; }
+    .paragraphText { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-label); line-height: 2; }
 
     .paragraphSentence {
       border-radius: var(--ui-radius-small);
@@ -188,7 +188,7 @@ function applyPause() {
       &.muted { color: var(--el-text-color-placeholder); }
     }
 
-    .paragraphHint { margin: 16px 0 0; color: var(--el-text-color-placeholder); font-size: 11.5px; line-height: 1.6; }
+    .paragraphHint { margin: 16px 0 0; color: var(--el-text-color-placeholder); font-size: var(--fs-caption); line-height: 1.6; }
   }
 
   // 片段视图：一句一行，左侧拖拽点阵。
@@ -229,7 +229,7 @@ function applyPause() {
       padding: 2px 4px;
       color: var(--el-text-color-primary);
       font: inherit;
-      font-size: 12.5px;
+      font-size: var(--fs-label);
       line-height: 1.6;
       background: transparent;
       box-shadow: none;
@@ -253,15 +253,15 @@ function applyPause() {
   border-radius: var(--ui-radius-large) !important;
 
   .pausePanel { display: flex; flex-direction: column; gap: 8px; }
-  .pauseTitle { color: var(--el-text-color-primary); font-size: 12.5px; font-weight: 600; }
+  .pauseTitle { color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; }
   .pauseValue {
     display: flex;
     gap: 10px;
     align-items: center;
 
-    em { color: var(--el-text-color-regular); font-size: 12px; font-style: normal; font-variant-numeric: tabular-nums; }
+    em { color: var(--el-text-color-regular); font-size: var(--fs-caption); font-style: normal; font-variant-numeric: tabular-nums; }
   }
-  .pauseHint { margin: 0; color: var(--el-text-color-secondary); font-size: 11.5px; line-height: 1.6; }
+  .pauseHint { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
   .pauseApply { width: 100%; }
 }
 </style>

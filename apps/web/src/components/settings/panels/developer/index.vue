@@ -418,8 +418,8 @@ async function openDevTools() {
     gap: 16px;
 
     .toolDescription {
-      h3 { margin: 0 0 8px; font-size: 14px; color: var(--el-text-color-primary); }
-      p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--el-text-color-secondary); }
+      h3 { margin: 0 0 8px; font-size: var(--fs-body); color: var(--el-text-color-primary); }
+      p { margin: 0; font-size: var(--fs-body-sm); line-height: 1.6; color: var(--el-text-color-secondary); }
     }
 
     .pluginInstaller {
@@ -437,7 +437,7 @@ async function openDevTools() {
         gap: 12px;
         width: 100%;
 
-        h3 { margin: 0; font-size: 14px; color: var(--el-text-color-primary); }
+        h3 { margin: 0; font-size: var(--fs-body); color: var(--el-text-color-primary); }
         .typeSelect { width: 160px; }
       }
 
@@ -502,11 +502,11 @@ async function openDevTools() {
           flex-wrap: wrap;
           gap: 8px;
 
-          .storageKey { overflow-wrap: anywhere; font-size: 13px; font-weight: 500; }
+          .storageKey { overflow-wrap: anywhere; font-size: var(--fs-body-sm); font-weight: 500; }
         }
 
         .storageActions { display: flex; justify-content: flex-end; flex-shrink: 0; }
-        .storageValue { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; font-size: 13px; color: var(--el-text-color-secondary); }
+        .storageValue { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; font-size: var(--fs-body-sm); color: var(--el-text-color-secondary); }
       }
     }
   }
@@ -524,7 +524,7 @@ async function openDevTools() {
     text-align: center;
     background: color-mix(in srgb, var(--el-bg-color) 75%, transparent);
 
-    h3 { margin: 0; font-size: 16px; }
+    h3 { margin: 0; font-size: var(--fs-title-sm); }
     p { margin: 0; max-width: 320px; line-height: 1.6; color: var(--el-text-color-secondary); }
   }
 }

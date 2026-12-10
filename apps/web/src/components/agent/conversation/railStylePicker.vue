@@ -133,7 +133,7 @@ watch(() => props.directory, () => {
   .stylePreview { display: flex; align-items: stretch; justify-content: center; flex: 0 0 38px; height: 26px; align-self: center; overflow: hidden; border-radius: var(--ui-radius-small); background: var(--el-fill-color-light); }
   .stylePreview i { flex: 1; }
   .stylePreview svg { align-self: center; }
-  .styleForm { display: grid; gap: 10px; padding: 8px; font-size: 12px; }
+  .styleForm { display: grid; gap: 10px; padding: 8px; font-size: var(--fs-caption); }
   .styleForm label { display: grid; gap: 4px; }
   .styleForm input, .styleForm textarea { font: inherit; color: inherit; background: var(--el-fill-color-blank); border: 1px solid var(--el-border-color); border-radius: var(--ui-radius-small); padding: 6px; }
   .styleForm div { text-align: end; }

@@ -93,12 +93,12 @@ const busy = ref(false);
 const colorMenuVisible = ref(false);
 const colors = [
   { label: "灰色", value: "#808080" },
-  { label: "红色", value: "#ef4444" },
+  { label: "红色", value: "var(--color-state-danger)" },
   { label: "橙色", value: "#f98b28" },
   { label: "黄色", value: "#f8bd3e" },
   { label: "绿色", value: "#2acb70" },
   { label: "青色", value: "#0db5d0" },
-  { label: "蓝色", value: "#3b82f6" },
+  { label: "蓝色", value: "var(--color-state-info)" },
   { label: "紫色", value: "#8b5cf6" },
   { label: "粉色", value: "#ec399d" },
   { label: "棕色", value: "#b7794e" },
@@ -441,7 +441,7 @@ defineExpose({ operate, startDragCopy, busy });
       border: 1px solid rgb(255 255 255 / 20%);
       border-radius: 50%;
       background: radial-gradient(circle at 30% 25%, rgb(255 255 255 / 70%), transparent 60%),
-        conic-gradient(#ef4444, #f8bd3e, #2acb70, #0db5d0, #3b82f6, #8b5cf6, #ec399d, #ef4444);
+        conic-gradient(var(--color-state-danger), #f8bd3e, #2acb70, #0db5d0, var(--color-state-info), #8b5cf6, #ec399d, var(--color-state-danger));
     }
 
     .el-color-picker__color {

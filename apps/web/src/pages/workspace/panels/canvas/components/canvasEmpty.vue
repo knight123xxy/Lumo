@@ -53,7 +53,7 @@ const actions = [
     align-items: center;
     gap: 12px;
     color: var(--el-text-color-secondary);
-    font-size: 14px;
+    font-size: var(--fs-body);
     font-weight: 500;
   }
 
@@ -77,7 +77,7 @@ const actions = [
       background: var(--el-fill-color-light);
       color: var(--el-text-color-primary);
       font: inherit;
-      font-size: 14px;
+      font-size: var(--fs-body);
       font-weight: 600;
       text-align: left;
       cursor: pointer;
@@ -105,7 +105,7 @@ const actions = [
         justify-content: center;
         flex: 0 0 40px;
         height: 40px;
-        border-radius: 12px;
+        border-radius: var(--radius-xl);
         background: var(--el-fill-color-darker);
       }
     }

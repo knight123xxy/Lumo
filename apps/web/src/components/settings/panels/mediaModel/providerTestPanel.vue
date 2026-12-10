@@ -433,7 +433,7 @@ defineExpose({ run, stop, reset });
       overflow: auto;
       padding-right: 8px;
       overscroll-behavior: contain;
-      h3 { margin: 0 0 16px; font-size: 14px; color: var(--el-text-color-primary); overflow-wrap: anywhere; }
+      h3 { margin: 0 0 16px; font-size: var(--fs-body); color: var(--el-text-color-primary); overflow-wrap: anywhere; }
       .parameterGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
       .el-select, .el-input-number { width: 100%; }
 
@@ -467,7 +467,7 @@ defineExpose({ run, stop, reset });
         :deep(.el-tabs__header) { flex-shrink: 0; }
         :deep(.el-tabs__content) { overflow-y: auto; overscroll-behavior: contain; }
       }
-      pre { margin: 0; font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+      pre { margin: 0; font-size: var(--fs-caption); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
       .mediaPreview {
         display: flex;
         flex-direction: column;

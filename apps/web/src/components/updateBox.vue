@@ -64,11 +64,12 @@ const buildTiles = computed(() => {
   // ACT: 构建码仅用于生成稳定的装饰图案，不作为完整性校验。
   let seed = 2166136261;
   for (const character of buildCode) seed = Math.imul(seed ^ character.codePointAt(0)!, 16777619) >>> 0;
+  // 品牌橙系四组，由浅到深：浅色作底、深色作形，深色主题下同样有对比。
   const palettes = [
-    ["#f1eadb", "#d1d8bc", "#7d9486", "#c77e69", "#e1b97a", "#475957"],
-    ["#ece9e1", "#b9cddd", "#698798", "#d7977a", "#dbc5a1", "#43566e"],
-    ["#eee7df", "#cfbfce", "#9a869f", "#c98478", "#d7b579", "#5e6472"],
-    ["#eeeade", "#c7d3b6", "#8fa58e", "#dcad73", "#b87f62", "#536b68"],
+    ["#fff4e5", "#ffe3bf", "#ffa630", "#e88a0d", "#c46f00", "#231303"],
+    ["#faf9f7", "#ffd8a8", "#ffa630", "#e8941f", "#8a4e00", "#1c1917"],
+    ["#fff0dc", "#f7c276", "#ffa630", "#d97706", "#92400e", "#2b0f05"],
+    ["#faf6f0", "#f3d8b0", "#efa94a", "#c77e3a", "#7a4a1e", "#241a12"],
   ];
   const palette = palettes[seed % palettes.length]!;
   return Array.from({ length: 12 }, () => {
@@ -114,7 +115,7 @@ const buildTiles = computed(() => {
           gap: 10px;
           margin: 0;
           color: var(--el-text-color-primary);
-          font-size: 20px;
+          font-size: var(--fs-title);
           line-height: 1.4;
           font-weight: 600;
           letter-spacing: -0.4px;
@@ -128,7 +129,7 @@ const buildTiles = computed(() => {
           flex-wrap: wrap;
           gap: 6px 10px;
           margin-top: 7px;
-          font-size: 11px;
+          font-size: var(--fs-caption-2);
           line-height: 1.6;
 
           .buildLabel { color: var(--el-text-color-secondary); }
@@ -180,7 +181,7 @@ const buildTiles = computed(() => {
           margin: 0;
           padding: 26px 26px 12px;
           color: var(--el-text-color-primary);
-          font-size: 14px;
+          font-size: var(--fs-body);
           font-weight: 600;
         }
 
@@ -188,13 +189,13 @@ const buildTiles = computed(() => {
           min-height: 130px;
           padding: 0 26px 16px;
           color: var(--el-text-color-regular);
-          font-size: 13px;
+          font-size: var(--fs-body-sm);
           line-height: 1.8;
 
           &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 
           .messageMarkdown {
-            h1, h2, h3, h4 { font-size: 14px; line-height: 1.7; }
+            h1, h2, h3, h4 { font-size: var(--fs-body); line-height: 1.7; }
             p, ul, ol { margin-top: 8px; margin-bottom: 8px; }
             ul, ol {
               li {

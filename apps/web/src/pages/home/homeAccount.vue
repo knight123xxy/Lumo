@@ -173,7 +173,7 @@ onBeforeUnmount(() => {
     background: transparent;
     color: var(--el-text-color-primary);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     text-align: start;
     cursor: pointer;
 
@@ -188,9 +188,9 @@ onBeforeUnmount(() => {
 
       .accountName, .accountBalance { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .accountName { min-width: 0; font-weight: 500; }
-      .accountBalance { flex-shrink: 0; max-width: 55%; color: var(--el-text-color-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+      .accountBalance { flex-shrink: 0; max-width: 55%; color: var(--el-text-color-secondary); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
     }
-    .moreLabel { color: var(--el-text-color-regular); font-size: 14px; }
+    .moreLabel { color: var(--el-text-color-regular); font-size: var(--fs-body); }
     &:hover { background: var(--el-fill-color-light); }
     &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
   }
@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
     border-bottom: 1px solid var(--el-border-color-lighter);
     overflow-wrap: anywhere;
     .summaryName { font-weight: 600; color: var(--el-text-color-primary); }
-    .summaryBalance, .summaryDevice { margin-top: 4px; font-size: 12px; color: var(--el-text-color-secondary); }
+    .summaryBalance, .summaryDevice { margin-top: 4px; font-size: var(--fs-caption); color: var(--el-text-color-secondary); }
   }
 
   .el-dropdown-menu { padding: 6px; }
@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
     min-height: 42px;
     padding: 8px 12px;
     border-radius: var(--ui-radius);
-    font-size: 14px;
+    font-size: var(--fs-body);
 
     > .el-icon { margin-right: 0; }
   }

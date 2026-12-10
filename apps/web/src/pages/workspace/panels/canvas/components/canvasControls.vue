@@ -233,7 +233,7 @@ async function undoArrange() {
     flex-shrink: 0;
     margin-left: 0;
     padding: 0;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     font-variant-numeric: tabular-nums;
   }
 }

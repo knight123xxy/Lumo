@@ -94,7 +94,7 @@ defineExpose({ choose });
         overflow-wrap: anywhere;
 
         .optionName { font-weight: 500; }
-        .optionDetails { color: var(--el-text-color-secondary); font-size: 12px; }
+        .optionDetails { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
       }
     }
   }

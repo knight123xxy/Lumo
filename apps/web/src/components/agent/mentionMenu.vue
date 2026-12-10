@@ -383,7 +383,7 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
 .mentionMenu {
   flex-shrink: 0;
 
-  &.mentionOverlay { position: fixed; z-index: 3001; font-size: 13px; }
+  &.mentionOverlay { position: fixed; z-index: 3001; font-size: var(--fs-body-sm); }
 
   .mentionButton { width: 24px; height: 24px; padding: 0; }
 
@@ -394,7 +394,7 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
     overscroll-behavior: contain;
     color: var(--el-text-color-primary);
 
-    .mentionHeader { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px 0; font-size: 13px; }
+    .mentionHeader { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px 0; font-size: var(--fs-body-sm); }
     .mentionScopes {
       display: flex;
       gap: 3px;
@@ -405,11 +405,11 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
         min-width: 0;
         padding: 6px 2px;
         border: 0;
-        border-radius: 5px;
+        border-radius: var(--radius-sm);
         background: transparent;
         color: var(--el-text-color-secondary);
         font: inherit;
-        font-size: 12px;
+        font-size: var(--fs-caption);
         white-space: nowrap;
         cursor: pointer;
 
@@ -422,7 +422,7 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
       align-items: center;
       gap: 3px;
       padding: 0 8px 4px;
-      font-size: 12px;
+      font-size: var(--fs-caption);
 
       span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     }
@@ -430,7 +430,7 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
     .mentionList {
       padding: 0 5px 5px;
 
-      .mentionStatus { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; padding: 22px 10px; color: var(--el-text-color-secondary); font-size: 12px; overflow-wrap: anywhere; }
+      .mentionStatus { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; padding: 22px 10px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); overflow-wrap: anywhere; }
       .mentionRows {
         position: relative;
 
@@ -446,7 +446,7 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
           box-sizing: border-box;
           padding: 8px 7px;
           border: 0;
-          border-radius: 5px;
+          border-radius: var(--radius-sm);
           background: transparent;
           color: var(--el-text-color-primary);
           text-align: left;
@@ -464,10 +464,10 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
             min-width: 0;
 
             .mentionName, .mentionDescription { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .mentionName { font-size: 13px; }
-            .mentionDescription { color: var(--el-text-color-secondary); font-size: 11px; }
+            .mentionName { font-size: var(--fs-body-sm); }
+            .mentionDescription { color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); }
           }
-          .mentionState { flex-shrink: 0; font-size: 11px; color: var(--el-text-color-secondary); }
+          .mentionState { flex-shrink: 0; font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); }
           .mentionArrow { flex-shrink: 0; color: var(--el-text-color-secondary); }
           .mentionCheck {
             display: flex;
@@ -477,16 +477,16 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
             width: 14px;
             height: 14px;
             border: 1px solid var(--el-border-color);
-            border-radius: 3px;
+            border-radius: var(--radius-xs);
 
-            &.selected { background: var(--el-color-primary); border-color: var(--el-color-primary); color: white; }
+            &.selected { background: var(--el-color-primary); border-color: var(--el-color-primary); color: var(--color-brand-ink); }
           }
         }
       }
-      .mentionMore { width: 100%; font-size: 12px; }
+      .mentionMore { width: 100%; font-size: var(--fs-caption); }
     }
-    .mentionFooter { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 34px; padding: 5px 10px; border-top: 1px solid var(--el-border-color-lighter); color: var(--el-text-color-secondary); font-size: 11px; }
-    .mentionError { padding: 0 10px 8px; color: var(--el-color-danger); font-size: 12px; overflow-wrap: anywhere; }
+    .mentionFooter { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 34px; padding: 5px 10px; border-top: 1px solid var(--el-border-color-lighter); color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); }
+    .mentionError { padding: 0 10px 8px; color: var(--el-color-danger); font-size: var(--fs-caption); overflow-wrap: anywhere; }
   }
 }
 </style>

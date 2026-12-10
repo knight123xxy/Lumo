@@ -354,16 +354,16 @@ defineExpose({ refresh });
           gap: 2px;
           min-width: 0;
 
-          strong { color: var(--el-text-color-primary); font-size: 13px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
-          .keyName { color: var(--el-text-color-secondary); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+          strong { color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+          .keyName { color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); line-height: 1.5; overflow-wrap: anywhere; }
         }
       }
-      .taskId { color: var(--el-text-color-secondary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+      .taskId { color: var(--el-text-color-secondary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--fs-caption-2); line-height: 1.5; overflow-wrap: anywhere; }
     }
     .recordMetrics, .recordTimes {
       display: grid;
       gap: 4px;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       font-variant-numeric: tabular-nums;
 
       .duration, .completedTime { color: var(--el-text-color-secondary); }
@@ -393,7 +393,7 @@ defineExpose({ refresh });
       border-radius: var(--ui-radius);
       background: var(--el-fill-color-extra-light);
     }
-    h3 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--el-text-color-primary); font-size: 15px; line-height: 1.5; }
+    h3 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--el-text-color-primary); font-size: var(--fs-body); line-height: 1.5; }
     .el-tag { flex-shrink: 0; }
   }
   .detailFields {
@@ -407,7 +407,7 @@ defineExpose({ refresh });
       align-content: start;
       gap: 6px;
 
-      dt { color: var(--el-text-color-secondary); font-size: 12px; }
+      dt { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
       dd { margin: 0; color: var(--el-text-color-regular); white-space: pre-wrap; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
       &.fullWidth { grid-column: 1 / -1; }
       &.failureReason dd { color: var(--el-color-danger); }
@@ -417,8 +417,8 @@ defineExpose({ refresh });
   .resultData {
     min-width: 0;
 
-    h4 { margin: 0 0 10px; color: var(--el-text-color-primary); font-size: 13px; }
-    pre { max-height: 320px; margin: 0; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--ui-radius); background: var(--el-fill-color-light); font-size: 12px; line-height: 1.6; }
+    h4 { margin: 0 0 10px; color: var(--el-text-color-primary); font-size: var(--fs-body-sm); }
+    pre { max-height: 320px; margin: 0; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--ui-radius); background: var(--el-fill-color-light); font-size: var(--fs-caption); line-height: 1.6; }
   }
 }
 
@@ -439,8 +439,8 @@ defineExpose({ refresh });
     display: grid;
     gap: 8px;
 
-    dt { color: var(--el-text-color-secondary); font-size: 12px; }
-    dd { margin: 0; color: var(--el-text-color-primary); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    dt { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
+    dd { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   }
 }
 </style>

@@ -92,11 +92,11 @@ async function saveCopy() {
     padding: 8px 12px;
     color: var(--el-color-danger);
     background: var(--el-color-danger-light-9);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     overflow-wrap: anywhere;
     .errorActions { display: flex; flex-shrink: 0; flex-wrap: wrap; }
   }
-  .extensionNotice { padding: 6px 12px; color: var(--el-color-warning); font-size: 12px; }
+  .extensionNotice { padding: 6px 12px; color: var(--el-color-warning); font-size: var(--fs-caption); }
   .extContent { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 }
 </style>

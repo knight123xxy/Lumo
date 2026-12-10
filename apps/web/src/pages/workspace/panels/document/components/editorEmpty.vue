@@ -24,7 +24,7 @@ import { IconFileText } from "@tabler/icons-vue";
   color: var(--el-text-color-secondary);
 
   .emptyIcon { color: var(--el-text-color-placeholder); }
-  .emptyTitle { margin: 18px 0 8px; font-size: 16px; font-weight: 500; color: var(--el-text-color-regular); }
-  .emptyDescription { margin: 0; font-size: 13px; line-height: 1.6; }
+  .emptyTitle { margin: 18px 0 8px; font-size: var(--fs-title-sm); font-weight: 500; color: var(--el-text-color-regular); }
+  .emptyDescription { margin: 0; font-size: var(--fs-body-sm); line-height: 1.6; }
 }
 </style>

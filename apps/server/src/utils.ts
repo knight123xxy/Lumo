@@ -41,8 +41,6 @@ import * as network from "@/utils/network";
 import * as channel from "@/utils/channel";
 import * as multiTenant from "@/utils/multiTenant";
 import * as pluginServer from "@/utils/pluginServer";
-import * as filmWorkflow from "@/utils/filmWorkflow";
-import * as lyricMv from "@/utils/lyricMv";
 import * as motion from "@/utils/motion";
 import * as productPromo from "@/utils/productPromo";
 import * as showcase from "@/utils/showcase";
@@ -95,7 +93,5 @@ export default {
   pluginServer,
   showcase,
   productPromo,
-  lyricMv,
   motion,
-  filmWorkflow,
 };

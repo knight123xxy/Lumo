@@ -711,9 +711,9 @@ defineExpose({ refresh });
       flex-basis: 100%;
       gap: 12px;
 
-      span { color: var(--el-text-color-secondary); font-size: 12px; }
+      span { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
     }
-    .balanceAmount { flex: 1; min-width: 0; color: var(--el-text-color-primary); font-size: 26px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .balanceAmount { flex: 1; min-width: 0; color: var(--el-text-color-primary); font-size: var(--fs-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .exchangeForm { display: flex; flex-wrap: wrap; gap: 8px; width: min(100%, 320px); .el-input { flex: 1; min-width: 130px; } .el-button { margin: 0; } }
     .exchangeError { flex-basis: 100%; }
   }
@@ -723,7 +723,7 @@ defineExpose({ refresh });
     gap: 14px;
     min-width: 0;
 
-    h3 { margin: 0; color: var(--el-text-color-primary); font-size: 14px; }
+    h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-body); }
 
     .plansGrid {
       display: grid;
@@ -744,9 +744,9 @@ defineExpose({ refresh });
         text-align: start;
         cursor: pointer;
 
-        strong { color: var(--el-text-color-primary); font-size: 20px; font-variant-numeric: tabular-nums; }
-        span { font-size: 12px; }
-        .planBonus { justify-self: start; padding: 3px 7px; border-radius: 4px; background: var(--el-color-primary-light-9); color: var(--el-text-color-primary); font-weight: 600; }
+        strong { color: var(--el-text-color-primary); font-size: var(--fs-title); font-variant-numeric: tabular-nums; }
+        span { font-size: var(--fs-caption); }
+        .planBonus { justify-self: start; padding: 3px 7px; border-radius: var(--radius-sm); background: var(--el-color-primary-light-9); color: var(--el-text-color-primary); font-weight: 600; }
         .planDescription { color: var(--el-text-color-secondary); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
         &.selected { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
         &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
@@ -763,7 +763,7 @@ defineExpose({ refresh });
       border: 1px solid var(--el-border-color-light);
       border-radius: var(--ui-radius);
       color: var(--el-text-color-regular);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       line-height: 1.6;
 
       .bonusRulesHeader {
@@ -774,7 +774,7 @@ defineExpose({ refresh });
         gap: 8px 16px;
         margin-bottom: 14px;
 
-        h4 { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--el-text-color-primary); font-size: 14px; svg { color: var(--el-color-primary); flex-shrink: 0; } }
+        h4 { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-body); svg { color: var(--el-color-primary); flex-shrink: 0; } }
         .bonusActivityName { color: var(--el-text-color-regular); overflow-wrap: anywhere; }
       }
       .bonusRuleFacts {
@@ -799,12 +799,12 @@ defineExpose({ refresh });
           text-align: start;
 
           th, td { padding: 9px 12px; border-bottom: 1px solid var(--el-border-color-lighter); text-align: start; }
-          th { position: sticky; top: 0; z-index: 1; background: var(--el-fill-color-light); color: var(--el-text-color-regular); font-size: 12px; font-weight: 500; }
+          th { position: sticky; top: 0; z-index: 1; background: var(--el-fill-color-light); color: var(--el-text-color-regular); font-size: var(--fs-caption); font-weight: 500; }
           th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3) { white-space: nowrap; }
           td:nth-child(3) { width: 64px; text-align: end; }
           .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
           .currentTier { background: var(--el-color-primary-light-9); color: var(--el-text-color-primary); td:nth-child(2) { font-weight: 600; } }
-          .currentTierLabel { color: var(--el-text-color-primary); font-size: 12px; font-weight: 600; }
+          .currentTierLabel { color: var(--el-text-color-primary); font-size: var(--fs-caption); font-weight: 600; }
         }
       }
     }
@@ -818,13 +818,13 @@ defineExpose({ refresh });
         gap: 16px 32px;
         margin: 0;
         div { display: grid; gap: 6px; min-width: 0; }
-        dt { color: var(--el-text-color-regular); font-size: 12px; }
-        dd { margin: 0; color: var(--el-text-color-primary); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-        .totalMetric { margin-inline-start: auto; dd { font-size: 20px; } }
+        dt { color: var(--el-text-color-regular); font-size: var(--fs-caption); }
+        dd { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+        .totalMetric { margin-inline-start: auto; dd { font-size: var(--fs-title); } }
       }
     }
     .rechargeActivity {
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       line-height: 1.6;
       overflow-wrap: anywhere;
       strong { color: var(--el-text-color-primary); }
@@ -839,13 +839,13 @@ defineExpose({ refresh });
   overflow-y: auto;
   overflow-wrap: anywhere;
 
-  .agreementMeta { margin: 0 0 16px; color: var(--el-text-color-regular); font-size: 12px; }
+  .agreementMeta { margin: 0 0 16px; color: var(--el-text-color-regular); font-size: var(--fs-caption); }
   .agreementContent {
     color: var(--el-text-color-primary);
     line-height: 1.75;
-    font-size: 14px;
+    font-size: var(--fs-body);
     :deep(> :first-child) { margin-top: 0; }
-    :deep(h1), :deep(h2), :deep(h3), :deep(h4) { margin-block: 24px 12px; font-size: 16px; }
+    :deep(h1), :deep(h2), :deep(h3), :deep(h4) { margin-block: 24px 12px; font-size: var(--fs-title-sm); }
     :deep(p) { margin-block: 12px; }
     :deep(pre) { white-space: pre-wrap; }
     :deep(table) { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; th, td { padding: 6px 10px; border: 1px solid var(--el-border-color-light); } }
@@ -861,8 +861,8 @@ defineExpose({ refresh });
     min-width: 0;
     min-height: 100px;
 
-    .orderIdentity, .orderFields { display: grid; gap: 4px; padding: 4px 0; font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .orderIdentity { strong { color: var(--el-text-color-primary); font-size: 13px; } span { color: var(--el-text-color-secondary); } }
+    .orderIdentity, .orderFields { display: grid; gap: 4px; padding: 4px 0; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .orderIdentity { strong { color: var(--el-text-color-primary); font-size: var(--fs-body-sm); } span { color: var(--el-text-color-secondary); } }
     .orderFields > :nth-child(2) { color: var(--el-text-color-secondary); }
   }
   .ordersPagination { justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
@@ -872,7 +872,7 @@ defineExpose({ refresh });
   justify-items: center;
   gap: 16px;
 
-  .paymentAmount { margin: 0; color: var(--el-text-color-primary); font-size: 26px; font-weight: 600; }
+  .paymentAmount { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-display); font-weight: 600; }
   .paymentBonus {
     box-sizing: border-box;
     width: 100%;
@@ -880,14 +880,14 @@ defineExpose({ refresh });
     border: 1px solid var(--el-border-color-light);
     border-radius: var(--ui-radius);
     color: var(--el-text-color-regular);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     line-height: 1.6;
     overflow-wrap: anywhere;
 
-    .paymentBonusAmount { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--el-text-color-primary); font-size: 13px; svg { flex-shrink: 0; color: var(--el-color-primary); } strong { margin-inline-start: auto; font-size: 17px; font-variant-numeric: tabular-nums; } }
+    .paymentBonusAmount { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--el-text-color-primary); font-size: var(--fs-body-sm); svg { flex-shrink: 0; color: var(--el-color-primary); } strong { margin-inline-start: auto; font-size: var(--fs-title-sm); font-variant-numeric: tabular-nums; } }
     dl { display: grid; gap: 6px; margin: 12px 0 0; div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; } dd { margin: 0; color: var(--el-text-color-primary); } }
   }
   .paymentQr { display: block; width: 220px; height: 220px; max-width: 100%; object-fit: contain; background: white; }
-  .paymentHint, .paymentOrder { margin: 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+  .paymentHint, .paymentOrder { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; overflow-wrap: anywhere; }
 }
 </style>

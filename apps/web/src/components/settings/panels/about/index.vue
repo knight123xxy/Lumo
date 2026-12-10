@@ -325,7 +325,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
       h3 {
         margin: 0 0 8px;
         color: var(--el-text-color-primary);
-        font-size: 20px;
+        font-size: var(--fs-title);
         font-weight: 600;
       }
 
@@ -335,7 +335,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
         flex-wrap: wrap;
         gap: 8px;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
       }
     }
   }
@@ -360,7 +360,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
         align-items: center;
         gap: 8px;
         color: var(--el-text-color-primary);
-        font-size: 14px;
+        font-size: var(--fs-body);
         font-weight: 600;
       }
     }
@@ -373,7 +373,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
         gap: 8px;
         margin-top: 8px;
         color: var(--el-text-color-primary);
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
       }
 
       .cardHeader {
@@ -409,7 +409,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
       gap: 8px 12px;
       margin-top: 12px;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
 
       code {
         overflow-wrap: anywhere;
@@ -466,7 +466,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
           min-width: 0;
 
           .repositoryTitle {
-            font-size: 14px;
+            font-size: var(--fs-body);
             font-weight: 600;
           }
         }
@@ -480,7 +480,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
 .tips {
   margin: 0;
   color: var(--el-text-color-secondary);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   line-height: 1.7;
 }
 
@@ -523,13 +523,13 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
       h3 {
         margin: 0 0 6px;
         color: var(--el-text-color-primary);
-        font-size: 15px;
+        font-size: var(--fs-body);
         font-weight: 600;
       }
       p {
         margin: 0;
         color: var(--el-text-color-secondary);
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.6;
         overflow-wrap: anywhere;
       }
@@ -546,7 +546,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
       gap: 8px;
       margin-bottom: 8px;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
     }
   }
 
@@ -570,11 +570,11 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
 
         span {
           color: var(--el-text-color-secondary);
-          font-size: 12px;
+          font-size: var(--fs-caption);
         }
         strong {
           color: var(--el-text-color-primary);
-          font-size: 18px;
+          font-size: var(--fs-title-sm);
           font-weight: 600;
           overflow-wrap: anywhere;
         }
@@ -592,7 +592,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
     .patchNotice {
       margin: 12px 0 0;
       color: var(--el-text-color-secondary);
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       line-height: 1.6;
     }
 
@@ -605,7 +605,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
       padding-top: 12px;
       border-top: 1px solid var(--el-border-color-lighter);
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
 
       code {
         overflow-wrap: anywhere;

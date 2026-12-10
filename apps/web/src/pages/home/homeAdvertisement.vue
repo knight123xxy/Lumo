@@ -181,9 +181,9 @@ function activateContentLink(event: MouseEvent) {
         white-space: normal;
         overflow-wrap: anywhere;
 
-        > strong { margin-inline-end: 10px; font-size: 13px; font-weight: 500; }
+        > strong { margin-inline-end: 10px; font-size: var(--fs-body-sm); font-weight: 500; }
         .promotionContent {
-          font-size: 12px;
+          font-size: var(--fs-caption);
           color: var(--promotionText, var(--el-text-color-secondary));
 
           :deep(a), :deep(button) {
@@ -211,7 +211,7 @@ function activateContentLink(event: MouseEvent) {
         align-items: center;
         flex-shrink: 0;
         gap: 4px;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         font-weight: 500;
         font-variant-numeric: tabular-nums;
 

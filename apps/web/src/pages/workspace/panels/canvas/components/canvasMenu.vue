@@ -829,11 +829,11 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
     .balanceCard {
       flex-shrink: 0;
       font-variant-numeric: tabular-nums;
-      .providerLabel { color: var(--el-text-color-secondary); font-size: 12px; }
+      .providerLabel { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
       .balanceTrigger {
         height: 28px;
         padding: 0 3px;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         :deep(> span) { display: flex; align-items: center; gap: 4px; }
       }
     }
@@ -874,7 +874,7 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
       padding-right: 4px;
 
       .folderIcon, .canvasIcon { flex-shrink: 0; color: var(--el-text-color-secondary); }
-      .entryName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+      .entryName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body-sm); }
       .nameEditor { flex: 1; min-width: 0; }
       .selectedIcon { flex-shrink: 0; color: var(--el-color-primary); }
       .moreButton { width: 24px; height: 24px; padding: 0; margin: 0; flex-shrink: 0; opacity: 0; }
@@ -919,7 +919,8 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
 }
 
 .canvasMenu {
-  margin-left: 76px;
+  // 与下方 .menuExtension 的素材库按钮左对齐（原先 76px 偏移会让画布名右移一截）。
+  margin-left: 0;
   min-width: 0;
 
   .menuContent {
@@ -934,7 +935,7 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
       height: 28px;
       min-width: 2em;
       max-width: 180px;
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
 
       &::after {
         content: var(--workspaceName);
@@ -961,7 +962,7 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
       min-width: 0;
       height: 28px;
       padding: 0 3px;
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
       :deep(> span) { display: flex; align-items: center; gap: 4px; min-width: 0; }
       span { min-width: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
     }

@@ -9,9 +9,6 @@
           <icon-layout-sidebar-right :size="14" aria-hidden="true" />
           {{ translate('发送到画布') }}
         </el-button>
-        <el-button v-if="clip.kind === 'video' && clip.videoCodingSource" size="small" :disabled="busy" @click="emit('openOriginalScene')">
-          {{ translate('打开原场景') }}
-        </el-button>
         <template v-if="clip.kind !== 'text'">
           <div class="field">
             <label>{{ translate("变速") }}</label>
@@ -239,14 +236,14 @@ function emitRange() { emit("updateRange", form.inPoint, form.outPoint); }
   .propertyHeader {
     padding: 10px 12px;
     border-bottom: 1px solid var(--el-border-color-lighter);
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     font-weight: 600;
   }
 
   .propertyEmpty {
     padding: 20px 12px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   .propertyBody {
@@ -260,11 +257,11 @@ function emitRange() { emit("updateRange", form.inPoint, form.outPoint); }
       margin-bottom: 10px;
       background: var(--color-panel-2);
       border: 1px solid var(--el-border-color-lighter);
-      border-radius: 10px;
+      border-radius: var(--radius-lg);
 
       .sectionTitle {
         margin-bottom: 8px;
-        font-size: 12px;
+        font-size: var(--fs-caption);
         font-weight: 600;
         color: var(--el-text-color-regular);
       }
@@ -276,7 +273,7 @@ function emitRange() { emit("updateRange", form.inPoint, form.outPoint); }
           display: block;
           margin-bottom: 4px;
           color: var(--el-text-color-secondary);
-          font-size: 12px;
+          font-size: var(--fs-caption);
         }
 
         .speedPresets {

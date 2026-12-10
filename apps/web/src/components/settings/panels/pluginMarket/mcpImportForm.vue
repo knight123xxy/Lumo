@@ -196,7 +196,7 @@ async function importServers() {
     min-height: 140px;
     padding: 12px;
     font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     line-height: 1.7;
   }
   .packageInfo {

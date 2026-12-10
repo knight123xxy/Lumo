@@ -140,7 +140,7 @@ watch(visible, value => { if (value) void refreshModelChoices().catch(() => {});
     .reasoningLabel {
       flex-shrink: 0;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
     }
 
     .modelName {
@@ -181,7 +181,7 @@ watch(visible, value => { if (value) void refreshModelChoices().catch(() => {});
           .modelDiscount {
             flex-shrink: 0;
             color: var(--el-text-color-secondary);
-            font-size: 12px;
+            font-size: var(--fs-caption);
             font-variant-numeric: tabular-nums;
           }
         }
@@ -229,7 +229,7 @@ watch(visible, value => { if (value) void refreshModelChoices().catch(() => {});
               border-radius: var(--el-border-radius-base);
               background: var(--el-fill-color-light);
               color: var(--el-text-color-regular);
-              font-size: 12px;
+              font-size: var(--fs-caption);
               line-height: 20px;
               cursor: pointer;
               transition: background-color .15s, border-color .15s, color .15s;
@@ -243,7 +243,7 @@ watch(visible, value => { if (value) void refreshModelChoices().catch(() => {});
         .reasoningHint {
           margin-top: 8px;
           color: var(--el-text-color-secondary);
-          font-size: 12px;
+          font-size: var(--fs-caption);
           line-height: 18px;
         }
       }

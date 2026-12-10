@@ -247,7 +247,7 @@ onBeforeUnmount(() => {
 
       label {
         min-width: 0;
-        font-size: 14px;
+        font-size: var(--fs-body);
         font-weight: 500;
         line-height: 1.6;
         overflow-wrap: anywhere;
@@ -285,7 +285,7 @@ onBeforeUnmount(() => {
         padding: 0;
         margin-bottom: 20px;
         color: var(--el-text-color-primary);
-        font-size: 15px;
+        font-size: var(--fs-body);
         font-weight: 600;
         line-height: 1.6;
       }

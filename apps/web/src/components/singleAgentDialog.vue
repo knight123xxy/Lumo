@@ -374,7 +374,7 @@ defineExpose({ send, pause, resume, stop, sessionId, msgList, tools, status });
         overflow: auto;
         overscroll-behavior: contain;
         padding: 8px 4px 20px;
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
         line-height: 1.6;
         &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 
@@ -399,7 +399,7 @@ defineExpose({ send, pause, resume, stop, sessionId, msgList, tools, status });
               gap: 6px;
               width: fit-content;
               color: var(--el-text-color-secondary);
-              font-size: 12px;
+              font-size: var(--fs-caption);
               cursor: pointer;
               &::-webkit-details-marker { display: none; }
               .thinkingChevron { flex-shrink: 0; }
@@ -441,7 +441,7 @@ defineExpose({ send, pause, resume, stop, sessionId, msgList, tools, status });
             padding: 2px 8px 6px;
 
             .modelPopover { flex: 1; min-width: 120px; }
-            .executionStatus { color: var(--el-text-color-secondary); font-size: 12px; &.pausedStatus { color: var(--el-color-warning); } }
+            .executionStatus { color: var(--el-text-color-secondary); font-size: var(--fs-caption); &.pausedStatus { color: var(--el-color-warning); } }
             .executionActions {
               display: flex;
               flex-shrink: 0;

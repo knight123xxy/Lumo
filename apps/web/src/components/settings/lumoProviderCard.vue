@@ -112,7 +112,7 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
 
         .providerName {
           color: var(--el-text-color-primary);
-          font-size: 20px;
+          font-size: var(--fs-title);
           line-height: 1.5;
           font-weight: 600;
         }
@@ -136,20 +136,20 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
           align-items: center;
           gap: 4px;
           color: var(--el-text-color-regular);
-          font-size: 12px;
+          font-size: var(--fs-caption);
 
           .statusIcon { color: var(--el-color-success); }
         }
 
         .modelCount {
-          font-size: 13px;
+          font-size: var(--fs-body-sm);
           font-weight: 500;
           font-variant-numeric: tabular-nums;
           white-space: nowrap;
         }
 
         .websiteLink {
-          font-size: 12px;
+          font-size: var(--fs-caption);
 
           svg { margin-inline-start: 2px; }
         }
@@ -204,7 +204,7 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
         .providerHeading {
           gap: 8px;
 
-          .providerName { font-size: 18px; }
+          .providerName { font-size: var(--fs-title-sm); }
         }
       }
     }
@@ -251,12 +251,12 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
       h2 {
         margin: 0;
         color: var(--el-text-color-primary);
-        font-size: 18px;
+        font-size: var(--fs-title-sm);
         font-weight: 600;
         line-height: 1.5;
       }
 
-      span { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.5; }
+      span { color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.5; }
     }
   }
 

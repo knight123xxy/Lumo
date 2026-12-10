@@ -164,7 +164,7 @@ async function saveNetwork() {
   .description {
     margin: 0;
     color: var(--el-text-color-secondary);
-    font-size: 13px;
+    font-size: var(--fs-body-sm);
     line-height: 1.6;
     overflow-wrap: anywhere;
   }

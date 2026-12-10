@@ -5,7 +5,7 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll">
       <div class="pageBody">
         <el-main class="pageContent">
-          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @startLyricMv="startLyricMv" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
+          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
         </el-main>
       </div>
     </el-scrollbar>
@@ -130,20 +130,6 @@ async function createProductPromo({ target, title, sellingPoint, recording }: {
 }
 
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";
-function startLyricMv() {
-  // 336 §四：歌词 MV 退役，入口已撤。
-  ElMessage.warning(translate("歌词 MV 已下线：这一版只保留画布与剪辑台"));
-  return Promise.resolve(false);
-}
-
-function startLyricMvLegacy() {
-  return createWorkspaceProject("canvas", "agent", async (directory, signal) => {
-    const prompt = translate("我想做一支歌词 MV。请先提示我上传歌曲，歌词或 LRC 文件可选。收到歌曲后再开始分析。");
-    const skills = await http<{ name: string }[]>({ method: "GET", url: "/api/agent/skills", params: { directory }, signal, timeout: 3000 }).catch(() => []);
-    const skill = Array.isArray(skills) && skills.find(item => item?.name === "lyricmv");
-    return skill ? `/skill:${skill.name} ${prompt}` : prompt;
-  });
-}
 
 // 首屏提示词：用户点了发送即视为已提交，进工作区后直接由 Agent 开始执行，不用再点一次。
 function startPrompt({ text, files, destination, model }: { text: string; files: File[]; destination: "canvas" | "timeline"; model: string }) {
@@ -249,10 +235,10 @@ async function loadAdvertisements() {
       <svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
         <defs><linearGradient id="background" x2="1" y2="1"><stop stop-color="${slide.color}"/><stop offset="1" stop-color="#13202f"/></linearGradient></defs>
         <rect width="640" height="360" fill="url(#background)"/>
-        <circle cx="562" cy="60" r="150" fill="#409eff" opacity=".15"/>
+        <circle cx="562" cy="60" r="150" fill="var(--color-state-info)" opacity=".15"/>
         <path d="M330 235H400V160H485" fill="none" stroke="#6db5ff" stroke-width="4"/>
         <rect x="280" y="205" width="100" height="64" rx="12" fill="#337ecc"/>
-        <rect x="450" y="125" width="110" height="70" rx="12" fill="#409eff"/>
+        <rect x="450" y="125" width="110" height="70" rx="12" fill="var(--color-state-info)"/>
         <circle cx="330" cy="237" r="12" fill="#fff" opacity=".85"/>
         <path d="m495 146 25 14-25 14z" fill="#fff"/>
         <g fill="#fff" font-family="Arial, Microsoft YaHei, sans-serif">

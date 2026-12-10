@@ -230,7 +230,7 @@ onMounted(refreshStatus);
     h3 {
       margin: 0 0 12px;
       color: var(--el-text-color-primary);
-      font-size: 14px;
+      font-size: var(--fs-body);
       font-weight: 600;
     }
 
@@ -246,7 +246,7 @@ onMounted(refreshStatus);
     .description {
       margin: 8px 0 0;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
       line-height: 1.6;
     }
 
@@ -254,7 +254,7 @@ onMounted(refreshStatus);
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 12px;
+      font-size: var(--fs-caption);
 
       .el-input-number { width: 120px; }
     }
@@ -269,7 +269,7 @@ onMounted(refreshStatus);
       flex-wrap: wrap;
       gap: 8px;
       margin-top: 12px;
-      font-size: 13px;
+      font-size: var(--fs-body-sm);
 
       .el-button { margin-left: 0; }
     }
@@ -287,7 +287,7 @@ onMounted(refreshStatus);
         align-items: baseline;
         justify-content: space-between;
         gap: 12px;
-        font-size: 12px;
+        font-size: var(--fs-caption);
         overflow-wrap: anywhere;
 
         small { flex-shrink: 0; color: var(--el-text-color-secondary); }
@@ -304,7 +304,7 @@ onMounted(refreshStatus);
 .copyHint {
   margin: 0 0 12px;
   color: var(--el-text-color-secondary);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   line-height: 1.6;
 }
 </style>

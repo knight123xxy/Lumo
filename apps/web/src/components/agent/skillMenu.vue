@@ -130,7 +130,7 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
       .skillStatus {
         padding: 20px 12px;
         color: var(--el-text-color-secondary);
-        font-size: 12px;
+        font-size: var(--fs-caption);
         line-height: 1.6;
         text-align: center;
       }
@@ -186,7 +186,7 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
 
             .skillName {
               min-width: 0;
-              font-size: 13px;
+              font-size: var(--fs-body-sm);
               font-weight: 600;
             }
 
@@ -195,7 +195,7 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
               margin-left: auto;
               color: var(--el-text-color-secondary);
               font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-              font-size: 11px;
+              font-size: var(--fs-caption-2);
             }
           }
 
@@ -203,7 +203,7 @@ defineExpose({ handleKeydown, openMenu, closeMenu });
             display: -webkit-box;
             overflow: hidden;
             color: var(--el-text-color-secondary);
-            font-size: 12px;
+            font-size: var(--fs-caption);
             line-height: 1.6;
             -webkit-box-orient: vertical;
             -webkit-line-clamp: 2;

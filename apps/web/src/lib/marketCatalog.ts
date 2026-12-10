@@ -5,7 +5,7 @@ import { isRetiredCase } from "@/lib/retiredCapabilities";
 
 /** 与 server/lib/marketCatalog.ts 的 MarketCase 保持一致 */
 export type MarketCase = (TemplateStructure | (Omit<TemplateStructure, "id" | "cover"> & {
-  id: typeof projectCase.id | typeof productPromoCase.id | "lyricMv";
+  id: typeof projectCase.id | typeof productPromoCase.id;
   preview: string;
 })) & {
   listed: boolean;

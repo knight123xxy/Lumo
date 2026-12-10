@@ -238,7 +238,7 @@ function assetMeta(asset: AssetItem) {
       min-width: 0;
       color: var(--el-text-color-primary);
       font: inherit;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       background: transparent;
       border: 0;
       outline: none;
@@ -270,7 +270,7 @@ function assetMeta(asset: AssetItem) {
   .assetEmpty {
     margin: 24px 8px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
     text-align: center;
   }
 
@@ -285,7 +285,7 @@ function assetMeta(asset: AssetItem) {
   .assetTableHead {
     padding: 4px 10px;
     color: var(--el-text-color-placeholder);
-    font-size: 10.5px;
+    font-size: var(--fs-caption-2);
     border-bottom: 1px solid var(--el-border-color-lighter);
 
     span:not(:first-child) { text-align: end; }
@@ -299,7 +299,7 @@ function assetMeta(asset: AssetItem) {
       padding: 5px 10px;
       color: var(--el-text-color-regular);
       font: inherit;
-      font-size: 11.5px;
+      font-size: var(--fs-caption);
       text-align: start;
       background: transparent;
       border: 0;
@@ -327,7 +327,7 @@ function assetMeta(asset: AssetItem) {
       .assetItem { flex-direction: column; align-items: stretch; gap: 4px; padding: 0; }
       .assetThumb { aspect-ratio: 4 / 3; border-radius: var(--ui-radius); }
       .assetMeta { display: none; }
-      .assetName { font-size: 11.5px; }
+      .assetName { font-size: var(--fs-caption); }
     }
 
     .assetItem {
@@ -337,7 +337,7 @@ function assetMeta(asset: AssetItem) {
       width: 100%;
       padding: 5px 6px;
       color: var(--el-text-color-primary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
       text-align: left;
       background: transparent;
       border: 0;
@@ -373,7 +373,7 @@ function assetMeta(asset: AssetItem) {
         inset-inline-end: 3px;
         padding: 0 3px;
         color: #fff;
-        font-size: 10px;
+        font-size: var(--fs-caption-2);
         font-style: normal;
         font-variant-numeric: tabular-nums;
         background: rgb(0 0 0 / 52%);
@@ -382,8 +382,8 @@ function assetMeta(asset: AssetItem) {
     }
 
     .assetText { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
-    .assetName { color: var(--el-text-color-primary); font-size: 12px; line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .assetMeta { color: var(--el-text-color-placeholder); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+    .assetName { color: var(--el-text-color-primary); font-size: var(--fs-caption); line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .assetMeta { color: var(--el-text-color-placeholder); font-size: var(--fs-caption-2); font-variant-numeric: tabular-nums; }
   }
 }
 
@@ -402,13 +402,13 @@ function assetMeta(asset: AssetItem) {
     justify-content: space-between;
     padding: 0 10px 6px;
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--fs-caption);
   }
 
   .filterAll {
     color: var(--color-accent);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     background: transparent;
     border: 0;
     cursor: pointer;
@@ -422,7 +422,7 @@ function assetMeta(asset: AssetItem) {
     padding: 6px 10px;
     color: var(--el-text-color-primary);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     text-align: left;
     background: transparent;
     border: 0;
@@ -468,7 +468,7 @@ function assetMeta(asset: AssetItem) {
     padding: 6px 8px;
     color: var(--el-text-color-regular);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--fs-caption);
     text-align: start;
     background: transparent;
     border: 0;

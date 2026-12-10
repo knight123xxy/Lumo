@@ -245,7 +245,7 @@ watch(folder, path => {
       color: var(--el-text-color-regular);
       background: transparent;
       font: inherit;
-      font-size: 14px;
+      font-size: var(--fs-body);
       cursor: pointer;
 
       &.active {
@@ -258,7 +258,7 @@ watch(folder, path => {
 
       .assetCount {
         margin-left: auto;
-        font-size: 12px;
+        font-size: var(--fs-caption);
         font-variant-numeric: tabular-nums;
         opacity: 0.75;
       }
@@ -269,7 +269,7 @@ watch(folder, path => {
       justify-content: space-between;
       margin: 14px 12px 6px;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
     }
 
     .directoryScroll {
@@ -297,7 +297,7 @@ watch(folder, path => {
           gap: 8px;
           min-width: 0;
           padding-right: 10px;
-          font-size: 13px;
+          font-size: var(--fs-body-sm);
 
           svg { flex-shrink: 0; }
           span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -323,7 +323,7 @@ watch(folder, path => {
         min-height: 20px;
         overflow-x: auto;
         color: var(--el-text-color-placeholder);
-        font-size: 12px;
+        font-size: var(--fs-caption);
 
         svg { flex-shrink: 0; }
 
@@ -363,7 +363,7 @@ watch(folder, path => {
             h2 {
               overflow: hidden;
               margin: 0;
-              font-size: 18px;
+              font-size: var(--fs-title-sm);
               font-weight: 600;
               line-height: 1.5;
               text-overflow: ellipsis;
@@ -373,7 +373,7 @@ watch(folder, path => {
             .directoryMore { flex-shrink: 0; padding: 6px; }
           }
 
-          p { margin: 5px 0 0; color: var(--el-text-color-secondary); font-size: 12px; }
+          p { margin: 5px 0 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
         }
 
         .headerActions {
@@ -408,10 +408,10 @@ watch(folder, path => {
           color: var(--el-text-color-secondary);
           background: transparent;
           font: inherit;
-          font-size: 13px;
+          font-size: var(--fs-body-sm);
           cursor: pointer;
 
-          span { opacity: 0.6; font-size: 12px; font-variant-numeric: tabular-nums; }
+          span { opacity: 0.6; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
           &:hover { color: var(--el-text-color-primary); }
           &.active { color: var(--el-text-color-primary); background: var(--el-fill-color); font-weight: 600; }
         }
@@ -520,7 +520,7 @@ watch(folder, path => {
                 border-radius: var(--ui-radius-small);
                 color: var(--el-text-color-regular);
                 background: color-mix(in srgb, var(--el-bg-color-overlay) 90%, transparent);
-                font-size: 12px;
+                font-size: var(--fs-caption);
                 line-height: 15px;
               }
             }
@@ -529,7 +529,7 @@ watch(folder, path => {
               display: block;
               overflow: hidden;
               padding: 13px 13px 0;
-              font-size: 14px;
+              font-size: var(--fs-body);
               font-weight: 500;
               line-height: 20px;
               text-overflow: ellipsis;
@@ -544,7 +544,7 @@ watch(folder, path => {
             gap: 6px;
             padding: 1px 7px 7px 13px;
 
-            .assetDetails { min-width: 0; overflow: hidden; color: var(--el-text-color-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+            .assetDetails { min-width: 0; overflow: hidden; color: var(--el-text-color-secondary); font-size: var(--fs-caption); text-overflow: ellipsis; white-space: nowrap; }
             .moreButton { flex-shrink: 0; width: 27px; height: 27px; padding: 4px; color: var(--el-text-color-secondary); }
           }
         }
@@ -559,7 +559,7 @@ watch(folder, path => {
         min-height: 250px;
         padding: 40px 20px;
         color: var(--el-text-color-placeholder);
-        font-size: 13px;
+        font-size: var(--fs-body-sm);
       }
     }
   }

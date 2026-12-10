@@ -69,13 +69,13 @@ const inputTokens = computed(() => props.stats ? props.stats.tokens.input + prop
     }
 
     .contextTokens {
-      font-size: 12px;
+      font-size: var(--fs-caption);
       font-variant-numeric: tabular-nums;
     }
 
     .contextHint {
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
     }
   }
 }

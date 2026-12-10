@@ -114,7 +114,7 @@ defineExpose({ preview });
     cursor: pointer;
 
     svg { flex-shrink: 0; }
-    .inlineMentionThumbnail { width: 24px; height: 24px; border-radius: 3px; }
+    .inlineMentionThumbnail { width: 24px; height: 24px; border-radius: var(--radius-xs); }
     .mentionLabel { min-width: 0; }
   }
 }

@@ -300,18 +300,18 @@ defineExpose({ open });
   .searchControls, .replaceControls { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
   .searchControls { .el-input { flex: 1; } }
   .replaceControls { .el-input { flex: 1; } }
-  .searchScope, .searchCounts, .replaceNotice { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; margin: 8px 0; }
-  .searchStatus { margin: 10px 0; font-size: 13px; }
+  .searchScope, .searchCounts, .replaceNotice { color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; margin: 8px 0; }
+  .searchStatus { margin: 10px 0; font-size: var(--fs-body-sm); }
   .previewHeader { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
   .searchResults {
     max-height: min(52vh, 560px); overflow: auto; margin-top: 12px; border-top: 1px solid var(--el-border-color-lighter);
     .fileResult {
       padding: 10px 0; border-bottom: 1px solid var(--el-border-color-lighter);
-      .fileHeader { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-size: 12px;
+      .fileHeader { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-size: var(--fs-caption);
         .filePath { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
         .savedStatus { color: var(--el-color-success); }
       }
-      .fileNotice, .fileError { margin: 6px 8px; font-size: 12px; color: var(--el-color-warning); overflow-wrap: anywhere; }
+      .fileNotice, .fileError { margin: 6px 8px; font-size: var(--fs-caption); color: var(--el-color-warning); overflow-wrap: anywhere; }
       .fileError { color: var(--el-color-danger); }
       .matchResult {
         .matchButton, .matchPreview { display: flex; width: 100%; gap: 10px; padding: 5px 8px; box-sizing: border-box; text-align: left; font: 12px/1.7 Consolas, monospace; }

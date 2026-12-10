@@ -447,9 +447,9 @@ onBeforeUnmount(() => {
   max-width: 520px;
   padding: 20px 0 4px;
 
-  h3 { margin: 0; font-size: 15px; font-weight: 600; }
-  p { margin: 0; color: var(--el-text-color-regular); font-size: 13px; line-height: 1.75; }
-  .localHint { color: var(--el-text-color-secondary); font-size: 12.5px; }
+  h3 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; }
+  p { margin: 0; color: var(--el-text-color-regular); font-size: var(--fs-body-sm); line-height: 1.75; }
+  .localHint { color: var(--el-text-color-secondary); font-size: var(--fs-label); }
 }
 
 .accountPanel {
@@ -498,8 +498,8 @@ onBeforeUnmount(() => {
         flex: 1;
         min-width: 0;
 
-        h3 { margin: 0; color: var(--el-text-color-primary); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-        p { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+        h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; overflow-wrap: anywhere; }
+        p { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.5; overflow-wrap: anywhere; }
       }
     }
 
@@ -539,12 +539,12 @@ onBeforeUnmount(() => {
               gap: 12px;
               width: 100%;
               color: var(--el-text-color-secondary);
-              font-size: 13px;
+              font-size: var(--fs-body-sm);
             }
 
             strong {
               color: var(--el-text-color-primary);
-              font-size: 26px;
+              font-size: var(--fs-display);
               font-variant-numeric: tabular-nums;
               overflow-wrap: anywhere;
             }
@@ -562,14 +562,14 @@ onBeforeUnmount(() => {
           border: 1px solid var(--el-border-color-light);
           border-radius: var(--ui-radius-large);
 
-          h3 { margin: 0 0 18px; color: var(--el-text-color-primary); font-size: 14px; }
+          h3 { margin: 0 0 18px; color: var(--el-text-color-primary); font-size: var(--fs-body); }
 
           .chartHeader {
             margin-top: 24px;
             padding-bottom: 12px;
             border-bottom: 1px solid var(--el-border-color-lighter);
             color: var(--el-text-color-regular);
-            font-size: 13px;
+            font-size: var(--fs-body-sm);
           }
 
           .usageMetrics {
@@ -583,8 +583,8 @@ onBeforeUnmount(() => {
               gap: 8px;
               min-width: 0;
 
-              dt { color: var(--el-text-color-secondary); font-size: 12px; }
-              dd { margin: 0; color: var(--el-text-color-primary); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+              dt { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
+              dd { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
             }
           }
         }
@@ -628,8 +628,8 @@ onBeforeUnmount(() => {
         .authInfo {
           min-width: 0;
 
-          h3 { margin: 0; color: var(--el-text-color-primary); font-size: 15px; font-weight: 600; }
-          p { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.5; }
+          h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; }
+          p { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.5; }
         }
 
         .authTabs {
@@ -650,7 +650,7 @@ onBeforeUnmount(() => {
         gap: 20px;
 
         :deep(.el-form-item) { min-width: 0; margin-bottom: 0; }
-        :deep(.el-form-item__label) { height: auto; margin-bottom: 6px; font-size: 12px; line-height: 18px; }
+        :deep(.el-form-item__label) { height: auto; margin-bottom: 6px; font-size: var(--fs-caption); line-height: 18px; }
         :deep(.el-input__wrapper) { min-height: 36px; background: var(--el-bg-color); }
 
         .verificationRow {
@@ -660,7 +660,7 @@ onBeforeUnmount(() => {
           width: 100%;
 
           .el-input { min-width: 0; }
-          .el-button { height: 36px; margin: 0; padding: 0 10px; font-size: 12px; }
+          .el-button { height: 36px; margin: 0; padding: 0 10px; font-size: var(--fs-caption); }
 
           .captchaButton {
             min-width: 0;
@@ -668,7 +668,7 @@ onBeforeUnmount(() => {
             overflow: hidden;
 
             &.captchaLoaded {
-              background: #fff;
+              background: var(--color-bg-panel);
 
               :deep(> span) { width: 100%; height: 100%; min-width: 0; }
             }

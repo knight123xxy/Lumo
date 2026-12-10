@@ -136,7 +136,7 @@ function onMove(clipId: string, timelineStart: number) {
       width: 18px;
       height: 18px;
       color: var(--el-text-color-secondary);
-      font-size: 10px;
+      font-size: var(--fs-caption-2);
       font-weight: 600;
       background: rgb(255 255 255 / 10%);
       border-radius: var(--ui-radius-small);
@@ -149,7 +149,7 @@ function onMove(clipId: string, timelineStart: number) {
     min-width: 0;
     overflow: hidden;
     color: var(--el-text-color-secondary);
-    font-size: 10px;
+    font-size: var(--fs-caption-2);
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -159,7 +159,7 @@ function onMove(clipId: string, timelineStart: number) {
       color: var(--el-text-color-primary);
       min-width: 0;
       overflow: hidden;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       font-weight: 500;
       white-space: nowrap;
       text-overflow: ellipsis;

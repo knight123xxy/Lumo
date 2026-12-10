@@ -29,15 +29,18 @@ const emit = defineEmits<{ select: [mode: ProjectMode] }>();
 
 <style scoped lang="scss">
 .creationOptions {
+  // 两个落点横向并排，一眼可选；原先竖排像列表，容易被当成步骤。
   display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
 
   .modeOption {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 54px;
-    padding: 8px 12px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    min-height: 92px;
+    padding: 12px;
     color: var(--el-text-color-primary);
     background: var(--el-bg-color-overlay);
     border: 1px solid var(--el-border-color-lighter);
@@ -55,11 +58,11 @@ const emit = defineEmits<{ select: [mode: ProjectMode] }>();
       place-items: center;
       width: 30px;
       height: 30px;
-      border-radius: 7px;
+      border-radius: var(--radius-md);
       background: var(--el-fill-color-light);
     }
 
-    .modeArrow { margin-inline-start: auto; color: var(--el-text-color-secondary); }
+    .modeArrow { display: none; }
   }
 }
 </style>

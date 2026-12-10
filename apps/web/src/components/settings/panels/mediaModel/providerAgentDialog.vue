@@ -268,7 +268,7 @@ async function copyText(value: string) {
   gap: 8px;
   margin: 8px 0;
   color: var(--el-text-color-secondary);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   &.failedActivity { color: var(--el-color-danger); }
 }
 .generationPreview {
@@ -306,9 +306,9 @@ async function copyText(value: string) {
     text-align: center;
     line-height: 1.7;
     > svg { margin-bottom: 16px; }
-    strong { color: var(--el-text-color-regular); font-size: 14px; font-weight: 500; }
-    p { max-width: 280px; margin: 8px 0; color: var(--el-text-color-secondary); font-size: 13px; }
-    > span { font-size: 12px; }
+    strong { color: var(--el-text-color-regular); font-size: var(--fs-body); font-weight: 500; }
+    p { max-width: 280px; margin: 8px 0; color: var(--el-text-color-secondary); font-size: var(--fs-body-sm); }
+    > span { font-size: var(--fs-caption); }
   }
   .browserPreview {
     display: flex;
@@ -322,7 +322,7 @@ async function copyText(value: string) {
       align-items: flex-start;
       gap: 8px;
       color: var(--el-text-color-secondary);
-      font-size: 12px;
+      font-size: var(--fs-caption);
       line-height: 1.7;
       > svg { flex-shrink: 0; margin-top: 2px; }
     }
@@ -342,7 +342,7 @@ async function copyText(value: string) {
     .generatedSource {
       flex: 1;
       min-height: 140px;
-      :deep(.el-textarea__inner) { height: 100%; padding: 14px; font-family: Consolas, "Cascadia Code", monospace; font-size: 12px; line-height: 1.7; tab-size: 2; }
+      :deep(.el-textarea__inner) { height: 100%; padding: 14px; font-family: Consolas, "Cascadia Code", monospace; font-size: var(--fs-caption); line-height: 1.7; tab-size: 2; }
     }
   }
 }

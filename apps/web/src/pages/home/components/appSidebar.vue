@@ -101,7 +101,7 @@ const emit = defineEmits<{
     width: 100%;
     min-height: 38px;
     margin-bottom: 18px;
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
 
     .sidebarCreateLabel { margin-inline-start: 6px; }
   }

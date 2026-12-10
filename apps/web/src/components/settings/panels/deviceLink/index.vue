@@ -396,8 +396,8 @@ onBeforeUnmount(() => {
   padding: 0 4px 8px;
   container-type: inline-size;
 
-  h3 { margin: 0; color: var(--el-text-color-primary); font-size: 14px; font-weight: 600; }
-  .description { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+  h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; }
+  .description { margin: 6px 0 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
 
   .settingSection {
     min-width: 0;
@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
         max-width: 100%;
         padding: 16px;
         border-radius: var(--el-border-radius-base);
-        background: #fff;
+        background: var(--color-bg-panel);
 
         :deep(.t-qrcode) { min-width: 0; max-width: 100%; height: auto !important; }
         :deep(svg) { display: block; width: 100%; height: auto; }
@@ -464,7 +464,7 @@ onBeforeUnmount(() => {
         display: grid;
         gap: 6px;
         min-width: 0;
-        > span { color: var(--el-text-color-regular); font-size: 12px; }
+        > span { color: var(--el-text-color-regular); font-size: var(--fs-caption); }
         .fieldValue {
           display: flex;
           align-items: center;
@@ -475,8 +475,8 @@ onBeforeUnmount(() => {
           border-radius: var(--el-border-radius-base);
           background: var(--el-bg-color);
 
-          code { min-width: 0; overflow-wrap: anywhere; user-select: text; font-size: 13px; line-height: 1.5; }
-          .manualCode { font-size: 18px; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+          code { min-width: 0; overflow-wrap: anywhere; user-select: text; font-size: var(--fs-body-sm); line-height: 1.5; }
+          .manualCode { font-size: var(--fs-title-sm); letter-spacing: 1px; font-variant-numeric: tabular-nums; }
           .el-button { flex-shrink: 0; }
         }
       }

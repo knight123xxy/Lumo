@@ -133,7 +133,7 @@ function formatToolData(value: unknown) {
 
     .toolState {
       flex-shrink: 0;
-      font-size: 12px;
+      font-size: var(--fs-caption);
     }
 
     &[data-status="error"] .toolState { color: var(--el-color-danger); }
@@ -144,7 +144,7 @@ function formatToolData(value: unknown) {
     flex-direction: column;
     gap: 4px;
     min-width: 0;
-    font-size: 12px;
+    font-size: var(--fs-caption);
 
     .toolLabel {
       display: flex;
@@ -155,7 +155,7 @@ function formatToolData(value: unknown) {
 
     .toolData {
       margin: 0 0 6px;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       line-height: 1.5;
 
       :deep([data-stream-markdown="code-block"]) {
