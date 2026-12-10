@@ -89,16 +89,16 @@ export default {
     // ACT: 2026-12-11 补录算力汇已上架、本地目录缺失的 3 个视频模型。规格（时长档/分辨率档/
     // 是否支持首帧与参考图）渠道与 /v1/models 均未公开，尚未实测，故先不声明 mode 与
     // durationResolutionMap：界面按文生视频+默认 5 秒/720p 提交，实测确认后再补档位。
-    { id: "HappyWan", label: "HappyWan（按次）", type: "video" },
-    { id: "HappyWan-Prime", label: "HappyWan Prime（按次）", type: "video" },
-    { id: "vidu-q2", label: "Vidu Q2（按次）", type: "video" },
+    { id: "HappyWan", label: "HappyWan（按次·未实测）", type: "video" },
+    { id: "HappyWan-Prime", label: "HappyWan Prime（按次·未实测）", type: "video" },
+    { id: "vidu-q2", label: "Vidu Q2（按次·未实测）", type: "video" },
     { id: "gpt-image-2.5", label: "GPT Image 2.5", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "gpt-image-2.6", label: "GPT Image 2.6", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "qwen-image-plus", label: "Qwen Image Plus", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     // ACT: 2026-12-11 补录 Kling-3.0-image：算力汇侧命名/Vendor(快手·可灵)/按次价都指向图片模型，
     // 且渠道没有任何其它 Kling 档位可作视频候选。类型与尺寸档未实测，先按图片模型接入，
     // 沿用适配器默认尺寸提交；实测确认后再补 imageSizes/imageRatios。
-    { id: "Kling-3.0-image", label: "Kling 3.0 图片（按次）", type: "image" },
+    { id: "Kling-3.0-image", label: "Kling 3.0 图片（按次·未实测）", type: "image" },
   ],
   async getPrice(this: Context, request: { type: string; model: string; resolution?: string }): Promise<{ price: string; tips: string } | null> {
     if (request.type === "video") {
