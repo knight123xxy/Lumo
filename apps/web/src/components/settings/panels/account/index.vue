@@ -177,7 +177,8 @@ type AccountData = {
   contact?: string;
 };
 
-const props = withDefaults(defineProps<{ visible?: boolean }>(), { visible: true });
+// task-9：设置页把账号拆成四个面板时，用 initialTab 把本地面板指到最接近的标签。
+const props = withDefaults(defineProps<{ visible?: boolean; initialTab?: "overview" | "wallet" | "taskRecords" | "subAccounts" | "models" }>(), { visible: true, initialTab: "overview" });
 const emit = defineEmits<{ loggedIn: [] }>();
 const account = computed<AccountData | null>(() => {
   const saved = settings.value.lumoAccount as Partial<Login> | null | undefined;
@@ -189,7 +190,8 @@ const accountToken = computed(() => {
   const saved = settings.value.lumoAccount as Partial<Login> | null | undefined;
   return account.value && typeof saved?.token === "string" ? saved.token.trim() : "";
 });
-const accountTab = ref("overview");
+const accountTab = ref<"overview" | "wallet" | "taskRecords" | "subAccounts" | "models">(props.initialTab);
+watch(() => props.initialTab, tab => { if (tab) accountTab.value = tab; });
 const catalog = ref<InstanceType<typeof modelCatalog>>();
 const modelsLoading = ref(false);
 const records = ref<InstanceType<typeof taskRecords>>();
