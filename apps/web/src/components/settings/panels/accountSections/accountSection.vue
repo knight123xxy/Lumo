@@ -1,5 +1,6 @@
 <template>
-  <div class="accountSection" :class="{ sectionProfile: section === 'profile', sectionBilling: section === 'billing', sectionRedeem: section === 'redeem' }">
+  <div ref="shellRoot" class="accountSection"
+    :class="{ sectionProfile: !fallbackFull && section === 'profile', sectionBilling: !fallbackFull && section === 'billing', sectionRedeem: !fallbackFull && section === 'redeem' }">
     <template v-if="official">
       <!-- 用量：包内 account 组件没有用量区块，这里只用现有余额快照做展示计算，不新增数据源、不改数据流。 -->
       <section v-if="section === 'usage'" class="usageView" :aria-busy="balanceLoading">
@@ -43,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
 import { locale, translate } from "@lumo/i18n/vue";
 import { desktopAccountUser, desktopAccountRequest } from "@/lib/lumoAccountService";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
@@ -58,6 +59,23 @@ const userAccountView = defineAsyncComponent(() => import("@lumo/multi-tenant-us
 const localAccountView = defineAsyncComponent(() => import("../account/index.vue"));
 
 const identity = computed(() => desktopAccountUser.value ?? currentUser.value);
+// ACT: 薄壳靠包内 class 做区块显隐；包升级改了 class 时整页会变空白，
+// 这里兜底检测——目标区块找不到就回退为显示完整包组件（宁可多显示，不能空白）。
+const shellRoot = ref<HTMLElement>();
+const fallbackFull = ref(false);
+const knownBlocks = [".identityRow", ".billingSection", ".accountActions", ".transactions", ".redeemForm"];
+const keepAnchors: Record<SectionId, string> = { profile: ".identityRow", usage: "", billing: ".transactions", redeem: ".redeemForm" };
+async function detectBlocks() {
+  await nextTick();
+  const root = shellRoot.value;
+  if (!root || !official.value || props.section === "usage") { fallbackFull.value = false; return; }
+  const hasKnownBlock = knownBlocks.some(selector => root.querySelector(selector));
+  const keepAnchor = keepAnchors[props.section];
+  const keepVisible = !keepAnchor || Boolean(root.querySelector(keepAnchor));
+  fallbackFull.value = !hasKnownBlock || !keepVisible;
+}
+onMounted(() => void detectBlocks());
+watch(() => [props.section, official.value, props.visible, balanceLoading.value] as const, () => void detectBlocks(), { flush: "post" });
 const isConsumer = computed(() => identity.value?.role === "user");
 const official = computed(() => props.official || Boolean(publicWeb.value) || Boolean(desktopAccountUser.value));
 // 本地面板没有独立用量/账单 tab 的区分，按语义映射到最接近的标签。
