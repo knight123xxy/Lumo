@@ -1,7 +1,5 @@
 <template>
   <div class="ui">
-    <p class="intro">让创作空间更合你的习惯，修改会自动保存。</p>
-
     <section v-if="isMobile" class="settingSection" aria-labelledby="mobileScaleTitle">
       <div class="settingHeader">
         <h3 id="mobileScaleTitle">界面缩放</h3>
@@ -18,12 +16,6 @@
         showStops
         aria-label="界面缩放"
         @change="value => typeof value === 'number' && updateUiSettings({ mobileScale: value })" />
-    </section>
-
-    <section class="settingSection" aria-labelledby="languageTitle">
-      <h3 id="languageTitle"><icon-language :size="18" />语言</h3>
-      <p class="description">界面语言立即生效，默认跟随电脑语言。</p>
-      <languageSelect class="languageCards" />
     </section>
 
     <section class="settingSection" aria-labelledby="themeTitle">
@@ -146,7 +138,6 @@ import {
 } from "@tabler/icons-vue";
 import { defaultUiSettings, uiSettings, updateUiSettings } from "@/stores/settings";
 import { isMobile } from "@/lib/platform";
-import languageSelect from "@/components/languageSelect.vue";
 
 const mobileScale = ref(uiSettings.value.mobileScale);
 const fontScale = ref(uiSettings.value.fontScale);

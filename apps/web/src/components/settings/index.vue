@@ -7,20 +7,41 @@
     </template>
     <div class="settings">
       <nav class="settingsNav" :aria-label="translate('设置分类')">
-        <div v-for="group in panelGroups" :key="group.label" class="settingsGroup" role="group" :aria-label="translate(group.label)">
-          <span class="groupName" aria-hidden="true">{{ translate(group.label) }}</span>
-          <button v-for="item in group.panels" :key="item.id" class="settingsItem" type="button"
-            :aria-current="activePanel.id === item.id ? 'page' : undefined"
-            :aria-label="item.id === 'about' && hasDesktopUpdate ? `${translate(item.label)}，${translate('有新版本可用')}` : undefined"
-            @click="activePanel = item">
-            <component :is="item.icon" :size="16" aria-hidden="true" />
-            <span>{{ translate(item.label) }}</span>
-            <span v-if="item.id === 'about' && hasDesktopUpdate" class="updateDot" aria-hidden="true" />
-          </button>
+        <div class="navGroups">
+          <div v-for="group in panelGroups" :key="group.label" class="settingsGroup" role="group" :aria-label="translate(group.label)">
+            <span class="groupName" aria-hidden="true">{{ translate(group.label) }}</span>
+            <button v-for="item in group.panels" :key="item.id" class="settingsItem" type="button"
+              :aria-current="activePanel.id === item.id ? 'page' : undefined"
+              :aria-label="item.id === 'about' && hasDesktopUpdate ? `${translate(item.label)}，${translate('有新版本可用')}` : undefined"
+              @click="activePanel = item">
+              <component :is="item.icon" :size="16" aria-hidden="true" />
+              <span>{{ translate(item.label) }}</span>
+              <span v-if="item.id === 'about' && hasDesktopUpdate" class="updateDot" aria-hidden="true" />
+            </button>
+          </div>
         </div>
+        <!-- 341 §三：版本与「检查更新」固定在导航底部，更新是高频动作，不再两层才到。 -->
+        <footer class="navFooter">
+          <div class="navVersion">
+            <span class="versionText">{{ currentVersion ? `v${currentVersion}` : translate('版本未知') }}</span>
+            <button class="checkUpdate" type="button" :disabled="checkingUpdate" @click="checkUpdate">
+              <icon-refresh :size="13" :class="{ spinning: checkingUpdate }" aria-hidden="true" />
+              {{ translate(checkingUpdate ? '正在检查' : '检查更新') }}
+            </button>
+            <span v-if="hasDesktopUpdate" class="updateDot" aria-hidden="true" />
+          </div>
+          <button v-if="loggedIn" class="navLogout" type="button" :disabled="loggingOut" @click="confirmLogout">
+            <icon-logout :size="15" aria-hidden="true" />
+            {{ translate('登出账号') }}
+          </button>
+        </footer>
       </nav>
       <section class="content" :aria-label="translate(activePanel.label)">
-        <h2 class="panelTitle">{{ translate(activePanel.label) }}</h2>
+        <header class="panelHeader">
+          <h2 class="panelTitle">{{ translate(activePanel.label) }}</h2>
+          <!-- 341 §一：每个面板一句说明，用户不用猜这个面板管什么。 -->
+          <p class="panelDescription">{{ translate(activePanel.description) }}</p>
+        </header>
         <div class="panelContent">
             <keep-alive include="personalization">
               <userAccount v-if="(publicWeb || desktopAccountUser) && activePanel.id === 'account'" :key="accountIdentity?.id" :request="desktopAccountUser ? desktopAccountRequest : http"
@@ -43,63 +64,52 @@
 
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
-import { computed, defineAsyncComponent, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, shallowRef, ref, watch } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { IconSettings, IconPhotoVideo, IconBuildingStore, IconInfoCircle, IconCode, IconPlugConnected, IconUserCog, IconDevices, IconNetwork, IconUserCircle, IconSunMoon } from "@tabler/icons-vue";
 import userAccount from "@lumo/multi-tenant-user-web/account";
-import { hasDesktopUpdate } from "@/stores/desktopUpdate";
+import { hasDesktopUpdate, runDesktopUpdate, desktopUpdateSnapshot } from "@/stores/desktopUpdate";
 import { multiTenantEnabled } from "@/stores/settings";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { userAccount as userAccountState } from "@/stores/userAccount";
 import http from "@/lib/http";
 import { desktopAccountUser, desktopAccountRequest } from "@/lib/lumoAccountService";
+import { accountLoggedIn, logoutAccount } from "@/lib/accountSession";
 import { isMobile } from "@/lib/platform";
-import {
-  IconSettings,
-  IconPhotoVideo,
-  IconBuildingStore,
-  IconInfoCircle,
-  IconCode,
-  IconPlugConnected,
-  IconUserCog,
-  IconDevices,
-  IconNetwork,
-  IconUserCircle,
-} from "@tabler/icons-vue";
 
 const allSettingsPanels = [
-  { id: "account", label: "账号与积分", icon: IconUserCircle, component: defineAsyncComponent(() => import("./panels/account/index.vue")) },
-  { id: "general", label: "通用设置", icon: IconSettings, component: defineAsyncComponent(() => import("./panels/general/index.vue")) },
-  { id: "model", label: "模型", icon: IconPhotoVideo, component: defineAsyncComponent(() => import("./panels/model/index.vue")) },
+  { id: "account", label: "账号与余额", description: "查看余额、充值与每一笔消耗。", icon: IconUserCircle, component: defineAsyncComponent(() => import("./panels/account/index.vue")) },
+  { id: "appearance", label: "外观", description: "选主题与文字大小，改动立即生效。", icon: IconSunMoon, component: defineAsyncComponent(() => import("./panels/appearance/index.vue")) },
+  { id: "general", label: "通用设置", description: "语言、启动与编辑习惯，改动立即生效。", icon: IconSettings, component: defineAsyncComponent(() => import("./panels/general/index.vue")) },
+  { id: "model", label: "模型", description: "选择对话与生成用哪个模型，以及各自的 Key。", icon: IconPhotoVideo, component: defineAsyncComponent(() => import("./panels/model/index.vue")) },
   {
     id: "pluginMarket",
     label: "插件管理",
+    description: "安装、启用与更新创作插件。",
     icon: IconBuildingStore,
     component: defineAsyncComponent(() => import("./panels/pluginMarket/index.vue")),
   },
-  { id: "mcp", label: "MCP", icon: IconPlugConnected, component: defineAsyncComponent(() => import("./panels/mcp/index.vue")) },
-  { id: "network", label: "网络设置", icon: IconNetwork, component: defineAsyncComponent(() => import("./panels/network/index.vue")) },
-  ...(!isMobile
-    ? [{ id: "deviceLink", label: "设备互联", icon: IconDevices, component: defineAsyncComponent(() => import("./panels/deviceLink/index.vue")) }]
-    : []),
-  {
-    id: "personalization",
-    label: "Agent 偏好",
-    icon: IconUserCog,
-    component: defineAsyncComponent(() => import("./panels/personalization/index.vue")),
-  },
-  { id: "developer", label: "开发者选项", icon: IconCode, component: defineAsyncComponent(() => import("./panels/developer/index.vue")) },
-  { id: "about", label: "关于", icon: IconInfoCircle, component: defineAsyncComponent(() => import("./panels/about/index.vue")) },
+  { id: "personalization", label: "Agent 偏好", description: "告诉 Agent 你的习惯，它会一直记着。", icon: IconUserCog, component: defineAsyncComponent(() => import("./panels/personalization/index.vue")) },
+  { id: "mcp", label: "MCP", description: "把外部工具接到 Lumo，按需开给 Agent。", icon: IconPlugConnected, component: defineAsyncComponent(() => import("./panels/mcp/index.vue")) },
+  { id: "deviceLink", label: "设备互联", description: "用手机或另一台设备连接这台电脑。", icon: IconDevices, component: defineAsyncComponent(() => import("./panels/deviceLink/index.vue")) },
+  { id: "network", label: "网络", description: "代理、端口与连接方式。", icon: IconNetwork, component: defineAsyncComponent(() => import("./panels/network/index.vue")) },
+  { id: "about", label: "关于", description: "版本、更新与许可信息。", icon: IconInfoCircle, component: defineAsyncComponent(() => import("./panels/about/index.vue")) },
+  { id: "developer", label: "开发者选项", description: "调试用的实验选项，仅开发环境可见。", icon: IconCode, component: defineAsyncComponent(() => import("./panels/developer/index.vue")) },
 ];
 const settingsPanels = computed(() => allSettingsPanels.filter(item => {
   if (item.id === "developer") return import.meta.env.DEV && !publicWeb.value && !multiTenantEnabled.value;
-  if (publicWeb.value && currentUser.value?.role === "user") return ["account", "general", "model", "about"].includes(item.id);
+  if (item.id === "deviceLink" && isMobile) return false;
+  if (publicWeb.value && currentUser.value?.role === "user") return ["account", "appearance", "general", "model", "about"].includes(item.id);
   if (publicWeb.value && ["deviceLink", "network", "mcp", "pluginMarket"].includes(item.id)) return false;
   return true;
 }));
+// 341 §三：账号 / 创作 / Agent / 扩展 / 本机 五组；组标题常驻，便于十项也能扫得动。
 const settingsGroups = [
-  { label: "偏好设置", ids: ["general", "personalization"] },
-  { label: "账号与模型", ids: ["account", "model"] },
-  { label: "扩展与连接", ids: ["pluginMarket", "mcp", "deviceLink", "network"] },
-  { label: "系统", ids: ["about", "developer"] },
+  { label: "账号", ids: ["account", "appearance"] },
+  { label: "创作", ids: ["general", "model"] },
+  { label: "Agent", ids: ["personalization", "mcp"] },
+  { label: "扩展", ids: ["pluginMarket", "deviceLink", "network"] },
+  { label: "本机", ids: ["about", "developer"] },
 ];
 const panelGroups = computed(() => settingsGroups.map(group => ({
   label: group.label,
@@ -110,11 +120,49 @@ const visible = defineModel<boolean>({ default: false });
 const accountIdentity = computed(() => desktopAccountUser.value ?? currentUser.value);
 const { balance, balancePage, balanceLoading, balanceError, redeeming, refreshBalance, redeemCard } = userAccountState;
 
+const loggedIn = computed(() => accountLoggedIn());
+const loggingOut = ref(false);
+const checkingUpdate = ref(false);
+const currentVersion = computed(() => desktopUpdateSnapshot.value?.version || import.meta.env.appVersion || "");
+
 watch(settingsPanels, panels => {
   activePanel.value = panels.find(item => item.id === activePanel.value.id) ?? panels[0]!;
 });
 
 function loggedOut() { window.location.reload(); }
+
+async function confirmLogout() {
+  if (loggingOut.value) return;
+  try {
+    await ElMessageBox.confirm(translate("登出后需要重新登录才能使用账号相关功能。"), translate("登出账号"),
+      { type: "warning", confirmButtonText: translate("登出"), cancelButtonText: translate("取消"), confirmButtonClass: "el-button--danger" });
+  } catch {
+    return;
+  }
+  loggingOut.value = true;
+  try {
+    await logoutAccount();
+    ElMessage.success(translate("已退出登录"));
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : translate("退出登录失败"));
+  } finally {
+    loggingOut.value = false;
+  }
+}
+
+async function checkUpdate() {
+  if (checkingUpdate.value) return;
+  checkingUpdate.value = true;
+  try {
+    const snapshot = await runDesktopUpdate("check");
+    if (snapshot.updateAvailable || snapshot.updateReady) ElMessage.success(`${translate("有新版本可用")} v${snapshot.latestVersion}`);
+    else ElMessage.success(`${translate("当前已是最新版本")} v${currentVersion.value}`);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : translate("检查更新失败"));
+  } finally {
+    checkingUpdate.value = false;
+  }
+}
 
 function openPanel(id: string) {
   const target = id === "languageModel" || id === "mediaModel" ? "model" : id;
@@ -133,16 +181,87 @@ defineExpose({ openPanel });
 
 .settings {
   display: grid;
-  grid-template-columns: 188px minmax(0, 1fr);
+  grid-template-columns: 200px minmax(0, 1fr);
   height: min(680px, 74dvh);
   border-top: 1px solid var(--el-border-color-lighter);
 
   .settingsNav {
+    display: flex;
+    flex-direction: column;
     min-height: 0;
-    padding: 14px 10px;
+    padding: 14px 10px 10px;
     background: var(--color-panel-2);
     border-inline-end: 1px solid var(--el-border-color-lighter);
-    overflow: auto;
+
+    .navGroups {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+
+    // 341 §三：版本与登出固定在导航底部，不随面板滚动。
+    .navFooter {
+      flex-shrink: 0;
+      padding-block-start: 10px;
+      margin-block-start: 10px;
+      border-top: 1px solid var(--el-border-color-lighter);
+
+      .navVersion {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 8px 8px;
+
+        .versionText {
+          color: var(--el-text-color-secondary);
+          font-size: var(--fs-caption);
+          font-variant-numeric: tabular-nums;
+        }
+
+        .checkUpdate {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          margin-inline-start: auto;
+          padding: 2px 4px;
+          color: var(--el-text-color-secondary);
+          font: inherit;
+          font-size: var(--fs-caption);
+          background: transparent;
+          border: 0;
+          border-radius: var(--radius-sm);
+          cursor: pointer;
+
+          &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+          &:disabled { cursor: default; color: var(--el-text-color-disabled); }
+          &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
+          .spinning { animation: checkSpin .9s linear infinite; }
+        }
+
+        .updateDot { width: 6px; height: 6px; border-radius: 50%; background: var(--el-color-danger); }
+      }
+
+      // 341 §一：登出用红色放导航底部，危险操作远离主路径。
+      .navLogout {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        width: 100%;
+        padding: 8px;
+        color: var(--el-color-danger);
+        font: inherit;
+        font-size: var(--fs-body-sm);
+        text-align: start;
+        background: transparent;
+        border: 0;
+        border-radius: var(--radius-lg);
+        cursor: pointer;
+
+        &:hover:not(:disabled) { background: var(--el-color-danger-light-9); }
+        &:disabled { cursor: default; opacity: .6; }
+        &:focus-visible { outline: 2px solid var(--el-color-danger); outline-offset: -2px; }
+      }
+    }
   }
 
   .settingsGroup + .settingsGroup { margin-block-start: 16px; }
@@ -189,9 +308,17 @@ defineExpose({ openPanel });
     min-height: 0;
     min-width: 0;
 
-    .panelTitle { margin: 0; padding: 18px 20px 12px; font-size: var(--fs-title-sm); font-weight: 600; }
+    .panelHeader { padding: 18px 20px 12px; }
+    .panelTitle { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; }
+    .panelDescription { margin: 4px 0 0; color: var(--el-text-color-secondary); font-size: var(--fs-body-sm); }
     .panelContent { flex: 1; min-height: 0; padding: 0 20px 16px; overflow: auto; overscroll-behavior: contain; }
   }
+}
+
+@keyframes checkSpin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .navFooter .checkUpdate .spinning { animation: none; }
 }
 
 @media (max-width: 600px) {
@@ -199,7 +326,9 @@ defineExpose({ openPanel });
     grid-template-columns: 104px minmax(0, 1fr);
     .settingsNav { padding-inline: 4px; }
     .settingsItem { gap: 5px; padding-inline: 5px; font-size: var(--fs-caption); }
-    .content .panelTitle, .content .panelContent { padding-inline: 10px; }
+    .content .panelHeader, .content .panelContent { padding-inline: 10px; }
+    .navFooter .navVersion { padding-inline: 4px; }
+    .navFooter .navLogout { padding-inline: 5px; font-size: var(--fs-caption); }
   }
 }
 </style>

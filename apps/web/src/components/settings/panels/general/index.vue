@@ -1,6 +1,10 @@
 <template>
   <div class="general">
-    <ui />
+    <section class="settingSection" aria-labelledby="languageTitle">
+      <h3 id="languageTitle"><icon-language :size="18" />语言</h3>
+      <p class="description">界面语言立即生效，默认跟随电脑语言。</p>
+      <languageSelect class="languageCards" />
+    </section>
     <section v-if="!publicWeb" class="settingSection" aria-labelledby="extensionAssociationsTitle">
       <div class="settingHeader">
         <div class="settingInfo">
@@ -118,10 +122,10 @@ import { defaultUiSettings, generalSettings, uiSettings, updateGeneralSettings, 
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { getNotificationPermission, requestNotificationPermission } from "@/lib/notification";
 import { actualPlatform } from "@/lib/platform";
-import ui from "./ui.vue";
 import canvasShortcuts from "./canvasShortcuts.vue";
 import nodeMenuSettings from "./nodeMenuSettings.vue";
 import extensionAssociationsDialog from "./extensionAssociationsDialog.vue";
+import languageSelect from "@/components/languageSelect.vue";
 
 const associationsVisible = ref(false);
 const notificationPermission = ref(getNotificationPermission());
