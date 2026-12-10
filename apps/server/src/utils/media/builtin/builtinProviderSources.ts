@@ -65,6 +65,8 @@ const imagePrices: Record<string, { price: string; discount: string }> = {
   "gpt-image-2.5": { price: "¥0.019/张", discount: "官方0.7折" },
   "gpt-image-2.6": { price: "¥0.029/张", discount: "官方1.0折" },
   "qwen-image-plus": { price: "¥0.25/张", discount: "" },
+  // 2026-12-11 同步：/api/pricing 的 per_call 美元价 0.253164557 × 7 = ¥1.77/次。
+  "Kling-3.0-image": { price: "¥1.77/次", discount: "按次计费" },
 };
 
 export default {
@@ -93,6 +95,10 @@ export default {
     { id: "gpt-image-2.5", label: "GPT Image 2.5", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "gpt-image-2.6", label: "GPT Image 2.6", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "qwen-image-plus", label: "Qwen Image Plus", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    // ACT: 2026-12-11 补录 Kling-3.0-image：算力汇侧命名/Vendor(快手·可灵)/按次价都指向图片模型，
+    // 且渠道没有任何其它 Kling 档位可作视频候选。类型与尺寸档未实测，先按图片模型接入，
+    // 沿用适配器默认尺寸提交；实测确认后再补 imageSizes/imageRatios。
+    { id: "Kling-3.0-image", label: "Kling 3.0 图片（按次）", type: "image" },
   ],
   async getPrice(this: Context, request: { type: string; model: string; resolution?: string }): Promise<{ price: string; tips: string } | null> {
     if (request.type === "video") {
