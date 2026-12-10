@@ -362,14 +362,12 @@ import {
   normalizeDeskState, type DeskPanel, type DeskPreset, type DeskState,
 } from "./editingDesk";
 
-type StudioClipTransfer = { inPoint: number; outPoint: number; speed: number; volume: number; fadeIn?: number; fadeOut?: number };
-type StudioVideo = { path: string; name: string; mimeType: string };
-type StudioClip = { id: string; name: string; at: number };
-type StudioClipField = "volume" | "speed" | "time" | "disabled";
-type StudioClipValue = boolean | number | [number, number] | null;
-type StudioClipEdit = { clipId: string; field: StudioClipField; value: StudioClipValue; previousValue: StudioClipValue };
-type OpenFilmMessage = { requestId: string; regionPng?: string; clipEdit?: StudioClipEdit; url?: string; error?: string; clips?: StudioClip[]; video?: StudioVideo };
-type StudioAction = "open" | "listVideos" | "copyVideo" | "renderVideo" | "renderRange" | "importDraft" | "importLegacy" | "setClipProperty" | "captureRegion";
+import {
+  cancelPendingStudioRequests, requestStudioBridge, studioBridgeAvailable, studioHost,
+  type OpenFilmMessage, type StudioAction, type StudioClip, type StudioClipEdit, type StudioClipField,
+  type StudioClipTransfer, type StudioClipValue, type StudioHostRequest, type StudioRegion,
+  type StudioTimeRange, type StudioVideo,
+} from "@/pages/workspace/openFilmBridge";
 
 const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string }>();
 const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
@@ -377,10 +375,7 @@ const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: strin
 const workspaceStore = useWorkspaceStore();
 const explainShotDraft = inject<(text: string) => void>("explainShotDraft");
 const router = useRouter();
-const studioHost = window as Window & {
-  lumoRequestOpenFilm?: (message: { directory: string; requestId: string; action: StudioAction; videoPath?: string; clipTiming?: StudioClipTransfer; clipId?: string; draft?: FilmImportDraft; overlayAt?: number; projectId?: string; field?: StudioClipField; value?: StudioClipValue; expectedValue?: StudioClipValue; region?: StudioRegion; range?: StudioTimeRange }) => void;
-};
-const openFilmAvailable = computed(() => props.openFilmAvailable === true && Boolean(studioHost.lumoRequestOpenFilm));
+const openFilmAvailable = computed(() => props.openFilmAvailable === true && studioBridgeAvailable());
 const openFilmLoading = ref(false);
 const preparingLegacyImport = ref(false);
 let legacyImportAttempt: symbol | undefined;
@@ -396,9 +391,7 @@ const studioSelectedIds = ref<string[]>([]);
 type StudioClipTiming = { id: string; start: number; end: number; sourceIn: number; speed: number; disabled?: boolean };
 const studioClipTimings = ref<StudioClipTiming[]>([]);
 const studioSelectedId = computed(() => studioSelectedIds.value.length === 1 ? studioSelectedIds.value[0] ?? "" : "");
-type StudioTimeRange = { start: number; end: number };
 const studioRange = ref<StudioTimeRange>();
-type StudioRegion = { time: number; box: { x: number; y: number; w: number; h: number }; stage: { w: number; h: number }; clipIds: string[] };
 const studioRegion = ref<StudioRegion>();
 const capturingRegion = ref(false);
 function readStudioClipIds(ids: unknown) {
@@ -443,32 +436,12 @@ const studioClipUndo = ref<(StudioClipEdit & { projectId: string })>();
 function studioEditAvailable() {
   return Boolean(studioEditSelection.value?.clipIds.length);
 }
-type StudioHostRequest = Parameters<NonNullable<typeof studioHost.lumoRequestOpenFilm>>[0];
-const pendingStudioResponses = new Set<() => void>();
 function awaitStudioResponse(request: Omit<StudioHostRequest, "directory" | "requestId">, timeout: number) {
-  const send = studioHost.lumoRequestOpenFilm;
-  if (!openFilmAvailable.value || !send || workspaceStore.project?.directory !== props.directory) throw new Error("剪辑项目已切换");
+  if (!openFilmAvailable.value || workspaceStore.project?.directory !== props.directory) throw new Error("剪辑项目已切换");
   const directory = props.directory;
-  const requestId = crypto.randomUUID();
-  return new Promise<OpenFilmMessage>((resolve, reject) => {
-    const cleanup = () => {
-      clearTimeout(timer);
-      window.removeEventListener("lumo:open-film-studio", receive);
-      pendingStudioResponses.delete(cancel);
-    };
-    const cancel = () => { cleanup(); reject(new Error("剪辑项目已切换")); };
-    function receive(event: Event) {
-      const result = (event as CustomEvent<OpenFilmMessage>).detail;
-      if (result?.requestId !== requestId) return;
-      if (workspaceStore.project?.directory !== directory || props.directory !== directory) return cancel();
-      cleanup();
-      resolve(result);
-    }
-    const timer = setTimeout(() => { cleanup(); reject(new Error("剪辑编辑器请求超时")); }, timeout);
-    pendingStudioResponses.add(cancel);
-    window.addEventListener("lumo:open-film-studio", receive);
-    try { send({ ...request, directory, requestId }); }
-    catch (error) { cleanup(); reject(error); }
+  return requestStudioBridge({
+    directory, request, timeout,
+    isCurrent: current => workspaceStore.project?.directory === current && props.directory === current,
   });
 }
 async function sendStudioClipEdit(projectId: string, clipId: string, field: StudioClipField, value: StudioClipValue, expectedValue?: StudioClipValue): Promise<StudioClipEdit> {
@@ -631,7 +604,7 @@ function resetStudioWorkspace() {
   studioRegion.value = undefined;
   studioEditSelection.value = undefined;
   studioClipUndo.value = undefined;
-  for (const cancel of pendingStudioResponses) cancel();
+  cancelPendingStudioRequests();
 }
 watch(() => workspaceStore.project?.directory, resetStudioWorkspace, { flush: "sync" });
 function receiveOpenFilm(event: Event) {
@@ -789,7 +762,7 @@ function requestStudio(action: StudioAction, options: { videoPath?: string; clip
     ElMessage.error(translate("剪辑编辑器请求超时"));
   }, options.draft || action === "importLegacy" ? 450_000 : (action === "renderVideo" || action === "renderRange") ? 210_000 : options.videoPath ? 150_000 : 50_000);
   try {
-    studioHost.lumoRequestOpenFilm?.({ directory, requestId, action, ...options });
+    studioHost().lumoRequestOpenFilm?.({ directory, requestId, action, ...options });
     return true;
   } catch (error) {
     if (openFilmRequest?.id !== requestId) return false;
