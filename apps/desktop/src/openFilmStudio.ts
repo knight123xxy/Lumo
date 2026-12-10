@@ -876,6 +876,29 @@ export default async function startOpenFilmStudio(dataDirectory: string, parentO
           return { items, count: items.length };
         }
 
+        // N8: 把 VTT 写成 Studio 字幕轨（置顶）。只接受 WEBVTT 文本，写入工程 captions/ 后走 lumo-edit captions。
+        async function setCaptions(directory: string, projectId: string, input: { vtt: string; label?: string }) {
+          const vtt = typeof input.vtt === "string" ? input.vtt.trim() : "";
+          if (!vtt.startsWith("WEBVTT")) throw new Error("字幕内容必须是 WEBVTT 文本");
+          if (vtt.length > 512_000) throw new Error("字幕内容过长");
+          const label = typeof input.label === "string" && input.label.trim() ? input.label.trim().slice(0, 32) : "Lumo";
+          return queueProjectWrite(directory, async () => {
+            const project = await accessProject(directory);
+            if (new URL(project.url).searchParams.get("to") !== `/projects/${encodeURIComponent(projectId)}`) throw new Error("Studio 工程已切换");
+            const { revision } = await project.readFilm();
+            const studioProject = await realpath(project.projectPath);
+            const captionDirectory = resolve(studioProject, "captions");
+            await mkdir(captionDirectory, { recursive: true });
+            if (await realpath(captionDirectory) !== captionDirectory) throw new Error("Studio 字幕目录无效");
+            const name = `lumo-${Date.now()}.vtt`;
+            await writeAtomic(resolve(captionDirectory, name), vtt.endsWith("\n") ? vtt : `${vtt}\n`);
+            const src = `captions/${name}`;
+            await project.call("/lumo-edit", { base: revision, ops: [{ op: "captions", at: 0, captions: { src, kind: "subtitles", label } }] });
+            const cueCount = vtt.split(/\n\n/).filter(block => block.includes("-->")).length;
+            return { src, cueCount, label };
+          });
+        }
+
         function insertClip(directory: string, projectId: string, input: { source: string; at?: number; inPoint?: number; outPoint: number; speed?: number; volume?: number }) {
           const { source, outPoint } = input;
           // ACT: 起点缺省按 0 处理（追加到头部），其余数值缺省取默认；校验失败时点名具体字段，
@@ -940,7 +963,7 @@ export default async function startOpenFilmStudio(dataDirectory: string, parentO
           });
         }
 
-        return { openProject, canvasVideos, copyToCanvas, renderRangeToCanvas, setClipProperty, captureRegion, importLegacy, readClips, readMediaBin, insertClip, removeClip, splitClip, importDraft: async (directory: string, draft: unknown) => {
+        return { openProject, canvasVideos, copyToCanvas, renderRangeToCanvas, setClipProperty, captureRegion, importLegacy, readClips, readMediaBin, insertClip, removeClip, splitClip, setCaptions, importDraft: async (directory: string, draft: unknown) => {
           if (draft === undefined) throw new Error("缺少成片草稿");
           return (await appendToProject(directory, undefined, draft)).url;
         }, close, isRunning: () => !failure };

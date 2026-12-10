@@ -564,6 +564,16 @@ async function start() {
             deliver({ result: await studio.readMediaBin(directory, detail.projectId) });
             return;
           }
+          if ("action" in detail && detail.action === "setCaptions") {
+            const { projectId, vtt, label } = detail as Record<string, unknown>;
+            const invalid: string[] = [];
+            if (typeof projectId !== "string" || !projectId) invalid.push(`projectId=${String(projectId)}`);
+            if (typeof vtt !== "string" || !vtt.trim()) invalid.push("vtt 为空");
+            if (label !== undefined && typeof label !== "string") invalid.push("label 必须是字符串");
+            if (invalid.length) throw new Error(`字幕参数无效：${invalid.join("，")}`);
+            deliver({ result: await studio.setCaptions(directory, projectId as string, { vtt: vtt as string, ...(typeof label === "string" ? { label } : {}) }) });
+            return;
+          }
           if ("action" in detail && detail.action === "insertClip") {
             // ACT: 与其它动作一致，从 detail 顶层解构（web 的 callStudioAction 发扁平 payload）。
             // 这里曾按嵌套 clip 字段解构，导致 clip 永远 undefined、必抛「插入片段参数无效」。

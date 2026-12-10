@@ -37,6 +37,7 @@
 import { computed, inject, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
+import { isBrowserAudioAsrSupported, transcribeBrowserAudio } from "@lumo/asr";
 import http from "@/lib/http";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { exportTimeline } from "./timelineExport";
@@ -1187,6 +1188,36 @@ async function importTimelineSource(source: string, options: { at?: number; inPo
   return { status: "applied", clipId, at, inPoint, outPoint, source: relativeSource, absolutePath: `${root}/${relativeSource}`, ...(copiedFrom ? { copiedFrom } : {}) };
 }
 
+/** VTT 时码：00:00:01.234 */
+function vttTime(seconds: number) {
+  const value = Math.max(0, seconds);
+  const hours = Math.floor(value / 3600);
+  const minutes = Math.floor((value % 3600) / 60);
+  const secs = Math.floor(value % 60);
+  const millis = Math.round((value - Math.floor(value)) * 1000);
+  const pad = (input: number, width = 2) => String(input).padStart(width, "0");
+  return `${pad(hours)}:${pad(minutes)}:${pad(secs)}.${pad(millis, 3)}`;
+}
+
+function buildVtt(cues: { start: number; duration: number; text: string }[]) {
+  const blocks = cues.filter(cue => cue.text.trim())
+    .map(cue => `${vttTime(cue.start)} --> ${vttTime(cue.start + Math.max(0.2, cue.duration))}\n${cue.text.trim()}`);
+  return `WEBVTT\n\n${blocks.join("\n\n")}\n`;
+}
+
+/** 把整段文本按标点切成多条 cue，均匀铺在片段的可见区间上（与旧时间线的字幕粒度一致）。 */
+function splitCuesIntoTimeline(clip: StudioClipInfoLite, text: string) {
+  const span = Math.max(0.3, (clip.outPoint - clip.inPoint) / Math.max(0.1, clip.speed));
+  const pieces = text.split(/(?<=[。！？!?；;\n])/).map(item => item.trim()).filter(Boolean);
+  const segments = pieces.length ? pieces : [text.trim()];
+  const per = span / segments.length;
+  return segments.map((segment, index) => ({
+    start: Math.round((clip.at + index * per) * 1000) / 1000,
+    duration: Math.round(Math.max(0.2, per) * 1000) / 1000,
+    text: segment.length > 120 ? `${segment.slice(0, 119)}…` : segment,
+  }));
+}
+
 /** 以 OpenFilm 为执行者的 Agent 时间线工具（取代自研时间线）。 */
 async function callStudioTimeline(request: { name: string; args: Record<string, unknown> }, signal?: AbortSignal) {
   const args = request.args as Record<string, unknown>;
@@ -1245,6 +1276,59 @@ async function callStudioTimeline(request: { name: string; args: Record<string, 
     const { source, at, inPoint, outPoint, speed, volume } = args as { source?: string; at?: number; inPoint?: number; outPoint?: number; speed?: number; volume?: number };
     if (typeof source !== "string" || !source.trim()) throw new Error("缺少要导入的素材路径");
     return await importTimelineSource(source, { at, inPoint, outPoint, speed, volume }, signal);
+  }
+  // N8: 剪辑台的字幕与口播工具。三者都不再抛「内置时间线操作不存在」。
+  if (request.name === "subtitleTimelineFromScript" || request.name === "subtitleTimelineSpeech") {
+    const { clipId, script } = args as { clipId?: string; script?: string };
+    if (typeof clipId !== "string" || !clipId) throw new Error("请先用 readTimeline 读取片段，再指定 clipId");
+    const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
+    const clip = clips.find(item => item.id === clipId);
+    if (!clip) throw new Error("Studio 片段已不可用");
+    const name = clip.src.split("/").at(-1) || clip.src;
+    let text = typeof script === "string" ? script.trim() : "";
+    if (request.name === "subtitleTimelineFromScript") {
+      if (!text || text.length > 5000) throw new Error("文稿长度需为 1–5000 字");
+    } else {
+      // 浏览器 ASR 与旧时间线同一条通道：先按文件名找回工作区素材，再识别。
+      if (!isBrowserAudioAsrSupported()) throw new Error("当前环境不支持浏览器语音识别，请改用 subtitleTimelineFromScript 提供文稿");
+      const files = useWorkspaceFiles(props.directory);
+      const workspacePath = `assets/openFilmStudio/${name}`;
+      let preview: { url: Promise<string>; release: () => void } | undefined;
+      try {
+        preview = files.acquireUrl(workspacePath, "audio/wav");
+        const { url } = preview;
+        text = (await transcribeBrowserAudio(await url, { lang: "zh-CN", signal })).trim();
+      } catch (error) {
+        throw new Error(`识别失败：${error instanceof Error ? error.message : String(error)}（素材需在工作区 ${workspacePath}）`);
+      } finally {
+        preview?.release();
+      }
+      if (!text) throw new Error("没有识别到清晰的人声");
+    }
+    const confirmed = await ElMessageBox.confirm(`${name} · ${text.slice(0, 80)}${text.length > 80 ? "…" : ""}`, translate("确认生成字幕")).then(() => true, () => false);
+    if (!confirmed) return { status: "cancelled", clipId };
+    const cues = splitCuesIntoTimeline(clip, text);
+    const { cueCount } = await callStudioAction<{ cueCount: number }>("setCaptions", { vtt: buildVtt(cues), label: "Lumo" }, 60_000, signal);
+    return { status: "applied", clipId, cueCount, mode: request.name === "subtitleTimelineSpeech" ? "speech" : "script" };
+  }
+  if (request.name === "tightenTimelineSpeech") {
+    const { clipId, mode } = args as { clipId?: string; mode?: "tighten" | "speedUp" };
+    if (typeof clipId !== "string" || !clipId) throw new Error("请先用 readTimeline 读取片段，再指定 clipId");
+    const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
+    const clip = clips.find(item => item.id === clipId);
+    if (!clip) throw new Error("Studio 片段已不可用");
+    if (mode === "speedUp") {
+      const target = Math.min(4, Math.max(1.05, Math.round(((clip.speed ?? 1) * 1.25) * 100) / 100));
+      const confirmed = await ElMessageBox.confirm(`${clip.src.split("/").at(-1) || clip.src} · ${clip.speed ?? 1}× → ${target}×`, translate("确认整段加速")).then(() => true, () => false);
+      if (!confirmed) return { status: "cancelled", clipId };
+      await callStudioAction("setClipProperty", { clipId, field: "speed", value: target, expectedValue: clip.speed ?? 1 }, 60_000, signal);
+      return { status: "applied", clipId, mode, speed: target, capability: "整段加速（speedUp）" };
+    }
+    // ACT: 剪沉默需要 ffmpeg silencedetect + 重编码 + split/remove 串起来，剪辑台侧暂未接入。
+    // 这里返回明确的能力边界，不再抛「内置时间线操作不存在」，让 Agent 直接告知用户可选路径。
+    return { status: "unsupported", clipId, mode: mode ?? "tighten",
+      reason: "剪辑台的剪沉默（silencedetect + 重编码）尚未接入；可用 mode:'speedUp' 整段加速，或在时间线上手动裁切静音段",
+      alternatives: ["tightenTimelineSpeech { mode: 'speedUp' }", "trimTimelineClip 手动裁切静默区间"] };
   }
   if (request.name === "exportTimelineMp4") {
     const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000, signal);
