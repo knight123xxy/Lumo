@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { z } from "zod";
 import { mkdir, readFile, writeAtomic } from "@lumo/file";
 import conf from "@/utils/conf";
-import { productPromoCase } from "./templateCatalog";
+import { projectCase } from "./templateCatalog";
 import type { TemplateStructure } from "./templateCatalog";
 
 // ACT: 首页清单线上化。条目结构仍以随包常量为白名单，远程只下发文案、上下架与媒体地址，
@@ -16,7 +16,7 @@ const fetchTimeout = 4000;
 export type RemoteMedia = { coverUrl?: string; previewUrl?: string };
 
 export type MarketCase = (TemplateStructure | (Omit<TemplateStructure, "id" | "cover"> & {
-  id: typeof productPromoCase.id;
+  id: typeof projectCase.id;
   preview: string;
 })) & {
   /** 上下架：false 时客户端不展示 */
@@ -52,10 +52,9 @@ type Manifest = { at: number; entries: Map<string, ManifestCase>; source: "remot
 
 let memory: Manifest | undefined;
 
-export const baseCases: MarketCase[] = [
-  // 科普与歌词 MV 已下架（12-09），随包清单只保留产品宣传片。
-  { ...productPromoCase, listed: true } as MarketCase,
-];
+// 348 D3：产品宣传片整功能不做，随包清单不再上架任何案例（代码留档 archive/308-full-features@32fecc5）。
+// 远程清单的白名单随之为空，客户端按空清单处理并回退到随包快照。
+export const baseCases: MarketCase[] = [];
 
 const whitelist = new Set<string>(baseCases.map(item => item.id as string));
 

@@ -5,7 +5,7 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll">
       <div class="pageBody">
         <el-main class="pageContent">
-          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @createProductPromo="createProductPromo" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
+          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
         </el-main>
       </div>
     </el-scrollbar>
@@ -34,18 +34,12 @@ import type { HomeAdvertisement, HomeAdvertisements } from "@lumo/server/channel
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
 import { currentUser } from "@/stores/multiTenant";
 import http from "@/lib/http";
-import { emptyProductPromoInput, requestProductPromo } from "@/lib/productPromo";
-// 336 §四：宣传片/歌词 MV 退役；保留常量便于同批删除时一次性清干净。
-const legacyPromoAllowed = false;
-import useWorkspaceFiles from "@/lib/workspaceFiles";
-import { timelineProjectFile, uid } from "@/pages/workspace/panels/timeline/timelineModel";
-import type { TimelineProject } from "@/pages/workspace/panels/timeline/timelineTypes";
 import bg from "./bg.vue";
 import workspacePicker from "./workspacePicker.vue";
 import homeAdvertisementCarousel from "./homeAdvertisementCarousel.vue";
 import assetsPage from "./pages/assets/index.vue";
 import skillsPage from "./pages/skills/index.vue";
-import { productPromoCase, projectCase, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
+import { projectCase, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 import { modelChoices, saveSettings } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 
@@ -79,54 +73,6 @@ async function copyProjectCase() {
   } catch (error) {
     if (!pageLifetime.signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("无法新建项目，请重试"));
   } finally { creating.value = false; }
-}
-
-async function createProductPromo({ target, title, sellingPoint, recording }: {
-  target: "canvas" | "edit" | "example"; title: string; sellingPoint: string; recording?: File;
-}) {
-  if (creating.value || opening.value) return;
-  // 336 §四：产品宣传片退役，入口已撤；旧调用方直接拦下，不再建工程。
-  if (!legacyPromoAllowed) { ElMessage.warning(translate("产品宣传片已下线：这一版只保留画布与剪辑台")); return; }
-  creating.value = true;
-  const signal = pageLifetime.signal;
-  try {
-    const mode = target === "edit" ? "edit" : "canvas";
-    const name = target === "example" ? productPromoCase.name : title || translate("产品动效宣传片");
-    const { directory } = await http<{ directory: string }>({ method: "POST", url: "/api/workspaces/create", data: { name }, signal });
-    const project = await workspaceStore.createProject(mode, signal, directory);
-    if (target === "example") {
-      await requestProductPromo(project.directory, "save", signal);
-    } else {
-      const files = useWorkspaceFiles(project.directory);
-      let operationPath = "";
-      if (recording) {
-        await files.mkdir("assets");
-        const id = uid("asset");
-        operationPath = `assets/${id}.${recording.name.split(".").at(-1)?.toLowerCase()}`;
-        await files.write(operationPath, recording, true, signal);
-        if (mode === "edit") {
-          const timeline = await files.readJson<TimelineProject>(timelineProjectFile, signal);
-          timeline.assets.push({ id, path: operationPath, name: recording.name, kind: "video", mimeType: recording.type || "application/octet-stream", size: recording.size });
-          await files.writeJson(timelineProjectFile, timeline);
-        }
-      }
-      await requestProductPromo(project.directory, "save", signal, { ...emptyProductPromoInput, title, subtitle: sellingPoint, operationPath });
-      const text = [
-        translate("我想从 Product Promo 案例制作软件产品宣传片。"),
-        title ? `${translate("产品名")}：${title}` : translate("产品名待补。"),
-        sellingPoint ? `${translate("核心卖点")}：${sellingPoint}` : translate("核心卖点待补，请先帮我提炼一句卖点。"),
-        operationPath ? `${translate("操作录屏")}：${operationPath}` : translate("操作录屏待补，请保留素材位。"),
-        mode === "edit" ? translate("请先帮我规划录屏选段，不要直接改时间线。") : translate("请先帮我规划片头预览。"),
-      ].join("\n");
-      workspaceStore.pendingAgentDraft = { directory: project.directory, mode, text };
-    }
-    await saveSettings();
-    if (!signal.aborted) await router.push({ path: "/workspace", query: mode === "edit" ? { panel: "timeline" } : { panel: "canvas", productPromo: "1" } });
-  } catch (error) {
-    if (!signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("无法新建项目，请重试"));
-  } finally {
-    creating.value = false;
-  }
 }
 
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";

@@ -12,10 +12,16 @@ function fileNameToRoutePath(fileName: string): string {
   return routePath;
 }
 
+// 348 D3：产品宣传片整功能不做。实现与路由文件保留不删（归档 archive/308-full-features@32fecc5），
+// 但生成器不再把清单内的目录注册进 router.ts；取回时删掉对应前缀并重跑 `bun run routes`。
+const retiredRoutePrefixes = ["routes/productPromo/"];
+
 export default async function generateRouter(): Promise<void> {
   const sourceRoot = import.meta.dirname;
   const routerPath = path.join(sourceRoot, "router.ts");
-  const entries = (await fg(["routes/**/*.ts"], { cwd: sourceRoot })).sort((a, b) => a.localeCompare(b));
+  const entries = (await fg(["routes/**/*.ts"], { cwd: sourceRoot }))
+    .filter(entry => !retiredRoutePrefixes.some(prefix => entry.startsWith(prefix)))
+    .sort((a, b) => a.localeCompare(b));
 
   const importLines: string[] = [];
   const routeLines: string[] = [];

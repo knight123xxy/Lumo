@@ -46,23 +46,7 @@
               <div><dt>{{ translate('可替换内容') }}</dt><dd>{{ translate(replaceable[detailCase.id]) }}</dd></div>
               <div><dt>{{ translate('交付物') }}</dt><dd>{{ translate(deliverables[detailCase.id]) }}</dd></div>
             </dl>
-            <template v-if="detailCase.id === productPromoCase.id">
-              <p>{{ translate('样片由开场动效、功能录屏和结果展示组成。你可以先填写以下内容，也可以进入工作台后再补。') }}</p>
-              <div class="promoFields">
-                <label for="promoTitle">{{ translate('产品名（选填）') }}</label>
-                <el-input id="promoTitle" v-model="promoTitle" :maxlength="100" :disabled="disabled" />
-                <label for="promoSellingPoint">{{ translate('核心卖点（选填）') }}</label>
-                <el-input id="promoSellingPoint" v-model="promoSellingPoint" :maxlength="200" :disabled="disabled" />
-                <label for="promoRecording">{{ translate('录屏（选填）') }}</label>
-                <input id="promoRecording" type="file" accept=".mp4,.mov,.webm,.m4v" :disabled="disabled" @change="selectPromoRecording" />
-              </div>
-              <div class="promoActions">
-                <el-button type="primary" :disabled="disabled" @click="startPromo('canvas')">{{ translate('用同款制作') }}</el-button>
-                <el-button :disabled="disabled" @click="startPromo('edit')">{{ translate('已有录屏，先剪一版') }}</el-button>
-                <el-button text :disabled="disabled" @click="startPromo('example')">{{ translate('用示例素材试做') }}</el-button>
-              </div>
-            </template>
-            <el-button v-else type="primary" :disabled="disabled" @click="startCase">{{ translate('用同款制作') }}</el-button>
+            <el-button type="primary" :disabled="disabled" @click="startCase">{{ translate('用同款制作') }}</el-button>
           </section>
         </div>
         <dl class="caseProvenance">
@@ -233,7 +217,7 @@ import { modelChoices } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute } from "vue-router";
-import { caseThemes, productPromoCase, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
+import { caseThemes, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 import { loadMarketCatalog, type MarketCase } from "@/lib/marketCatalog";
 import { isRetiredCase } from "@/lib/retiredCapabilities";
 
@@ -247,7 +231,6 @@ const emit = defineEmits<{
   copyProjectCase: [];
   startLyricMv: [];
   startPrompt: [request: { text: string; files: File[]; destination: "canvas" | "timeline"; model: string }];
-  createProductPromo: [request: { target: "canvas" | "edit" | "example"; title: string; sellingPoint: string; recording?: File }];
 }>();
 
 const route = useRoute();
@@ -257,7 +240,7 @@ const marketOffline = ref(false);
 // 336 §四：歌词 MV / 知识讲解 / 产品宣传片退役，案例清单里不再出现。
 const catalogCases = computed<MarketCase[]>(() => (marketCases.value.length
   ? marketCases.value
-  : [...templateCatalog, projectCase, productPromoCase].map(item => ({ ...item, listed: true }) as MarketCase))
+  : [...templateCatalog, projectCase].map(item => ({ ...item, listed: true }) as MarketCase))
   .filter(item => !isRetiredCase(item.id)));
 
 async function loadCatalog() {
@@ -282,35 +265,12 @@ const selectedTheme = ref<CaseThemeId>();
 const casePreview = computed(() => currentProjectCase.value?.previewUrl
   ?? currentProjectCase.value?.preview
   ?? `/cases/${selectedTheme.value ?? currentCase.value?.id}.mp4`);
-const promoTitle = ref("");
-const promoSellingPoint = ref("");
-const promoRecording = ref<File>();
 watch(() => route.params.caseId, () => {
   selectedTheme.value = undefined;
-  promoTitle.value = "";
-  promoSellingPoint.value = "";
-  promoRecording.value = undefined;
 });
 
-function selectPromoRecording(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  promoRecording.value = undefined;
-  if (!file) return;
-  if (!file.size || !/\.(mp4|mov|webm|m4v)$/i.test(file.name)) {
-    input.value = "";
-    ElMessage.error(translate("请选择有效的 MP4、MOV、WebM 或 M4V 录屏"));
-    return;
-  }
-  promoRecording.value = file;
-}
-
-function startPromo(target: "canvas" | "edit" | "example") {
-  emit("createProductPromo", { target, title: promoTitle.value.trim(), sellingPoint: promoSellingPoint.value.trim(), recording: promoRecording.value });
-}
-
 // ACT: 首页按 ChatCut 版式组织——首屏提示词 + 技能 chips，下面按应用类别横向滑动真实成片。
-const railNames: Record<string, string> = { productPromo: "产品宣传片", explainer: "知识讲解" };
+const railNames: Record<string, string> = { explainer: "知识讲解" };
 type RailCase = { id: string; name: string; coverUrl?: string; previewUrl?: string };
 const lyricMvCase = computed(() => catalogCases.value.find(item => (item.id as string) === "lyricMv"));
 const lyricMvPreview = computed(() => lyricMvCase.value?.previewUrl || packagedPreview("lyricMv"));
@@ -334,7 +294,7 @@ const railGroups = computed(() => {
     .filter((item): item is { id: string; name: string } => Boolean(item));
   // 退役专项的栏目整组不再出现。
   return [
-    { title: "Video Coding", items: pick(["lyricMv", "explainer", "productPromo"]) },
+    { title: "Video Coding", items: pick(["lyricMv", "explainer"]) },
   ].filter(group => group.items.length);
 });
 
@@ -358,7 +318,6 @@ watchEffect(() => {
 const heroModelLabel = computed(() => modelChoices.value.find(model => model.value === promptModel.value)?.label ?? "");
 const promptChips = [
   { label: "口播快剪", text: "帮我把这段口播剪快一点：去掉长停顿和口癖，加上逐句字幕，出片前给我确认。" },
-  { label: "产品宣传", text: "用产品录屏做一条 20 秒的动效宣传片，先出片头预览。" },
   { label: "MG 动画", text: "用 MG 动画做一段 10 秒的字卡开场，风格简洁克制。" },
   { label: "视频翻译", text: "把这条视频翻译成英文，字幕和配音同步更新。" },
 ];
@@ -395,12 +354,10 @@ function scrollRail(event: MouseEvent) {
 }
 const replaceable: Record<string, string> = {
   lyricMv: "歌曲与选段、歌词、视觉风格与单场景文字",
-  productPromo: "标题、副标题、结尾文案、操作录屏和结果录屏",
   explainer: "一个主题；脚本与事实来源，配音与配乐可选",
 };
 const deliverables: Record<string, string> = {
   lyricMv: "短段代码动效 MP4 与可重开的场景记录",
-  productPromo: "可重开的画布动效工程及可发送到剪辑的 MP4",
   explainer: "完整讲解成片，可重开继续编辑",
 };
 // ACT: 首页线上化——优先用清单下发的线上封面/样片，缺省回退随包资源。
@@ -1025,23 +982,6 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     border: 1px solid var(--color-border);
     border-radius: var(--ui-radius-large);
     background: var(--color-panel);
-
-    .promoFields {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
-      input[type="file"] { width: 100%; font: inherit; }
-      input[type="file"]::file-selector-button {
-        margin-inline-end: 8px;
-        padding: 6px 10px;
-        color: var(--color-text);
-        background: var(--color-panel-2);
-        border: 1px solid var(--color-border);
-        border-radius: var(--ui-radius);
-        font: inherit;
-        cursor: pointer;
-      }
-    }
 
     .promoActions {
       display: flex;
