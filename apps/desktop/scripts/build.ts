@@ -16,7 +16,8 @@ function ensureDiskSpace() {
   const declared = process.env.LUMO_OPENFILM_BUNDLE_DIR?.trim();
   const bundle = declared || (existsSync(resolve(projectDir, "build/openFilmStudio/bundle")) ? "bundle" : "");
   // 带 OpenFilm 运行时的包约 1.0G，压缩与产物另需空间；普通包约 300M。
-  const requiredGb = bundle ? 6 : 3;
+  // 实测：带运行时的包在剩余约 5.2 GB 时能完成压缩（3.0 GB 时才静默失败），留 0.8 GB 余量。
+  const requiredGb = bundle ? 5 : 3;
   const stats = statfsSync(projectDir);
   const freeGb = (stats.bavail * stats.bsize) / 1024 ** 3;
   if (freeGb < requiredGb) {
