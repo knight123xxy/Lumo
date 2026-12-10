@@ -5,6 +5,14 @@
     text size="small" @click="openFilmTimeline(directory)">{{ translate('查看成片时间线') }}</el-button>
   <el-button v-if="exportedPath && sendToTimeline && directory"
     text size="small" @click="sendToTimeline(directory, exportedPath)">{{ translate('发送到剪辑台') }}</el-button>
+  <figure v-if="previewUrl" class="toolPreview">
+    <video v-if="previewVideo" :src="previewUrl" controls preload="metadata" playsinline />
+    <img v-else :src="previewUrl" alt="" />
+    <figcaption>
+      <span class="toolPreviewName">{{ previewName.split('/').at(-1) }}</span>
+      <el-button text size="small" @click="openPreview">{{ translate('在新窗口打开') }}</el-button>
+    </figcaption>
+  </figure>
   <div v-if="marketCases.length" class="marketCaseLinks">
     <router-link v-for="item in marketCases" :key="item.id" :to="{ name: 'marketCase', params: { caseId: item.id } }">{{ item.name }}</router-link>
   </div>
@@ -40,6 +48,7 @@ import { IconChevronDown, IconChevronRight, IconCopy, IconTool } from "@tabler/i
 import chatReasoning from "@tdesign-vue-next/chat/es/chat-reasoning";
 import type { AgentToolCall } from "@lumo/server/agent/types";
 import messageMarkdown from "@/components/messageMarkdown.vue";
+import useWorkspaceFiles from "@/lib/workspaceFiles";
 import marketInstallApproval from "./marketInstallApproval.vue";
 import { productPromoCase, projectCase, templateCatalog } from "@lumo/server/templateCatalog";
 
@@ -47,6 +56,36 @@ const { tool, directory, toolSessionId } = defineProps<{ tool: AgentToolCall; di
 const emit = defineEmits<{ copy: [content: string] }>();
 const openFilmTimeline = inject<(directory: string) => Promise<void>>("openFilmTimeline");
 const sendToTimeline = inject<(directory: string, path: string) => Promise<void>>("sendToTimeline");
+// 工具产物里的媒体路径（相对或绝对）→ 内联预览：产品要求「剪出的前 3 秒要能在对话框里看到」。
+const previewName = computed(() => {
+  if (tool.status !== "success") return "";
+  try {
+    const value = typeof tool.result === "string" ? JSON.parse(tool.result) : tool.result;
+    const candidate = value?.output ?? value?.absolutePath ?? value?.video?.path ?? value?.path;
+    return typeof candidate === "string" && /\.(mp4|mov|webm|m4v|mp3|wav|m4a|png|jpe?g|webp|gif)$/i.test(candidate) ? candidate : "";
+  } catch { return ""; }
+});
+const previewVideo = computed(() => /\.(mp4|mov|webm|m4v)$/i.test(previewName.value));
+const previewUrl = ref("");
+watch([() => previewName.value, () => directory], async ([path, dir], _old, onCleanup) => {
+  previewUrl.value = "";
+  if (!path || !dir) return;
+  // absolutePath 是绝对路径，工作区文件接口要相对路径；先按工程目录前缀还原。
+  const root = dir.replace(/\\/g, "/").replace(/\/$/, "");
+  const normalized = path.replace(/\\/g, "/");
+  const relative = normalized.startsWith(`${root}/`) ? normalized.slice(root.length + 1) : normalized;
+  if (!relative || relative.startsWith("/")) return;
+  const preview = useWorkspaceFiles(dir).acquireUrl(relative, previewVideo.value ? "video/mp4" : "image/png");
+  let cancelled = false;
+  onCleanup(() => { cancelled = true; preview.release(); });
+  try {
+    const url = await preview.url;
+    if (!cancelled) previewUrl.value = url;
+  } catch { /* 预览失败保持静默：路径仍可复制或发送到剪辑台 */ }
+}, { immediate: true });
+function openPreview() {
+  if (previewUrl.value) window.open(previewUrl.value, "_blank", "noopener");
+}
 // 成片导出结果里带 output/absolutePath；聊天直接给「发送到剪辑台」，不必再让用户找路径。
 const exportedPath = computed(() => {
   if (tool.name !== "exportTimelineMp4" || tool.status !== "success") return "";
@@ -126,6 +165,40 @@ function formatToolData(value: unknown) {
 </script>
 
 <style scoped lang="scss">
+.toolPreview {
+  margin: 8px 0 4px;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  video {
+    width: 100%;
+    max-height: 260px;
+    border-radius: 6px;
+    background: #000;
+  }
+  img {
+    width: 100%;
+    max-height: 260px;
+    object-fit: contain;
+    border-radius: 6px;
+  }
+  figcaption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .toolPreviewName {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--el-text-color-secondary);
+  }
+}
+
 .toolCall {
   min-width: 0;
   :deep(.t-collapse-panel__icon) { color: var(--el-text-color-secondary); }
