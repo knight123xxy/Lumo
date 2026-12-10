@@ -54,6 +54,11 @@ const videoPrices: Record<string, { price: string; unit: string; tip: string }> 
   "MiniMax-H3": { price: "¥0.15", unit: "/秒", tip: "按秒计费" },
   "MiniMax-H3-X3": { price: "¥0.90", unit: "/次", tip: "按次计费" },
   "MiniMax-H3-X3-Pro": { price: "¥0.73", unit: "/次", tip: "按次计费" },
+  // 2026-12-11 第三次同步：按 /api/pricing 的 per_call 美元价 ×7 折算（HappyWan 1.5189873418、
+  // HappyWan-Prime 2.2784810127、vidu-q2 0.6329113924）。渠道未公开规格，价格与时长/分辨率无关。
+  "HappyWan": { price: "¥10.63", unit: "/次", tip: "按次计费" },
+  "HappyWan-Prime": { price: "¥15.95", unit: "/次", tip: "按次计费" },
+  "vidu-q2": { price: "¥4.43", unit: "/次", tip: "按次计费" },
 };
 
 const imagePrices: Record<string, { price: string; discount: string }> = {
