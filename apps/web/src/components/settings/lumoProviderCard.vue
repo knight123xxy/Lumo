@@ -2,7 +2,7 @@
   <el-card class="officialProvider" shadow="never">
     <div class="providerContent">
       <div class="providerMark" aria-hidden="true">
-        <img class="providerLogo" :src="logoUrl" alt="" />
+        <lumoLogo class="providerLogo" />
       </div>
       <div class="providerInfo">
         <div class="providerHeading">
@@ -36,7 +36,7 @@
     destroyOnClose>
     <template #header="{ titleId }">
       <div class="catalogHeading">
-        <img class="catalogLogo" :src="logoUrl" alt="" />
+        <lumoLogo class="catalogLogo" />
         <div class="catalogTitle">
           <h2 :id="titleId">Lumo</h2>
           <span>{{ scope === "text" ? "文本模型" : "媒体模型" }}</span>
@@ -58,7 +58,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from "vue";
 import { IconCircleCheck, IconCreditCard, IconExternalLink, IconEye } from "@tabler/icons-vue";
-import logoUrl from "@lumo/assets/logo.svg";
+import lumoLogo from "@/components/lumoLogo.vue";
 import { lumoAccountToken } from "@/stores/settings";
 
 const props = defineProps<{ scope: "text" | "media"; provider?: { models: unknown[]; loadError?: string } }>();
@@ -95,9 +95,6 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
       .providerLogo {
         width: 42px;
         height: 42px;
-        object-fit: contain;
-
-        .dark & { filter: invert(1); }
       }
     }
 
@@ -239,9 +236,6 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
     .catalogLogo {
       width: 40px;
       height: 40px;
-      object-fit: contain;
-
-      .dark & { filter: invert(1); }
     }
 
     .catalogTitle {

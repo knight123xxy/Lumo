@@ -13,6 +13,9 @@
   --color-brand-subtle: #fff4e5;
   --color-brand-track: #ffe3bf;
 
+  // tfoadm47：logo 的唯一墨色来源。浅底 #0f172a，深底 #edeae6；组件只引用此变量，不再分别滤镜反色。
+  --color-logo-ink: #0f172a;
+
   // A3 语义层 · 亮色
   --color-bg-app: #faf9f7;
   --color-bg-panel: #ffffff;
@@ -169,6 +172,7 @@ html.dark {
   // A3 语义层 · 暗色。原始层不复写，只换语义镜像。
   --color-brand-subtle: #3a2a12;
   --color-brand-track: #4a3418;
+  --color-logo-ink: #edeae6;
   --color-bg-app: #141210;
   --color-bg-panel: #1c1917;
   --color-bg-card: #221f1c;

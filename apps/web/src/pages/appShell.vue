@@ -1,15 +1,16 @@
 <template>
   <div class="appShell" :class="{ sidebarCollapsed, nativeTitlebar: actualPlatform.isDesktop && actualPlatform.isMac }" :inert="workspaceStore.projectLoadingVisible">
+    <!-- tfoadm47：展开态收起按钮在 logo 行最右侧（appSidebar 内）；折叠后只保留这一个展开入口，位置不跳动。 -->
     <button
+      v-if="sidebarCollapsed"
       class="sidebarToggle"
       type="button"
-      :aria-label="translate(sidebarCollapsed ? '展开侧栏' : '收起侧栏')"
-      :title="translate(sidebarCollapsed ? '展开侧栏' : '收起侧栏')"
-      :aria-expanded="!sidebarCollapsed"
+      :aria-label="translate('展开侧栏')"
+      :title="translate('展开侧栏')"
+      :aria-expanded="false"
       aria-controls="workspaceSidebar"
-      @click="sidebarCollapsed = !sidebarCollapsed">
-      <icon-layout-sidebar-left-expand v-if="sidebarCollapsed" :size="16" aria-hidden="true" />
-      <icon-layout-sidebar-left-collapse v-else :size="16" aria-hidden="true" />
+      @click="sidebarCollapsed = false">
+      <icon-layout-sidebar-left-expand :size="16" aria-hidden="true" />
     </button>
     <appSidebar
       v-show="!sidebarCollapsed"
@@ -18,6 +19,7 @@
       @create="projectModeVisible = true"
       @createProject="projectModeVisible = true"
       @createChat="createConversation"
+      @toggle="sidebarCollapsed = true"
       @section="goSection"
       @openProject="project => currentPage?.openSidebarProject(project)"
       @openChat="openChat"
@@ -59,7 +61,7 @@ import { translate } from "@lumo/i18n/vue";
 import { computed, onScopeDispose, provide, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from "@tabler/icons-vue";
+import { IconLayoutSidebarLeftExpand } from "@tabler/icons-vue";
 import type { CanvasContext } from "@lumo/tool-canvas/runtime";
 import type { MentionCanvasSource } from "@lumo/server/agent/mentionSources";
 import { waitForControlValue } from "@/lib/mcpControl";
@@ -303,16 +305,16 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 
   .sidebarToggle {
     position: absolute;
-    inset-block-start: calc(var(--shellHeaderTop) + (var(--shellHeaderHeight) - 26px) / 2);
+    inset-block-start: calc(var(--shellHeaderTop) + (var(--shellHeaderHeight) - 24px) / 2);
     inset-inline-start: calc(var(--sidebarWidth) - 38px);
     z-index: 20;
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     color: var(--el-text-color-secondary);
-    background: var(--el-bg-color);
+    background: transparent;
     border: 0;
     border-radius: var(--radius-md);
     cursor: pointer;
@@ -338,6 +340,7 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     .sidebarToggle {
       inset-inline-start: auto;
       left: 80px;
+      background: transparent;
     }
   }
 

@@ -2,8 +2,13 @@
   <aside id="workspaceSidebar" class="appSidebar" aria-label="工作区侧栏">
     <div class="sidebarHeader">
       <div class="sidebarBrand">
-        <el-image class="sidebarLogo" :src="logoUrl" fit="contain" alt="Lumo" />
+        <lumoLogo class="sidebarLogo" alt="Lumo" />
       </div>
+      <!-- tfoadm47：收起按钮与 logo 同一行，靠该行最右侧；透明底，hover 才显示底色，24px。 -->
+      <button class="sidebarCollapse" type="button" :aria-label="translate('收起侧栏')" :title="translate('收起侧栏')"
+        aria-controls="workspaceSidebar" :aria-expanded="true" @click="emit('toggle')">
+        <icon-layout-sidebar-left-collapse :size="16" aria-hidden="true" />
+      </button>
     </div>
     <el-button class="sidebarCreate" type="primary" :aria-label="translate('新建项目')" :title="translate('新建项目')" :disabled="disabled" @click="emit('create')">
       <icon-plus :size="18" aria-hidden="true" />
@@ -28,8 +33,8 @@
 
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
-import { IconApps, IconLibraryPhoto, IconPlus } from "@tabler/icons-vue";
-import logoUrl from "@lumo/assets/logo.svg";
+import { IconApps, IconLayoutSidebarLeftCollapse, IconLibraryPhoto, IconPlus } from "@tabler/icons-vue";
+import lumoLogo from "@/components/lumoLogo.vue";
 import { currentUser } from "@/stores/multiTenant";
 import type { Project, ProjectMode } from "@/stores/workspace";
 import workspaceTree from "./workspaceTree.vue";
@@ -38,6 +43,7 @@ import homeAccount from "../homeAccount.vue";
 const { disabled = false, activeSection } = defineProps<{ disabled?: boolean; activeSection?: string }>();
 const emit = defineEmits<{
   create: [];
+  toggle: [];
   section: [value: string];
   openProject: [project: Project];
   openChat: [project: Project, file: string, mode?: ProjectMode];
@@ -76,6 +82,7 @@ const emit = defineEmits<{
 
     .sidebarBrand {
       display: flex;
+      flex: 1;
       gap: 9px;
       align-items: center;
       min-width: 0;
@@ -88,12 +95,25 @@ const emit = defineEmits<{
         width: 80px;
         height: 30px;
         transition: opacity .18s ease;
-
-        .dark & { filter: invert(1); }
       }
     }
 
+    .sidebarCollapse {
+      display: grid;
+      flex-shrink: 0;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      color: var(--el-text-color-secondary);
+      background: transparent;
+      border: 0;
+      border-radius: var(--radius-md);
+      cursor: pointer;
 
+      &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+      &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
+    }
   }
 
   .sidebarCreate {

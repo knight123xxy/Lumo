@@ -2,7 +2,7 @@
   <teleport to="body">
     <div v-if="visible" class="loadingPage" :class="{ leaving: filling }" role="status" aria-label="正在加载项目">
       <div class="loadingMark">
-        <img class="loadingLogo" :src="logoUrl" alt="" aria-hidden="true" />
+        <lumoLogo class="loadingLogo" />
         <span class="loadingDots" aria-hidden="true"><i v-for="index in 3" :key="index" /></span>
       </div>
     </div>
@@ -11,7 +11,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from "vue";
-import logoUrl from "@lumo/assets/logo.svg";
+import lumoLogo from "@/components/lumoLogo.vue";
 
 const props = defineProps<{ active: boolean }>();
 const visible = defineModel<boolean>("visible", { default: false });
@@ -91,8 +91,6 @@ watch(filling, leaving => {
     width: 72px;
     height: 72px;
     animation: logoIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
-
-    .dark & { filter: invert(1); }
   }
 
   .loadingDots {
