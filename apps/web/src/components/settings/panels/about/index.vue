@@ -1,7 +1,7 @@
 <template>
   <div class="about">
     <div class="brand">
-      <div class="brandMark"><img class="brandLogo" :src="logoUrl" alt="Lumo Logo" /></div>
+      <div class="brandMark"><lumoLogo class="brandLogo" alt="Lumo Logo" /></div>
       <div class="brandInfo">
         <h3>Lumo</h3>
         <div class="brandMeta">
@@ -163,7 +163,7 @@ import {
   IconCircleCheck,
   IconArrowRight,
 } from "@tabler/icons-vue";
-import logoUrl from "@lumo/assets/logo.svg";
+import lumoLogo from "@/components/lumoLogo.vue";
 import { saveSettings } from "@/stores/settings";
 import {
   desktopAutoUpdate,
@@ -311,11 +311,6 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
       .brandLogo {
         width: 42px;
         height: 42px;
-        object-fit: contain;
-
-        .dark & {
-          filter: invert(1);
-        }
       }
     }
 

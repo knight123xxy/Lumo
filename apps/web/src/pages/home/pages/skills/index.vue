@@ -705,15 +705,16 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     place-items: center;
     width: 32px;
     height: 32px;
-    color: var(--color-brand-ink);
+    // 341 §7.2：日常主按钮改中性；橙色只留给首次引导与激活/选中态。
+    color: var(--el-text-color-primary);
     cursor: pointer;
-    background: var(--color-brand);
-    border: 0;
+    background: var(--el-bg-color-overlay);
+    border: 1px solid var(--color-border-input);
     border-radius: 50%;
-    transition: filter .16s ease, opacity .16s ease;
+    transition: background-color .16s ease, border-color .16s ease, opacity .16s ease;
 
-    &:hover:not(:disabled) { filter: brightness(.96); }
-    &:disabled { cursor: not-allowed; opacity: .35; }
+    &:hover:not(:disabled) { background: var(--el-fill-color-light); border-color: var(--color-border-input); }
+    &:disabled { cursor: not-allowed; color: var(--el-text-color-disabled); background: var(--el-fill-color); border-color: var(--el-border-color-lighter); }
   }
 
   .heroFiles {

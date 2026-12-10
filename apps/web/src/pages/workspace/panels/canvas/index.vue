@@ -66,8 +66,7 @@
       </div>
       <canvasEmpty
         v-if="active && !settingsVisible && project?.directory && canvasReady && !flow.getNodes.value.length"
-        :availableNodes="availableNodes"
-        @create="createEmptyNode" />
+        :directory="project?.directory" />
       <canvasViewportHint v-if="active && !settingsVisible && project?.directory && canvasReady" :key="canvasId" />
       <canvasMenu ref="canvasMenuRef" v-model:canvasId="canvasId" :directory="project?.directory" :initialCanvasId="initialCanvasId" :activateCanvas="activateCanvas" :flushSave="flushCanvases ?? flushCanvasSave">
         <assetLibrary v-if="currentUser?.role !== 'user'" ref="assetLibraryRef" v-model="assetsVisible" :directory="project?.directory" />
@@ -749,14 +748,6 @@ function selectFiles(position: { x: number; y: number }) {
 
 function openNodeMenu(event: MouseEvent) {
   if (event.target instanceof Element && event.target.classList.contains("vue-flow__pane")) nodeMenuRef.value?.openMenu(event, true);
-}
-
-function createEmptyNode(type: string) {
-  if (!props.active || props.settingsVisible || !project.value?.directory || !canvasReady.value || flow.getNodes.value.length) return;
-  const rect = canvasElement.value?.getBoundingClientRect();
-  if (!rect) return;
-  const center = screenToFlowCoordinate({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-  void nodeMenuRef.value?.addNode(type, { x: center.x - 200, y: center.y - 160 });
 }
 
 async function addGenerationNode(kind: "image" | "video") {

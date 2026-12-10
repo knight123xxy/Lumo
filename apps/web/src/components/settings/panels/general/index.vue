@@ -1,6 +1,10 @@
 <template>
   <div class="general">
-    <ui />
+    <section class="settingSection" aria-labelledby="languageTitle">
+      <h3 id="languageTitle"><icon-language :size="18" />语言</h3>
+      <p class="description">界面语言立即生效，默认跟随电脑语言。</p>
+      <languageSelect class="languageCards" />
+    </section>
     <section v-if="!publicWeb" class="settingSection" aria-labelledby="extensionAssociationsTitle">
       <div class="settingHeader">
         <div class="settingInfo">
@@ -118,10 +122,10 @@ import { defaultUiSettings, generalSettings, uiSettings, updateGeneralSettings, 
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { getNotificationPermission, requestNotificationPermission } from "@/lib/notification";
 import { actualPlatform } from "@/lib/platform";
-import ui from "./ui.vue";
 import canvasShortcuts from "./canvasShortcuts.vue";
 import nodeMenuSettings from "./nodeMenuSettings.vue";
 import extensionAssociationsDialog from "./extensionAssociationsDialog.vue";
+import languageSelect from "@/components/languageSelect.vue";
 
 const associationsVisible = ref(false);
 const notificationPermission = ref(getNotificationPermission());
@@ -149,6 +153,24 @@ onBeforeUnmount(() => window.removeEventListener("focus", refreshNotificationPer
   flex-direction: column;
   gap: 20px;
   padding: 0 4px 8px;
+
+  // 341 §三：语言从外观面板移回通用设置，排版沿用原外观面板的标题 + 说明结构。
+  .settingSection > h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    color: var(--el-text-color-primary);
+    font-size: var(--fs-body);
+    font-weight: 600;
+  }
+
+  .settingSection > .description {
+    margin: 0 0 12px;
+    color: var(--el-text-color-secondary);
+    font-size: var(--fs-body-sm);
+    line-height: 1.6;
+  }
 
   .settingSection {
     .settingHeader {

@@ -226,8 +226,9 @@ async function renameHistory(item: AgentHistory) {
         padding: 0 3px;
         border: 1px solid var(--el-bg-color);
         border-radius: var(--radius-md);
-        background: var(--el-color-primary);
-        color: var(--el-color-white);
+        // 338 A1：禁止白字压橙（对比 1.9:1）；计数徽标用标签底 + 橙底专有深字。
+        background: var(--color-brand-track);
+        color: var(--color-brand-ink);
         font-size: var(--fs-caption-2);
         line-height: 12px;
         font-variant-numeric: tabular-nums;

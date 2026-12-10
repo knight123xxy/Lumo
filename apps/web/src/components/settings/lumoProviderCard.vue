@@ -2,7 +2,7 @@
   <el-card class="officialProvider" shadow="never">
     <div class="providerContent">
       <div class="providerMark" aria-hidden="true">
-        <img class="providerLogo" :src="logoUrl" alt="" />
+        <lumoLogo class="providerLogo" />
       </div>
       <div class="providerInfo">
         <div class="providerHeading">
@@ -36,7 +36,7 @@
     destroyOnClose>
     <template #header="{ titleId }">
       <div class="catalogHeading">
-        <img class="catalogLogo" :src="logoUrl" alt="" />
+        <lumoLogo class="catalogLogo" />
         <div class="catalogTitle">
           <h2 :id="titleId">Lumo</h2>
           <span>{{ scope === "text" ? "文本模型" : "媒体模型" }}</span>
@@ -58,7 +58,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from "vue";
 import { IconCircleCheck, IconCreditCard, IconExternalLink, IconEye } from "@tabler/icons-vue";
-import logoUrl from "@lumo/assets/logo.svg";
+import lumoLogo from "@/components/lumoLogo.vue";
 import { lumoAccountToken } from "@/stores/settings";
 
 const props = defineProps<{ scope: "text" | "media"; provider?: { models: unknown[]; loadError?: string } }>();
@@ -73,8 +73,9 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
 .officialProvider {
   --el-card-padding: 24px;
   margin-bottom: 16px;
-  border-color: color-mix(in srgb, var(--el-color-primary) 45%, var(--el-border-color-light));
-  background: color-mix(in srgb, var(--el-color-primary) 10%, var(--el-bg-color-overlay));
+  // 341 §7.2：橙色只留激活态与首次引导；官方供应商卡不再整卡铺橙，改用中性卡面 + 细边框。
+  border-color: var(--el-border-color-light);
+  background: var(--el-bg-color-overlay);
 
   .providerContent {
     display: flex;
@@ -89,14 +90,11 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
       flex: 0 0 60px;
       height: 60px;
       border-radius: var(--ui-radius-large);
-      background: color-mix(in srgb, var(--el-color-primary) 18%, var(--el-bg-color-overlay));
+      background: var(--el-fill-color-light);
 
       .providerLogo {
         width: 42px;
         height: 42px;
-        object-fit: contain;
-
-        .dark & { filter: invert(1); }
       }
     }
 
@@ -165,11 +163,11 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
       .rechargeButton,
       .viewButton {
         --el-button-text-color: var(--el-text-color-primary);
-        --el-button-bg-color: color-mix(in srgb, var(--el-color-primary) 18%, var(--el-bg-color-overlay));
-        --el-button-border-color: color-mix(in srgb, var(--el-color-primary) 45%, var(--el-border-color-light));
+        --el-button-bg-color: var(--el-bg-color-overlay);
+        --el-button-border-color: var(--el-border-color);
         --el-button-hover-text-color: var(--el-text-color-primary);
-        --el-button-hover-bg-color: color-mix(in srgb, var(--el-color-primary) 26%, var(--el-bg-color-overlay));
-        --el-button-hover-border-color: var(--el-color-primary);
+        --el-button-hover-bg-color: var(--el-fill-color-light);
+        --el-button-hover-border-color: var(--el-border-color-darker);
         flex-shrink: 0;
         margin: 0;
         min-width: 88px;
@@ -238,9 +236,6 @@ const providerLoaded = computed(() => !!lumoAccountToken.value && !!props.provid
     .catalogLogo {
       width: 40px;
       height: 40px;
-      object-fit: contain;
-
-      .dark & { filter: invert(1); }
     }
 
     .catalogTitle {

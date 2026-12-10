@@ -131,12 +131,24 @@ async function createProductPromo({ target, title, sellingPoint, recording }: {
 
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";
 
-// 首屏提示词：用户点了发送即视为已提交，进工作区后直接由 Agent 开始执行，不用再点一次。
-function startPrompt({ text, files, destination, model }: { text: string; files: File[]; destination: "canvas" | "timeline"; model: string }) {
-  return createWorkspaceProject(destination === "timeline" ? "edit" : "canvas", "agent", async () => text, files, true, model);
+// tfnqo51e：首个提示词就是这条片子的主题，直接拿它当项目名，避免列表里堆一串「未命名画布」。
+function projectNameFromText(text: string) {
+  const line = text.split("\n").map(item => item.trim()).find(Boolean) ?? "";
+  const cleaned = line
+    .replace(/^(帮我|请|我想|想要|用)+/g, "")
+    .replace(/[，。、,.!?！？:：;；\s]+$/g, "")
+    .trim();
+  const characters = Array.from(cleaned);
+  if (!characters.length) return "";
+  return characters.length > 14 ? `${characters.slice(0, 14).join("")}…` : characters.join("");
 }
 
-async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>, draftFiles?: File[], autoSend = false, model?: string) {
+// 首屏提示词：用户点了发送即视为已提交，进工作区后直接由 Agent 开始执行，不用再点一次。
+function startPrompt({ text, files, destination, model }: { text: string; files: File[]; destination: "canvas" | "timeline"; model: string }) {
+  return createWorkspaceProject(destination === "timeline" ? "edit" : "canvas", "agent", async () => text, files, true, model, projectNameFromText(text));
+}
+
+async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>, draftFiles?: File[], autoSend = false, model?: string, name?: string) {
   if (creating.value || opening.value) return;
   // ACT: 不再让用户先起名——默认「未命名」，进工作区后由 Agent 总结或用户在顶栏改名。
   creating.value = true;
@@ -147,6 +159,7 @@ async function createWorkspaceProject(mode: ProjectMode, destination?: Workspace
     const signal = pageLifetime.signal;
     const project = await workspaceStore.createProject(mode, signal);
     created = true;
+    if (name?.trim()) workspaceStore.renameProject(project.directory, name);
     const draftText = prepareDraft ? await prepareDraft(project.directory, signal) : undefined;
     signal.throwIfAborted();
     await nextTick();
@@ -385,6 +398,8 @@ async function startPipeline(request: { name: string; summary: string; category:
     const directory = await relocationPicker.value?.chooseDirectory();
     if (!directory || pageLifetime.signal.aborted) return;
     const project = await workspaceStore.createProject("canvas", pageLifetime.signal, directory);
+    const named = projectNameFromText(request.topic) || request.name;
+    if (named) workspaceStore.renameProject(project.directory, named);
     workspaceStore.pendingAgentMessage = {
       directory: project.directory,
       prompt: `按「${request.name}」流水线制作。\n类别：${request.category}\n定位：${request.summary}\n主题与要求：${request.topic}\n请先给出阶段计划与分镜方案，确认后再开始生成。`,

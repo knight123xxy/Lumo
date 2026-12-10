@@ -5,7 +5,7 @@
         <template #content>
           <section class="welcomeMessage" aria-label="开始新对话">
             <div class="welcomeHeader">
-              <span class="welcomeIcon" aria-hidden="true"><span class="welcomeLogo" :style="{ maskImage: `url(${logoUrl})` }" /></span>
+              <span class="welcomeIcon" aria-hidden="true"><lumoLogo class="welcomeLogo" /></span>
               <div>
                 <p class="welcomeLabel">你好，我是 Lumo 助手</p>
                 <h3>{{ isEditingMode ? translate('从一次剪辑开始') : '从一个想法开始' }}</h3>
@@ -89,7 +89,7 @@ import { computed, nextTick, onUpdated, ref, watch, type ComponentPublicInstance
 import { defaultRangeExtractor, observeElementRect, useVirtualizer } from "@tanstack/vue-virtual";
 import { translate } from "@lumo/i18n/vue";
 import { IconArrowDown, IconArrowFork, IconArrowUpRight, IconAtom, IconChartBar, IconChevronDown, IconChevronRight, IconCopy, IconCornerDownRight, IconMovie, IconPencil, IconPhoto, IconTrash, IconUsersGroup, IconVector, IconX } from "@tabler/icons-vue";
-import logoUrl from "@lumo/assets/logo.svg";
+import lumoLogo from "@/components/lumoLogo.vue";
 import browserPanel from "@lumo/tool-browser/panel";
 import { isBrowserTool } from "@lumo/tool-browser/client";
 import type { AgentToolCall } from "@lumo/server/agent/types";
@@ -286,10 +286,6 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
           .welcomeLogo {
             width: 28px;
             height: 28px;
-            background: currentColor;
-            mask-size: contain;
-            mask-position: center;
-            mask-repeat: no-repeat;
           }
         }
 
