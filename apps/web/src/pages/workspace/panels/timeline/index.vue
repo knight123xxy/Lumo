@@ -1,6 +1,6 @@
 <template>
   <section class="timelinePanel" aria-label="时间线剪辑" :inert="savingAgentEdit" tabindex="0" @keydown="handleKeydown">
-    <header v-show="!openFilmUrl" class="topBar">
+    <header v-show="!openFilmUrl && !hostOnly" class="topBar">
       <div class="projectName">
         <el-input v-model="project.name" class="nameInput" size="small" :aria-label="translate('项目名')" @change="timeline.flushSave()" />
       </div>
@@ -74,8 +74,8 @@
       </div>
     </header>
 
-    <p v-if="timeline.error.value && !openFilmUrl" class="timelineError" role="alert">{{ timeline.error.value }}</p>
-    <div v-show="!openFilmUrl" class="timelineBody" :class="{ timelineTall: tallTimeline, portraitPreview: desk.preset === 'portrait' }">
+    <p v-if="timeline.error.value && !openFilmUrl && !hostOnly" class="timelineError" role="alert">{{ timeline.error.value }}</p>
+    <div v-show="!openFilmUrl && !hostOnly" class="timelineBody" :class="{ timelineTall: tallTimeline, portraitPreview: desk.preset === 'portrait' }">
       <div class="deskRow">
         <section v-show="desk.panels.media" class="leftPane" :style="{ width: `${desk.leftWidth}px` }" :aria-label="translate('媒体与素材')">
           <div class="paneTabs" role="tablist" :aria-label="translate('媒体与素材面板')">
@@ -265,7 +265,7 @@
       <div class="studioTransfer">
         <el-button v-if="studioDraft" size="small" :disabled="openFilmLoading" @click="requestStudio('importDraft', { draft: studioDraft })">{{ translate('加入成片草稿') }}</el-button>
         <el-button v-if="canvasDraftReady" size="small" :loading="canvasDraftSending" @click="sendCanvasDraft">{{ translate('把画布成片发送到 OpenFilm') }}</el-button>
-        <el-button text size="small" @click="showLegacyTimeline">{{ translate('旧版时间线') }}</el-button>
+        <el-button v-if="!hostOnly" text size="small" @click="showLegacyTimeline">{{ translate('旧版时间线') }}</el-button>
         <el-button v-if="studioClipUndo" size="small" @click="undoStudioClipEdit">{{ translate('撤销片段修改') }}</el-button>
         <span v-if="!studioEditorReady" role="status">{{ translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
         <el-button v-if="studioEditorSlow" text size="small" :disabled="openFilmLoading" @click="openStudio()">{{ translate('重新加载剪辑编辑器') }}</el-button>
@@ -369,7 +369,7 @@ import {
   type StudioTimeRange, type StudioVideo,
 } from "@/pages/workspace/openFilmBridge";
 
-const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string }>();
+const props = defineProps<{ directory: string; openFilmAvailable?: boolean; canvasKey?: string; hostOnly?: boolean }>();
 const emit = defineEmits<{ sendToCanvas: [video?: StudioVideo, directory?: string, canvasKey?: string] }>();
 
 const workspaceStore = useWorkspaceStore();
@@ -1487,7 +1487,10 @@ onDeactivated(() => {
 });
 onScopeDispose(() => timelineOperations.abort());
 watch([timelineActive, openFilmAvailable, timeline.ready], ([active, available, ready]) => {
-  if (!active || !available || !ready || openFilmUrl.value || legacyTimelineSelected.value || openFilmLoading.value) return;
+  if (!active || !available || openFilmUrl.value || legacyTimelineSelected.value || openFilmLoading.value) return;
+  // 宿主模式（336 步骤三）：剪辑工作台整块就是 OpenFilm，进入即打开，旧工程也一样。
+  if (props.hostOnly) { openStudio(); return; }
+  if (!ready) return;
   // 旧工程先显示已有素材和轨道，用户可使用原有入口打开内嵌编辑器或迁移。
   if (marketTemplateVisible.value || route.query.template || timeline.error.value || studioDraft.value || assets.value.length || tracks.value.some(track => track.clips.length)) return;
   openStudio();

@@ -32,6 +32,7 @@
         :ref="setTimelinePanel"
         :directory="workspaceStore.project?.directory ?? ''"
         :openFilmAvailable="openFilmAvailable"
+        hostOnly
         :canvasKey="canvasPanelRef?.canvasReady ? canvasPanelRef.activeKey : undefined"
         @send-to-canvas="sendClipToCanvas" />
     </keep-alive>
