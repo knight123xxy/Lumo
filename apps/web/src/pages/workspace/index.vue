@@ -10,6 +10,10 @@
       :aria-hidden="activePanel !== 'canvas'"
       :active="activePanel === 'canvas'"
       :settingsVisible="settingsVisible" />
+    <!-- ACT: 「发送到剪辑」原来只在顶部菜单里，选中视频节点后不容易被发现；这里给一个就地按钮。 -->
+    <el-button v-if="activePanel === 'canvas' && canvasMenu && !canvasMenu.sendBlocked" class="sendToTimelineButton" type="primary" size="small" :loading="sendingVideo" @click="sendVideoToTimeline">
+      {{ translate('发送到剪辑') }}
+    </el-button>
     <keep-alive :key="workspaceStore.project?.directory" :max="1">
       <documentPanel
         v-if="activePanel === 'document'"
@@ -864,6 +868,14 @@ function saveDocumentNode(directory: string, canvasPath: string, nodeId: string,
   position: relative;
   width: 100%;
   height: 100dvh;
+
+  .sendToTimelineButton {
+    position: absolute;
+    right: 18px;
+    bottom: 20px;
+    z-index: 6;
+    box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  }
   background-color: var(--el-bg-color);
 
   :deep(.canvasMenu),
