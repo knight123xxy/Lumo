@@ -661,7 +661,8 @@ function saveDocumentNode(directory: string, canvasPath: string, nodeId: string,
 .workspacePage {
   position: relative;
   width: 100%;
-  height: 100dvh;
+  // ACT: 跟随 .shellContent 的内容盒（macOS 顶部为红绿灯预留 28px 行），用 100% 而不是 100dvh 以免被裁掉 28px。
+  height: 100%;
 
   .sendToTimelineButton {
     position: absolute;

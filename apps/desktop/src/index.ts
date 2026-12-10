@@ -273,9 +273,9 @@ async function start() {
     }
 
     const { workArea } = Screen.getPrimaryDisplay();
-    // ACT: 宽高分别限制在屏幕可用区域内，预留标题栏和边距，不固定比例。
-    const width = Math.min(1280, workArea.width - 64);
-    const height = Math.min(960, workArea.height - 64);
+    // ACT: 按可用区 94% 开盘（1680×1050 → 1579×987），保留桌面边距同时接近全屏；上限 1720×1080 防止超大屏开满。
+    const width = Math.min(1720, Math.round(workArea.width * 0.94));
+    const height = Math.min(1080, Math.round(workArea.height * 0.94));
     const mainWindow = new BrowserWindow({
       title: "Lumo",
       // ACT: macOS 用 hiddenInset 让页面背景延伸到标题栏，避免顶部出现一条与页面割裂的深色条；其他平台保留原生标题栏。

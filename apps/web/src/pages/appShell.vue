@@ -335,16 +335,22 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     .sidebarToggle { inset-inline-start: 8px; }
   }
 
-  // ACT: hiddenInset 保留原生红绿灯，开关和 Agent 共用标题栏高度。
+  // ACT: macOS hiddenInset 下顶部 var(--titlebarInset)（28px）是一条只放红绿灯的空行：
+  // 页面内容（shellContent）与 Agent 头部都从这条行下方开始，行内除收起态展开按钮外不落任何可点元素，
+  // 这条行也继续承担原生窗口拖动区。红绿灯本身在 left 12→78、纵向 28px 内。
   &.nativeTitlebar {
-    --shellHeaderTop: 0px;
+    --shellHeaderTop: var(--titlebarInset);
     --shellHeaderHeight: var(--titlebarInset);
 
-    &.sidebarCollapsed { --agentHeaderStart: 116px; }
+    .shellContent { padding-top: var(--titlebarInset); }
+
+    // 收起态展开按钮放在空行内：红绿灯右侧 18px（78 + 18 = 96），纵向与红绿灯同排居中。
+    &.sidebarCollapsed { --agentHeaderStart: 12px; }
 
     .sidebarToggle {
+      inset-block-start: calc((var(--titlebarInset) - 24px) / 2);
       inset-inline-start: auto;
-      left: 80px;
+      left: 96px;
       background: transparent;
     }
   }

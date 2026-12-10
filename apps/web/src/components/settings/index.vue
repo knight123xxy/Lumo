@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" width="min(960px, calc(100vw - 32px))" alignCenter appendToBody class="lumo-settings">
+  <el-dialog v-model="visible" width="min(1200px, calc(100vw - 96px))" alignCenter appendToBody class="lumo-settings" modalClass="lumo-settings-overlay">
     <template #header>
       <header class="settingsHeader">
         <h1>{{ translate('设置') }}</h1>
@@ -44,17 +44,10 @@
         </header>
         <div class="panelContent">
             <keep-alive include="personalization">
-              <userAccount v-if="(publicWeb || desktopAccountUser) && activePanel.id === 'account'" :key="accountIdentity?.id" :request="desktopAccountUser ? desktopAccountRequest : http"
-                :userName="accountIdentity?.userName ?? ''" :role="accountIdentity?.role" :active="visible"
-                :balance="balance" :balancePage="balancePage" :balanceLoading="balanceLoading" :balanceError="balanceError" :redeeming="redeeming"
-                :refreshBalance="refreshBalance" :redeemCard="redeemCard" @loggedOut="loggedOut" />
               <component
-                v-else
                 :is="activePanel.component"
-                v-bind="
-                  activePanel.id === 'model' ? { visible, official: publicWeb || !!desktopAccountUser, maintenance: !publicWeb }
-                   : ['account', 'pluginMarket', 'personalization', 'deviceLink'].includes(activePanel.id) ? { visible } : {}
-                " />
+                v-bind="panelBindings(activePanel)"
+                @loggedOut="loggedOut" />
             </keep-alive>
         </div>
       </section>
@@ -64,16 +57,13 @@
 
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
-import { computed, defineAsyncComponent, shallowRef, ref, watch } from "vue";
+import { computed, defineAsyncComponent, shallowRef, ref, watch, type Component } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { IconSettings, IconPhotoVideo, IconBuildingStore, IconInfoCircle, IconCode, IconPlugConnected, IconUserCog, IconDevices, IconNetwork, IconUserCircle, IconSunMoon } from "@tabler/icons-vue";
-import userAccount from "@lumo/multi-tenant-user-web/account";
+import { IconSettings, IconPhotoVideo, IconBuildingStore, IconInfoCircle, IconCode, IconPlugConnected, IconUserCog, IconDevices, IconNetwork, IconUserCircle, IconSunMoon, IconChartBar, IconReceipt, IconWallet } from "@tabler/icons-vue";
 import { hasDesktopUpdate, runDesktopUpdate, desktopUpdateSnapshot } from "@/stores/desktopUpdate";
 import { multiTenantEnabled } from "@/stores/settings";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
-import { userAccount as userAccountState } from "@/stores/userAccount";
-import http from "@/lib/http";
-import { desktopAccountUser, desktopAccountRequest } from "@/lib/lumoAccountService";
+import { desktopAccountUser } from "@/lib/lumoAccountService";
 import { accountLoggedIn, logoutAccount } from "@/lib/accountSession";
 import { isLocalDesktop, isMobile } from "@/lib/platform";
 
@@ -81,8 +71,23 @@ import { isLocalDesktop, isMobile } from "@/lib/platform";
 // 但设置导航永不列出；需要时按 archive/308-full-features@32fecc5 取回注册与入口。
 const retiredPanelIds: string[] = ["multiTenant"];
 
-const allSettingsPanels = [
-  { id: "account", label: "账号与余额", description: "查看余额、充值与每一笔消耗。", icon: IconUserCircle, component: defineAsyncComponent(() => import("./panels/account/index.vue")) },
+// task-9：账号相关按 TapNow 拆成 个人资料 / 用量 / 账单记录 / 兑换充值 四项，
+// 四项都走同一个薄壳组件（section 指定区块），既不改包内 account 结构，也不改数据流。
+type SettingsPanel = {
+  id: string;
+  label: string;
+  description: string;
+  icon: Component;
+  component: Component;
+  props?: Record<string, unknown>;
+};
+const accountSection = () => defineAsyncComponent(() => import("./panels/accountSections/accountSection.vue"));
+const allSettingsPanels: SettingsPanel[] = [
+
+  { id: "account", label: "个人资料", description: "头像、用户名与账号身份。", icon: IconUserCircle, component: accountSection(), props: { section: "profile" } },
+  { id: "usage", label: "用量", description: "今天的消耗、单日峰值与最近七天走势。", icon: IconChartBar, component: accountSection(), props: { section: "usage" } },
+  { id: "billing", label: "账单记录", description: "充值、消费与退款的每一笔流水。", icon: IconReceipt, component: accountSection(), props: { section: "billing" } },
+  { id: "redeem", label: "兑换充值", description: "用充值卡密兑换算力，并查看钱包余额。", icon: IconWallet, component: accountSection(), props: { section: "redeem" } },
   { id: "appearance", label: "外观", description: "选主题与文字大小，改动立即生效。", icon: IconSunMoon, component: defineAsyncComponent(() => import("./panels/appearance/index.vue")) },
   { id: "general", label: "通用设置", description: "语言、启动与编辑习惯，改动立即生效。", icon: IconSettings, component: defineAsyncComponent(() => import("./panels/general/index.vue")) },
   { id: "model", label: "模型", description: "选择对话与生成用哪个模型，以及各自的 Key。", icon: IconPhotoVideo, component: defineAsyncComponent(() => import("./panels/model/index.vue")) },
@@ -104,13 +109,13 @@ const settingsPanels = computed(() => allSettingsPanels.filter(item => {
   if (retiredPanelIds.includes(item.id)) return false;
   if (item.id === "developer") return import.meta.env.DEV && !publicWeb.value && !multiTenantEnabled.value;
   if (item.id === "deviceLink" && isMobile) return false;
-  if (publicWeb.value && currentUser.value?.role === "user") return ["account", "appearance", "general", "model", "about"].includes(item.id);
+  if (publicWeb.value && currentUser.value?.role === "user") return ["account", "usage", "billing", "redeem", "appearance", "general", "model", "about"].includes(item.id);
   if (publicWeb.value && ["deviceLink", "network", "mcp", "pluginMarket"].includes(item.id)) return false;
   return true;
 }));
 // 341 §三：账号 / 创作 / Agent / 扩展 / 本机 五组；组标题常驻，便于十项也能扫得动。
 const settingsGroups = [
-  { label: "账号", ids: ["account", "appearance"] },
+  { label: "账号", ids: ["account", "usage", "billing", "redeem", "appearance"] },
   { label: "创作", ids: ["general", "model"] },
   { label: "Agent", ids: ["personalization", "mcp"] },
   { label: "扩展", ids: ["pluginMarket", "deviceLink", "network"] },
@@ -122,8 +127,16 @@ const panelGroups = computed(() => settingsGroups.map(group => ({
 })).filter(group => group.panels.length));
 const activePanel = shallowRef(settingsPanels.value.find(item => item.id === "general")!);
 const visible = defineModel<boolean>({ default: false });
-const accountIdentity = computed(() => desktopAccountUser.value ?? currentUser.value);
-const { balance, balancePage, balanceLoading, balanceError, redeeming, refreshBalance, redeemCard } = userAccountState;
+// 面板 props 统一在这里拼：账号四项把 visible 与 official 传进薄壳，模型面板保留原有参数。
+function panelBindings(panel: SettingsPanel) {
+  const base = panel.props ?? {};
+  const official = publicWeb.value || Boolean(desktopAccountUser.value);
+  if (panel.id === "model") return { ...base, visible: visible.value, official, maintenance: !publicWeb.value };
+  if (["account", "usage", "billing", "redeem", "pluginMarket", "personalization", "deviceLink"].includes(panel.id)) {
+    return { ...base, visible: visible.value, official };
+  }
+  return base;
+}
 
 const loggedIn = computed(() => accountLoggedIn());
 const loggingOut = ref(false);
@@ -170,7 +183,9 @@ async function checkUpdate() {
 }
 
 function openPanel(id: string) {
-  const target = id === "languageModel" || id === "mediaModel" ? "model" : id;
+  // 账户弹层的「账户与算力」按余额语义打开「兑换充值」；管理员账号没有余额区块，仍落到个人资料。
+  const consumer = (desktopAccountUser.value ?? currentUser.value)?.role === "user";
+  const target = id === "languageModel" || id === "mediaModel" ? "model" : id === "account" ? (consumer ? "redeem" : "account") : id;
   const panel = settingsPanels.value.find(item => item.id === target);
   if (!panel) return false;
   activePanel.value = panel;
@@ -187,7 +202,8 @@ defineExpose({ openPanel });
 .settings {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
-  height: min(680px, 74dvh);
+  // 对标 TapNow：固定大尺寸（≈1200×780），内容少时不缩、内容多时内部滚动，避免弹窗忽大忽小。
+  height: min(720px, calc(100vh - 156px));
   border-top: 1px solid var(--el-border-color-lighter);
 
   .settingsNav {
@@ -339,6 +355,12 @@ defineExpose({ openPanel });
 </style>
 
 <style lang="scss">
+// 341 §7.2 / task-9：设置弹窗自带深色遮罩，背后的侧栏/对话/画布不可辨认，视觉上只剩「左导航 + 右内容」两块。
+.el-overlay.lumo-settings-overlay {
+  background-color: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(2px);
+}
+
 .lumo-settings {
   border-radius: 16px;
   padding: 0;
