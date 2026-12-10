@@ -160,7 +160,8 @@ export default {
       const detail = await create.text().catch(() => "");
       // ACT: 算力汇按「令牌分组」放行视频渠道；分组不对时只回 503 和英文 no available channel，
       // 用户看不出是权限问题，这里直接说清是哪个模型、该改什么。
-      if (create.status === 503 && /no available channel|model_not_found/i.test(detail)) {
+      // ACT: 404 的 model_not_found 同样是渠道没接这个模型，不是参数问题，按渠道提示。
+      if ((create.status === 503 || create.status === 404) && /no available channel|model_not_found/i.test(detail)) {
         throw new Error("算力汇没有为当前令牌分组开通「" + request.model + "」；请在算力汇后台把令牌分组切到 lumo，或让算力汇给该分组开通这个模型后再试");
       }
       throw new Error("视频任务提交失败，HTTP " + create.status + (detail ? "：" + detail.slice(0, 200) : ""));
