@@ -77,6 +77,10 @@ import { desktopAccountUser, desktopAccountRequest } from "@/lib/lumoAccountServ
 import { accountLoggedIn, logoutAccount } from "@/lib/accountSession";
 import { isLocalDesktop, isMobile } from "@/lib/platform";
 
+// 348 D1/D2：多租户与代理分销不做。面板组件保留在 panels/multiTenant/ 内，
+// 但设置导航永不列出；需要时按 archive/308-full-features@32fecc5 取回注册与入口。
+const retiredPanelIds: string[] = ["multiTenant"];
+
 const allSettingsPanels = [
   { id: "account", label: "账号与余额", description: "查看余额、充值与每一笔消耗。", icon: IconUserCircle, component: defineAsyncComponent(() => import("./panels/account/index.vue")) },
   { id: "appearance", label: "外观", description: "选主题与文字大小，改动立即生效。", icon: IconSunMoon, component: defineAsyncComponent(() => import("./panels/appearance/index.vue")) },
@@ -97,6 +101,7 @@ const allSettingsPanels = [
   { id: "developer", label: "开发者选项", description: "调试用的实验选项，仅开发环境可见。", icon: IconCode, component: defineAsyncComponent(() => import("./panels/developer/index.vue")) },
 ];
 const settingsPanels = computed(() => allSettingsPanels.filter(item => {
+  if (retiredPanelIds.includes(item.id)) return false;
   if (item.id === "developer") return import.meta.env.DEV && !publicWeb.value && !multiTenantEnabled.value;
   if (item.id === "deviceLink" && isMobile) return false;
   if (publicWeb.value && currentUser.value?.role === "user") return ["account", "appearance", "general", "model", "about"].includes(item.id);
