@@ -103,6 +103,8 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 12px;
+  // 341 §7.2：弹层用更大的 16px，比常规卡片更像系统级面板。
+  --radius-2xl: 16px;
   --radius-full: 999px;
   --stroke-hairline: 1px;
   --stroke-brand: 1.5px;
@@ -220,15 +222,35 @@ html.dark {
   --el-mask-color-extra-light: rgba(0, 0, 0, 0.2);
 }
 
-// 实底主按钮是品牌橙，文字固定深棕；提高选择器权重，压过懒加载的组件样式。
+// 341 §7.2：主按钮改中性（浅底 + 深字 + 细边框），橙色只留给品牌强调态。
+// 提高选择器权重，压过懒加载的组件样式；深色主题靠语义变量自动反转。
 html body .el-button--primary {
+  --el-button-bg-color: var(--color-bg-panel);
+  --el-button-text-color: var(--color-text-1);
+  --el-button-border-color: var(--color-border-input);
+  --el-button-hover-bg-color: var(--color-bg-hover);
+  --el-button-hover-text-color: var(--color-text-1);
+  --el-button-hover-border-color: var(--color-border-input);
+  --el-button-active-bg-color: var(--color-border);
+  --el-button-active-text-color: var(--color-text-1);
+  --el-button-active-border-color: var(--color-border-input);
+  --el-button-disabled-bg-color: var(--color-bg-hover);
+  --el-button-disabled-text-color: var(--color-text-disabled);
+  --el-button-disabled-border-color: var(--color-border);
+  font-weight: var(--fw-semibold);
+}
+
+// 品牌强调态：首次引导 CTA、激活 Tab、选中项、播放头、图表。橙色底固定深字。
+html body .el-button.is-brand {
+  --el-button-bg-color: var(--color-brand);
   --el-button-text-color: var(--color-brand-ink);
+  --el-button-border-color: transparent;
+  --el-button-hover-bg-color: var(--color-brand-hover);
   --el-button-hover-text-color: var(--color-brand-ink);
+  --el-button-hover-border-color: transparent;
+  --el-button-active-bg-color: var(--color-brand-active);
   --el-button-active-text-color: var(--color-brand-ink);
-  --el-button-hover-bg-color: var(--el-color-primary-light-3);
-  --el-button-hover-border-color: var(--el-color-primary-light-3);
-  --el-button-active-bg-color: var(--el-color-primary-dark-2);
-  --el-button-active-border-color: var(--el-color-primary-dark-2);
+  --el-button-active-border-color: transparent;
 }
 
 html:root {
@@ -265,7 +287,14 @@ html:root {
     > .el-scrollbar { border-radius: max(0px, calc(var(--el-popper-border-radius) - 1px)); }
   }
 
-  .el-dialog { --el-dialog-border-radius: var(--ui-radius-large); }
+  .el-dialog {
+    --el-dialog-border-radius: var(--radius-2xl);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-3);
+  }
+
+  // 弹层打开时背景压暗并轻模糊，焦点更集中。
+  .el-overlay { backdrop-filter: blur(3px); }
   .el-tag { --el-tag-border-radius: var(--ui-radius-small); }
 }
 
