@@ -432,7 +432,7 @@ function renderStudioRange() {
   requestStudio("renderRange", { projectId: decodeURIComponent(route.slice("/projects/".length)), range: { ...range } });
 }
 // ACT: 画布（知识讲解）工程与 OpenFilm 并行期间，工作台要能一键把画布成片按草稿送进 Studio。
-// 适配层在服务端（/api/filmWorkflow/openFilmDraft），这里只负责探测有没有画布工程、把草稿交给 Studio 通道。
+// 适配层在服务端（/api/openFilm/draft），这里只负责探测有没有画布工程、把草稿交给 Studio 通道。
 const canvasDraftAvailable = ref(false);
 const canvasDraftSending = ref(false);
 
@@ -440,7 +440,7 @@ async function probeCanvasDraft() {
   const directory = props.directory;
   if (!directory || workspaceStore.project?.directory !== directory) { canvasDraftAvailable.value = false; return; }
   try {
-    await http<unknown>({ method: "POST", url: "/api/filmWorkflow/get", data: { directory } });
+    await http<unknown>({ method: "POST", url: "/api/openFilm/get", data: { directory } });
     canvasDraftAvailable.value = true;
   } catch {
     canvasDraftAvailable.value = false;
@@ -460,10 +460,10 @@ async function sendCanvasDraft() {
     // 先按画布工程取；没有画布工程（老剪辑工程）就改用时间线源，覆盖视频编码结果与我方字幕。
     let draft: FilmImportDraft & { summary?: { shots: number; audio: number; cues: number } };
     try {
-      draft = await http({ method: "POST", url: "/api/filmWorkflow/openFilmDraft", data: { directory } });
+      draft = await http({ method: "POST", url: "/api/openFilm/draft", data: { directory } });
     } catch (error) {
       if (!timelineHasClips.value) throw error;
-      draft = await http({ method: "POST", url: "/api/filmWorkflow/openFilmDraft", data: { directory, source: "timeline" } });
+      draft = await http({ method: "POST", url: "/api/openFilm/draft", data: { directory, source: "timeline" } });
     }
     ElMessage.success(translate(`已生成草稿：${draft.summary?.shots ?? draft.video.length} 段画面、${draft.summary?.audio ?? draft.audio.length} 段配音、${draft.summary?.cues ?? draft.subtitles.length} 条字幕`));
     requestStudio("importDraft", { draft });

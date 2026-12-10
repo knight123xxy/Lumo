@@ -43,6 +43,7 @@ import * as multiTenant from "@/utils/multiTenant";
 import * as pluginServer from "@/utils/pluginServer";
 import * as motion from "@/utils/motion";
 import * as productPromo from "@/utils/productPromo";
+import * as openFilm from "@/utils/openFilm";
 import * as showcase from "@/utils/showcase";
 
 export default {
@@ -93,5 +94,6 @@ export default {
   pluginServer,
   showcase,
   productPromo,
+  openFilm,
   motion,
 };
