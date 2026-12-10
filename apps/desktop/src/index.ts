@@ -456,7 +456,8 @@ async function start() {
         const revision = studioConnectionRevision;
         const canDispatch = () => revision === studioConnectionRevision && !isClosing && !connection.remote && !connection.hostMode
           && lumoOrigin === `http://127.0.0.1:${connection.port}`;
-        function deliver(payload: { regionPng?: string; clipEdit?: Awaited<ReturnType<NonNullable<Awaited<typeof openFilmStudio>>["setClipProperty"]>>; url?: string; error?: string; clips?: Awaited<ReturnType<NonNullable<Awaited<typeof openFilmStudio>>["canvasVideos"]>>; video?: { path: string; name: string; mimeType: string } }) {
+        // ACT: result 承载新增的通用动作（读片段/插入/删除/分割）的返回值，避免为每个动作加一个字段。
+        function deliver(payload: { regionPng?: string; clipEdit?: Awaited<ReturnType<NonNullable<Awaited<typeof openFilmStudio>>["setClipProperty"]>>; url?: string; error?: string; clips?: Awaited<ReturnType<NonNullable<Awaited<typeof openFilmStudio>>["canvasVideos"]>>; video?: { path: string; name: string; mimeType: string }; result?: unknown }) {
           if (!canDispatch()) return;
           mainWindow.webview.executeJavascript(`if (location.origin === ${JSON.stringify(lumoOrigin)}) window.dispatchEvent(new CustomEvent("lumo:open-film-studio", { detail: ${JSON.stringify({ ...payload, requestId })} }));`);
         }
@@ -501,6 +502,34 @@ async function start() {
           if ("action" in detail && detail.action === "captureRegion") {
             if (!("projectId" in detail) || typeof detail.projectId !== "string" || !("region" in detail)) throw new Error("Studio 框选参数无效");
             deliver({ regionPng: await studio.captureRegion(directory, detail.projectId, detail.region) });
+            return;
+          }
+          if ("action" in detail && detail.action === "readClips") {
+            if (!("projectId" in detail) || typeof detail.projectId !== "string") throw new Error("Studio 工程无效");
+            deliver({ result: await studio.readClips(directory, detail.projectId) });
+            return;
+          }
+          if ("action" in detail && detail.action === "insertClip") {
+            const { projectId, clip } = detail as { projectId?: unknown; clip?: { source?: unknown; at?: unknown; inPoint?: unknown; outPoint?: unknown; speed?: unknown; volume?: unknown } };
+            if (typeof projectId !== "string" || !clip || typeof clip.source !== "string"
+              || typeof clip.at !== "number" || typeof clip.inPoint !== "number" || typeof clip.outPoint !== "number") throw new Error("插入片段参数无效");
+            deliver({ result: await studio.insertClip(directory, projectId, {
+              source: clip.source, at: clip.at, inPoint: clip.inPoint, outPoint: clip.outPoint,
+              ...(typeof clip.speed === "number" ? { speed: clip.speed } : {}),
+              ...(typeof clip.volume === "number" ? { volume: clip.volume } : {}),
+            }) });
+            return;
+          }
+          if ("action" in detail && detail.action === "removeClip") {
+            const { projectId, clipId } = detail as { projectId?: unknown; clipId?: unknown };
+            if (typeof projectId !== "string" || typeof clipId !== "string") throw new Error("片段无效");
+            deliver({ result: await studio.removeClip(directory, projectId, clipId) });
+            return;
+          }
+          if ("action" in detail && detail.action === "splitClip") {
+            const { projectId, clipId, at } = detail as { projectId?: unknown; clipId?: unknown; at?: unknown };
+            if (typeof projectId !== "string" || typeof clipId !== "string" || typeof at !== "number") throw new Error("切割参数无效");
+            deliver({ result: await studio.splitClip(directory, projectId, clipId, at) });
             return;
           }
           if ("action" in detail && detail.action === "setClipProperty") {

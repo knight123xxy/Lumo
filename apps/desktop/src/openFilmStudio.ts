@@ -804,7 +804,81 @@ export default async function startOpenFilmStudio(dataDirectory: string, parentO
             throw error;
           }
         }
-        return { openProject, canvasVideos, copyToCanvas, renderRangeToCanvas, setClipProperty, captureRegion, importLegacy, importDraft: async (directory: string, draft: unknown) => {
+        // ── Agent 操控 OpenFilm（336 步骤三前置）──────────────────────────────
+        // 自研时间线要删，Agent 的「读时间线/增删片段/裁一刀」必须有 OpenFilm 的等价动作。
+        async function readClips(directory: string, projectId: string) {
+          const project = await accessProject(directory);
+          if (new URL(project.url).searchParams.get("to") !== `/projects/${encodeURIComponent(projectId)}`) throw new Error("Studio 工程已切换");
+          const film = await project.readFilm();
+          const tracks = film.tracks as unknown as { clips: { id: string; at?: number; time?: [number, number]; speed?: number; volume?: number }[] }[];
+          const order = new Map<string, number>();
+          tracks.forEach((track, index) => track.clips.forEach(clip => order.set(clip.id, index)));
+          return {
+            revision: film.revision,
+            clips: film.clips.map(clip => ({
+              id: clip.id, track: order.get(clip.id) ?? 0, at: clip.at ?? 0,
+              inPoint: clip.time?.[0] ?? 0, outPoint: clip.time?.[1] ?? 0,
+              speed: clip.speed ?? 1, volume: clip.volume ?? 1, src: clip.src,
+            })),
+          };
+        }
+
+        function insertClip(directory: string, projectId: string, input: { source: string; at: number; inPoint: number; outPoint: number; speed?: number; volume?: number }) {
+          const { source, at, inPoint, outPoint } = input;
+          const speed = input.speed ?? 1;
+          const volume = input.volume ?? 1;
+          if (typeof source !== "string" || !source || ![at, inPoint, outPoint, speed, volume].every(Number.isFinite)
+            || at < 0 || inPoint < 0 || outPoint <= inPoint || speed < 0.1 || speed > 16 || volume < 0 || volume > 2) {
+            throw new Error("插入片段的参数无效");
+          }
+          return queueProjectWrite(directory, async canonical => {
+            const project = await accessProject(directory);
+            if (new URL(project.url).searchParams.get("to") !== `/projects/${encodeURIComponent(projectId)}`) throw new Error("Studio 工程已切换");
+            const absolute = resolve(canonical, source);
+            if (isAbsolute(source) || !containsPath(canonical, absolute)) throw new Error("片段素材必须在项目目录内");
+            const { landed } = await project.call("/files/bring", { paths: [absolute], mode: "copy" });
+            const src = landed?.[0];
+            if (typeof src !== "string" || !src) throw new Error("Studio 未导入素材");
+            const edited = await project.call("/lumo-edit", { base: (await project.readFilm()).revision, ops: [
+              { op: "insert", track: { insert: 0 }, at, clip: { src, time: [inPoint, outPoint], speed, volume } },
+            ] });
+            const clips = (edited.doc?.tracks ?? []).flatMap((track: { clips: { id: string }[] }) => track.clips);
+            const id = clips.at(-1)?.id;
+            if (typeof id !== "string") throw new Error("Studio 未返回新片段");
+            return { clipId: id };
+          });
+        }
+
+        function removeClip(directory: string, projectId: string, clipId: string) {
+          if (!clipId) throw new Error("片段无效");
+          return queueProjectWrite(directory, async () => {
+            const project = await accessProject(directory);
+            if (new URL(project.url).searchParams.get("to") !== `/projects/${encodeURIComponent(projectId)}`) throw new Error("Studio 工程已切换");
+            await project.call("/lumo-edit", { base: (await project.readFilm()).revision, ops: [{ op: "remove", clip: clipId }] });
+            return { clipId };
+          });
+        }
+
+        function splitClip(directory: string, projectId: string, clipId: string, at: number) {
+          if (!clipId || !Number.isFinite(at) || at <= 0) throw new Error("切割位置无效");
+          return queueProjectWrite(directory, async () => {
+            const project = await accessProject(directory);
+            if (new URL(project.url).searchParams.get("to") !== `/projects/${encodeURIComponent(projectId)}`) throw new Error("Studio 工程已切换");
+            const { clips, revision } = await project.readFilm();
+            const clip = clips.find(item => item.id === clipId);
+            if (!clip) throw new Error("Studio 片段已不可用");
+            const time = (clip.time ?? [0, 0]) as [number, number];
+            const start = clip.at ?? 0;
+            const offset = at - start;
+            if (offset <= 0 || offset >= time[1] - time[0]) throw new Error("切割位置必须在片段内部");
+            await project.call("/lumo-edit", { base: revision, ops: [
+              { op: "split", clip: clipId, at, time: [time[0], time[0] + offset], restTime: [time[0] + offset, time[1]] },
+            ] });
+            return { clipId, at };
+          });
+        }
+
+        return { openProject, canvasVideos, copyToCanvas, renderRangeToCanvas, setClipProperty, captureRegion, importLegacy, readClips, insertClip, removeClip, splitClip, importDraft: async (directory: string, draft: unknown) => {
           if (draft === undefined) throw new Error("缺少成片草稿");
           return (await appendToProject(directory, undefined, draft)).url;
         }, close, isRunning: () => !failure };

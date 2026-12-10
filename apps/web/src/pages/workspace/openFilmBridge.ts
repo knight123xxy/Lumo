@@ -10,10 +10,15 @@ export type StudioClip = { id: string; name: string; at: number };
 export type StudioClipField = "volume" | "speed" | "time" | "disabled";
 export type StudioClipValue = boolean | number | [number, number] | null;
 export type StudioClipEdit = { clipId: string; field: StudioClipField; value: StudioClipValue; previousValue: StudioClipValue };
-export type OpenFilmMessage = { requestId: string; regionPng?: string; clipEdit?: StudioClipEdit; url?: string; error?: string; clips?: StudioClip[]; video?: StudioVideo };
-export type StudioAction = "open" | "listVideos" | "copyVideo" | "renderVideo" | "renderRange" | "importDraft" | "importLegacy" | "setClipProperty" | "captureRegion";
+export type OpenFilmMessage = { requestId: string; regionPng?: string; clipEdit?: StudioClipEdit; url?: string; error?: string; clips?: StudioClip[]; video?: StudioVideo; result?: unknown };
+export type StudioAction = "open" | "listVideos" | "copyVideo" | "renderVideo" | "renderRange" | "importDraft" | "importLegacy" | "setClipProperty" | "captureRegion"
+  // 336 步骤三：Agent 操作用的新动作（取代自研时间线）
+  | "readClips" | "insertClip" | "removeClip" | "splitClip";
 export type StudioRegion = { time: number; box: { x: number; y: number; w: number; h: number }; stage: { w: number; h: number }; clipIds: string[] };
 export type StudioTimeRange = { start: number; end: number };
+
+/** Studio 时间线里的一个片段（readClips 的返回项）。 */
+export type StudioClipInfo = { id: string; track: number; at: number; inPoint: number; outPoint: number; speed: number; volume: number; src: string };
 
 export type StudioHostRequest = {
   directory: string;
@@ -30,6 +35,8 @@ export type StudioHostRequest = {
   expectedValue?: StudioClipValue;
   region?: StudioRegion;
   range?: StudioTimeRange;
+  clip?: { source: string; at: number; inPoint: number; outPoint: number; speed?: number; volume?: number };
+  at?: number;
 };
 
 type StudioHostWindow = Window & { lumoRequestOpenFilm?: (message: StudioHostRequest) => void };
