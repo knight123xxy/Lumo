@@ -25,6 +25,16 @@ export const timelineOperations = {
   subtitleTimelineFromScript: z.strictObject({ clipId: timelineClipId, script: z.string().trim().min(1).max(5000) }),
   exportTimelineMp4: z.strictObject({}),
   setTimelineClipVolume: z.strictObject({ clipId: timelineClipId, volume: z.number().min(0).max(2) }),
+  // ACT: Agent 把项目内素材送进剪辑台。时间单位与 readTimeline/trimTimelineClip 一致（秒）。
+  // outPoint 可在工具层用 ffprobe 补；补不到时要求模型显式给出，避免猜时长切坏片段。
+  importTimelineClip: z.strictObject({
+    source: z.string().min(1).max(1024),
+    at: z.number().min(0).optional(),
+    inPoint: z.number().min(0).optional(),
+    outPoint: z.number().positive().optional(),
+    speed: z.number().min(0.1).max(16).optional(),
+    volume: z.number().min(0).max(2).optional(),
+  }).refine(({ inPoint, outPoint }) => outPoint === undefined || outPoint > (inPoint ?? 0), "出点必须晚于入点"),
 };
 
 export const productPromoOperations = {

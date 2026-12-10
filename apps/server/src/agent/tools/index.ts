@@ -7,7 +7,7 @@ import { createSandboxContext } from "@lumo/tool-sandbox/host";
 import { canvasSchemas, isNodeToolAllowed, nodeToolPermissionsSchema } from "@lumo/tool-canvas/runtime";
 import { getRuntimePlatform } from "@/lib/platform";
 import { importImage } from "@/utils/workspace/chatImages";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { access, constants, copyFile, createReadStream, mkdir, readFile, readdir, stat, withFileAccess } from "@lumo/file";
 import {
   defineTool, createReadToolDefinition, createWriteToolDefinition, createEditToolDefinition, createLsToolDefinition,
@@ -172,27 +172,75 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
   };
 }
 
+// ACT: 导入工具需要一个明确的源区间。素材时长优先用本机 FFprobe 探测；探测不到就要求模型显式给 outPoint，
+// 不猜时长、不引入新依赖（FFmpeg 未安装时直接退化为「必须显式给」）。
+async function resolveImportTimelineArgs(cwd: string, args: Record<string, unknown>, signal?: AbortSignal) {
+  const source = typeof args.source === "string" ? args.source.trim() : "";
+  if (!source) throw new Error("缺少要导入的素材路径");
+  const absolute = isAbsolute(source) ? source : resolve(cwd, source);
+  if (!isWithin(cwd, absolute)) throw new Error("素材必须在当前项目目录内");
+  const inPoint = typeof args.inPoint === "number" ? args.inPoint : 0;
+  let outPoint = typeof args.outPoint === "number" ? args.outPoint : undefined;
+  if (outPoint === undefined) {
+    const duration = await probeMediaDuration(cwd, absolute, signal).catch(() => 0);
+    if (!(duration > inPoint)) throw new Error("无法读取素材时长，请用 outPoint 指定要导入的源区间终点（秒）");
+    outPoint = duration;
+  }
+  if (outPoint <= inPoint) throw new Error("出点必须晚于入点");
+  // 桌面桥接 insertClip 只接受项目内相对路径（绝对路径会被判为越界），校验与探测用绝对路径。
+  return { ...args, source: isAbsolute(source) ? relative(cwd, absolute) : source, inPoint, outPoint };
+}
+
+async function probeMediaDuration(cwd: string, path: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const ffmpeg = await createWorkspaceFfmpeg(cwd, signal);
+  return await new Promise<number>((done, fail) => {
+    ffmpeg.ffprobe(path, (error: Error | null, metadata?: { format?: { duration?: number } }) => {
+      const duration = Number(metadata?.format?.duration);
+      if (error || !Number.isFinite(duration) || duration <= 0) { fail(error ?? new Error("无法读取素材时长")); return; }
+      done(duration);
+    });
+  });
+}
+
 export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true,
   textTransport?: AgentTextTransport): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
   if (canvas?.embeddedTimeline) {
     const descriptions = {
-      readTimeline: { label: "读取内置时间线", description: "读取当前项目内置时间线的播放头、所选片段与其区间，以及按起点排列的片段列表。时间单位为秒，使用 nextOffset 读取下一页。", },
+      readTimeline: { label: "读取内置时间线", description: "读取当前项目内置时间线的播放头、所选片段与其区间，以及按起点排列的片段列表。时间单位为秒，使用 nextOffset 读取下一页。",
+        promptGuidelines: ["用户要求局部剪辑时先读取当前时间线。优先根据当前选区或用户指定的顺序、轨道和时间定位片段；有歧义则询问。用原生剪辑工具执行并以实际结果为准，不直接写时间线 JSON。"] },
       trimTimelineClip: { label: "裁切内置时间线片段", description: "用读取结果返回的片段 ID 裁切视频或音频。start 和 end 是保留的源素材秒数，必须在当前源入点与出点内。保留时间线起点，其他片段不移动。页面确认后保存，可在时间线撤销。" },
       tightenTimelineSpeech: { label: "处理口播停顿", description: "处理内置时间线中一段未裁切且未变速的音视频。tighten 缩短沉默，speedUp 加速停顿。页面确认后另存媒体并更新片段，可撤销。已有字幕或会碰到下一段时须先手动处理。" },
       subtitleTimelineSpeech: { label: "识别口播字幕", description: "在支持音频识别的浏览器里为指定音视频片段按句或短语生成多条可编辑字幕，每条有独立起止时间，可逐条修改。先完成停顿处理，确保字幕跟随最终片段。需要页面确认。" },
       exportTimelineMp4: { label: "导出时间线 MP4", description: "经页面确认，将当前内置时间线导出到项目内，保留可编辑工程，有字幕时使用可切换字幕轨。" },
       subtitleTimelineFromScript: { label: "按文稿生成字幕", description: "识别服务不可用或用户已有文稿时，按文稿断句生成多条独立字幕条并对齐到指定片段区间，可逐条修改。需要页面确认。" },
       setTimelineClipVolume: { label: "调整内置时间线片段音量", description: "用读取结果返回的视频或音频片段 ID 调整音量。0 为静音，1 为原音量，2 为两倍音量。页面确认后保存，可在时间线撤销。" },
+      importTimelineClip: {
+        label: "导入素材到剪辑台",
+        description: "把项目内的视频或音频素材送进剪辑台时间线。source 用项目内相对路径（如 assets/xxx.mp4）或绝对路径；时间单位为秒。默认插到时间线末尾，可用 at 指定起点秒数；inPoint 默认 0，outPoint 是源素材的终点秒数，省略时会尝试用本机 FFprobe 探测素材时长，探测不到则报错要求显式给出。页面确认后插入，返回新片段 clipId，不改动其他片段。素材会自动进入 Studio 媒体库。",
+        promptGuidelines: [
+          "用户要求把某个素材或成片放进剪辑台时，用 importTimelineClip，不要声称没有导入入口。",
+          "source 传项目内相对路径或绝对路径；outPoint 是源素材终点（秒），能确认素材时长就直接给，不要猜。",
+          "插入成功后把返回的 clipId 与绝对路径告诉用户，并可用 readTimeline 复核片段已在时间线中。",
+        ],
+      },
     };
     for (const name of Object.keys(timelineOperations) as (keyof typeof timelineOperations)[]) {
       const schema = timelineOperations[name];
+      const { label, description, promptGuidelines } = descriptions[name] as { label: string; description: string; promptGuidelines?: string[] };
       tools.push({
-        name, ...descriptions[name], parameters: z.toJSONSchema(schema), executionMode: "sequential",
-        ...(name === "readTimeline" ? { promptGuidelines: ["用户要求局部剪辑时先读取当前时间线。优先根据当前选区或用户指定的顺序、轨道和时间定位片段；有歧义则询问。用原生剪辑工具执行并以实际结果为准，不直接写时间线 JSON。"] } : {}),
+        name, label, description, parameters: z.toJSONSchema(schema), executionMode: "sequential",
+        ...(promptGuidelines ? { promptGuidelines } : {}),
         async execute(_id, input, signal) {
-          const result = await canvas.call({ name, args: schema.parse(input) }, signal);
-          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+          const args = name === "importTimelineClip"
+            ? await resolveImportTimelineArgs(cwd, schema.parse(input) as Record<string, unknown>, signal)
+            : schema.parse(input);
+          const result = await canvas.call({ name, args }, signal);
+          const details = name === "importTimelineClip" && result && typeof result === "object"
+            ? { ...(result as Record<string, unknown>), absolutePath: resolve(cwd, String((args as Record<string, unknown>).source)) }
+            : result;
+          return { content: [{ type: "text", text: JSON.stringify(details) }], details };
         },
       });
     }
