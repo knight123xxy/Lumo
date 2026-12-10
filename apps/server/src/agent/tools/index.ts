@@ -214,7 +214,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
   const tools: ToolDefinition[] = [];
   if (canvas?.embeddedTimeline) {
     const descriptions = {
-      readTimeline: { label: "读取内置时间线", description: "读取当前项目内置时间线的播放头、所选片段与其区间，以及按起点排列的片段列表。时间单位为秒，使用 nextOffset 读取下一页。",
+      readTimeline: { label: "读取内置时间线", description: "读取当前项目内置时间线：片段列表（秒）、播放头、所选片段，以及媒体库 mediaBin/mediaBinCount。时间线为空 ≠ 没有素材——素材可能在媒体库里，用 importTimelineClip 插进时间线。使用 nextOffset 读取下一页。",
         promptGuidelines: ["用户要求局部剪辑时先读取当前时间线。优先根据当前选区或用户指定的顺序、轨道和时间定位片段；有歧义则询问。用原生剪辑工具执行并以实际结果为准，不直接写时间线 JSON。"] },
       trimTimelineClip: { label: "裁切内置时间线片段", description: "用读取结果返回的片段 ID 裁切视频或音频。start 和 end 是保留的源素材秒数，必须在当前源入点与出点内。保留时间线起点，其他片段不移动。页面确认后保存，可在时间线撤销。" },
       tightenTimelineSpeech: { label: "处理口播停顿", description: "处理内置时间线中一段未裁切且未变速的音视频。tighten 缩短沉默，speedUp 加速停顿。页面确认后另存媒体并更新片段，可撤销。已有字幕或会碰到下一段时须先手动处理。" },
@@ -224,7 +224,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       setTimelineClipVolume: { label: "调整内置时间线片段音量", description: "用读取结果返回的视频或音频片段 ID 调整音量。0 为静音，1 为原音量，2 为两倍音量。页面确认后保存，可在时间线撤销。" },
       importTimelineClip: {
         label: "导入素材到剪辑台",
-        description: "把项目内的视频或音频素材送进剪辑台时间线。source 用项目内相对路径（如 assets/xxx.mp4）或绝对路径；时间单位为秒。默认插到时间线末尾，可用 at 指定起点秒数；inPoint 默认 0，outPoint 是源素材的终点秒数，省略时会尝试用本机 FFprobe 探测素材时长，探测不到则报错要求显式给出。页面确认后插入，返回新片段 clipId，不改动其他片段。素材会自动进入 Studio 媒体库。",
+        description: "把项目内的视频或音频素材送进剪辑台时间线。素材可能只在媒体库（readTimeline 的 mediaBin）里、时间线还是空的，这正是本工具的用途：source 用项目内相对路径（如 assets/xxx.mp4）或绝对路径；时间单位为秒。默认插到时间线末尾，可用 at 指定起点秒数；inPoint 默认 0，outPoint 是源素材的终点秒数，省略时会尝试用本机 FFprobe 探测素材时长，探测不到则报错要求显式给出。页面确认后插入，返回新片段 clipId，不改动其他片段。素材会自动进入 Studio 媒体库。",
         promptGuidelines: [
           "用户要求把某个素材或成片放进剪辑台时，用 importTimelineClip，不要声称没有导入入口。",
           "source 传项目内相对路径或绝对路径；outPoint 是源素材终点（秒），能确认素材时长就直接给，不要猜。",

@@ -13,7 +13,7 @@ export type StudioClipEdit = { clipId: string; field: StudioClipField; value: St
 export type OpenFilmMessage = { requestId: string; regionPng?: string; clipEdit?: StudioClipEdit; url?: string; error?: string; clips?: StudioClip[]; video?: StudioVideo; result?: unknown };
 export type StudioAction = "open" | "listVideos" | "copyVideo" | "renderVideo" | "renderRange" | "importDraft" | "importLegacy" | "setClipProperty" | "captureRegion"
   // 336 步骤三：Agent 操作用的新动作（取代自研时间线）
-  | "readClips" | "insertClip" | "removeClip" | "splitClip";
+  | "readClips" | "readMediaBin" | "insertClip" | "removeClip" | "splitClip";
 export type StudioRegion = { time: number; box: { x: number; y: number; w: number; h: number }; stage: { w: number; h: number }; clipIds: string[] };
 export type StudioTimeRange = { start: number; end: number };
 

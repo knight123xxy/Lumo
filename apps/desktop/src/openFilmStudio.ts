@@ -1,4 +1,4 @@
-import { constants, copyFile, existsSync, mkdir, mkdtemp, readFile, realpath, stat, symlink, writeAtomic } from "@lumo/file";
+import { constants, copyFile, existsSync, mkdir, mkdtemp, readFile, readdir, realpath, stat, symlink, writeAtomic } from "@lumo/file";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -823,6 +823,59 @@ export default async function startOpenFilmStudio(dataDirectory: string, parentO
           };
         }
 
+        // N4: Agent 需要知道「时间线为空 ≠ 没有素材」。这里只读 Studio 工程媒体库（.film/media.json + assets/），
+        // 不改时间线，返回可被 importTimelineClip 使用的路径（work 目录里存在时给 workspacePath）。
+        async function readMediaBin(directory: string, projectId: string) {
+          const project = await accessProject(directory);
+          if (new URL(project.url).searchParams.get("to") !== `/projects/${encodeURIComponent(projectId)}`) throw new Error("Studio 工程已切换");
+          const projectPath = project.projectPath;
+          const items: { name: string; path: string; kind: "video" | "audio" | "image" | "other"; size?: number; workspacePath?: string }[] = [];
+          const seen = new Set<string>();
+          const push = (path: string, name: string, size?: number) => {
+            if (!path || seen.has(path)) return;
+            seen.add(path);
+            const extension = extname(path).toLowerCase();
+            const kind = Object.hasOwn(videoTypes, extension) ? "video"
+              : /^\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(extension) ? "audio"
+              : /^\.(png|jpe?g|webp|gif|svg|avif)$/i.test(extension) ? "image" : "other";
+            const workspacePath = `assets/openFilmStudio/${name}`;
+            items.push({ name, path, kind, ...(typeof size === "number" ? { size } : {}),
+              ...(existsSync(resolve(project.canonical, workspacePath)) ? { workspacePath } : {}) });
+          };
+          // 1) Studio 媒体库登记表：结构随运行时版本变化，尽力而为（数组 / {media:[]} / {items:[]}）
+          const manifest = await readFile(resolve(projectPath, ".film", "media.json"), "utf8").catch(() => "");
+          if (manifest.trim()) {
+            try {
+              const parsed = JSON.parse(manifest) as unknown;
+              const list = Array.isArray(parsed) ? parsed
+                : Array.isArray((parsed as { media?: unknown[] })?.media) ? (parsed as { media: unknown[] }).media
+                : Array.isArray((parsed as { items?: unknown[] })?.items) ? (parsed as { items: unknown[] }).items : [];
+              for (const entry of list) {
+                if (!entry || typeof entry !== "object") continue;
+                const record = entry as Record<string, unknown>;
+                const path = typeof record.path === "string" ? record.path
+                  : typeof record.src === "string" ? record.src : typeof record.file === "string" ? record.file : "";
+                if (!path) continue;
+                const name = typeof record.name === "string" && record.name ? record.name : basename(path);
+                push(path, name, typeof record.size === "number" ? record.size : undefined);
+              }
+            } catch { /* 登记表格式不认识就当没有，继续扫 assets/ */ }
+          }
+          // 2) 兜底扫 assets/（Studio /files/bring 的落地目录）
+          const assetsRoot = resolve(projectPath, "assets");
+          const walk = async (folder: string) => {
+            const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
+            for (const entry of entries) {
+              const absolute = resolve(folder, entry.name);
+              if (entry.isDirectory()) { await walk(absolute); continue; }
+              const { size } = await stat(absolute);
+              push(`assets/${relative(assetsRoot, absolute).replace(/\\/g, "/")}`, entry.name, size);
+            }
+          };
+          await walk(assetsRoot).catch(() => {});
+          return { items, count: items.length };
+        }
+
         function insertClip(directory: string, projectId: string, input: { source: string; at?: number; inPoint?: number; outPoint: number; speed?: number; volume?: number }) {
           const { source, outPoint } = input;
           // ACT: 起点缺省按 0 处理（追加到头部），其余数值缺省取默认；校验失败时点名具体字段，
@@ -887,7 +940,7 @@ export default async function startOpenFilmStudio(dataDirectory: string, parentO
           });
         }
 
-        return { openProject, canvasVideos, copyToCanvas, renderRangeToCanvas, setClipProperty, captureRegion, importLegacy, readClips, insertClip, removeClip, splitClip, importDraft: async (directory: string, draft: unknown) => {
+        return { openProject, canvasVideos, copyToCanvas, renderRangeToCanvas, setClipProperty, captureRegion, importLegacy, readClips, readMediaBin, insertClip, removeClip, splitClip, importDraft: async (directory: string, draft: unknown) => {
           if (draft === undefined) throw new Error("缺少成片草稿");
           return (await appendToProject(directory, undefined, draft)).url;
         }, close, isRunning: () => !failure };

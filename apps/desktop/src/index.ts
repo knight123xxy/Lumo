@@ -559,6 +559,11 @@ async function start() {
             deliver({ result: await studio.readClips(directory, detail.projectId) });
             return;
           }
+          if ("action" in detail && detail.action === "readMediaBin") {
+            if (!("projectId" in detail) || typeof detail.projectId !== "string") throw new Error("Studio 工程无效");
+            deliver({ result: await studio.readMediaBin(directory, detail.projectId) });
+            return;
+          }
           if ("action" in detail && detail.action === "insertClip") {
             // ACT: 与其它动作一致，从 detail 顶层解构（web 的 callStudioAction 发扁平 payload）。
             // 这里曾按嵌套 clip 字段解构，导致 clip 永远 undefined、必抛「插入片段参数无效」。

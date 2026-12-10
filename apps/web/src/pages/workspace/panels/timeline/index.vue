@@ -1102,6 +1102,7 @@ function callStudioAction<T>(action: StudioAction, extra: Record<string, unknown
 }
 
 type StudioClipInfoLite = { id: string; track: number; at: number; inPoint: number; outPoint: number; speed: number; volume: number; src: string };
+type StudioMediaItem = { name: string; path: string; kind: "video" | "audio" | "image" | "other"; size?: number; workspacePath?: string };
 
 /** 项目目录统一成不带结尾斜杠的绝对路径，用于拼可点击的绝对路径。 */
 function directoryRoot() {
@@ -1202,12 +1203,18 @@ async function callStudioTimeline(request: { name: string; args: Record<string, 
     }));
     const pageSize = 40;
     const selectedId = studioSelectedIds.value.length === 1 ? studioSelectedIds.value[0] : "";
+    // N4: 时间线为空 ≠ 没有素材。媒体库单独读，读失败不影响时间线结果（保持旧结构兼容）。
+    const mediaBin = await callStudioAction<{ items?: StudioMediaItem[]; count?: number }>("readMediaBin", {}, 30_000, signal)
+      .then(result => ({ items: Array.isArray(result?.items) ? result.items : [], count: typeof result?.count === "number" ? result.count : (result?.items?.length ?? 0) }))
+      .catch(() => ({ items: [] as StudioMediaItem[], count: 0 }));
     return {
       duration: ordered.reduce((end, clip) => Math.max(end, clip.timelineEnd), 0),
       playhead: 0,
       selectedClip: ordered.find(clip => clip.id === selectedId) ?? null,
       clips: ordered.slice(offset, offset + pageSize),
       nextOffset: offset + pageSize < ordered.length ? offset + pageSize : null,
+      mediaBin: mediaBin.items,
+      mediaBinCount: mediaBin.count,
     };
   }
   if (request.name === "trimTimelineClip") {
