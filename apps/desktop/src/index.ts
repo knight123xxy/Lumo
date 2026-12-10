@@ -4,7 +4,7 @@ import { detectLocale, normalizeLocale } from "@lumo/i18n";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, writeAtomicSync } from "@lumo/file";
+import { cp, existsSync, mkdir, readdir, rename, rm, writeAtomicSync } from "@lumo/file";
 import { file } from "@lumo/file/bun";
 import { isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -89,6 +89,47 @@ async function restoreInstallRegistration(installDirectory: string) {
   }
 }
 
+// 旧版 macOS 把用户数据写在应用包旁的 data（/Applications/data）；这些条目迁移后必须可用。
+const dataDirectoryMarkers = ["settings.json", "workspaces", "openFilmStudio", "providers", "nodes", "tools", "market", "skills", "assets", "ffmpeg"];
+
+async function hasEntries(directory: string) {
+  try {
+    return (await readdir(directory)).length > 0;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+// ACT: 迁移只复制不移动旧目录（/Applications/data 留作只读备份）；先复制到临时目录，校验关键
+// 子目录齐全后整体改名启用，中断也不会留下「半迁移」的新目录让下次启动误判为已完成。
+// 上限：同时启动两个实例会各自迁移一次，失败的一方回退旧目录，不丢数据。
+async function prepareDataDirectory(targetDirectory: string, legacyDirectory: string, migrateLegacy: boolean) {
+  if (!migrateLegacy) return targetDirectory;
+  if (await hasEntries(targetDirectory)) return targetDirectory;
+  if (!await hasEntries(legacyDirectory)) {
+    await mkdir(targetDirectory, { recursive: true, mode: 0o700 });
+    return targetDirectory;
+  }
+  const stagingDirectory = `${targetDirectory}.migrating`;
+  const startedAt = performance.now();
+  try {
+    await rm(stagingDirectory, { recursive: true, force: true });
+    await cp(legacyDirectory, stagingDirectory, { recursive: true, force: true });
+    const missing = dataDirectoryMarkers.filter(name =>
+      existsSync(resolve(legacyDirectory, name)) && !existsSync(resolve(stagingDirectory, name)));
+    if (missing.length) throw new Error(`迁移校验未通过，缺少 ${missing.join("、")}`);
+    await rm(targetDirectory, { recursive: true, force: true });
+    await rename(stagingDirectory, targetDirectory);
+    console.info(`[Lumo 数据目录] 已从 ${legacyDirectory} 迁移到 ${targetDirectory}（${Math.round(performance.now() - startedAt)} ms）`);
+    return targetDirectory;
+  } catch (error) {
+    await rm(stagingDirectory, { recursive: true, force: true }).catch(() => undefined);
+    console.error(`[Lumo 数据目录] 迁移失败，继续使用旧目录 ${legacyDirectory}（数据目录仍在应用包内，建议手动迁移）：`, error);
+    return legacyDirectory;
+  }
+}
+
 async function start() {
   const startedAt = performance.now();
   const trace = process.platform === "darwin" && process.env.LUMO_MAC_STARTUP_TRACE === "1"
@@ -106,10 +147,13 @@ async function start() {
   }
 
   try {
-    // Linux 安装目录由包管理器管理，数据使用 XDG 用户目录；Windows/macOS 保留原位置。
+    // macOS/Linux 数据放用户 appData：非管理员安装到 /Applications 时应用包旁不可写，
+    // 升级替换 .app 也会把用户数据留在包旁。Windows 仍用安装根目录（与可更新的 app/ 同级）。
     const installDirectory = resolve(PATHS.RESOURCES_FOLDER, process.platform === "darwin" ? "../../.." : "../..");
-    const dataDirectory = process.env.LUMO_DATA_DIR ?? (process.platform === "linux"
-      ? resolve(Utils.paths.appData, "lumo/data") : resolve(installDirectory, "data"));
+    const legacyDataDirectory = resolve(installDirectory, "data");
+    const dataDirectory = process.env.LUMO_DATA_DIR ?? (process.platform === "win32"
+      ? legacyDataDirectory
+      : await prepareDataDirectory(resolve(Utils.paths.appData, "lumo/data"), legacyDataDirectory, process.platform === "darwin"));
     // ACT: 先显示原生动画，再加载服务，避免初始化期间没有反馈。
     const startupSettings = await file(resolve(dataDirectory, "settings.json")).json().catch((error) => {
       if (error.code !== "ENOENT") console.error("读取启动设置失败，使用默认启动动画：", error);
