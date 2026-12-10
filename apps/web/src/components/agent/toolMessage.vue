@@ -3,6 +3,8 @@
   <el-text v-if="rendererError" type="danger">工具界面加载失败，请停止后重试：{{ rendererError }}</el-text>
   <el-button v-if="tool.name === 'createAutomaticFilm' && tool.status === 'success' && openFilmTimeline && directory"
     text size="small" @click="openFilmTimeline(directory)">{{ translate('查看成片时间线') }}</el-button>
+  <el-button v-if="exportedPath && sendToTimeline && directory"
+    text size="small" @click="sendToTimeline(directory, exportedPath)">{{ translate('发送到剪辑台') }}</el-button>
   <div v-if="marketCases.length" class="marketCaseLinks">
     <router-link v-for="item in marketCases" :key="item.id" :to="{ name: 'marketCase', params: { caseId: item.id } }">{{ item.name }}</router-link>
   </div>
@@ -44,6 +46,16 @@ import { productPromoCase, projectCase, templateCatalog } from "@lumo/server/tem
 const { tool, directory, toolSessionId } = defineProps<{ tool: AgentToolCall; directory?: string; toolSessionId?: string }>();
 const emit = defineEmits<{ copy: [content: string] }>();
 const openFilmTimeline = inject<(directory: string) => Promise<void>>("openFilmTimeline");
+const sendToTimeline = inject<(directory: string, path: string) => Promise<void>>("sendToTimeline");
+// 成片导出结果里带 output/absolutePath；聊天直接给「发送到剪辑台」，不必再让用户找路径。
+const exportedPath = computed(() => {
+  if (tool.name !== "exportTimelineMp4" || tool.status !== "success") return "";
+  try {
+    const value = typeof tool.result === "string" ? JSON.parse(tool.result) : tool.result;
+    const path = (value as { output?: unknown })?.output;
+    return typeof path === "string" ? path : "";
+  } catch { return ""; }
+});
 const renderer = shallowRef<Component>();
 const rendererError = ref("");
 watch(() => [tool.name, tool.question?.callId] as const, async ([name], previous, onCleanup) => {
