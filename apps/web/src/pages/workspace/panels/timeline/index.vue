@@ -1093,7 +1093,11 @@ function callStudioAction<T>(action: StudioAction, extra: Record<string, unknown
   return requestStudioBridge({ directory, request: { action, projectId, ...extra }, timeout, isCurrent })
     .then(result => {
       if (result.error) throw new Error(result.error);
-      return result.result as T;
+      // ACT: 主进程有两种返回形态——走 studio 方法的动作（readClips/insertClip/removeClip/splitClip）
+      // 包在 result.result 里；其余动作把结果放在**顶层字段**（renderRange/copyVideo→video、
+      // captureRegion→regionPng、setClipProperty→clipEdit、listVideos→clips、importDraft→url）。
+      // 只取 result.result 会让 renderRange 返回 undefined（真机：undefined is not an object … .video）。
+      return (result.result !== undefined ? result.result : result) as T;
     });
 }
 
