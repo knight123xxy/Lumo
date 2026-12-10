@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, writeAtomicSync } from "@lumo/file";
 import { file } from "@lumo/file/bun";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
 import { dlopen, ptr } from "bun:ffi";
 import type { DesktopRuntime, PluginInstallRequest } from "@lumo/server/desktop";
@@ -444,6 +444,12 @@ async function start() {
       const detail = event.data.detail;
       if (!detail || typeof detail !== "object" || !("type" in detail)) return;
       if (detail.type === "openExternal") openLink(detail);
+      // ACT: 产物卡片「在文件夹中显示 / 用默认播放器打开」。只接受绝对路径，避免被任意相对串驱动。
+      if ((detail.type === "showItemInFolder" || detail.type === "openPath") && !isClosing
+        && "path" in detail && typeof detail.path === "string" && detail.path && isAbsolute(detail.path)) {
+        if (detail.type === "showItemInFolder") Utils.showItemInFolder(detail.path);
+        else Utils.openPath(detail.path);
+      }
       if (detail.type === "openFilmBridgeReady" && !isClosing && !connection.remote && !connection.hostMode
         && "bridgeToken" in detail && detail.bridgeToken === openFilmBridgeToken) trace?.("主窗口 Studio 桥接已就绪");
       if (detail.type === "openFilmStudio" && openFilmEnabled && !isClosing && !connection.remote && !connection.hostMode
