@@ -235,6 +235,7 @@ import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute } from "vue-router";
 import { caseThemes, productPromoCase, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 import { loadMarketCatalog, type MarketCase } from "@/lib/marketCatalog";
+import { isRetiredCase } from "@/lib/retiredCapabilities";
 
 type InstalledSkill = { name: string; displayName: string; description: string; builtin: boolean; enabled: boolean; version: string };
 
@@ -253,9 +254,11 @@ const route = useRoute();
 // ACT: 阶段 1 清单远程化。远程失败时回退到上次缓存，再退到随包快照并标注离线。
 const marketCases = ref<MarketCase[]>([]);
 const marketOffline = ref(false);
-const catalogCases = computed<MarketCase[]>(() => marketCases.value.length
+// 336 §四：歌词 MV / 知识讲解 / 产品宣传片退役，案例清单里不再出现。
+const catalogCases = computed<MarketCase[]>(() => (marketCases.value.length
   ? marketCases.value
-  : [...templateCatalog, projectCase, productPromoCase].map(item => ({ ...item, listed: true }) as MarketCase));
+  : [...templateCatalog, projectCase, productPromoCase].map(item => ({ ...item, listed: true }) as MarketCase))
+  .filter(item => !isRetiredCase(item.id)));
 
 async function loadCatalog() {
   const result = await loadMarketCatalog();
@@ -264,7 +267,7 @@ async function loadCatalog() {
 }
 
 const caseRoute = computed(() => route.name === "marketCase");
-const lyricMvRoute = computed(() => caseRoute.value && route.params.caseId === "lyricMv");
+const lyricMvRoute = computed(() => false);
 // ACT: 创作流水线也走下级路由，与案例详情共用一套详情版式，不再弹窗。
 const pipelineRoute = computed(() => route.name === "pipelineDetail");
 const detailRoute = computed(() => caseRoute.value || pipelineRoute.value);
@@ -322,18 +325,17 @@ const railCases = computed<RailCase[]>(() => {
       const online = Boolean(item.coverUrl || item.previewUrl);
       return { id: item.id as string, name: railDisplayName(item.id as string, item.name, online), coverUrl: item.coverUrl, previewUrl: item.previewUrl };
     })
-    .filter(item => item.id !== "lyricMv");
-  const lyric = lyricMvCase.value;
-  const lyricOnline = Boolean(lyric?.coverUrl || lyric?.previewUrl);
-  return [{ id: "lyricMv", name: railDisplayName("lyricMv", lyric?.name ?? "歌词 MV", lyricOnline), coverUrl: lyric?.coverUrl, previewUrl: lyric?.previewUrl }, ...cases];
+    .filter(item => !isRetiredCase(item.id));
+  return cases;
 });
 const railGroups = computed(() => {
   const pick = (ids: string[]) => ids
     .map(id => railCases.value.find(item => item.id === id))
     .filter((item): item is { id: string; name: string } => Boolean(item));
+  // 退役专项的栏目整组不再出现。
   return [
     { title: "Video Coding", items: pick(["lyricMv", "explainer", "productPromo"]) },
-  ];
+  ].filter(group => group.items.length);
 });
 
 const promptText = ref("");

@@ -35,6 +35,8 @@ import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/work
 import { currentUser } from "@/stores/multiTenant";
 import http from "@/lib/http";
 import { emptyProductPromoInput, requestProductPromo } from "@/lib/productPromo";
+// 336 §四：宣传片/歌词 MV 退役；保留常量便于同批删除时一次性清干净。
+const legacyPromoAllowed = false;
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { timelineProjectFile, uid } from "@/pages/workspace/panels/timeline/timelineModel";
 import type { TimelineProject } from "@/pages/workspace/panels/timeline/timelineTypes";
@@ -83,6 +85,8 @@ async function createProductPromo({ target, title, sellingPoint, recording }: {
   target: "canvas" | "edit" | "example"; title: string; sellingPoint: string; recording?: File;
 }) {
   if (creating.value || opening.value) return;
+  // 336 §四：产品宣传片退役，入口已撤；旧调用方直接拦下，不再建工程。
+  if (!legacyPromoAllowed) { ElMessage.warning(translate("产品宣传片已下线：这一版只保留画布与剪辑台")); return; }
   creating.value = true;
   const signal = pageLifetime.signal;
   try {
@@ -127,6 +131,12 @@ async function createProductPromo({ target, title, sellingPoint, recording }: {
 
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";
 function startLyricMv() {
+  // 336 §四：歌词 MV 退役，入口已撤。
+  ElMessage.warning(translate("歌词 MV 已下线：这一版只保留画布与剪辑台"));
+  return Promise.resolve(false);
+}
+
+function startLyricMvLegacy() {
   return createWorkspaceProject("canvas", "agent", async (directory, signal) => {
     const prompt = translate("我想做一支歌词 MV。请先提示我上传歌曲，歌词或 LRC 文件可选。收到歌曲后再开始分析。");
     const skills = await http<{ name: string }[]>({ method: "GET", url: "/api/agent/skills", params: { directory }, signal, timeout: 3000 }).catch(() => []);

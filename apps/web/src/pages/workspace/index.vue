@@ -337,7 +337,8 @@ onScopeDispose(() => {
   // 离开守卫已完成保存，先释放文档观察者，避免画布卸载被当成节点删除。
   documentPanelRef.value?.cancelSave();
 });
-const productPromoCommands = ["openProductPromo", "runProductPromo", "sendProductPromoToTimeline"];
+// 336 §四：宣传片动作已退役，Agent 再调这些命令会落到「未知命令」而不是打开一个半存在的面板。
+const productPromoCommands: string[] = [];
 const productPromoOpen = ref(false);
 const productPromoState = shallowRef<ProductPromoState>({});
 const productPromoEditorRef = ref<InstanceType<typeof productPromoEditor>>();
@@ -350,16 +351,12 @@ watch(() => workspaceStore.project?.directory, directory => {
   productPromoLifetime = new AbortController();
   productPromoOpen.value = false;
   productPromoState.value = {};
-  if (directory) void loadProductPromo(directory, productPromoLifetime.signal).catch(() => {
-    // 普通项目没有模板。显式打开时会展示接口错误。
-  });
+  // 336 §四：产品宣传片退役，不再读取模板状态，也就不再显示入口按钮。
 }, { immediate: true, flush: "sync" });
 
 watch([() => workspaceStore.project?.directory, () => route.query.productPromo], async ([directory, open]) => {
   if (!directory || open !== "1") return;
-  const signal = productPromoLifetime.signal;
-  await showProductPromo();
-  if (signal.aborted || route.query.productPromo !== "1") return;
+  ElMessage.warning(translate("产品宣传片已下线：这一版只保留画布与剪辑台"));
   const query = { ...route.query };
   delete query.productPromo;
   await router.replace({ query });

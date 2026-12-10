@@ -1,6 +1,7 @@
 import http from "@/lib/http";
 import { productPromoCase, projectCase, templateCatalog } from "@lumo/server/templateCatalog";
 import type { TemplateStructure, CaseThemeId } from "@lumo/server/templateCatalog";
+import { isRetiredCase } from "@/lib/retiredCapabilities";
 
 /** 与 server/lib/marketCatalog.ts 的 MarketCase 保持一致 */
 export type MarketCase = (TemplateStructure | (Omit<TemplateStructure, "id" | "cover"> & {
@@ -25,7 +26,7 @@ function bundledSnapshot(): MarketCatalog {
     ...templateCatalog.map(item => ({ ...item, listed: true })),
     { ...projectCase, listed: true } as MarketCase,
     { ...productPromoCase, listed: true } as MarketCase,
-  ];
+  ].filter(item => !isRetiredCase(item.id));
   return { revision: "bundled", cases };
 }
 
@@ -63,8 +64,11 @@ export async function loadMarketCatalog(signal?: AbortSignal): Promise<MarketRes
       headers: cached ? { "If-None-Match": `"${cached.revision}"` } : undefined,
     });
     if (remote && Array.isArray(remote.cases) && remote.cases.length) {
-      if (!cached || cached.revision !== remote.revision) writeCache(remote);
-      return { ...remote, offline: false };
+      // 退役专项的案例即使服务端清单里还有，也不再出现。
+      const cases = remote.cases.filter(item => !isRetiredCase(item.id));
+      const filtered: MarketCatalog = { ...remote, cases, revision: `${remote.revision}:retired` };
+      if (!cached || cached.revision !== filtered.revision) writeCache(filtered);
+      return { ...filtered, offline: false };
     }
     throw new Error("清单格式不正确");
   } catch (error) {
