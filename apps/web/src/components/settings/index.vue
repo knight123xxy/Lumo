@@ -24,7 +24,7 @@
         <footer class="navFooter">
           <div class="navVersion">
             <span class="versionText">{{ currentVersion ? `v${currentVersion}` : translate('版本未知') }}</span>
-            <button class="checkUpdate" type="button" :disabled="checkingUpdate" @click="checkUpdate">
+            <button v-if="isLocalDesktop" class="checkUpdate" type="button" :disabled="checkingUpdate" @click="checkUpdate">
               <icon-refresh :size="13" :class="{ spinning: checkingUpdate }" aria-hidden="true" />
               {{ translate(checkingUpdate ? '正在检查' : '检查更新') }}
             </button>
@@ -75,7 +75,7 @@ import { userAccount as userAccountState } from "@/stores/userAccount";
 import http from "@/lib/http";
 import { desktopAccountUser, desktopAccountRequest } from "@/lib/lumoAccountService";
 import { accountLoggedIn, logoutAccount } from "@/lib/accountSession";
-import { isMobile } from "@/lib/platform";
+import { isLocalDesktop, isMobile } from "@/lib/platform";
 
 const allSettingsPanels = [
   { id: "account", label: "账号与余额", description: "查看余额、充值与每一笔消耗。", icon: IconUserCircle, component: defineAsyncComponent(() => import("./panels/account/index.vue")) },

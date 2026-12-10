@@ -934,10 +934,10 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
         margin: 0;
         color: var(--el-text-color-primary);
         background: var(--el-bg-color-overlay);
-        border: 1px solid var(--el-text-color-placeholder);
+        border: 1px solid var(--color-border-input);
         box-shadow: none;
 
-        &:hover:not(.is-disabled) { background: var(--el-fill-color-light); border-color: var(--el-text-color-regular); }
+        &:hover:not(.is-disabled) { background: var(--el-fill-color-light); border-color: var(--color-border-input); }
         &.is-disabled { color: var(--el-text-color-disabled); background: var(--el-fill-color); border-color: var(--el-border-color-lighter); }
       }
     }

@@ -347,11 +347,11 @@ watch(() => props.mode, async () => { await nextTick(); input.value?.focus(); },
       // 341 §7.2：日常主按钮改中性（浅底深字 + 细边框），橙色只留首次引导与激活态。
       color: var(--el-text-color-primary);
       background: var(--el-bg-color-overlay);
-      border: 1px solid var(--el-text-color-placeholder);
+      border: 1px solid var(--color-border-input);
       border-radius: 50%;
       cursor: pointer;
 
-      &:hover:not(:disabled) { background: var(--el-fill-color-light); border-color: var(--el-text-color-regular); }
+      &:hover:not(:disabled) { background: var(--el-fill-color-light); border-color: var(--color-border-input); }
       &:disabled { color: var(--el-text-color-disabled); background: var(--el-fill-color); border-color: var(--el-border-color-lighter); cursor: default; }
     }
   }

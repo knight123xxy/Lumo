@@ -154,6 +154,24 @@ onBeforeUnmount(() => window.removeEventListener("focus", refreshNotificationPer
   gap: 20px;
   padding: 0 4px 8px;
 
+  // 341 §三：语言从外观面板移回通用设置，排版沿用原外观面板的标题 + 说明结构。
+  .settingSection > h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    color: var(--el-text-color-primary);
+    font-size: var(--fs-body);
+    font-weight: 600;
+  }
+
+  .settingSection > .description {
+    margin: 0 0 12px;
+    color: var(--el-text-color-secondary);
+    font-size: var(--fs-body-sm);
+    line-height: 1.6;
+  }
+
   .settingSection {
     .settingHeader {
       display: flex;

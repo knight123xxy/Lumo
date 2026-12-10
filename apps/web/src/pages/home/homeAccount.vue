@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
     padding: 12px 14px;
     // 338 C1 §四 / 341 §五：抬起卡片用阴影脱离层 + 细边框，不用色块。
     background: var(--el-bg-color-overlay);
-    border: 1px solid var(--el-border-color-lighter);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-1);
 
@@ -371,7 +371,7 @@ onBeforeUnmount(() => {
     font-size: var(--fs-body-sm);
     background: transparent;
     border: 0;
-    border-top: 1px solid var(--el-border-color-lighter);
+    border-top: 1px solid var(--color-divider);
     border-radius: var(--radius-lg);
     cursor: pointer;
 

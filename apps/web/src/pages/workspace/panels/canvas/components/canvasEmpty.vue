@@ -83,7 +83,7 @@ function start(item: (typeof starters)[number]) {
     padding: 28px;
     pointer-events: auto;
     background: color-mix(in srgb, var(--el-bg-color-overlay) 92%, transparent);
-    border: 1px solid var(--el-border-color-lighter);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-1);
   }
@@ -122,7 +122,7 @@ function start(item: (typeof starters)[number]) {
     padding: 8px;
     text-align: start;
     background: var(--el-bg-color-overlay);
-    border: 1px solid var(--el-border-color-lighter);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     cursor: pointer;
     transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease;

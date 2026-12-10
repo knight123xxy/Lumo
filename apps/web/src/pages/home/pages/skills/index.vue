@@ -711,11 +711,11 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     color: var(--el-text-color-primary);
     cursor: pointer;
     background: var(--el-bg-color-overlay);
-    border: 1px solid var(--el-text-color-placeholder);
+    border: 1px solid var(--color-border-input);
     border-radius: 50%;
     transition: background-color .16s ease, border-color .16s ease, opacity .16s ease;
 
-    &:hover:not(:disabled) { background: var(--el-fill-color-light); border-color: var(--el-text-color-regular); }
+    &:hover:not(:disabled) { background: var(--el-fill-color-light); border-color: var(--color-border-input); }
     &:disabled { cursor: not-allowed; color: var(--el-text-color-disabled); background: var(--el-fill-color); border-color: var(--el-border-color-lighter); }
   }
 
