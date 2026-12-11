@@ -101,7 +101,8 @@ function appendGeneratedResults(items: { path: string; mimeType: string; mediaTy
   messages.value.push({
     id: `local-generation-${crypto.randomUUID()}`,
     role: "assistant",
-    content: `已生成 ${items.length} 个素材（可在对话里预览；需要放进剪辑台请点对应动作）`,
+    // 明确标注「未保存」：这条本地消息不落盘，重开会话就没了，避免用户以为数据丢了。
+    content: `已生成 ${items.length} 个素材\n\n> 未保存：仅本次会话可见（重开会话后不再显示）。需要保留请「加入时间线」或从项目 assets/composer/ 取用。`,
     attachments: items.map(item => ({
       name: item.path.split("/").at(-1) || item.path,
       path: item.path,

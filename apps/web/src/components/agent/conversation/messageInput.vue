@@ -239,6 +239,7 @@ const generationModel = computed(() => {
   return mediaModels.value.find(model => model.type === type);
 });
 
+// TODO(N1-followup): 输入框内加模型/比例/参考图 popover，替换现在的「首次可用模型 + 默认参数」简化。
 async function submitGeneration() {
   if (generating.value) return;
   const directory = props.directory;
