@@ -451,8 +451,8 @@ function toBase64(bytes: Uint8Array) {
 export default {
   id: "doubaoAudio",
   label: "豆包语音合成",
-  version: "2.0.0",
-  readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 API Key 与 3.0 音色 ID（voice_id）。单句超时 30 秒。按字数计费：每万字 2 元。",
+  version: "2.1.0",
+  readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 API Key 与 3.0 音色 ID（voice_id）。单句超时 30 秒。按字数计费：每千字 0.2 元（每万字 2 元）。",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://voice.cn-beijing.volces.com", props: { placeholder: "https://voice.cn-beijing.volces.com" } },
     { type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
@@ -463,9 +463,15 @@ export default {
     { type: "input", field: "languageCode", title: "语种", value: "auto", props: { placeholder: "auto 或 zh-CN 等；方言可用 zh-CN-x-sichuan" } },
     { type: "input", field: "pricePerKChar", title: "每千字符单价（元）", value: "0.2", props: { placeholder: "0.2 = 每万字 2 元" } },
   ],
-  // ACT: 只收录账号里实测可用的音色；未核实的音色不写进来，避免选了报错。
+  // ACT: 音色 voice_id 取自火山官方「音色列表-TTS3.0」(docs.volcengine.com/docs/6561/2850786，
+  // 2026-12-11 抓取)，是真实 id 不是猜的；本账号没有逐个跑过合成，未跑过的 title 标「未实测」。
+  // sample 是同音色 2.0 版的官方样音（同 CDN，2026-12-11 校验 HTTP 200），用于 0 算力试听；
+  // 3.0 版声线与 2.0 略有差异，样音只作选音色参考，不等于 3.0 合成效果。
   models: [{ id: "doubao-seed-tts-3.0", label: "豆包语音合成 3.0", type: "audio", voices: [
-    { group: "多语种", title: "multi_male_taocheng（v3）", voice: "multi_male_taocheng_v3_uranus_bigtts" },
+    { group: "中文", title: "小天 3.0（男声）", voice: "multi_male_taocheng_v3_uranus_bigtts", sample: "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/zh_male_taocheng_uranus_bigtts.mp3" },
+    { group: "中文", title: "流畅女声 3.0（女声·未实测）", voice: "multi_female_liuchangnv_v3_uranus_bigtts", sample: "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/zh_female_liuchangnv_uranus_bigtts.mp3" },
+    { group: "中文", title: "儒雅青年 3.0（男声·未实测）", voice: "multi_male_ruyaqingnian_v3_uranus_bigtts", sample: "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/zh_male_ruyaqingnian_uranus_bigtts.mp3" },
+    { group: "中文", title: "磁性解说男声 3.0（男声·未实测）", voice: "multi_male_cixingjieshuonan_v3_uranus_bigtts", sample: "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/zh_male_cixingjieshuonan_uranus_bigtts.mp3" },
   ] }],
   // ACT: 这是我们的售价（每万字 2 元 = 每千字 0.2 元），不是上游成本；可在供应商设置里覆盖。
   async getPrice(this: Context, request: AudioRequest) {
