@@ -2,34 +2,7 @@
   <div class="appStorePanel">
     <article v-if="detailRoute" class="caseDetail">
       <router-link class="caseBack" to="/home"><icon-chevron-left :size="16" aria-hidden="true" />{{ translate('返回案例列表') }}</router-link>
-      <template v-if="lyricMvRoute">
-        <header class="caseHeader">
-          <h1>{{ translate('上传歌曲，做一支歌词 MV') }}</h1>
-          <p>{{ translate('从歌曲出发，在画布上制作可编辑的歌词 MV。') }}</p>
-        </header>
-        <div class="caseLayout">
-          <section class="caseMedia" :aria-label="translate('观看成片')">
-            <video :src="lyricMvPreview" :poster="lyricMvCover"
-              controls playsinline preload="metadata" :aria-label="translate('歌词 MV 样片')" />
-          </section>
-          <section class="caseRequirements" :aria-label="translate('制作要求')">
-            <dl>
-              <div><dt>{{ translate('所需素材') }}</dt><dd>{{ translate('一首歌曲。歌词或 LRC 文件可选。') }}</dd></div>
-              <div><dt>{{ translate('题材与风格') }}</dt><dd>{{ translate('短段歌词 MV · 代码动效画面') }}</dd></div>
-              <div><dt>{{ translate('可替换内容') }}</dt><dd>{{ translate('歌曲与选段、歌词、视觉风格与单场景文字') }}</dd></div>
-            </dl>
-            <div class="promoActions">
-              <el-button type="primary" :disabled="disabled" @click="emit('startLyricMv')">{{ translate('应用') }}</el-button>
-            </div>
-          </section>
-        </div>
-      <dl class="caseProvenance">
-          <div><dt>{{ translate('实际输出') }}</dt><dd>{{ translate('短段代码动效 MP4，可重开并继续编辑') }}</dd></div>
-          <div><dt>{{ translate('素材出处') }}</dt><dd>{{ translate('纸偶剧场全曲 MV 的副歌段落') }}</dd></div>
-          <div><dt>{{ translate('使用许可') }}</dt><dd>{{ translate('仅用于应用内展示，对外发布前需复核音源与歌词授权') }}</dd></div>
-        </dl>
-      </template>
-      <template v-else-if="detailCase">
+      <template v-if="detailCase">
         <header class="caseHeader">
           <h1>{{ detailCase.name }}</h1>
           <p>{{ detailCase.summary }}</p>
@@ -43,8 +16,8 @@
             <dl>
               <div><dt>{{ translate('题材与风格') }}</dt><dd>{{ detailCase.subject }} · {{ detailCase.style }}</dd></div>
               <div><dt>{{ translate('所需素材') }}</dt><dd>{{ detailCase.materials }}</dd></div>
-              <div><dt>{{ translate('可替换内容') }}</dt><dd>{{ translate(replaceable[detailCase.id] ?? detailCase.materials) }}</dd></div>
-              <div><dt>{{ translate('交付物') }}</dt><dd>{{ translate(deliverables[detailCase.id] ?? detailCase.provenance.output) }}</dd></div>
+              <div><dt>{{ translate('可替换内容') }}</dt><dd>{{ translate(detailCase.materials) }}</dd></div>
+              <div><dt>{{ translate('交付物') }}</dt><dd>{{ translate(detailCase.provenance.output) }}</dd></div>
             </dl>
             <el-button type="primary" :disabled="disabled" @click="startCase">{{ translate('用同款制作') }}</el-button>
           </section>
@@ -233,7 +206,6 @@ const emit = defineEmits<{
   start: [request: { name: string; summary: string; category: string; topic: string }];
   manage: [];
   openTemplate: [item: TemplateStructure, theme?: CaseThemeId];
-  startLyricMv: [];
   startPrompt: [request: { text: string; files: File[]; destination: "canvas" | "timeline"; model: string }];
 }>();
 
@@ -254,12 +226,11 @@ async function loadCatalog() {
 }
 
 const caseRoute = computed(() => route.name === "marketCase");
-const lyricMvRoute = computed(() => false);
 // ACT: 创作流水线也走下级路由，与案例详情共用一套详情版式，不再弹窗。
 const pipelineRoute = computed(() => route.name === "pipelineDetail");
 const detailRoute = computed(() => caseRoute.value || pipelineRoute.value);
 const currentPipeline = computed(() => pipelineCatalog.find(item => item.slug === route.params.pipelineSlug));
-// 有 preview 的案例直接以成片呈现（歌词 MV、知识讲解、产品宣传片），模板类走 caseThemes 版式。
+// 有 preview 的案例直接以成片呈现（数据来自 market/cases.json），模板类走 caseThemes 版式。
 const currentCase = computed(() => catalogCases.value.find((item): item is Extract<MarketCase, TemplateStructure> =>
   item.id === route.params.caseId && !("preview" in item)));
 const currentProjectCase = computed(() => catalogCases.value.find((item): item is Extract<MarketCase, { preview: string }> =>
@@ -274,24 +245,14 @@ watch(() => route.params.caseId, () => {
 });
 
 // ACT: 首页按 ChatCut 版式组织——首屏提示词 + 技能 chips，下面按应用类别横向滑动真实成片。
-const railNames: Record<string, string> = { explainer: "知识讲解" };
 type RailCase = { id: string; name: string; cover?: string; preview?: string; coverUrl?: string; previewUrl?: string };
-const lyricMvCase = computed(() => catalogCases.value.find(item => (item.id as string) === "lyricMv"));
-const lyricMvPreview = computed(() => lyricMvCase.value?.previewUrl || packagedPreview("lyricMv"));
-const lyricMvCover = computed(() => lyricMvCase.value?.coverUrl || packagedCover("lyricMv"));
-// ACT: 名称以线上清单为准；只有随包回退（没有线上媒体）时才用本地中文别名补位。
-function railDisplayName(id: string, name: string, online: boolean) {
-  return online ? name : (railNames[id] ?? name);
-}
-const railCases = computed<RailCase[]>(() => {
-  const cases = catalogCases.value
-    .map(item => {
-      const online = Boolean(item.coverUrl || item.previewUrl);
-      return { id: item.id as string, name: railDisplayName(item.id as string, item.name, online), cover: item.cover, preview: "preview" in item ? item.preview : undefined, coverUrl: item.coverUrl, previewUrl: item.previewUrl };
-    })
-    .filter(item => !isRetiredCase(item.id));
-  return cases;
-});
+const railCases = computed<RailCase[]>(() => catalogCases.value
+  .map(item => ({
+    id: item.id as string, name: item.name, cover: item.cover,
+    preview: "preview" in item ? item.preview : undefined,
+    coverUrl: item.coverUrl, previewUrl: item.previewUrl,
+  }))
+  .filter(item => !isRetiredCase(item.id)));
 const railGroups = computed(() => {
   // 348 上架机制 A：栏目直接按 cases.json 的上架顺序渲染，不再硬编码 id 清单，
   // 因此新上架条目只要写进数据文件就出现在这里。
@@ -352,14 +313,6 @@ function scrollRail(event: MouseEvent) {
   const rail = (event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(".rail");
   rail?.scrollBy({ left: Math.round(rail.clientWidth * 0.8), behavior: "smooth" });
 }
-const replaceable: Record<string, string> = {
-  lyricMv: "歌曲与选段、歌词、视觉风格与单场景文字",
-  explainer: "一个主题；脚本与事实来源，配音与配乐可选",
-};
-const deliverables: Record<string, string> = {
-  lyricMv: "短段代码动效 MP4 与可重开的场景记录",
-  explainer: "完整讲解成片，可重开继续编辑",
-};
 // ACT: 首页线上化——优先用清单下发的线上封面/样片，缺省回退随包资源。
 type CaseMedia = { id: string; cover?: string; preview?: string; coverUrl?: string; previewUrl?: string };
 function packagedCover(id: string) {
@@ -994,12 +947,6 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     border-radius: var(--ui-radius-large);
     background: var(--color-panel);
 
-    .promoActions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      .el-button { margin: 0; max-width: 100%; height: auto; min-height: 32px; white-space: normal; }
-    }
   }
   dl { display: grid; gap: 12px; overflow-wrap: anywhere; }
   dt { font-weight: 600; }
