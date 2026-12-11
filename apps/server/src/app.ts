@@ -13,6 +13,62 @@ import { languageRequest, setLocaleFallback, translateError, translateMessage } 
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
 import { doubaoAudioProviderSource, ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, minimaxAudioProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
 
+// 文本内置供应商目录版本：改动 ideamineText 的内置文本模型时一起 +1，customProviders 里同 id 的 version 用来判断升级。
+const ideamineTextSeedVersion = "1.1.0";
+
+// ACT: 版本只比较数字段；缺失/非法版本按「旧版」处理（老安装没有 version 字段）。
+// 与 utils/media/provider.ts 的同类实现分属两套存储（customProviders 与 providers 目录），本轮写范围只在 app.ts。
+function compareProviderVersion(installed: unknown, builtin: string) {
+  const parts = (value: unknown) => {
+    if (typeof value !== "string" || !value.trim()) return null;
+    const numbers = value.trim().split(/[.+-]/).map(part => Number.parseInt(part, 10));
+    return numbers.every(Number.isFinite) ? numbers : null;
+  };
+  const target = parts(builtin);
+  if (!target) return 0;
+  const current = parts(installed);
+  if (!current) return -1;
+  for (let index = 0; index < Math.max(current.length, target.length); index++) {
+    const left = current[index] ?? 0, right = target[index] ?? 0;
+    if (left !== right) return left < right ? -1 : 1;
+  }
+  return 0;
+}
+
+type TextProviderSeed = { id: string; label: string; apiUrl: string; apiKey: string; protocol: string; models: { id: string; label: string }[] };
+
+// ACT: 文本内置供应商的另一套存储是 settings.customProviders（对话/Agent 只读它，不读 media providers 目录）。
+// 升级规则：缺失→追加；版本低或内置模型有缺→合并（保留 apiKey/apiUrl/headers 等用户配置与用户自加模型）；
+// 同 id 但用户改过的模型保留用户版本并记日志，不强改；版本不低于内置且模型齐全时不动。
+function syncTextProviderSeed(providers: unknown[], seed: TextProviderSeed) {
+  const seedEntry: Record<string, unknown> = { ...seed, version: ideamineTextSeedVersion };
+  const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+  const current = providers.find(item => isRecord(item) && item.id === seed.id) as Record<string, unknown> | undefined;
+  if (!current) return { changed: true, providers: [...providers, seedEntry], log: `已写入内置版本 ${ideamineTextSeedVersion}` };
+  const installedModels = Array.isArray(current.models) ? current.models.filter(isRecord) : [];
+  const missing = seed.models.filter(model => !installedModels.some(item => item.id === model.id));
+  const outdated = compareProviderVersion(current.version, ideamineTextSeedVersion) < 0;
+  if (!outdated && !missing.length) return { changed: false, providers, log: "" };
+  const conflicts: string[] = [];
+  const mergedModels = seed.models.map(model => {
+    const existing = installedModels.find(item => item.id === model.id);
+    if (!existing) return model;
+    // 用户动过的模型（label 不同）保留用户版本，只补内置新增字段。
+    if (typeof existing.label === "string" && existing.label !== model.label) conflicts.push(model.id);
+    return { ...model, ...existing };
+  });
+  const mergedEntry: Record<string, unknown> = { ...current, version: ideamineTextSeedVersion, models: [...mergedModels, ...installedModels.filter(item => !seed.models.some(model => model.id === item.id))] };
+  for (const key of ["label", "apiUrl", "apiKey", "protocol"] as const) {
+    if (mergedEntry[key] === undefined) mergedEntry[key] = seedEntry[key];
+  }
+  const reason = outdated ? `已升级 ${typeof current.version === "string" && current.version ? current.version : "无版本"} → ${ideamineTextSeedVersion}` : `已补齐 ${missing.length} 个内置文本模型`;
+  return {
+    changed: true,
+    providers: providers.map(item => (item === current ? mergedEntry : item)),
+    log: conflicts.length ? `${reason}（保留用户配置；用户改过的模型保持原样：${conflicts.join("、")}）` : `${reason}（保留用户配置）`,
+  };
+}
+
 export async function createApp({
   webRoot,
   appVersion = "",
@@ -65,13 +121,19 @@ export async function createApp({
     { fileName: "doubaoAudio.ts", source: doubaoAudioProviderSource },
   ]);
   // ACT: AI 文本系统（对话/Agent）读 settings.customProviders，不读 media providers 目录；预置算力汇文本供应商让文本模型开箱可用。
-  const textProviders = Array.isArray(conf.get("settings", {}).customProviders)
-    ? conf.get("settings", {}).customProviders as { id?: unknown }[]
-    : [];
-  if (!textProviders.some(provider => provider?.id === "ideamineText")) {
-    const current = conf.get("settings", {}) as Record<string, unknown>;
-    current.customProviders = [...(Array.isArray(current.customProviders) ? current.customProviders : []), ideamineTextAiProvider];
-    conf.set("settings", current);
+  // ACT: 与媒体 seed 同一套版本感知同步：缺失追加、版本低或内置模型有缺就合并升级（保留 apiKey/apiUrl
+  // 与用户自加模型），版本不低于内置且模型齐全时不动。失败只记日志，不阻塞启动。
+  try {
+    const settings = conf.get("settings", {}) as Record<string, unknown>;
+    const textProviders: unknown[] = Array.isArray(settings.customProviders) ? settings.customProviders : [];
+    const synced = syncTextProviderSeed(textProviders, ideamineTextAiProvider);
+    if (synced.changed) {
+      settings.customProviders = synced.providers;
+      conf.set("settings", settings);
+      console.info(`[provider] ideamineText ${synced.log}`);
+    }
+  } catch (error) {
+    console.error("[provider] ideamineText 内置同步失败，保留用户设置：", error);
   }
   const { initializeNetwork } = await import("@/utils/network");
   await initializeNetwork();
