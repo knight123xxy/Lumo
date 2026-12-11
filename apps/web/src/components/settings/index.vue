@@ -79,7 +79,7 @@ const retiredPanelIds: string[] = ["multiTenant"];
 // 本地模式（未启用账号服务）没有独立区块可拆，账号组只留一个「账号」面板。
 const officialAccount = computed(() => publicWeb.value || Boolean(desktopAccountUser.value));
 
-// task-9：账号相关按 TapNow 拆成 个人资料 / 用量 / 账单记录 / 兑换充值 四项，
+// task-9：官方账号相关按 TapNow 拆成 资料 / 用量 / 账单记录 / 兑换充值 四项，
 // 四项都走同一个薄壳组件（section 指定区块），既不改包内 account 结构，也不改数据流。
 type SettingsPanel = {
   id: string;
@@ -92,7 +92,7 @@ type SettingsPanel = {
 const accountSection = () => defineAsyncComponent(() => import("./panels/accountSections/accountSection.vue"));
 const allSettingsPanels: SettingsPanel[] = [
 
-  { id: "account", label: "个人资料", description: "头像、用户名与账号身份。", icon: IconUserCircle, component: accountSection(), props: { section: "profile" } },
+  { id: "account", label: "账号", description: "登录、余额、充值与账单都在这一页。", icon: IconUserCircle, component: accountSection(), props: { section: "profile" } },
   { id: "usage", label: "用量", description: "今天的消耗、单日峰值与最近七天走势。", icon: IconChartBar, component: accountSection(), props: { section: "usage" } },
   { id: "billing", label: "账单记录", description: "余额总览与每一笔流水。", icon: IconReceipt, component: accountSection(), props: { section: "billing" } },
   { id: "redeem", label: "充值记录", description: "用卡密充值，并查看钱包来源。", icon: IconWallet, component: accountSection(), props: { section: "redeem" } },
@@ -116,7 +116,7 @@ const allSettingsPanels: SettingsPanel[] = [
 const settingsPanels = computed(() => allSettingsPanels.filter(item => {
   if (retiredPanelIds.includes(item.id)) return false;
   // 本地模式没有官方账号的区块可拆，避免多个入口渲染同一个本地面板（假拆分）；
-  // 官方账号不单列「个人资料」，身份信息放在导航底部小卡（产品：不要个人资料页）。
+  // 官方账号不单列资料页，身份信息放在导航底部小卡（产品：不要资料页）。
   if (!officialAccount.value && ["usage", "billing", "redeem"].includes(item.id)) return false;
   if (officialAccount.value && item.id === "account") return false;
   if (item.id === "developer") return import.meta.env.DEV && !publicWeb.value && !multiTenantEnabled.value;
@@ -124,9 +124,7 @@ const settingsPanels = computed(() => allSettingsPanels.filter(item => {
   if (publicWeb.value && currentUser.value?.role === "user") return ["account", "usage", "billing", "redeem", "appearance", "general", "model", "about"].includes(item.id);
   if (publicWeb.value && ["deviceLink", "network", "mcp", "pluginMarket"].includes(item.id)) return false;
   return true;
-}).map(panel => panel.id === "account" && !officialAccount.value
-  ? { ...panel, label: "账号", description: "登录、余额、充值与账单都在这一页。" }
-  : panel));
+}));
 // 341 §三：账号 / 创作 / Agent / 扩展 / 本机 五组；组标题常驻，便于十项也能扫得动。
 // task-14：账号组按账号能力动态给——官方账号拆四项，本地模式只留「账号 + 外观」。
 const accountGroupIds = computed(() => officialAccount.value
