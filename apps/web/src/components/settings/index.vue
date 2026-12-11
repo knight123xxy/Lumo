@@ -71,6 +71,10 @@ import { isLocalDesktop, isMobile } from "@/lib/platform";
 // 但设置导航永不列出；需要时按 archive/308-full-features@32fecc5 取回注册与入口。
 const retiredPanelIds: string[] = ["multiTenant"];
 
+// task-14：账号能力判定——只有官方账号（多租户 Web / 桌面账号）才有拆分条件；
+// 本地模式（未启用账号服务）没有独立区块可拆，账号组只留一个「账号」面板。
+const officialAccount = computed(() => publicWeb.value || Boolean(desktopAccountUser.value));
+
 // task-9：账号相关按 TapNow 拆成 个人资料 / 用量 / 账单记录 / 兑换充值 四项，
 // 四项都走同一个薄壳组件（section 指定区块），既不改包内 account 结构，也不改数据流。
 type SettingsPanel = {
@@ -107,21 +111,29 @@ const allSettingsPanels: SettingsPanel[] = [
 ];
 const settingsPanels = computed(() => allSettingsPanels.filter(item => {
   if (retiredPanelIds.includes(item.id)) return false;
+  // 本地模式没有官方账号的区块可拆，避免四个入口渲染同一个本地面板（假拆分）。
+  if (!officialAccount.value && ["usage", "billing", "redeem"].includes(item.id)) return false;
   if (item.id === "developer") return import.meta.env.DEV && !publicWeb.value && !multiTenantEnabled.value;
   if (item.id === "deviceLink" && isMobile) return false;
   if (publicWeb.value && currentUser.value?.role === "user") return ["account", "usage", "billing", "redeem", "appearance", "general", "model", "about"].includes(item.id);
   if (publicWeb.value && ["deviceLink", "network", "mcp", "pluginMarket"].includes(item.id)) return false;
   return true;
-}));
+}).map(panel => panel.id === "account" && !officialAccount.value
+  ? { ...panel, label: "账号", description: "登录、余额、充值与账单都在这一页。" }
+  : panel));
 // 341 §三：账号 / 创作 / Agent / 扩展 / 本机 五组；组标题常驻，便于十项也能扫得动。
-const settingsGroups = [
-  { label: "账号", ids: ["account", "usage", "billing", "redeem", "appearance"] },
+// task-14：账号组按账号能力动态给——官方账号拆四项，本地模式只留「账号 + 外观」。
+const accountGroupIds = computed(() => officialAccount.value
+  ? ["account", "usage", "billing", "redeem", "appearance"]
+  : ["account", "appearance"]);
+const settingsGroups = computed(() => [
+  { label: "账号", ids: accountGroupIds.value },
   { label: "创作", ids: ["general", "model"] },
   { label: "Agent", ids: ["personalization", "mcp"] },
   { label: "扩展", ids: ["pluginMarket", "deviceLink", "network"] },
   { label: "本机", ids: ["about", "developer"] },
-];
-const panelGroups = computed(() => settingsGroups.map(group => ({
+]);
+const panelGroups = computed(() => settingsGroups.value.map(group => ({
   label: group.label,
   panels: group.ids.flatMap(id => settingsPanels.value.filter(panel => panel.id === id)),
 })).filter(group => group.panels.length));
@@ -130,10 +142,9 @@ const visible = defineModel<boolean>({ default: false });
 // 面板 props 统一在这里拼：账号四项把 visible 与 official 传进薄壳，模型面板保留原有参数。
 function panelBindings(panel: SettingsPanel) {
   const base = panel.props ?? {};
-  const official = publicWeb.value || Boolean(desktopAccountUser.value);
-  if (panel.id === "model") return { ...base, visible: visible.value, official, maintenance: !publicWeb.value };
+  if (panel.id === "model") return { ...base, visible: visible.value, official: officialAccount.value, maintenance: !publicWeb.value };
   if (["account", "usage", "billing", "redeem", "pluginMarket", "personalization", "deviceLink"].includes(panel.id)) {
-    return { ...base, visible: visible.value, official };
+    return { ...base, visible: visible.value, official: officialAccount.value };
   }
   return base;
 }
