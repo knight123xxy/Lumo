@@ -2,7 +2,7 @@ import logger from "morgan";
 import express from "express";
 import cors from "cors";
 import { dirname, resolve } from "node:path";
-import { lstat, mkdir, readdir, unlink, writeAtomicSync } from "@lumo/file";
+import { lstat, readdir, unlink } from "@lumo/file";
 import type { Request, Response, NextFunction } from "express";
 import buildRoute from "@/core";
 import { errorFromCause } from "@/lib/responseFormat";
@@ -52,32 +52,18 @@ export async function createApp({
       });
     }
   }
-  // ACT: 预置算力汇媒体与文本供应商；本地已存在则跳过，不覆盖用户改动。
-  const ideamineProviderPath = resolve(providerDirectory, "ideamine.ts");
-  if (!(await lstat(ideamineProviderPath).catch(() => null))) {
-    await mkdir(providerDirectory, { recursive: true });
-    await writeAtomicSync(ideamineProviderPath, ideamineProviderSource);
-  }
-  const ideamineTextProviderPath = resolve(providerDirectory, "ideamineText.ts");
-  if (!(await lstat(ideamineTextProviderPath).catch(() => null))) {
-    await mkdir(providerDirectory, { recursive: true });
-    await writeAtomicSync(ideamineTextProviderPath, ideamineTextProviderSource);
-  }
-  const siliconflowAudioProviderPath = resolve(providerDirectory, "siliconflowAudio.ts");
-  if (!(await lstat(siliconflowAudioProviderPath).catch(() => null))) {
-    await mkdir(providerDirectory, { recursive: true });
-    await writeAtomicSync(siliconflowAudioProviderPath, siliconflowAudioProviderSource);
-  }
-  const minimaxAudioProviderPath = resolve(providerDirectory, "minimaxAudio.ts");
-  if (!(await lstat(minimaxAudioProviderPath).catch(() => null))) {
-    await mkdir(providerDirectory, { recursive: true });
-    await writeAtomicSync(minimaxAudioProviderPath, minimaxAudioProviderSource);
-  }
-  const doubaoAudioProviderPath = resolve(providerDirectory, "doubaoAudio.ts");
-  if (!(await lstat(doubaoAudioProviderPath).catch(() => null))) {
-    await mkdir(providerDirectory, { recursive: true });
-    await writeAtomicSync(doubaoAudioProviderPath, doubaoAudioProviderSource);
-  }
+  // ACT: 内置供应商 seed 走版本感知同步：缺失写入、版本低于内置就合并升级（升级以内置源码为基准，
+  // 只把用户自加模型/音色合回来），用户填写的 apiKey/apiUrl 存在 settings.mediaProviderConfigs，
+  // 不在供应商文件里，所以文件替换不会丢配置。同步失败只记日志，不阻塞启动。
+  // ACT: provider 模块静态依赖 conf，必须在 LUMO_DATA_DIR 确定后再动态加载。
+  const { initializeMediaProviderSeeds } = await import("@/utils/media/provider");
+  await initializeMediaProviderSeeds(providerDirectory, [
+    { fileName: "ideamine.ts", source: ideamineProviderSource },
+    { fileName: "ideamineText.ts", source: ideamineTextProviderSource },
+    { fileName: "siliconflowAudio.ts", source: siliconflowAudioProviderSource },
+    { fileName: "minimaxAudio.ts", source: minimaxAudioProviderSource },
+    { fileName: "doubaoAudio.ts", source: doubaoAudioProviderSource },
+  ]);
   // ACT: AI 文本系统（对话/Agent）读 settings.customProviders，不读 media providers 目录；预置算力汇文本供应商让文本模型开箱可用。
   const textProviders = Array.isArray(conf.get("settings", {}).customProviders)
     ? conf.get("settings", {}).customProviders as { id?: unknown }[]
