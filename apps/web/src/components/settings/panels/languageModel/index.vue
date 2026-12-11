@@ -44,8 +44,9 @@ import { ElMessage } from "element-plus";
 import { customProviders, saveSettings, type CustomProvider } from "@/stores/settings";
 import { IconPlus, IconEdit, IconTrash, IconArrowUp } from "@tabler/icons-vue";
 import { getBuiltinSource, useBuiltinUpgrades, type BuiltinLanguageProvider } from "@/lib/builtinProviders";
+import { isBuiltinSeedProvider } from "../builtinProviderSeeds";
 
-defineProps<{ visible?: boolean }>();
+const props = withDefaults(defineProps<{ visible?: boolean; hideBuiltin?: boolean }>(), { visible: true, hideBuiltin: false });
 const upgradeVersion = useBuiltinUpgrades("language");
 const addCustomProviderDialog = shallowRef<Component>();
 const providerDialogVisible = ref(false);
@@ -53,7 +54,8 @@ const editingProvider = ref<CustomProvider>();
 const deletingId = ref("");
 const upgradingId = ref("");
 const busy = computed(() => !!deletingId.value || !!upgradingId.value);
-const visibleProviders = computed(() => customProviders.value.filter(item => item.id.toLowerCase() !== "lumo"));
+const visibleProviders = computed(() => customProviders.value.filter(item => item.id.toLowerCase() !== "lumo"
+  && !(props.hideBuiltin && isBuiltinSeedProvider("language", item.id))));
 
 function getProviderVersion(provider: CustomProvider) {
   const version = provider.version;
