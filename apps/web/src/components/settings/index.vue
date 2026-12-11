@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" width="min(1400px, calc(100vw - 48px))" top="24px" appendToBody :showClose="false" :aria-label="translate('设置')" class="lumo-settings" modalClass="lumo-settings-overlay">
+  <el-dialog v-model="visible" width="min(1120px, calc(100vw - 96px))" alignCenter appendToBody :showClose="false" :aria-label="translate('设置')" class="lumo-settings" modalClass="lumo-settings-overlay">
     <!-- 342/v6.2：TapNow 式两块——不设独立顶栏，「设置」标题放在左导航顶部，关闭 × 浮在右上角。 -->
     <div class="settings">
       <nav class="settingsNav" :aria-label="translate('设置分类')">
@@ -214,8 +214,8 @@ defineExpose({ openPanel });
   position: relative;
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
-  // v6.2：顶栏已删，弹窗体从顶部开始；高度按去掉 60px 头前后外框一致取 min(900, 100vh-48)。
-  height: min(900px, calc(100vh - 48px));
+  // v6.4：产品反馈「比例太大」，收小到 1120×760 并恢复垂直居中；两块结构（无顶栏）保留。
+  height: min(760px, calc(100vh - 112px));
 
   .settingsNav {
     display: flex;
@@ -402,11 +402,6 @@ defineExpose({ openPanel });
 .el-overlay.lumo-settings-overlay {
   background-color: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(2px);
-}
-
-.el-dialog.lumo-settings {
-  // Element Plus 默认底部留 50px，会让 min(900, 100vh-48) 的弹窗超出窗口；这里收到 24px。
-  margin-bottom: 24px;
 }
 
 .lumo-settings {
