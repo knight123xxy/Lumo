@@ -130,12 +130,21 @@ watch([() => props.active, () => props.directory], async ([open], _, onCleanup) 
     if (!findNodeModel(writers.value, writerId.value)) writerId.value = text[0] ? getNodeModelKey(text[0]) : "";
     if (!findNodeModel(narrators.value, narratorId.value)) narratorId.value = narrators.value[0] ? getNodeModelKey(narrators.value[0]) : "";
     if (!writerId.value || !narratorId.value) error.value = translate("请先在模型设置中配置文案和配音模型");
+    // 选模型阶段就校验音色：豆包语音合成需要在「媒体模型」里选音色，避免跑到一半才报错。
+    if (!error.value) error.value = narrationVoiceError(narratorId.value);
   } catch (failure) {
     if (!signal.signal.aborted) error.value = failure instanceof Error ? failure.message : translate("加载模型失败");
   } finally {
     if (!signal.signal.aborted) loading.value = false;
   }
 }, { immediate: true });
+
+function narrationVoiceError(modelKey: string) {
+  const narrator = findNodeModel(narrators.value, modelKey);
+  if (!narrator) return "";
+  return (narrator.voices?.length ?? 0) > 0 ? "" : translate("所选配音模型没有音色：请到「媒体模型 → 豆包语音合成」选择音色后再生成");
+}
+watch(narratorId, value => { error.value = narrationVoiceError(value); });
 
 async function generate() {
   const writer = findNodeModel(writers.value, writerId.value);

@@ -77,6 +77,9 @@ export async function buildAutomaticFilm(input: AutomaticFilmInput, directory: s
   const generated: AssetItem[] = [];
   const video: TimelineClip[] = [];
   const audio: TimelineClip[] = [];
+  // ACT: 配音必须带 voice——只选模型不选音色时上游会报泛化错误，这里提前点名。
+  const narratorVoice = input.narrator.voices?.[0]?.voice;
+  if (!narratorVoice) throw new Error(translate("配音音色未配置：请到「媒体模型 → 豆包语音合成」选择音色后再生成"));
   const subtitles: TimelineClip[] = [];
   let duration = 0;
   let hasVideoGaps = false;
@@ -85,7 +88,7 @@ export async function buildAutomaticFilm(input: AutomaticFilmInput, directory: s
     progress(`${translate("正在合成配音")} ${index + 1}/${shots.length}`);
     // ACT: 单句配音最长等 180 秒，超时按失败处理；否则上游不返回时整单会无限挂起。
     const narrateSignal = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
-    const [file] = await ai.generateAudio({ ...getNodeModelIdentity(input.narrator), prompt: text, directory, outputDirectory: "assets/timeline" }, narrateSignal)
+    const [file] = await ai.generateAudio({ ...getNodeModelIdentity(input.narrator), prompt: text, voice: narratorVoice, directory, outputDirectory: "assets/timeline" }, narrateSignal)
       .catch(error => {
         if (narrateSignal.aborted && !signal.aborted) throw new Error(translate("配音生成超时，请稍后重试"));
         throw error;
