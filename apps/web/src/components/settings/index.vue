@@ -19,6 +19,10 @@
         </div>
         <!-- 341 §三：版本与「检查更新」固定在导航底部，更新是高频动作，不再两层才到。 -->
         <footer class="navFooter">
+          <div v-if="identityName" class="navIdentity">
+            <span class="navIdentityAvatar" aria-hidden="true">{{ identityInitial }}</span>
+            <span class="navIdentityName" :title="identityName">{{ identityName }}</span>
+          </div>
           <div class="navVersion">
             <span class="versionText">{{ currentVersion ? `v${currentVersion}` : translate('版本未知') }}</span>
             <button v-if="isLocalDesktop" class="checkUpdate" type="button" :disabled="checkingUpdate" @click="checkUpdate">
@@ -90,8 +94,8 @@ const allSettingsPanels: SettingsPanel[] = [
 
   { id: "account", label: "个人资料", description: "头像、用户名与账号身份。", icon: IconUserCircle, component: accountSection(), props: { section: "profile" } },
   { id: "usage", label: "用量", description: "今天的消耗、单日峰值与最近七天走势。", icon: IconChartBar, component: accountSection(), props: { section: "usage" } },
-  { id: "billing", label: "账单记录", description: "充值、消费与退款的每一笔流水。", icon: IconReceipt, component: accountSection(), props: { section: "billing" } },
-  { id: "redeem", label: "兑换充值", description: "用充值卡密兑换算力，并查看钱包余额。", icon: IconWallet, component: accountSection(), props: { section: "redeem" } },
+  { id: "billing", label: "账单记录", description: "余额总览与每一笔流水。", icon: IconReceipt, component: accountSection(), props: { section: "billing" } },
+  { id: "redeem", label: "充值记录", description: "用卡密充值，并查看钱包来源。", icon: IconWallet, component: accountSection(), props: { section: "redeem" } },
   { id: "appearance", label: "外观", description: "选主题与文字大小，改动立即生效。", icon: IconSunMoon, component: defineAsyncComponent(() => import("./panels/appearance/index.vue")) },
   { id: "general", label: "通用设置", description: "语言、启动与编辑习惯，改动立即生效。", icon: IconSettings, component: defineAsyncComponent(() => import("./panels/general/index.vue")) },
   { id: "model", label: "模型", description: "选择对话与生成用哪个模型，以及各自的 Key。", icon: IconPhotoVideo, component: defineAsyncComponent(() => import("./panels/model/index.vue")) },
@@ -111,8 +115,10 @@ const allSettingsPanels: SettingsPanel[] = [
 ];
 const settingsPanels = computed(() => allSettingsPanels.filter(item => {
   if (retiredPanelIds.includes(item.id)) return false;
-  // 本地模式没有官方账号的区块可拆，避免四个入口渲染同一个本地面板（假拆分）。
+  // 本地模式没有官方账号的区块可拆，避免多个入口渲染同一个本地面板（假拆分）；
+  // 官方账号不单列「个人资料」，身份信息放在导航底部小卡（产品：不要个人资料页）。
   if (!officialAccount.value && ["usage", "billing", "redeem"].includes(item.id)) return false;
+  if (officialAccount.value && item.id === "account") return false;
   if (item.id === "developer") return import.meta.env.DEV && !publicWeb.value && !multiTenantEnabled.value;
   if (item.id === "deviceLink" && isMobile) return false;
   if (publicWeb.value && currentUser.value?.role === "user") return ["account", "usage", "billing", "redeem", "appearance", "general", "model", "about"].includes(item.id);
@@ -124,7 +130,7 @@ const settingsPanels = computed(() => allSettingsPanels.filter(item => {
 // 341 §三：账号 / 创作 / Agent / 扩展 / 本机 五组；组标题常驻，便于十项也能扫得动。
 // task-14：账号组按账号能力动态给——官方账号拆四项，本地模式只留「账号 + 外观」。
 const accountGroupIds = computed(() => officialAccount.value
-  ? ["account", "usage", "billing", "redeem", "appearance"]
+  ? ["usage", "billing", "redeem", "appearance"]
   : ["account", "appearance"]);
 const settingsGroups = computed(() => [
   { label: "账号", ids: accountGroupIds.value },
@@ -138,6 +144,10 @@ const panelGroups = computed(() => settingsGroups.value.map(group => ({
   panels: group.ids.flatMap(id => settingsPanels.value.filter(panel => panel.id === id)),
 })).filter(group => group.panels.length));
 const activePanel = shallowRef(settingsPanels.value.find(item => item.id === "general")!);
+// 身份信息不占导航项，收成导航底部一行小卡（头像首字 + 用户名 + 角色）。
+const accountIdentity = computed(() => desktopAccountUser.value ?? currentUser.value);
+const identityName = computed(() => accountIdentity.value?.userName ?? "");
+const identityInitial = computed(() => Array.from(identityName.value.trim())[0]?.toUpperCase() ?? "");
 const visible = defineModel<boolean>({ default: false });
 // 面板 props 统一在这里拼：账号四项把 visible 与 official 传进薄壳，模型面板保留原有参数。
 function panelBindings(panel: SettingsPanel) {
@@ -196,9 +206,10 @@ async function checkUpdate() {
 }
 
 function openPanel(id: string) {
-  // 账户弹层的「账户与算力」按余额语义打开「兑换充值」；管理员账号没有余额区块，仍落到个人资料。
-  const consumer = (desktopAccountUser.value ?? currentUser.value)?.role === "user";
-  const target = id === "languageModel" || id === "mediaModel" ? "model" : id === "account" ? (consumer ? "redeem" : "account") : id;
+  // 账户弹层入口：官方账号落到「用量」（身份/余额都在这一页附近），本地模式落到「账号」。
+  const target = id === "languageModel" || id === "mediaModel" ? "model"
+    : id === "account" ? (officialAccount.value ? "usage" : "account")
+    : id;
   const panel = settingsPanels.value.find(item => item.id === target);
   if (!panel) return false;
   activePanel.value = panel;
@@ -248,6 +259,34 @@ defineExpose({ openPanel });
       padding-block-start: 10px;
       margin-block-start: 10px;
       border-top: 1px solid var(--el-border-color-lighter);
+
+      .navIdentity {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 0 8px 8px;
+
+        .navIdentityAvatar {
+          display: grid;
+          flex-shrink: 0;
+          place-items: center;
+          width: 20px;
+          height: 20px;
+          color: var(--el-text-color-primary);
+          font-size: var(--fs-caption-2);
+          font-weight: 600;
+          background: var(--el-fill-color-light);
+          border-radius: 50%;
+        }
+
+        .navIdentityName {
+          overflow: hidden;
+          color: var(--el-text-color-secondary);
+          font-size: var(--fs-caption);
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+      }
 
       .navVersion {
         display: flex;
