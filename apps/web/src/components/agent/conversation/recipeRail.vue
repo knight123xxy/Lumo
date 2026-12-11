@@ -40,7 +40,8 @@
       </div>
     </el-popover>
 
-    <button v-if="part !== 'start'" class="railButton annotate" type="button" :disabled="!canRegion" :aria-label="translate('标注')" :title="translate('标注选区')" @click="emit('annotate', 'region')">
+    <button v-if="part !== 'start'" class="railButton annotate" type="button" :disabled="!canRegion" :aria-label="translate('标注')"
+      :title="translate(canRegion ? '标注选区' : '当前场景不支持标注：先在画布选中区域，或切到有画面的预览')" @click="emit('annotate', 'region')">
       <icon-crop :size="15" aria-hidden="true" /><span>{{ translate('标注') }}</span>
     </button>
   </div>

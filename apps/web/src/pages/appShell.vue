@@ -131,7 +131,18 @@ const currentPage = shallowRef<Partial<WorkspaceAgentPage> & {
 const workspacePage = computed(() => route.path === "/workspace" && currentPage.value?.getCanvasContext ? currentPage.value as WorkspaceAgentPage : undefined);
 const agentVisible = ref(false);
 function annotateFromTimeline(kind: "region" | "range" | "sentence") {
-  if (workspacePage.value?.canAnnotate(kind)) workspacePage.value.annotateSelection(kind);
+  // 产品缺陷 4：原来 canAnnotate 为 false 时静默什么都不做，用户以为按钮坏了。
+  const page = workspacePage.value;
+  if (!page) { ElMessage.warning(translate("标注要在工作区里用：先打开一个项目")); return; }
+  if (!page.canAnnotate(kind)) {
+    ElMessage.info(kind === "region"
+      ? translate("当前场景不能标注区域：请先在画布选中区域，或切到有画面的预览")
+      : kind === "range"
+        ? translate("当前场景不能标注时间范围：请先在时间线选中片段区间")
+        : translate("当前场景不能标注句子：请先在文字稿里选中一句话"));
+    return;
+  }
+  page.annotateSelection(kind);
 }
 const agentRef = ref<InstanceType<typeof agentColumn>>();
 let enteredWorkspace = false;

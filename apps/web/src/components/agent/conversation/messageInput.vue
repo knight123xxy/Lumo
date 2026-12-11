@@ -455,7 +455,9 @@ function applyComposerStyle(styleId: string, style?: ProjectStyle) {
   void appendPrompt(style ? buildStyleConstraint(style) : `【设计风格】${styleId}`);
 }
 function startAnnotate(kind: "region" | "range" | "sentence") {
-  annotate?.[kind]?.();
+  const action = annotate?.[kind];
+  if (!action) { ElMessage.info(translate("当前场景不支持标注：先在画布选中区域，或在时间线选片段/句子")); return; }
+  action();
 }
 
 async function appendPrompt(prompt: string, images: File[] = []) {
