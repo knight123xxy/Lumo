@@ -52,11 +52,11 @@ import { computed, ref, watch } from "vue";
 import axios from "axios";
 import { ElPopover } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
-import { IconBook, IconChevronDown, IconCrop, IconMovie, IconPhoto, IconSearch, IconSparkles } from "@tabler/icons-vue";
+import { IconBook, IconChevronDown, IconCrop, IconMicrophone, IconMovie, IconPhoto, IconSearch, IconSparkles } from "@tabler/icons-vue";
 import railStylePicker from "./railStylePicker.vue";
 import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTypes";
 
-export type ComposerMode = "agent" | "image" | "video";
+export type ComposerMode = "agent" | "image" | "video" | "audio";
 const props = defineProps<{
   mode: ComposerMode; styleId?: string; directory?: string; part?: "start" | "end";
   canRegion: boolean; canRange: boolean; canSentence: boolean;
@@ -70,6 +70,7 @@ const modes = computed(() => [
   { id: "agent" as const, label: "Agent", hint: "对话里改片", icon: IconSparkles },
   { id: "image" as const, label: "图片生成", hint: "出图再入轨", icon: IconPhoto },
   { id: "video" as const, label: "视频生成", hint: "出片再入轨", icon: IconMovie },
+  { id: "audio" as const, label: "音频生成", hint: "出旁白/对白", icon: IconMicrophone },
 ]);
 const modeLabel = computed(() => modes.value.find(item => item.id === props.mode)?.label ?? "Agent");
 const modeIcon = computed(() => modes.value.find(item => item.id === props.mode)?.icon ?? IconSparkles);

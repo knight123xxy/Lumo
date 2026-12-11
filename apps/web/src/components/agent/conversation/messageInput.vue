@@ -85,6 +85,10 @@
       <input ref="attachmentInput" type="file" :accept="attachmentAccept" multiple hidden :disabled="locked" @change="selectAttachments" />
       <!-- 图片模式的参考图入口：复用附件上传通道，但只收图片 -->
       <input ref="referenceInput" type="file" accept="image/*" multiple hidden :disabled="locked" @change="selectReferences" />
+      <el-select v-if="composerMode === 'audio' && (generationModel?.voices?.length ?? 0) > 0" v-model="audioVoice" class="voiceSelect" size="small"
+        :aria-label="translate('音色')" :title="translate('音色')" placeholder="音色">
+        <el-option v-for="voice in generationModel?.voices ?? []" :key="voice.voice" :label="voice.title" :value="voice.voice" />
+      </el-select>
       <button v-if="composerMode === 'image' && !editingId" class="referenceButton" type="button" :disabled="locked"
         :aria-label="translate('上传图片参考')" :title="translate('上传图片参考（本轮生成暂不使用，仅预览）')"
         @mousedown.prevent @click="referenceInput?.click()">
@@ -113,7 +117,7 @@
 import { locale, t, translate } from "@lumo/i18n/vue";
 import { computed, inject, nextTick, ref, shallowRef, watch } from "vue";
 import { IconArrowUp, IconAt, IconMicrophone, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
-import { ElMessage, ElMessageBox, ElPopover } from "element-plus";
+import { ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
 import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
 import type { AgentContext, AgentMention, AgentStats } from "@lumo/server/agent/types";
@@ -208,6 +212,7 @@ const sendTitle = computed(() => running.value ? "排队发送，本轮完成后
 const placeholder = computed(() => {
   if (composerMode.value === "image") return translate("描述要生成的图片，回车生成并扣积分");
   if (composerMode.value === "video") return translate("描述要生成的视频，回车生成并扣积分");
+  if (composerMode.value === "audio") return translate("描述要生成的对白/旁白，回车生成并扣积分");
   if (running.value) return translate("输入文字，Enter 排队，Ctrl/Cmd + Enter 引导…");
   return translate("随心输入，@ 引用素材，/ 使用技能…");
 });
@@ -265,9 +270,16 @@ const mediaModels = ref<NodeMediaModel[]>([]);
 const generating = ref(false);
 void (async () => { try { mediaModels.value = await ai.getMediaModels(); } catch { mediaModels.value = []; } })();
 const generationModel = computed(() => {
-  const type = composerMode.value === "image" ? "image" : "video";
+  const type = composerMode.value === "image" ? "image" : composerMode.value === "video" ? "video" : "audio";
   return mediaModels.value.find(model => model.type === type);
 });
+// 音频模式的音色：默认取模型目录里的第一个音色，用户可在输入区内切换。
+const audioVoice = ref("");
+watch(generationModel, model => {
+  if (composerMode.value !== "audio") return;
+  const voices = model?.voices ?? [];
+  if (!voices.some(voice => voice.voice === audioVoice.value)) audioVoice.value = voices[0]?.voice ?? "";
+}, { immediate: true });
 
 // TODO(N1-followup): 输入框内加模型/比例/参考图 popover，替换现在的「首次可用模型 + 默认参数」简化。
 async function submitGeneration() {
@@ -293,7 +305,9 @@ async function submitGeneration() {
   const base = { ...identity, directory, outputDirectory: "assets/composer", prompt };
   const request = composerMode.value === "image"
     ? { ...base, mediaType: "image" as const }
-    : { ...base, mediaType: "video" as const, duration: 5 };
+    : composerMode.value === "audio"
+      ? { ...base, mediaType: "audio" as const, ...(audioVoice.value ? { voice: audioVoice.value } : {}) }
+      : { ...base, mediaType: "video" as const, duration: 5 };
   generating.value = true;
   try {
     let quote = "";
@@ -306,7 +320,9 @@ async function submitGeneration() {
     if (!ok) return;
     const generated = composerMode.value === "image"
       ? await ai.generateImage(request as never)
-      : await ai.generateVideo(request as never);
+      : composerMode.value === "audio"
+        ? await ai.generateAudio(request as never)
+        : await ai.generateVideo(request as never);
     if (!generated.length) throw new Error(translate("供应商未返回素材"));
     window.dispatchEvent(new CustomEvent("lumo:composer-generated", { detail: { directory, results: generated } }));
     emit("generated", generated);
@@ -746,6 +762,11 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 </script>
 
 <style lang="scss">
+// 音频模式的音色选择（第四模式）
+.voiceSelect {
+  width: 132px;
+  margin-right: 4px;
+}
 // 图片模式的参考图入口与已选列表（产品缺陷 2）
 .referenceButton {
   display: inline-flex;
