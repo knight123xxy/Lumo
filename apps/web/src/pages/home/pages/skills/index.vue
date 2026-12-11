@@ -275,7 +275,7 @@ watch(() => route.params.caseId, () => {
 
 // ACT: 首页按 ChatCut 版式组织——首屏提示词 + 技能 chips，下面按应用类别横向滑动真实成片。
 const railNames: Record<string, string> = { explainer: "知识讲解" };
-type RailCase = { id: string; name: string; coverUrl?: string; previewUrl?: string };
+type RailCase = { id: string; name: string; cover?: string; preview?: string; coverUrl?: string; previewUrl?: string };
 const lyricMvCase = computed(() => catalogCases.value.find(item => (item.id as string) === "lyricMv"));
 const lyricMvPreview = computed(() => lyricMvCase.value?.previewUrl || packagedPreview("lyricMv"));
 const lyricMvCover = computed(() => lyricMvCase.value?.coverUrl || packagedCover("lyricMv"));
@@ -287,19 +287,15 @@ const railCases = computed<RailCase[]>(() => {
   const cases = catalogCases.value
     .map(item => {
       const online = Boolean(item.coverUrl || item.previewUrl);
-      return { id: item.id as string, name: railDisplayName(item.id as string, item.name, online), coverUrl: item.coverUrl, previewUrl: item.previewUrl };
+      return { id: item.id as string, name: railDisplayName(item.id as string, item.name, online), cover: item.cover, preview: "preview" in item ? item.preview : undefined, coverUrl: item.coverUrl, previewUrl: item.previewUrl };
     })
     .filter(item => !isRetiredCase(item.id));
   return cases;
 });
 const railGroups = computed(() => {
-  const pick = (ids: string[]) => ids
-    .map(id => railCases.value.find(item => item.id === id))
-    .filter((item): item is { id: string; name: string } => Boolean(item));
-  // 退役专项的栏目整组不再出现。
-  return [
-    { title: "Video Coding", items: pick(["lyricMv", "explainer"]) },
-  ].filter(group => group.items.length);
+  // 348 上架机制 A：栏目直接按 cases.json 的上架顺序渲染，不再硬编码 id 清单，
+  // 因此新上架条目只要写进数据文件就出现在这里。
+  return railCases.value.length ? [{ title: "应用市场", items: railCases.value }] : [];
 });
 
 const promptText = ref("");
@@ -344,7 +340,7 @@ function submitPrompt() {
   promptFiles.value = [];
 }
 function caseVideo(item: CaseMedia) {
-  return item.previewUrl || packagedPreview(item.id);
+  return item.previewUrl || item.preview || packagedPreview(item.id);
 }
 // 线上封面不可达时退回随包封面，避免出现破图。
 function coverFallback(event: Event, item: CaseMedia) {
@@ -365,12 +361,12 @@ const deliverables: Record<string, string> = {
   explainer: "完整讲解成片，可重开继续编辑",
 };
 // ACT: 首页线上化——优先用清单下发的线上封面/样片，缺省回退随包资源。
-type CaseMedia = { id: string; coverUrl?: string; previewUrl?: string };
+type CaseMedia = { id: string; cover?: string; preview?: string; coverUrl?: string; previewUrl?: string };
 function packagedCover(id: string) {
   return `/cases/${id.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())}.jpg`;
 }
 function casePoster(item: CaseMedia) {
-  return item.coverUrl || packagedCover(item.id);
+  return item.coverUrl || item.cover || packagedCover(item.id);
 }
 function packagedPreview(id: string) {
   return `/cases/${id}.mp4`;
