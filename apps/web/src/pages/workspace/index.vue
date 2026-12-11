@@ -287,7 +287,7 @@ function getCanvasContext() {
       if (timeline && request.name === "setStudioClipSpeed") return timeline.setStudioClipProperty("speed", request.args, signal);
       if (timeline && request.name === "trimStudioClip") return timeline.setStudioClipProperty("time", request.args, signal);
       if (timeline && request.name === "setStudioClipDisabled") return timeline.setStudioClipProperty("disabled", request.args, signal);
-      if (!canvas) throw new Error("画布尚未就绪");
+      if (!canvas) throw new Error(canvasPanelHint());
       return canvas.call(request, signal);
     },
   };
@@ -517,10 +517,10 @@ async function sendClipToCanvas(studioVideo?: { path: string; name: string; mime
   if (!video) return;
   try {
     if (studioVideo) {
-      if (!studioCanvasKey) throw new Error(translate("画布尚未就绪"));
+      if (!studioCanvasKey) throw new Error(canvasPanelHint("把片段发到画布"));
       await canvas.addStudioVideo(directory, studioCanvasKey, video);
     } else {
-      if (!canvas.canvasId) throw new Error(translate("画布尚未就绪"));
+      if (!canvas.canvasId) throw new Error(canvasPanelHint("把片段发到画布"));
       await canvas.addTemplateVideo(directory, canvas.canvasId, video);
     }
     ElMessage.success(translate("片段已作为视频节点添加到画布"));
@@ -590,6 +590,25 @@ async function sendVideoToTimeline() {
   }
 }
 
+// N5：画布类工具在非画布面板被调用时，给可读提示（而不是裸的「画布尚未就绪」）。
+function canvasPanelHint(action?: string) {
+  const need = action ? `再${action}` : "再用画布能力";
+  if (activePanel.value === "timeline") {
+    return `当前在剪辑台，画布工具用不了：剪辑请直接用剪辑工具（读时间线/裁剪/音量/导入/导出）；要${need}，请先切换到画布面板`;
+  }
+  return `画布面板还没打开，请先切换到画布面板${action ? `，再${action}` : ""}`;
+}
+
+/** 能自动切到画布就切；切不过去返回 undefined，由调用方抛可读错误。 */
+async function ensureCanvasPanel(action?: string) {
+  if (canvasPanelRef.value) return canvasPanelRef.value;
+  if (await switchPanel("canvas")) {
+    const deadline = Date.now() + 5000;
+    while (!canvasPanelRef.value && Date.now() < deadline) await new Promise(done => setTimeout(done, 50));
+  }
+  return canvasPanelRef.value;
+}
+
 async function switchPanel(value: string | number | boolean) {
   if (value !== "canvas" && value !== "document" && value !== "timeline") return false;
   if (value === "timeline" && generatingFilm && !timelinePanelRef.value) {
@@ -610,49 +629,49 @@ async function switchPanel(value: string | number | boolean) {
 }
 
 function readDocumentNode(directory: string, canvasPath: string, nodeId: string) {
-  if (!canvasPanelRef.value) throw new Error("画布尚未就绪");
+  if (!canvasPanelRef.value) throw new Error(canvasPanelHint("读取文档节点"));
   return canvasPanelRef.value.readDocumentNode(directory, canvasPath, nodeId);
 }
 
 function readDocumentNodes(directory: string, options?: DocumentNodeOptions) {
-  if (!canvasPanelRef.value) throw new Error("画布尚未就绪");
+  if (!canvasPanelRef.value) throw new Error(canvasPanelHint("读取文档节点列表"));
   return canvasPanelRef.value.readDocumentNodes(directory, options);
 }
 
 async function focusDocumentNode(directory: string, canvasPath: string, nodeId: string) {
   if (!directory || workspaceStore.project?.directory !== directory) throw new Error("工作目录已切换，请重新选择节点");
   if (!await switchPanel("canvas")) throw new Error("画布面板无法打开");
-  if (!canvasPanelRef.value) throw new Error("画布尚未就绪");
+  if (!canvasPanelRef.value) throw new Error(canvasPanelHint());
   await canvasPanelRef.value.focusDocumentNode(directory, canvasPath, nodeId);
 }
 
 function mountDocumentNode(directory: string, canvasPath: string, nodeId: string, target: HTMLElement) {
-  if (!canvasPanelRef.value) throw new Error("画布尚未就绪");
+  if (!canvasPanelRef.value) throw new Error(canvasPanelHint("挂载文档节点"));
   return canvasPanelRef.value.mountDocumentNode(directory, canvasPath, nodeId, target);
 }
 
 function resolveDocumentNodeFile(directory: string, path: string) {
-  if (!canvasPanelRef.value) throw new Error("画布尚未就绪");
+  if (!canvasPanelRef.value) throw new Error(canvasPanelHint("解析文档节点文件"));
   return canvasPanelRef.value.resolveDocumentNodeFile(directory, path);
 }
 
 function observeDocumentNode(directory: string, canvasPath: string, nodeId: string, onState: (state: { dirty: boolean; error: string; deleted: boolean }) => void) {
-  if (!canvasPanelRef.value) throw new Error("画布尚未就绪");
+  if (!canvasPanelRef.value) throw new Error(canvasPanelHint("监听文档节点"));
   return canvasPanelRef.value.observeDocumentNode(directory, canvasPath, nodeId, onState);
 }
 
 async function flushDocumentNodes() {
-  if (!canvasPanelRef.value) throw new Error("画布尚未就绪");
+  if (!canvasPanelRef.value) throw new Error(canvasPanelHint("保存文档节点"));
   await canvasPanelRef.value.flushSave();
 }
 
 function performFileAction(directory: string, action: "copy" | "rename" | "move" | "delete", path: string, target?: string, nodeId?: string) {
-  if (!canvasPanelRef.value) throw new Error("画布尚未就绪");
+  if (!canvasPanelRef.value) throw new Error(canvasPanelHint("对画布文件执行操作"));
   return canvasPanelRef.value.performFileAction(directory, action, path, target, nodeId);
 }
 
 function saveDocumentNode(directory: string, canvasPath: string, nodeId: string, handleId: string, text: string, expectedText?: string) {
-  if (!canvasPanelRef.value) throw new Error("画布尚未就绪");
+  if (!canvasPanelRef.value) throw new Error(canvasPanelHint("保存文档节点内容"));
   return canvasPanelRef.value.saveDocumentNode(directory, canvasPath, nodeId, handleId, text, expectedText);
 }
 </script>
