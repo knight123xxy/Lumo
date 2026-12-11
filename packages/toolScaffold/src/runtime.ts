@@ -95,7 +95,7 @@ export interface MediaModel {
   imageRatios?: string[];
   durationResolutionMap?: { duration: number[]; resolution: string[] }[];
   audio?: boolean | "optional";
-  voices?: { title: string; voice: string }[];
+  voices?: { title: string; voice: string; sample?: string }[];
 }
 
 export interface MediaReference {

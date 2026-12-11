@@ -49,9 +49,15 @@
             </el-form-item>
             <el-form-item v-if="activeModel?.type === 'video'" label="生成音频"><el-switch v-model="generateAudio" aria-label="生成音频" /></el-form-item>
             <el-form-item v-if="activeModel?.type === 'audio'" label="音色">
-              <el-select v-model="voice" clearable filterable allowCreate defaultFirstOption aria-label="音色">
-                <el-option v-for="item in activeModel.voices ?? []" :key="item.voice" :label="item.title" :value="item.voice" />
-              </el-select>
+              <div class="voiceRow">
+                <el-select v-model="voice" clearable filterable allowCreate defaultFirstOption aria-label="音色">
+                  <el-option v-for="item in activeModel.voices ?? []" :key="item.voice" :label="item.title" :value="item.voice" />
+                </el-select>
+                <!-- ACT: 火山 v3 音色没有官方样音，这里只能播同音色的 2.0 版样音，文案必须写清楚。 -->
+                <el-button size="small" :disabled="!voiceSample" :title="voiceSample ? translate('试听（样音为 2.0 版同音色）') : translate('该音色无官方样音')"
+                  @click="playVoiceSample">{{ translate('试听') }}</el-button>
+                <span class="voiceSampleNote">{{ voiceSample ? translate('样音为 2.0 版同音色') : translate('无官方样音') }}</span>
+              </div>
             </el-form-item>
           </div>
           <el-collapse>
@@ -105,8 +111,9 @@
 
 <script setup lang="ts">
 import { locale, translate } from "@lumo/i18n/vue";
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onScopeDispose, ref, shallowRef, watch } from "vue";
 import axios from "axios";
+import { ElMessage } from "element-plus";
 import { IconPlus, IconX, IconMusic, IconPlayerPlay, IconPlayerStop } from "@tabler/icons-vue";
 import type { Provider } from "@lumo/providers";
 import videoPlayer from "@/components/videoPlayer.vue";
@@ -143,6 +150,19 @@ const resolution = ref("");
 const duration = ref<number>();
 const generateAudio = ref(false);
 const voice = ref("");
+// 试听：只播目录里带的 sample（同音色 2.0 版样音），0 算力；没有 sample 就置灰。
+let voiceAudio: HTMLAudioElement | undefined;
+const voiceSample = computed(() => {
+  const item = (activeModel.value?.voices ?? []).find(entry => entry.voice === voice.value);
+  return typeof item?.sample === "string" && item.sample ? item.sample : "";
+});
+function playVoiceSample() {
+  if (!voiceSample.value) return;
+  voiceAudio?.pause();
+  voiceAudio = new Audio(voiceSample.value);
+  void voiceAudio.play().catch(() => ElMessage.warning(translate("样音播放失败，请检查网络后重试")));
+}
+onScopeDispose(() => { voiceAudio?.pause(); voiceAudio = undefined; });
 const extraParameters = ref("");
 const referenceInput = ref<HTMLInputElement>();
 const references = shallowRef<{ file: File; url: string; role: string }[]>([]);
