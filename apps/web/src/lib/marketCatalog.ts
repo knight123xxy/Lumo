@@ -1,11 +1,15 @@
 import http from "@/lib/http";
-import { projectCase, templateCatalog } from "@lumo/server/templateCatalog";
 import type { TemplateStructure, CaseThemeId } from "@lumo/server/templateCatalog";
 import { isRetiredCase } from "@/lib/retiredCapabilities";
 
-/** 与 server/lib/marketCatalog.ts 的 MarketCase 保持一致 */
+/**
+ * 与 server/lib/marketCatalog.ts 的 MarketCase 保持一致。
+ * 上架条目唯一来源是 market/cases.json（服务端内联后经 /api/market/catalog 下发），
+ * 客户端不再内置任何案例常量。
+ */
 export type MarketCase = (TemplateStructure | (Omit<TemplateStructure, "id" | "cover"> & {
-  id: typeof projectCase.id;
+  id: string;
+  cover: string;
   preview: string;
 })) & {
   listed: boolean;
@@ -20,13 +24,13 @@ export type MarketResult = MarketCatalog & { offline: boolean };
 
 const cacheKey = "lumo.marketCatalog";
 
-/** 随包快照：服务端不可达且无缓存时使用，保证应用市场永远能打开。 */
+/**
+ * 随包快照：服务端不可达且无缓存时使用，保证应用市场永远能打开。
+ * ACT: 客户端不再内置案例（上架数据只来自 market/cases.json），因此这里恒为空清单，
+ * 由页面渲染「暂无上架应用」空态，避免把已下线案例当成兜底内容。
+ */
 function bundledSnapshot(): MarketCatalog {
-  const cases: MarketCase[] = [
-    ...templateCatalog.map(item => ({ ...item, listed: true })),
-    { ...projectCase, listed: true } as MarketCase,
-  ].filter(item => !isRetiredCase(item.id));
-  return { revision: "bundled", cases };
+  return { revision: "bundled", cases: [] };
 }
 
 function readCache(): MarketCatalog | null {
@@ -62,7 +66,7 @@ export async function loadMarketCatalog(signal?: AbortSignal): Promise<MarketRes
       signal,
       headers: cached ? { "If-None-Match": `"${cached.revision}"` } : undefined,
     });
-    // 348 D3：产品宣传片下架后随包清单可以为空（首页案例由 bundledSnapshot 兜底），空清单是合法状态。
+    // 348 上架机制 A：清单可以为空（尚未上架任何应用），空清单是合法状态。
     if (remote && Array.isArray(remote.cases) && typeof remote.revision === "string") {
       // 退役专项的案例即使服务端清单里还有，也不再出现。
       const cases = remote.cases.filter(item => !isRetiredCase(item.id));

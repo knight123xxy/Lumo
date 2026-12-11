@@ -43,8 +43,8 @@
             <dl>
               <div><dt>{{ translate('题材与风格') }}</dt><dd>{{ detailCase.subject }} · {{ detailCase.style }}</dd></div>
               <div><dt>{{ translate('所需素材') }}</dt><dd>{{ detailCase.materials }}</dd></div>
-              <div><dt>{{ translate('可替换内容') }}</dt><dd>{{ translate(replaceable[detailCase.id]) }}</dd></div>
-              <div><dt>{{ translate('交付物') }}</dt><dd>{{ translate(deliverables[detailCase.id]) }}</dd></div>
+              <div><dt>{{ translate('可替换内容') }}</dt><dd>{{ translate(replaceable[detailCase.id] ?? detailCase.materials) }}</dd></div>
+              <div><dt>{{ translate('交付物') }}</dt><dd>{{ translate(deliverables[detailCase.id] ?? detailCase.provenance.output) }}</dd></div>
             </dl>
             <el-button type="primary" :disabled="disabled" @click="startCase">{{ translate('用同款制作') }}</el-button>
           </section>
@@ -88,7 +88,7 @@
       <p v-else>{{ translate('未找到案例') }}</p>
     </article>
     <template v-else>
-    <p v-if="marketOffline" class="marketOffline">{{ translate('离线，展示随包内容') }}</p>
+    <p v-if="marketOffline" class="marketOffline">{{ translate('离线，未能读取上架列表') }}</p>
 
     <section class="homeHero" aria-labelledby="heroTitle">
       <a v-if="computePortalUrl" class="heroProvider" :href="computePortalUrl" target="_blank" rel="noopener noreferrer">
@@ -141,6 +141,11 @@
         </div>
         <button class="railNext" type="button" :aria-label="translate('查看更多')" @click="scrollRail"><icon-chevron-right :size="18" aria-hidden="true" /></button>
       </div>
+    </section>
+
+    <section v-if="marketEmpty" class="marketEmpty" aria-live="polite">
+      <h2>{{ translate('暂无上架应用') }}</h2>
+      <p>{{ translate('上架 = 改 market/cases.json 并提交，审核通过后案例会出现在这里。') }}</p>
     </section>
 
     <section class="storeSection" aria-labelledby="pipelineTitle">
@@ -217,7 +222,7 @@ import { modelChoices } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import { pipelineCatalog, type Pipeline } from "./pipelineCatalog";
 import { useRoute } from "vue-router";
-import { caseThemes, projectCase, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
+import type { CaseThemeId, TemplateStructure } from "@lumo/server/templateCatalog";
 import { loadMarketCatalog, type MarketCase } from "@/lib/marketCatalog";
 import { isRetiredCase } from "@/lib/retiredCapabilities";
 
@@ -228,7 +233,6 @@ const emit = defineEmits<{
   start: [request: { name: string; summary: string; category: string; topic: string }];
   manage: [];
   openTemplate: [item: TemplateStructure, theme?: CaseThemeId];
-  copyProjectCase: [];
   startLyricMv: [];
   startPrompt: [request: { text: string; files: File[]; destination: "canvas" | "timeline"; model: string }];
 }>();
@@ -237,16 +241,16 @@ const route = useRoute();
 // ACT: 阶段 1 清单远程化。远程失败时回退到上次缓存，再退到随包快照并标注离线。
 const marketCases = ref<MarketCase[]>([]);
 const marketOffline = ref(false);
-// 336 §四：歌词 MV / 知识讲解 / 产品宣传片退役，案例清单里不再出现。
-const catalogCases = computed<MarketCase[]>(() => (marketCases.value.length
-  ? marketCases.value
-  : [...templateCatalog, projectCase].map(item => ({ ...item, listed: true }) as MarketCase))
-  .filter(item => !isRetiredCase(item.id)));
+// 348 上架机制 A：案例只来自 market/cases.json（服务端下发），客户端不再兜底任何内置案例。
+const marketLoaded = ref(false);
+const catalogCases = computed<MarketCase[]>(() => marketCases.value.filter(item => !isRetiredCase(item.id)));
+const marketEmpty = computed(() => marketLoaded.value && !catalogCases.value.length);
 
 async function loadCatalog() {
   const result = await loadMarketCatalog();
   marketCases.value = result.cases.filter(item => item.listed);
   marketOffline.value = result.offline;
+  marketLoaded.value = true;
 }
 
 const caseRoute = computed(() => route.name === "marketCase");
@@ -373,7 +377,6 @@ function packagedPreview(id: string) {
 }
 function startCase() {
   if (currentCase.value) emit("openTemplate", currentCase.value, selectedTheme.value);
-  else if (currentProjectCase.value?.id === projectCase.id) emit("copyProjectCase");
 }
 
 // 流水线封面图（gpt-image 预生成，存于 public/covers/），按 slug 映射。
@@ -954,6 +957,20 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
   background: var(--color-panel-2);
 }
 
+// 348 上架机制 A：市场没有任何上架条目时的空态，避免空白页。
+.marketEmpty {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 24px;
+  padding: 20px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--ui-radius-large);
+  background: var(--color-panel);
+
+  h2 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; }
+  p { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-body-sm); line-height: 1.6; }
+}
+
 .caseDetail {
   display: grid;
   gap: 20px;
@@ -970,8 +987,6 @@ watch(() => props.active, active => { if (active) { void loadSkills(); void load
     min-width: 0;
     video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #15161a; border-radius: var(--radius-xl); }
     video.portrait { aspect-ratio: 9 / 16; width: min(100%, 35vh); margin-inline: auto; }
-    .caseThemes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; .el-button { margin: 0; } }
-    .caseThemes [aria-pressed="true"] { color: var(--el-color-primary); border-color: var(--el-color-primary); }
   }
   .caseRequirements {
     display: grid;

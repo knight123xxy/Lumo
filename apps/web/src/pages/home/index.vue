@@ -5,7 +5,7 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll">
       <div class="pageBody">
         <el-main class="pageContent">
-          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @copyProjectCase="copyProjectCase" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
+          <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
         </el-main>
       </div>
     </el-scrollbar>
@@ -39,7 +39,7 @@ import workspacePicker from "./workspacePicker.vue";
 import homeAdvertisementCarousel from "./homeAdvertisementCarousel.vue";
 import assetsPage from "./pages/assets/index.vue";
 import skillsPage from "./pages/skills/index.vue";
-import { projectCase, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
+import type { CaseThemeId, TemplateStructure } from "@lumo/server/templateCatalog";
 import { modelChoices, saveSettings } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 
@@ -61,20 +61,6 @@ function openCaseTemplate(item: TemplateStructure, theme?: CaseThemeId) {
   marketTemplate = { item, theme };
   return enterDestination("template");
 }
-async function copyProjectCase() {
-  if (creating.value || opening.value) return;
-  creating.value = true;
-  try {
-    const { directory } = await http<{ directory: string }>({ method: "POST", url: "/api/workspaces/copyCase", data: { caseId: projectCase.id }, signal: pageLifetime.signal });
-    await workspaceStore.openProject(directory, directory, pageLifetime.signal, "edit");
-    await nextTick();
-    await saveSettings();
-    await enterWorkspace("timeline");
-  } catch (error) {
-    if (!pageLifetime.signal.aborted) ElMessage.error(error instanceof Error ? error.message : translate("无法新建项目，请重试"));
-  } finally { creating.value = false; }
-}
-
 type WorkspaceDestination = "canvas" | "timeline" | "agent" | "template";
 
 // tfnqo51e：首个提示词就是这条片子的主题，直接拿它当项目名，避免列表里堆一串「未命名画布」。
