@@ -52,14 +52,16 @@ import type { MediaProvider } from "@lumo/provider-web/types";
 import { saveSettings } from "@/stores/settings";
 import { invalidateNodeModels } from "@lumo/nodes-scaffold/nodeAi";
 import { getBuiltinSource, useBuiltinUpgrades } from "@/lib/builtinProviders";
+import { isBuiltinSeedProvider } from "../builtinProviderSeeds";
 import { withTerminalConfirm } from "@/lib/pluginInstallConfirmation";
 
-defineProps<{ visible?: boolean }>();
+const props = withDefaults(defineProps<{ visible?: boolean; hideBuiltin?: boolean }>(), { visible: true, hideBuiltin: false });
 const upgradeVersion = useBuiltinUpgrades("media");
 const mediaProviderDialog = shallowRef<Component>();
 const editProviderDialog = shallowRef<Component>();
 const providers = ref<MediaProvider[]>([]);
-const visibleProviders = computed(() => providers.value.filter(item => item.id.toLowerCase() !== "lumo"));
+const visibleProviders = computed(() => providers.value.filter(item => item.id.toLowerCase() !== "lumo"
+  && !(props.hideBuiltin && isBuiltinSeedProvider("media", item.id))));
 const providerDialogVisible = ref(false);
 const editorVisible = ref(false);
 const editingProvider = ref<MediaProvider>();

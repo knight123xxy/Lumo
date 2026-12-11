@@ -1,40 +1,70 @@
 <template>
-  <section v-if="visible" class="modelSettings" :aria-label="translate('模型列表')">
+  <section v-if="visible" class="modelSettings" :aria-label="translate('模型设置')">
     <el-segmented v-model="activeType" :options="typeOptions" :ariaLabel="translate('模型分类')" />
+
+    <!-- 当前默认模型卡（产品要求：模型名 + 供应商 + 官方折扣/价格 + 更改） -->
+    <section class="defaultCard" aria-labelledby="defaultModelTitle">
+      <header class="defaultHead">
+        <h3 id="defaultModelTitle">{{ translate('当前默认模型') }}</h3>
+        <el-button size="small" :disabled="loading || !models.length" @click="openPicker">{{ translate('更改') }}</el-button>
+      </header>
+      <div v-if="defaultModel" class="defaultBody">
+        <strong class="defaultName">{{ modelName(defaultModel) }}</strong>
+        <span class="defaultMeta">
+          <span class="metaProvider">{{ defaultProviderLabel }}</span>
+          <span v-if="defaultPriceText" class="metaPrice">{{ defaultPriceText }}</span>
+        </span>
+      </div>
+      <p v-else class="emptyText">{{ loading ? translate('正在读取模型…') : translate('暂无可用模型') }}</p>
+    </section>
+
+    <!-- 默认供应商：文本/图片/视频 = 算力汇；音频 = 豆包 -->
+    <section class="vendorRow" aria-label="默认供应商">
+      <span class="vendorLabel">{{ translate('默认供应商') }}</span>
+      <strong class="vendorName">{{ defaultVendorName }}</strong>
+      <span class="vendorHint">{{ activeType === "audio" ? translate('音频默认由豆包语音合成提供') : translate('文本/图片/视频默认由算力汇提供') }}</span>
+    </section>
+
     <el-alert v-if="catalogError" :title="catalogError" type="error" :closable="false" showIcon>
       <el-button size="small" @click="refresh(true)">{{ translate('重试') }}</el-button>
     </el-alert>
-    <el-form labelPosition="top">
-      <el-form-item :label="translate('默认模型')">
-        <el-select
-          :modelValue="selectedKey"
-          :disabled="loading || !models.length"
-          :loading="loading"
-          :placeholder="translate('选择模型')"
-          filterable
-          @update:modelValue="selectModel">
-          <el-option v-for="model in models" :key="getNodeModelKey(model)" :label="modelName(model)" :value="getNodeModelKey(model)">
-            <div class="modelOption">
-              <span>{{ modelName(model) }}</span>
-              <span v-if="model.providerId === 'multiTenant'" class="providerLabel">{{ model.discountPercent == null ? translate("未配置") : model.discountPercent === 100 ? translate("原价") : `${Number((model.discountPercent / 100).toFixed(2))}x` }}</span>
-               <span v-else class="providerLabel">{{ model.providerLabel }}</span>
-            </div>
-          </el-option>
-        </el-select>
-      </el-form-item>
-    </el-form>
     <el-empty v-if="!loading && !catalogError && !models.length" :description="translate('暂无模型')" :imageSize="56" />
-    <section v-if="maintenance && !publicWeb && !multiTenantEnabled" class="providerSettings">
-      <h3>{{ translate('供应商管理') }}</h3>
-      <languageModel v-if="activeType === 'text'" :visible="visible" />
-      <mediaModel v-else :visible="visible" />
+
+    <!-- 供应商管理：复用现有 languageModel / mediaModel 的增删改能力；内置 seed 不在列表显示 -->
+    <section v-if="providerSettingsVisible" class="providerSettings">
+      <header class="providerHead">
+        <h3>{{ translate('供应商管理') }}</h3>
+        <span class="vendorHint">{{ translate('内置供应商只作种子与升级来源，不在此列出') }}</span>
+      </header>
+      <languageModel v-if="activeType === 'text'" :visible="visible" hideBuiltin />
+      <mediaModel v-else :visible="visible" hideBuiltin />
     </section>
+
+    <!-- 更改默认模型：模型名 + 供应商 + 折扣 -->
+    <el-dialog v-model="pickerVisible" :title="translate('选择默认模型')" width="min(520px, calc(100vw - 32px))" appendToBody>
+      <el-input v-model="filterText" clearable :placeholder="translate('搜索模型或供应商')" :aria-label="translate('搜索模型或供应商')" />
+      <ul v-if="filteredModels.length" class="pickList">
+        <li v-for="model in filteredModels" :key="getNodeModelKey(model)">
+          <button class="pickItem" type="button" :aria-pressed="isDefault(model)" @click="pickModel(model)">
+            <span class="pickName">{{ modelName(model) }}</span>
+            <span class="pickMeta">
+              <span class="metaProvider">{{ providerLabelOf(model) }}</span>
+              <span v-if="priceText(model)" class="metaPrice">{{ priceText(model) }}</span>
+            </span>
+          </button>
+        </li>
+      </ul>
+      <p v-else class="emptyText">{{ translate('没有匹配的模型') }}</p>
+      <template #footer>
+        <el-button @click="pickerVisible = false">{{ translate('取消') }}</el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onScopeDispose, ref, shallowRef, watch } from "vue";
-import { t, translate } from "@lumo/i18n/vue";
+import { translate } from "@lumo/i18n/vue";
 import { findNodeModel, getNodeModelKey, readNodeModels, subscribeNodeModels, type NodeAiModel, type NodeMediaModel } from "@lumo/nodes-scaffold/nodeAi";
 import { publicWeb } from "@/stores/multiTenant";
 import { multiTenantEnabled } from "@/stores/settings";
@@ -60,10 +90,54 @@ const loading = ref(false);
 const catalogError = ref("");
 const models = computed(() => catalog.value.filter(model => (!publicWeb.value || model.providerId === "multiTenant")
   && ("type" in model ? model.type : "text") === activeType.value));
-const selectedKey = computed(() => {
+// 供应商管理只在本地维护模式露出；官方/多租户模式下供应商由算力汇下发。
+const providerSettingsVisible = computed(() => props.maintenance && !publicWeb.value && !multiTenantEnabled.value);
+const pickerVisible = ref(false);
+const filterText = ref("");
+
+function modelName(model: CatalogModel) {
+  const suffix = model.priceLabel ? ` · ${model.priceLabel}` : "";
+  return model.displayName ?? (suffix && model.label.endsWith(suffix) ? model.label.slice(0, -suffix.length) : model.label);
+}
+// 官方模型（providerId=multiTenant）统一显示为算力汇；其余走供应商自己的 label。
+function providerLabelOf(model: CatalogModel) {
+  return model.providerId === "multiTenant" ? translate("算力汇") : (model.providerLabel || model.providerId);
+}
+// discountPercent：100 = 原价；否则按官方折扣显示（0.85 → 0.85x）。
+function priceText(model: CatalogModel) {
+  if (model.discountPercent == null) return model.priceLabel || "";
+  if (model.discountPercent === 100) return translate("原价");
+  return `${Number((model.discountPercent / 100).toFixed(2))}x`;
+}
+const defaultModel = computed(() => {
   const model = findNodeModel(models.value, readDefaultModel(activeType.value, official.value));
-  return model ? getNodeModelKey(model) : "";
+  return (model ?? models.value[0]) as CatalogModel | undefined;
 });
+const defaultProviderLabel = computed(() => defaultModel.value ? providerLabelOf(defaultModel.value) : "");
+const defaultPriceText = computed(() => defaultModel.value ? priceText(defaultModel.value) : "");
+// 默认供应商：文本/图片/视频 = 算力汇；音频 = 豆包（与产品口径一致）。
+const defaultVendorName = computed(() => activeType.value === "audio" ? translate("豆包") : translate("算力汇"));
+const filteredModels = computed(() => {
+  const query = filterText.value.trim().toLowerCase();
+  if (!query) return models.value;
+  return models.value.filter(model => `${modelName(model)} ${providerLabelOf(model)}`.toLowerCase().includes(query));
+});
+function isDefault(model: CatalogModel) {
+  return !!defaultModel.value && getNodeModelKey(model) === getNodeModelKey(defaultModel.value);
+}
+function openPicker() {
+  filterText.value = "";
+  pickerVisible.value = true;
+}
+function pickModel(model: CatalogModel) {
+  if (getNodeModelKey(model) === (defaultModel.value ? getNodeModelKey(defaultModel.value) : "")) {
+    pickerVisible.value = false;
+    return;
+  }
+  saveDefaultModel(activeType.value, getNodeModelKey(model), official.value);
+  pickerVisible.value = false;
+}
+
 let request: AbortController | undefined;
 
 async function refresh(fresh = false) {
@@ -85,16 +159,6 @@ async function refresh(fresh = false) {
   }
 }
 
-function modelName(model: CatalogModel) {
-  const suffix = model.priceLabel ? ` · ${model.priceLabel}` : "";
-  return model.displayName ?? (suffix && model.label.endsWith(suffix) ? model.label.slice(0, -suffix.length) : model.label);
-}
-
-function selectModel(key: string) {
-  if (loading.value || key === selectedKey.value || !findNodeModel(models.value, key)) return;
-  saveDefaultModel(activeType.value, key, official.value);
-}
-
 watch([() => props.visible, official, catalogType], () => {
   catalog.value = [];
   void refresh();
@@ -108,30 +172,120 @@ onScopeDispose(() => { request?.abort(); unsubscribe(); });
   display: grid;
   gap: 16px;
   min-width: 0;
-  justify-items: start;
+  justify-items: stretch;
 
   .el-segmented { max-width: 100%; overflow: auto; }
-  .el-form { width: min(100%, 420px); }
-  .el-form-item { margin-bottom: 0; }
-  .el-select { width: 100%; }
   .el-empty { width: 100%; }
+}
 
-  .providerSettings {
-    width: 100%;
-    min-width: 0;
-    padding-top: 12px;
-    border-top: 1px solid var(--el-border-color-lighter);
+.defaultCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
 
-    h3 { margin: 0 0 12px; font-size: var(--fs-title-sm); font-weight: 600; }
+.defaultHead {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+
+  h3 { margin: 0; color: var(--color-text-1); font-size: var(--fs-body-strong); font-weight: 600; }
+}
+
+.defaultBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  .defaultName { color: var(--color-text-1); font-size: var(--fs-title-sm); font-weight: 600; }
+}
+
+.defaultMeta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+
+  .metaProvider { color: var(--color-text-2); font-size: var(--fs-body-sm); }
+  .metaPrice { color: var(--color-brand-active); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+}
+
+.vendorRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  padding: 10px 14px;
+  background: var(--color-bg-hover);
+  border-radius: var(--radius-lg);
+
+  .vendorLabel { color: var(--color-text-3); font-size: var(--fs-caption); }
+  .vendorName { color: var(--color-text-1); font-size: var(--fs-body-strong); font-weight: 600; }
+  .vendorHint { color: var(--color-text-3); font-size: var(--fs-caption); }
+}
+
+.providerSettings {
+  width: 100%;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, var(--el-border-color-lighter));
+
+  .providerHead {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: baseline;
+    margin-bottom: 12px;
+
+    h3 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; }
+    .vendorHint { color: var(--color-text-3); font-size: var(--fs-caption); }
   }
 }
 
-.modelOption {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
+.emptyText {
+  margin: 0;
+  color: var(--color-text-3);
+  font-size: var(--fs-body-sm);
+}
 
-  span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .providerLabel { color: var(--el-text-color-secondary); font-size: var(--fs-caption); }
+.pickList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(420px, 55vh);
+  padding: 8px 0 0;
+  margin: 12px 0 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.pickItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+
+  &:hover { background: var(--el-fill-color-light); }
+  &[aria-pressed="true"] { background: var(--color-brand-subtle); }
+
+  .pickName { color: var(--color-text-1); font-size: var(--fs-body-sm); font-weight: 500; }
+  .pickMeta {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+
+    .metaProvider { color: var(--color-text-3); font-size: var(--fs-caption); }
+    .metaPrice { color: var(--color-brand-active); font-size: var(--fs-caption-2); font-variant-numeric: tabular-nums; }
+  }
 }
 </style>
