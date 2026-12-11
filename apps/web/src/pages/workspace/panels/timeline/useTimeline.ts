@@ -350,7 +350,7 @@ export function useTimeline(directory: string) {
     return added;
   }
 
-  async function registerGeneratedAsset(result: { mediaType: "image" | "video"; path: string; mimeType: string }) {
+  async function registerGeneratedAsset(result: { mediaType: "image" | "video" | "audio"; path: string; mimeType: string }) {
     if (!ready.value || busy.value) throw new Error(translate("剪辑工程正在处理，请稍后重试"));
     const existing = project.value.assets.find(asset => asset.path === result.path);
     if (existing) return existing;
@@ -361,6 +361,13 @@ export function useTimeline(directory: string) {
       asset.duration = Number(info.format.duration ?? video?.duration);
       if (!Number.isFinite(asset.duration) || asset.duration <= 0) throw new Error(translate("无法读取视频时长"));
       Object.assign(asset, { width: video?.width, height: video?.height, size: Number(info.format.size) || 0 });
+    } else if (result.mediaType === "audio") {
+      // 音频时长必须用解码后的真实时长（ffprobe），不许按字数估算。
+      const info = await probeMedia(await getFfmpeg(), result.path, lifetime.signal);
+      const audio = info.streams.find(stream => stream.codec_type === "audio");
+      asset.duration = Number(info.format.duration ?? audio?.duration);
+      if (!Number.isFinite(asset.duration) || asset.duration <= 0) throw new Error(translate("无法读取音频时长"));
+      asset.size = Number(info.format.size) || 0;
     } else {
       Object.assign(asset, await readImageSize(result.path));
     }

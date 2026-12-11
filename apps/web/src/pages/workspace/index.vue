@@ -529,7 +529,7 @@ async function sendClipToCanvas(studioVideo?: { path: string; name: string; mime
   }
 }
 
-type ComposerAsset = { mediaType: "image" | "video"; mimeType: string; path: string };
+type ComposerAsset = { mediaType: "image" | "video" | "audio"; mimeType: string; path: string };
 async function onComposerAsset(event: Event) {
   const detail = (event as CustomEvent<{ directory: string; results: ComposerAsset[] }>).detail;
   if (!detail || detail.directory !== workspaceStore.project?.directory || route.path !== "/workspace") return;
@@ -545,10 +545,11 @@ async function onComposerAsset(event: Event) {
         const timeline = editor.getTemplateTimeline();
         const asset = await timeline.registerGeneratedAsset(result);
         if (insert && editor === timelinePanelRef.value) {
-          timeline.addClip(asset, "video");
+          // 按生成物的真实媒体类型入轨：音频进音频轨，图片/视频进视频轨。
+          timeline.addClip(asset, asset.kind === "audio" ? "audio" : "video");
           await timeline.flushSave();
         }
-      } else if (!insert && canvas && canvasId && activePanel.value === "canvas") {
+      } else if (!insert && result.mediaType !== "audio" && canvas && canvasId && activePanel.value === "canvas") {
         await canvas.addTemplateVideo(detail.directory, canvasId, { ...result, name: result.path.split("/").at(-1)! });
       }
     }
