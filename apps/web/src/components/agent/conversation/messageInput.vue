@@ -43,6 +43,11 @@
     </div>
     <teleport v-for="target in draftMentionTargets" :key="target.key" :to="target.element"><mentionThumbnail v-bind="mentionThumbnailProps(target.mention)" :directory="directory"><icon-photo :size="14" /></mentionThumbnail></teleport>
     <mentionContent ref="draftMentionPreview" :mentions="draftMentions" :directory="directory" removable @remove="removeDraftMention" />
+    <!-- 预设提示词：和「图片参考」并排，让输入区一眼看到还能加点东西 -->
+    <div v-if="composerMode !== 'agent' && !editingId" class="presetRow" role="group" :aria-label="translate('预设提示词')">
+      <span class="presetLabel">{{ translate('预设提示词') }}</span>
+      <button v-for="preset in activePresets" :key="preset.label" class="presetChip" type="button" @click="setDraftText(preset.prompt)">{{ translate(preset.label) }}</button>
+    </div>
     <!-- 生成参数：比例/分辨率/数量/背景（按模型能力显示） -->
     <div v-if="composerMode !== 'agent' && generationModel" class="generationParams" role="group" :aria-label="translate('生成参数')">
       <label v-if="genRatioOptions.length" class="paramItem"><span>{{ translate('比例') }}</span>
@@ -424,6 +429,34 @@ watch(generationModel, model => {
 }, { immediate: true });
 
 // TODO(N1-followup): 输入框内加模型/比例/参考图 popover，替换现在的「首次可用模型 + 默认参数」简化。
+// 预设提示词：产品要求「输入区看起来还能加点东西」，点击直接填入输入框。
+const imagePresets = [
+  { label: "产品展示", prompt: "产品摆拍：干净纯色背景，柔和棚拍光，突出材质与细节，商业摄影质感" },
+  { label: "人物肖像", prompt: "人物肖像：自然光侧逆光，浅景深，真实皮肤质感，眼神看向镜头" },
+  { label: "场景氛围", prompt: "场景氛围：黄昏暖光，电影感构图，空气中有细微颗粒与光斑" },
+  { label: "插画风格", prompt: "插画风格：扁平配色，简洁线条，大量留白，杂志插画质感" },
+];
+const videoPresets = [
+  { label: "产品旋转", prompt: "产品在柔光棚里缓慢旋转，镜头环绕，浅景深，商业广告质感" },
+  { label: "氛围空镜", prompt: "黄昏城市空镜：缓慢推镜，暖色光晕，轻微手持呼吸感" },
+  { label: "人物动作", prompt: "人物自然走向镜头，微笑，中景跟随，背景虚化" },
+  { label: "动效开场", prompt: "极简动效开场：几何元素依次浮现，节奏克制，留白充足" },
+];
+const audioPresets = [
+  { label: "产品口播", prompt: "用沉稳专业的语气介绍产品卖点，语速适中，尾音干净" },
+  { label: "温柔旁白", prompt: "用温柔亲近的语气朗读这段旁白，句间留一点呼吸" },
+  { label: "短视频解说", prompt: "用轻快有活力的语气做短视频解说，重音落在关键信息" },
+];
+const activePresets = computed(() =>
+  composerMode.value === "video" ? videoPresets : composerMode.value === "audio" ? audioPresets : imagePresets);
+// 只替换输入框文本、不切换模式（与 fillPrompt 的区别）。
+async function setDraftText(text: string) {
+  const instance = sender;
+  if (!instance || locked.value) return;
+  await instance.reset({ clearHistory: false, chatNode: [[{ type: "Write", text }]] });
+  if (sender === instance) instance.focus("last");
+}
+
 // 生成模式的报价确认（只确认一次；真正生成走 Agent 的 generateMediaInPanel）。
 async function confirmGenerationQuote() {
   const directory = props.directory;
@@ -913,6 +946,25 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 </script>
 
 <style lang="scss">
+// 预设提示词行
+.presetRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 12px 6px;
+}
+.presetLabel { font-size: 12px; color: var(--el-text-color-secondary); }
+.presetChip {
+  border: 1px solid var(--el-border-color-lighter);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  &:hover { background: var(--el-fill-color-light); }
+}
 // 生成模式的媒体模型选择器（产品：不该是文本模型）
 .mediaModelButton {
   display: inline-flex;
