@@ -43,13 +43,90 @@
     </div>
     <teleport v-for="target in draftMentionTargets" :key="target.key" :to="target.element"><mentionThumbnail v-bind="mentionThumbnailProps(target.mention)" :directory="directory"><icon-photo :size="14" /></mentionThumbnail></teleport>
     <mentionContent ref="draftMentionPreview" :mentions="draftMentions" :directory="directory" removable @remove="removeDraftMention" />
+    <!-- 生成参数：比例/分辨率/数量/背景（按模型能力显示） -->
+    <div v-if="composerMode !== 'agent' && generationModel" class="generationParams" role="group" :aria-label="translate('生成参数')">
+      <label v-if="genRatioOptions.length" class="paramItem"><span>{{ translate('比例') }}</span>
+        <el-select v-model="genForm.ratio" size="small" :aria-label="translate('比例')">
+          <el-option v-for="ratio in genRatioOptions" :key="ratio" :label="ratio" :value="ratio" />
+        </el-select>
+      </label>
+      <label v-if="generationType === 'image' && genSizeOptions.length" class="paramItem"><span>{{ translate('分辨率') }}</span>
+        <el-select v-model="genForm.size" size="small" :aria-label="translate('分辨率')">
+          <el-option v-for="size in genSizeOptions" :key="size" :label="size" :value="size" />
+        </el-select>
+      </label>
+      <template v-if="generationType === 'video'">
+        <label v-if="genResolutionOptions.length" class="paramItem"><span>{{ translate('分辨率') }}</span>
+          <el-select v-model="genForm.resolution" size="small" :aria-label="translate('分辨率')">
+            <el-option v-for="resolution in genResolutionOptions" :key="resolution" :label="resolution" :value="resolution" />
+          </el-select>
+        </label>
+        <label v-if="genDurationOptions.length" class="paramItem"><span>{{ translate('时长') }}</span>
+          <el-select v-model="genForm.duration" size="small" :aria-label="translate('时长')">
+            <el-option v-for="duration in genDurationOptions" :key="duration" :label="`${duration}s`" :value="duration" />
+          </el-select>
+        </label>
+      </template>
+      <label v-if="generationType === 'image' && genBackgroundSupported" class="paramItem"><span>{{ translate('背景') }}</span>
+        <el-select v-model="genForm.background" size="small" :aria-label="translate('背景')">
+          <el-option :label="translate('自动')" value="auto" />
+          <el-option :label="translate('透明')" value="transparent" />
+        </el-select>
+      </label>
+      <label v-if="generationType === 'audio'" class="paramItem"><span>{{ translate('语速') }}</span>
+        <el-input-number v-model="genForm.speed" size="small" :min="0.5" :max="2" :step="0.1" controls-position="right" :aria-label="translate('语速')" />
+      </label>
+      <label v-if="generationType === 'audio' && audioRuleSupport.format" class="paramItem"><span>{{ translate('格式') }}</span>
+        <el-select v-model="genForm.format" size="small" :aria-label="translate('音频格式')">
+          <el-option label="mp3" value="mp3" />
+          <el-option label="pcm" value="pcm" />
+          <el-option label="ogg_opus" value="ogg_opus" />
+        </el-select>
+      </label>
+      <label v-if="generationType === 'audio' && audioRuleSupport.sampleRate" class="paramItem"><span>{{ translate('采样率') }}</span>
+        <el-select v-model="genForm.sampleRate" size="small" :aria-label="translate('采样率')">
+          <el-option label="24000" :value="24000" />
+          <el-option label="48000" :value="48000" />
+        </el-select>
+      </label>
+      <label class="paramItem"><span>{{ translate('数量') }}</span>
+        <el-select v-model="genForm.count" size="small" :aria-label="translate('生成数量')">
+          <el-option v-for="count in [1, 2, 4]" :key="count" :label="`${count}`" :value="count" />
+        </el-select>
+      </label>
+    </div>
     <div class="senderActions">
       <div class="senderLeft">
       <recipeRail v-if="active && !editingId" part="start" class="railStart" :mode="composerMode" :styleId="composerStyle" :directory="directory"
         :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
         @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
         @skill="selectSkill" @annotate="startAnnotate" />
-      <modelPopover v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" :active="active" :showReasoning="false" :disabled="disabled || running || submitting || voiceActive" />
+      <!-- 生成模式下不该出现文本模型选择器（产品反馈「还是文本模型」） -->
+      <modelPopover v-if="composerMode === 'agent'" v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" :active="active" :showReasoning="false" :disabled="disabled || running || submitting || voiceActive" />
+      <el-popover v-else ref="mediaModelPopover" trigger="click" placement="top-start" :width="308" popperClass="mediaModelPopper" :disabled="locked">
+        <template #reference>
+          <button class="mediaModelButton" type="button" :disabled="locked" :aria-label="translate('生成模型')" :title="translate('选择生成模型')">
+            <icon-photo v-if="generationType === 'image'" :size="15" aria-hidden="true" />
+            <icon-movie v-else-if="generationType === 'video'" :size="15" aria-hidden="true" />
+            <icon-microphone v-else :size="15" aria-hidden="true" />
+            <span class="mediaModelName">{{ generationModel?.label ?? translate('选择生成模型') }}</span>
+            <icon-chevron-down :size="12" aria-hidden="true" />
+          </button>
+        </template>
+        <div class="mediaModelMenu" role="listbox" :aria-label="translate('生成模型')">
+          <div class="menuHead"><span>{{ translate('生成模型') }}</span><em>{{ generationModels.length }}</em></div>
+          <button v-for="item in generationModels" :key="`${item.providerId}/${item.modelId}`" class="mediaModelRow"
+            :class="{ on: generationModel?.modelId === item.modelId && generationModel?.providerId === item.providerId }" type="button" role="option"
+            :aria-selected="generationModel?.modelId === item.modelId" @click="pickGenerationModel(item)">
+            <icon-photo v-if="item.type === 'image'" :size="16" aria-hidden="true" />
+            <icon-movie v-else-if="item.type === 'video'" :size="16" aria-hidden="true" />
+            <icon-microphone v-else :size="16" aria-hidden="true" />
+            <span class="mediaModelText"><b>{{ item.label }}</b><em>{{ modelSpec(item) }}</em></span>
+            <span v-if="item.providerId === 'multiTenant'" class="mediaModelTag">{{ translate('算力汇') }}</span>
+          </button>
+          <p v-if="!generationModels.length" class="mediaModelEmpty">{{ translate('没有可用的生成模型：请到设置 → 媒体模型配置') }}</p>
+        </div>
+      </el-popover>
       </div>
       <div class="senderRight">
       <div class="senderRightIcons">
@@ -115,9 +192,9 @@
 
 <script setup lang="ts">
 import { locale, t, translate } from "@lumo/i18n/vue";
-import { computed, inject, nextTick, ref, shallowRef, watch } from "vue";
-import { IconArrowUp, IconAt, IconMicrophone, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
-import { ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect } from "element-plus";
+import { computed, inject, nextTick, reactive, ref, shallowRef, watch } from "vue";
+import { IconArrowUp, IconAt, IconChevronDown, IconMicrophone, IconMovie, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
+import { ElInputNumber, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
 import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
 import type { AgentContext, AgentMention, AgentStats } from "@lumo/server/agent/types";
@@ -269,10 +346,75 @@ const ai = useNodeAi({});
 const mediaModels = ref<NodeMediaModel[]>([]);
 const generating = ref(false);
 void (async () => { try { mediaModels.value = await ai.getMediaModels(); } catch { mediaModels.value = []; } })();
-const generationModel = computed(() => {
-  const type = composerMode.value === "image" ? "image" : composerMode.value === "video" ? "video" : "audio";
-  return mediaModels.value.find(model => model.type === type);
+// 生成模式对应的媒体模型类型（第四个模式 audio 复用同一条链路）。
+// ACT: 只用渲染需要的结构子集，避免 providers 与 toolScaffold 两份 form-create Rule 声明的类型冲突。
+type GenerationModel = {
+  providerId: string; modelId: string; label: string; type: "image" | "video" | "audio";
+  supportsPrice?: boolean; imageSizes?: string[]; imageRatios?: string[];
+  durationResolutionMap?: { duration: number[]; resolution: string[] }[];
+  voices?: { title: string; voice: string; sample?: string }[];
+  rules?: unknown;
+};
+const generationType = computed<"image" | "video" | "audio">(() =>
+  composerMode.value === "image" ? "image" : composerMode.value === "video" ? "video" : "audio");
+const generationModels = computed<GenerationModel[]>(() =>
+  mediaModels.value.filter(model => model.type === generationType.value) as unknown as GenerationModel[]);
+// 产品反馈「看不到也改不了图片模型」：这里改成可选状态，默认取同类型第一个。
+const generationModel = ref<GenerationModel>();
+watch([generationModels, generationType], () => {
+  const list = generationModels.value;
+  const current = generationModel.value;
+  if (!current || current.type !== generationType.value || !list.some(item => item.providerId === current.providerId && item.modelId === current.modelId)) {
+    generationModel.value = list[0];
+  }
+}, { immediate: true });
+const mediaModelPopover = ref<InstanceType<typeof ElPopover>>();
+// 生成参数：全部来自模型能力（imageRatios/imageSizes/durationResolutionMap），不支持的不显示。
+const genForm = reactive({ ratio: "", size: "", count: 1, background: "auto", resolution: "", duration: 0, speed: 1, format: "mp3", sampleRate: 24000 });
+const genRatioOptions = computed(() => {
+  const model = generationModel.value;
+  if (model?.type === "image" && model.imageRatios?.length) return model.imageRatios;
+  return ["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3", "21:9"];
 });
+const genSizeOptions = computed(() => generationModel.value?.imageSizes?.length ? generationModel.value.imageSizes : ["1K"]);
+const genResolutionOptions = computed(() => [...new Set((generationModel.value?.durationResolutionMap ?? []).flatMap(item => item.resolution))]);
+const genDurationOptions = computed<number[]>(() => {
+  const map: { duration: number[]; resolution: string[] }[] = generationModel.value?.durationResolutionMap ?? [];
+  const durations: number[] = map
+    .filter(entry => !genForm.resolution || entry.resolution.includes(genForm.resolution))
+    .flatMap(entry => entry.duration);
+  return [...new Set(durations.length ? durations : map.flatMap(entry => entry.duration))];
+});
+// ACT: 音频格式/采样率没有独立能力字段，按 provider 的表单规则（rules）是否声明来判断，未声明就不显示。
+const audioRuleSupport = computed(() => {
+  const text = JSON.stringify(generationModel.value?.rules ?? []);
+  return { format: text.includes('"format"'), sampleRate: text.includes('"sampleRate"') };
+});
+// ACT: 供应商能力表暂未声明透明背景，按模型族判断；provider 增加字段后替换这里。
+const genBackgroundSupported = computed(() => /gpt-image|seedream|kling/i.test(`${generationModel.value?.modelId ?? ""} ${generationModel.value?.label ?? ""}`));
+watch([generationModel, generationType], () => {
+  const model = generationModel.value;
+  if (!model) return;
+  if (!genRatioOptions.value.includes(genForm.ratio)) genForm.ratio = genRatioOptions.value.includes("16:9") ? "16:9" : genRatioOptions.value[0] ?? "";
+  if (model.type === "image" && !genSizeOptions.value.includes(genForm.size)) genForm.size = genSizeOptions.value[0] ?? "";
+  if (model.type === "video") {
+    if (!genResolutionOptions.value.includes(genForm.resolution)) genForm.resolution = genResolutionOptions.value[0] ?? "";
+    if (!genDurationOptions.value.includes(genForm.duration)) genForm.duration = genDurationOptions.value[0] ?? 5;
+  }
+}, { immediate: true });
+
+function pickGenerationModel(model: GenerationModel) {
+  generationModel.value = model;
+  mediaModelPopover.value?.hide();
+}
+// 模型简介：把能力摊开给用户看（分辨率/比例/时长），避免只有名字。
+function modelSpec(model: GenerationModel) {
+  if (model.type === "audio") return `${model.voices?.length ?? 0} 音色`;
+  if (model.type === "image") return [model.imageSizes?.join("/"), model.imageRatios ? `${model.imageRatios.length} 比例` : ""].filter(Boolean).join(" · ") || "图片生成";
+  const durations = [...new Set((model.durationResolutionMap ?? []).flatMap(item => item.duration))];
+  const resolutions = [...new Set((model.durationResolutionMap ?? []).flatMap(item => item.resolution))];
+  return [resolutions.join("/"), durations.length ? `${durations.join("/")}s` : ""].filter(Boolean).join(" · ") || "视频生成";
+}
 // 音频模式的音色：默认取模型目录里的第一个音色，用户可在输入区内切换。
 const audioVoice = ref("");
 watch(generationModel, model => {
@@ -282,63 +424,72 @@ watch(generationModel, model => {
 }, { immediate: true });
 
 // TODO(N1-followup): 输入框内加模型/比例/参考图 popover，替换现在的「首次可用模型 + 默认参数」简化。
-async function submitGeneration() {
-  // 产品缺陷 3：这里原来有多个静默 return，点发送「什么都没发生」。现在每条失败路径都有可见反馈。
-  const mode = composerMode.value;
+// 生成模式的报价确认（只确认一次；真正生成走 Agent 的 generateMediaInPanel）。
+async function confirmGenerationQuote() {
   const directory = props.directory;
   const model = generationModel.value;
   const prompt = (getDraftContent() || sender?.getText() || "").trim();
-  console.debug("[generate] 提交", { mode, hasDirectory: !!directory, promptLength: prompt.length, model: model?.label ?? null, references: generationReferences.value.length });
-  if (generating.value) { ElMessage.info(translate("正在生成，请稍候")); return; }
-  if (generationReferences.value.length) {
-    ElMessage.error(translate("参考图暂时不可用（下版生效），已取消本次生成；请先移除参考图再重试"));
-    return;
-  }
-  if (!directory) { ElMessage.warning(translate("请先打开或新建项目，再生成图片/视频")); return; }
-  if (!prompt) { ElMessage.warning(translate("请先输入要生成的内容描述")); return; }
+  if (generating.value) { ElMessage.info(translate("正在生成，请稍候")); return false; }
+  if (!directory) { ElMessage.warning(translate("请先打开或新建项目，再生成图片/视频")); return false; }
+  if (!prompt) { ElMessage.warning(translate("请先输入要生成的内容描述")); return false; }
   if (!model) {
-    ElMessage.error(translate("没有可用的生成模型：请到「设置 → 模型」配置后重试"));
+    ElMessage.error(translate("没有可用的生成模型：请到「设置 → 媒体模型」配置后重试"));
     settingsPanelOpener?.("model");
-    return;
+    return false;
   }
-  const identity = getNodeModelIdentity(model);
-  const base = { ...identity, directory, outputDirectory: "assets/composer", prompt };
-  const request = composerMode.value === "image"
-    ? { ...base, mediaType: "image" as const }
-    : composerMode.value === "audio"
-      ? { ...base, mediaType: "audio" as const, ...(audioVoice.value ? { voice: audioVoice.value } : {}) }
-      : { ...base, mediaType: "video" as const, duration: 5 };
-  generating.value = true;
-  try {
-    let quote = "";
-    if (model.supportsPrice) {
-      quote = await ai.getMediaPrice(request as never).then(value => value ? `\n${translate("预计扣费")} ${value.price}` : "").catch(() => "");
-    }
-    const ok = await ElMessageBox.confirm(`${model.label}${quote}`, translate("确认生成用量与报价"), {
+  if (generationReferences.value.length) {
+    ElMessage.error(translate("参考图暂时不可用（下版生效），请先移除参考图再重试"));
+    return false;
+  }
+  const count = genForm.count;
+  if (!model.supportsPrice) {
+    return await ElMessageBox.confirm(`${model.label} · ${count} ${translate("次请求")}`, translate("确认生成用量"), {
       confirmButtonText: translate("确认生成"), cancelButtonText: translate("取消"), closeOnClickModal: false,
     }).then(() => true, () => false);
-    if (!ok) return;
-    const generated = composerMode.value === "image"
-      ? await ai.generateImage(request as never)
-      : composerMode.value === "audio"
-        ? await ai.generateAudio(request as never)
-        : await ai.generateVideo(request as never);
-    if (!generated.length) throw new Error(translate("供应商未返回素材"));
-    window.dispatchEvent(new CustomEvent("lumo:composer-generated", { detail: { directory, results: generated } }));
-    emit("generated", generated);
-    ElMessage.success(translate(`已生成 ${generated.length} 个素材`));
-    console.debug("[generate] 成功", { count: generated.length, paths: generated.map(item => item.path) });
-    await clearDraft();
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : translate("生成失败"));
-  } finally {
-    generating.value = false;
   }
+  const unit = await ai.getMediaPrice(buildGenerationRequest("", model) as never).catch(() => undefined);
+  const quote = unit ? `\n${translate("预计扣费")} ${unit.price} × ${count}` : "";
+  return await ElMessageBox.confirm(`${model.label} · ${count} ${translate("次请求")}${quote}`, translate("确认生成用量与报价"), {
+    confirmButtonText: translate("确认生成"), cancelButtonText: translate("取消"), closeOnClickModal: false,
+  }).then(() => true, () => false);
 }
 
-function submitDraft(mode: "steer" | "followUp" = "followUp") {
-  // 生成模式下同一个输入框用来写提示词：回车触发生成，而不是发消息。
-  if (composerMode.value !== "agent") { void submitGeneration(); return; }
+/** 把当前模式的模型与参数整理成 generateMediaInPanel 需要的入参（也用于报价）。 */
+function buildGenerationRequest(prompt: string, model: GenerationModel) {
+  const identity = getNodeModelIdentity(model);
+  const directory = props.directory;
+  const type = generationType.value;
+  const base = { ...identity, directory, outputDirectory: "assets/composer", prompt, mediaType: type } as Record<string, unknown>;
+  if (type === "image") return { ...base, ratio: genForm.ratio || undefined, size: genForm.size || undefined, ...(genForm.background === "transparent" ? { background: "transparent" } : {}) };
+  if (type === "audio") return { ...base, ...(audioVoice.value ? { voice: audioVoice.value } : {}), ...(genForm.speed !== 1 ? { speed: genForm.speed } : {}), ...(audioRuleSupport.value.format ? { format: genForm.format } : {}), ...(audioRuleSupport.value.sampleRate ? { sampleRate: genForm.sampleRate } : {}) };
+  return { ...base, ratio: genForm.ratio || undefined, resolution: genForm.resolution || undefined, duration: genForm.duration || undefined };
+}
+
+/** 交给对话层的媒体意图：由 Agent 用 generateMediaInPanel 按这些参数生成。 */
+function getMediaIntent() {
+  const model = generationModel.value;
+  if (composerMode.value === "agent" || !model) return undefined;
+  return {
+    type: generationType.value,
+    model: { providerId: model.providerId, modelId: model.modelId, label: model.label },
+    ...buildGenerationRequest("", model),
+    count: genForm.count,
+    ...(generationType.value === "audio" ? { voice: audioVoice.value || undefined, speed: genForm.speed, format: audioRuleSupport.value.format ? genForm.format : undefined, sampleRate: audioRuleSupport.value.sampleRate ? genForm.sampleRate : undefined } : {}),
+    prompt: "",
+  };
+}
+
+
+
+async function submitDraft(mode: "steer" | "followUp" = "followUp") {
+  // 生成模式也走对话：前端只做「参数/报价确认」，真正的生成由 Agent 调 generateMediaInPanel 完成，
+  // 这样用户消息、思考链路、多轮追问都在对话里（产品要求）。
+  if (composerMode.value !== "agent") {
+    const ok = await confirmGenerationQuote();
+    if (!ok) return;
+    emit("submit", mode);
+    return;
+  }
   if (locked.value || !props.active || (running.value && editingId.value)) return;
   if (running.value && (draftAttachments.value.length || sender?.getTagData().mention.length)) {
     ElMessage.warning("附件和引用已保留在草稿中，本轮结束后即可发送");
@@ -758,10 +909,51 @@ async function clearDraft() {
   await sender?.reset();
 }
 
-defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft });
+defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft, getMediaIntent });
 </script>
 
 <style lang="scss">
+// 生成模式的媒体模型选择器（产品：不该是文本模型）
+.mediaModelButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+  .mediaModelName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.mediaModelMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.mediaModelRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  &:hover { background: var(--el-fill-color-light); }
+  &.on { background: var(--el-color-primary-light-9); }
+  .mediaModelText { display: flex; flex-direction: column; min-width: 0; flex: 1; b { font-size: 13px; font-weight: 500; } em { font-size: 11px; font-style: normal; color: var(--el-text-color-secondary); } }
+  .mediaModelTag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--el-fill-color); color: var(--el-text-color-secondary); }
+}
+.mediaModelEmpty { font-size: 12px; color: var(--el-text-color-secondary); padding: 8px; margin: 0; }
 // 音频模式的音色选择（第四模式）
 .voiceSelect {
   width: 132px;

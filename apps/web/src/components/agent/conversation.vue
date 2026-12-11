@@ -228,6 +228,31 @@ function receiveEvent(event: AgentEvent) {
 
 defineExpose({ receiveEvent, beginProjectStop, getRunId: () => runId, getSelectedModel: () => selectedModel.value, appendPrompt: (text: string) => input.value?.appendPrompt(text) });
 
+type MediaIntent = {
+  type: "image" | "video" | "audio";
+  model?: { providerId: string; modelId: string; label: string };
+  ratio?: string; size?: string; resolution?: string; duration?: number;
+  count?: number; voice?: string; speed?: number; background?: string;
+};
+
+/** 生成模式的隐藏指令：告诉文本模型用 generateMediaInPanel 按用户选的模型与参数生成。 */
+function buildMediaHint(intent: MediaIntent) {
+  const lines = [
+    "【生成模式】用户在界面里选择了生成模式，请调用 generateMediaInPanel 工具生成，不要直接回复文字。",
+    `- type: ${intent.type}`,
+    intent.model ? `- model: ${intent.model.providerId}/${intent.model.modelId}` : "",
+    intent.ratio ? `- aspectRatio: ${intent.ratio}` : "",
+    intent.type === "image" && intent.size ? `- size(分辨率): ${intent.size}` : "",
+    intent.type === "video" && intent.resolution ? `- resolution: ${intent.resolution}` : "",
+    intent.type === "video" && intent.duration ? `- duration: ${intent.duration}` : "",
+    intent.type === "audio" && intent.voice ? `- voice: ${intent.voice}` : "",
+    intent.count && intent.count > 1 ? `- count: ${intent.count}` : "",
+    intent.background === "transparent" ? "- background: transparent" : "",
+    "请严格使用上面的参数；生成后把结果路径与「已生成」结论告诉用户，并支持用户继续追加修改（如「再大一点」「换成蓝色」）。",
+  ].filter(Boolean);
+  return lines.join("\n");
+}
+
 function submitMessage(mode?: "steer" | "followUp") {
   if (busy.value || remoteRunning.value) return sendQueuedMessage(mode ?? "followUp");
   return sendMessage(editingId.value ? messages.value.find(item => item.id === editingId.value) : undefined);
@@ -498,6 +523,11 @@ async function sendMessage(source?: AgentMessage) {
   const draft = instance?.getDraft();
   const editing = source && editingId.value === source.id;
   const prompt = (source && !editing ? source.content : (draft?.prompt ?? "")).trim();
+  // 生成模式：用户消息保持原文进对话，另外给 Agent 一条隐藏的媒体意图说明，
+  // 由它调用 generateMediaInPanel 生成（保留思考链路与多轮追问）。
+  const mediaIntent = source ? undefined : input.value?.getMediaIntent();
+  const mediaHint = mediaIntent ? buildMediaHint(mediaIntent) : "";
+  const sendPrompt = mediaHint ? `${prompt}\n\n${mediaHint}` : prompt;
   const attachments = reactive((source && !editing ? source.attachments ?? [] : draft?.attachments ?? []).map(item => ({ ...item })));
   const mentionedIds = source && !editing ? (source.mentions ?? []).filter(mention => prompt.includes(`{{mention:${mention.id}}}`)).map(mention => mention.id)
     : draft?.mentionedIds ?? [];
@@ -558,7 +588,7 @@ async function sendMessage(source?: AgentMessage) {
     const response = await fetch("/api/agent", {
       method: "POST",
       headers: { "Accept-Language": locale.value, "Content-Type": "application/json", "x-lumo-workspace": "1" },
-      body: JSON.stringify({ prompt, mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, conversationMode: props.conversationMode, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection, embeddedTimeline: canvasContext.embeddedTimeline, automaticFilm: canvasContext.automaticFilm } : undefined }),
+      body: JSON.stringify({ prompt: sendPrompt, mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, conversationMode: props.conversationMode, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection, embeddedTimeline: canvasContext.embeddedTimeline, automaticFilm: canvasContext.automaticFilm } : undefined }),
       signal: requestController.signal,
     });
     connected = response.ok;
