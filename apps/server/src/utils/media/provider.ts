@@ -365,7 +365,7 @@ function parseProvider(source: string, accountLanguage = false) {
   if (!models.success) invalid(models.error.issues.map(issue => translateMessage(issue.message)).join("; "));
   const rules = providerRulesSchema.safeParse(value("rules") ?? []);
   if (!rules.success) invalid("供应商 rules 必须为表单配置对象数组");
-  return { object, value, modelProperty: entries.get("models"), id: id as string, label, icon, version: version?.trim(), readme, modelsUrl: modelsUrl as string | undefined, rules: rules.data, models: models.data,
+  return { object, value, modelProperty: entries.get("models"), rulesProperty: entries.get("rules"), id: id as string, label, icon, version: version?.trim(), readme, modelsUrl: modelsUrl as string | undefined, rules: rules.data, models: models.data,
     supportsPrice: entries.has("getPrice"), supportsBalance: entries.has("getBalance"), terminal: usesTerminal(module.program) };
 }
 
@@ -395,6 +395,120 @@ export function validateTextProviderSource(source: string) {
     id: parsed.id, label: parsed.label, icon: parsed.icon, version: parsed.version, readme: parsed.readme,
     rules: parsed.rules, models: parsed.models, configuration: checked.data,
   };
+}
+
+// ---------- 内置供应商 seed 的版本感知同步 ----------
+
+export type MediaProviderSeed = { fileName: string; source: string };
+
+// ACT: 版本只比较数字段，缺失/非法版本按「旧版」处理；内置没有版本时永不自动升级。
+function compareProviderVersion(installed: string | undefined, builtin: string | undefined) {
+  const parts = (value: string | undefined) => {
+    const text = (value ?? "").trim();
+    if (!text) return null;
+    const numbers = text.split(/[.+-]/).map(part => Number.parseInt(part, 10));
+    return numbers.every(Number.isFinite) ? numbers : null;
+  };
+  const target = parts(builtin);
+  if (!target) return 0;
+  const current = parts(installed);
+  if (!current) return -1;
+  for (let index = 0; index < Math.max(current.length, target.length); index++) {
+    const left = current[index] ?? 0, right = target[index] ?? 0;
+    if (left !== right) return left < right ? -1 : 1;
+  }
+  return 0;
+}
+
+// ACT: 升级以内置源码为基准（带走适配器函数修复与新目录），只把用户自加模型/音色合回来。
+function mergeProviderModels(builtinModels: z.infer<typeof mediaModelsSchema>, installedModels: z.infer<typeof mediaModelsSchema>) {
+  const merged = builtinModels.map(model => {
+    const previous = installedModels.find(item => item.id === model.id);
+    if (!previous?.voices?.length) return model;
+    const voices = [...(model.voices ?? [])];
+    for (const voice of previous.voices) if (!voices.some(item => item.voice === voice.voice)) voices.push(voice);
+    return { ...model, voices };
+  });
+  return [...merged, ...installedModels.filter(model => !builtinModels.some(item => item.id === model.id))];
+}
+
+// ACT: rules 按 field 合并：同名 field 保留安装版（可能是用户改过的默认值或自定义项），内置新增的 field 追加，
+// 用户自加的 field 追加。上限：内置若改了同名 field 的控件类型，不会被这次升级覆盖。
+function mergeProviderRules(builtinRules: z.infer<typeof providerRulesSchema>, installedRules: z.infer<typeof providerRulesSchema>) {
+  const fieldOf = (rule: Record<string, unknown>) => typeof rule.field === "string" ? rule.field : "";
+  const merged = builtinRules.map(rule => {
+    const field = fieldOf(rule);
+    return (field && installedRules.find(item => fieldOf(item) === field)) || rule;
+  });
+  return [...merged, ...installedRules.filter(rule => {
+    const field = fieldOf(rule);
+    return !field || !builtinRules.some(item => fieldOf(item) === field);
+  })];
+}
+
+function replaceProviderRules(source: string, rules: z.infer<typeof providerRulesSchema>) {
+  const { rulesProperty } = parseProvider(source);
+  if (!rulesProperty || rulesProperty.type !== "ObjectProperty") return source;
+  const value = rulesProperty.value;
+  if (value.start == null || value.end == null) return source;
+  const newline = source.includes("\r\n") ? "\r\n" : "\n";
+  const formatted = JSON.stringify(rules, null, 2).replace(/\n/g, `${newline}  `);
+  return source.slice(0, value.start) + formatted + source.slice(value.end);
+}
+
+export function upgradeMediaProviderSource(installedSource: string, builtinSource: string) {
+  const installed = parseProvider(installedSource);
+  const builtin = parseProvider(builtinSource);
+  if (installed.id !== builtin.id) invalid(t`内置供应商升级失败：${installed.id} 与 ${builtin.id} 的 ID 不一致`);
+  // 先替换 models 再重新解析替换 rules：两次替换各自按当前源码计算区间，避免偏移错位。
+  const upgraded = replaceMediaProviderModels(builtinSource, mergeProviderModels(builtin.models, installed.models));
+  return replaceProviderRules(upgraded, mergeProviderRules(builtin.rules, installed.rules));
+}
+
+export async function initializeMediaProviderSeeds(directory: string, seeds: MediaProviderSeed[]) {
+  for (const seed of seeds) {
+    const path = join(directory, seed.fileName);
+    const heading = `[provider] ${seed.fileName.slice(0, -3)}`;
+    try {
+      const builtin = parseProvider(seed.source);
+      const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      });
+      if (!info) {
+        await mkdir(directory, { recursive: true });
+        writeAtomicSync(path, seed.source);
+        console.info(`${heading} 已写入内置版本 ${builtin.version ?? "无版本"}`);
+        continue;
+      }
+      if (info.isSymbolicLink() || !info.isFile()) {
+        console.warn(`${heading} 不是普通文件，跳过内置同步`);
+        continue;
+      }
+      const installedSource = await readFile(path, "utf8");
+      let installed: ReturnType<typeof parseProvider>;
+      try {
+        installed = parseProvider(installedSource);
+      } catch (error) {
+        // 旧格式或内容损坏：备份原文件后按内置重写（已有 .bak 不覆盖），保证用户还有退路。
+        try { writeAtomicSync(`${path}.bak`, installedSource, { exclusive: true }); }
+        catch (backupError) { if ((backupError as NodeJS.ErrnoException).code !== "EEXIST") throw backupError; }
+        writeAtomicSync(path, seed.source);
+        console.info(`${heading} 无法解析（${translateMessage(error instanceof Error ? error.message : String(error))}），已按内置版本重写，原文件备份为 ${seed.fileName}.bak`);
+        continue;
+      }
+      if (installed.id !== builtin.id) {
+        console.warn(`${heading} 文件内 ID 为 ${installed.id}，与内置不一致，跳过内置同步`);
+        continue;
+      }
+      if (compareProviderVersion(installed.version, builtin.version) >= 0) continue;
+      writeAtomicSync(path, upgradeMediaProviderSource(installedSource, seed.source));
+      console.info(`${heading} 已升级 ${installed.version ?? "无版本"} → ${builtin.version}（保留用户 key）`);
+    } catch (error) {
+      // ACT: 内置同步失败不阻塞启动，也不动原文件；下次启动会重试。
+      console.error(`${heading} 内置同步失败，保留原文件：`, error);
+    }
+  }
 }
 
 export function replaceMediaProviderModels(source: string, models: z.infer<typeof mediaModelsSchema>) {
