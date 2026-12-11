@@ -349,6 +349,55 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });
+  // N7: 在当前面板直接出图/出片。不依赖画布——剪辑台、设置页都能用；产物写进项目 assets（媒体库）。
+  const mediaToolInput = z.strictObject({
+    type: z.enum(["image", "video"]),
+    prompt: z.string().trim().min(1).max(2000),
+    model: z.string().trim().min(1).max(200).optional(),
+    aspectRatio: z.string().regex(/^[1-9]\d{0,3}:[1-9]\d{0,3}$/).optional(),
+    count: z.number().int().min(1).max(4).optional(),
+  });
+  tools.push({
+    name: "generateMediaInPanel", label: "在当前面板生成图片/视频",
+    description: "不依赖画布，直接按提示词生成图片或视频并保存到当前项目媒体库（assets/）。在任何面板（剪辑台、设置等）都能用，不会切换面板。"
+      + "model 省略时自动选当前可用的第一个同类型模型（可用 providerId/modelId 或模型名指定）；aspectRatio 传比例字符串如 16:9、9:16、1:1；count 为生成次数 1–4。"
+      + "返回每个产物的项目内相对路径、绝对路径与媒体类型；需要放进剪辑台时再用 importTimelineClip。",
+    parameters: z.toJSONSchema(mediaToolInput), executionMode: "sequential",
+    async execute(_id, input, signal) {
+      const { type, prompt, model, aspectRatio, count = 1 } = mediaToolInput.parse(input);
+      const catalog = await listMediaModels();
+      const candidates = catalog.filter(item => item.type === type);
+      const picked = model
+        ? candidates.find(item => item.modelId === model || `${item.providerId}/${item.modelId}` === model || item.label === model)
+        : candidates[0];
+      if (!picked) throw new Error(`当前没有可用的${type === "image" ? "图片" : "视频"}模型，请先在设置里配置模型或渠道`);
+      const outputs: { path: string; absolutePath: string; mimeType: string; mediaType: string }[] = [];
+      for (let index = 0; index < count; index += 1) {
+        signal?.throwIfAborted();
+        const request = { providerId: picked.providerId, modelId: picked.modelId, prompt, ...(aspectRatio ? { ratio: aspectRatio } : {}) };
+        const generated = modelGateway.enabled()
+          ? await (async () => {
+              const actor = currentIdentity();
+              if (!actor) throw Object.assign(new Error("请先登录 算力汇"), { status: 401 });
+              const taskId = crypto.randomUUID();
+              await mediaTasks.start(cwd, taskId, type, request, {}, actor);
+              return mediaTasks.wait(cwd, taskId, actor, signal);
+            })()
+          : await generateMedia(cwd, type, request, signal);
+        for (const item of generated) {
+          const absolute = isAbsolute(item.path) ? item.path : resolve(cwd, item.path);
+          outputs.push({ path: relative(cwd, absolute).replaceAll("\\", "/"), absolutePath: absolute, mimeType: item.mimeType, mediaType: item.mediaType });
+        }
+      }
+      const result = {
+        status: "generated",
+        model: { providerId: picked.providerId, modelId: picked.modelId, label: picked.label },
+        items: outputs, count: outputs.length,
+        hint: "产物已在项目媒体库（assets/）；要放进剪辑台，用 importTimelineClip 指定 path 与 outPoint",
+      };
+      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+    },
+  });
   const names = new Set(tools.map(tool => tool.name));
   const context = createAgentToolContext(cwd, {}, canvas, question);
   function appendTools(definitions: ToolDefinition[], prompt: string, label: string) {

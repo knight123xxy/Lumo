@@ -65,7 +65,9 @@ const previewName = computed(() => {
   if (tool.status !== "success") return "";
   try {
     const value = typeof tool.result === "string" ? JSON.parse(tool.result) : tool.result;
-    const candidate = value?.output ?? value?.absolutePath ?? value?.video?.path ?? value?.path;
+    // N7：generateMediaInPanel 的产物在 items[] 里，取第一条做内联预览。
+    const candidate = value?.output ?? value?.absolutePath ?? value?.video?.path ?? value?.path
+      ?? value?.items?.[0]?.absolutePath ?? value?.items?.[0]?.path;
     return typeof candidate === "string" && /\.(mp4|mov|webm|m4v|mp3|wav|m4a|png|jpe?g|webp|gif)$/i.test(candidate) ? candidate : "";
   } catch { return ""; }
 });
