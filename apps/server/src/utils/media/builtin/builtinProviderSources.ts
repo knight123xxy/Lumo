@@ -484,7 +484,7 @@ export default {
   async generateAudio(this: Context, request: AudioRequest): Promise<MediaAsset[]> {
     this.signal?.throwIfAborted();
     const apiKey = this.config.apiKey?.trim();
-    if (!apiKey) throw new Error("请填写 API Key");
+    if (!apiKey) throw new Error("豆包语音合成未配置 API Key，请在 设置 → 模型 → 媒体模型 → 豆包语音合成 里填写");
     const text = request.text?.trim();
     if (!text) throw new Error("请输入要合成的文本");
     if (text.length > 10000) throw new Error("文本超过 10000 字符上限，请分段合成");
