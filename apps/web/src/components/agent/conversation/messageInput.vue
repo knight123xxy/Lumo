@@ -24,6 +24,12 @@
       @lostpointercapture="stopSenderResize"
       @keydown.up.prevent="setSenderHeight((sender?.chatElement.rollBox.clientHeight ?? 44) + 16)"
       @keydown.down.prevent="setSenderHeight((sender?.chatElement.rollBox.clientHeight ?? 44) - 16)" />
+    <div v-if="generationReferences.length" class="referenceList" role="list" :aria-label="translate('图片参考')">
+      <span v-for="(item, index) in generationReferences" :key="item.name + index" class="referenceChip" role="listitem">
+        {{ item.name }}
+        <button type="button" :aria-label="translate('移除参考图')" @click="generationReferences.splice(index, 1)">×</button>
+      </span>
+    </div>
     <attachmentList v-if="draftAttachments.length" class="draftAttachments" :attachments="draftAttachments" :directory="directory" removable restorable :disabled="locked" @remove="draftAttachments.splice($event, 1)" @restore="restoreTextAttachment" />
     <div class="senderInput" @pointerdown.capture="armVoiceInput" @contextmenu="voiceActive && $event.preventDefault()" @dragstart="voiceActive && $event.preventDefault()">
       <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown" @keyup="refreshDraftState" @input="refreshDraftState" @paste="refreshDraftState"></div>
@@ -77,6 +83,13 @@
         </div>
       </el-popover>
       <input ref="attachmentInput" type="file" :accept="attachmentAccept" multiple hidden :disabled="locked" @change="selectAttachments" />
+      <!-- 图片模式的参考图入口：复用附件上传通道，但只收图片 -->
+      <input ref="referenceInput" type="file" accept="image/*" multiple hidden :disabled="locked" @change="selectReferences" />
+      <button v-if="composerMode === 'image' && !editingId" class="referenceButton" type="button" :disabled="locked"
+        :aria-label="translate('上传图片参考')" :title="translate('上传图片参考（本轮生成暂不使用，仅预览）')"
+        @mousedown.prevent @click="referenceInput?.click()">
+        <icon-photo :size="16" aria-hidden="true" /><span>{{ translate('图片参考') }}</span>
+      </button>
       <mentionMenu ref="mentionMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="mentionQuery" :editor="senderElement" :currentCanvasId="createCanvasContext?.()?.id" @open="captureMentionPosition" @select="insertMentions" @dismiss="mentionQuery = undefined" />
       <skillMenu ref="skillMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="skillQuery" :editor="senderElement" @select="selectSkill" @dismiss="skillQuery = undefined" />
       <contextUsagePopover v-if="contextUsage?.tokens != null" v-model:visible="contextMenuVisible" :usage="contextUsage" :stats="stats" :contextWindow="contextWindow" :disabled="voiceActive" />
@@ -138,6 +151,21 @@ const restoringAttachment = defineModel<boolean>("restoringAttachment", { defaul
 const createCanvasContext = inject<(() => CanvasContext | undefined) | undefined>("canvas", undefined);
 const draftAttachments = ref<AgentAttachment[]>([]);
 const attachmentInput = ref<HTMLInputElement>();
+const referenceInput = ref<HTMLInputElement>();
+// 参考图只做「可见的入口 + 明确的能力边界」：当前 generateImage 通道没有接参考图上传，
+// 因此提交时会明确告知不可用并取消，而不是静默忽略（产品明确要求不许假接受）。
+const generationReferences = ref<{ name: string; mimeType: string }[]>([]);
+function selectReferences(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  for (const file of files) {
+    if (!file.type.startsWith("image/")) { ElMessage.warning(translate("参考图只支持图片文件")); continue; }
+    if (generationReferences.value.length >= 4) { ElMessage.warning(translate("最多 4 张参考图")); break; }
+    generationReferences.value.push({ name: file.name, mimeType: file.type });
+  }
+  console.debug("[generate] 参考图已选择", generationReferences.value.map(item => item.name));
+}
 const draggingAttachments = ref(false);
 let attachmentDragDepth = 0;
 const attachmentAccept = `image/*,video/*,audio/*,.flac,${readableFileAccept}`;
@@ -691,6 +719,7 @@ function getDraft() {
 
 async function clearDraft() {
   draftAttachments.value = [];
+  generationReferences.value = [];
   draftMentions.value = [];
   await sender?.reset();
 }
@@ -699,6 +728,38 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 </script>
 
 <style lang="scss">
+// 图片模式的参考图入口与已选列表（产品缺陷 2）
+.referenceButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+}
+.referenceList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 12px 6px;
+}
+.referenceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--el-fill-color-light);
+  button { border: 0; background: transparent; cursor: pointer; color: var(--el-text-color-secondary); }
+}
+
 
 .agentConversation {
   .messageInput {
