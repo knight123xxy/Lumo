@@ -57,7 +57,8 @@
       :stats="stats"
       :contextWindow="contextWindow"
       @submit="submitMessage"
-      @stop="stopMessage" />
+      @stop="stopMessage"
+      @generated="appendGeneratedResults" />
   </div>
 </template>
 
@@ -92,6 +93,23 @@ const workspaceStore = useWorkspaceStore();
 const directory = workspaceStore.project?.directory;
 const createCanvasContext = inject<(() => CanvasContext | undefined) | undefined>("canvas", undefined);
 const messages = ref<AgentMessage[]>((props.initialSession?.messages ?? []).map(message => ({ ...message })));
+// N1：生成模式的结果以一条本地临时消息显示（图片/视频附件走 messageList 的 attachmentList 渲染）。
+// ACT: 会话层目前没有稳定的「写入一条 assistant 消息」API，这里只做本地可见、不落盘；
+// 等会话层提供 appendAssistantMessage 后再改成持久化写入。
+function appendGeneratedResults(items: { path: string; mimeType: string; mediaType: string }[]) {
+  if (!items.length) return;
+  messages.value.push({
+    id: `local-generation-${crypto.randomUUID()}`,
+    role: "assistant",
+    content: `已生成 ${items.length} 个素材（可在对话里预览；需要放进剪辑台请点对应动作）`,
+    attachments: items.map(item => ({
+      name: item.path.split("/").at(-1) || item.path,
+      path: item.path,
+      mimeType: item.mimeType,
+    })),
+  });
+}
+
 const stream = createConversationStream(messages);
 const remoteRunning = ref(props.initialSession?.running ?? false);
 const stats = ref(props.initialSession?.stats);
