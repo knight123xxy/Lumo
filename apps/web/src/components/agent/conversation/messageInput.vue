@@ -100,7 +100,7 @@
 import { locale, t, translate } from "@lumo/i18n/vue";
 import { computed, inject, nextTick, ref, shallowRef, watch } from "vue";
 import { IconArrowUp, IconAt, IconMicrophone, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
-import { ElMessage, ElPopover } from "element-plus";
+import { ElMessage, ElMessageBox, ElPopover } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
 import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
 import type { AgentContext, AgentMention, AgentStats } from "@lumo/server/agent/types";
@@ -118,12 +118,13 @@ import contextUsagePopover from "./contextUsage.vue";
 import { buildStyleConstraint } from "@/pages/workspace/panels/timeline/stylePrompt";
 import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTypes";
 import recipeRail, { type ComposerMode } from "./recipeRail.vue";
+import { getNodeModelIdentity, useNodeAi, type NodeMediaModel } from "@lumo/nodes-scaffold/nodeAi";
 import useVoiceInput from "./useVoiceInput";
 import xSender, { type AnyTagProps } from "x-sender";
 import "x-sender/lib/XSender.css";
 
 const props = defineProps<{ active: boolean; disabled: boolean; busy: boolean; remoteRunning: boolean; stopping: boolean; submitting: boolean; deletingId?: string; directory?: string; contextUsage?: AgentContext; stats?: AgentStats; contextWindow: number }>();
-const emit = defineEmits<{ submit: [mode?: "steer" | "followUp"]; stop: [] }>();
+const emit = defineEmits<{ submit: [mode?: "steer" | "followUp"]; stop: []; generated: [items: { path: string; mimeType: string; mediaType: string }[]] }>();
 const composerMode = ref<ComposerMode>("agent");
 const composerStyle = ref<string>("");
 // 标注能力由宿主页面注入：能选区域、时间线区间或文字稿句子时才启用。
@@ -174,7 +175,12 @@ function onPrimaryAction() {
 const locked = computed(() => props.disabled || props.submitting || props.stopping || props.deletingId !== undefined || restoringAttachment.value || voiceActive.value);
 const sendLabel = computed(() => running.value ? "排队发送" : editingId.value ? "重发消息" : "发送消息");
 const sendTitle = computed(() => running.value ? "排队发送，本轮完成后处理（Enter）；Ctrl/Cmd + Enter 引导当前任务" : `${sendLabel.value}（Enter）`);
-const placeholder = computed(() => running.value ? translate("输入文字，Enter 排队，Ctrl/Cmd + Enter 引导…") : voiceSupported ? translate("随心输入，@ 引用素材，/ 使用技能…") : translate("随心输入，@ 引用素材，/ 使用技能…"));
+const placeholder = computed(() => {
+  if (composerMode.value === "image") return translate("描述要生成的图片，回车生成并扣积分");
+  if (composerMode.value === "video") return translate("描述要生成的视频，回车生成并扣积分");
+  if (running.value) return translate("输入文字，Enter 排队，Ctrl/Cmd + Enter 引导…");
+  return translate("随心输入，@ 引用素材，/ 使用技能…");
+});
 const { voiceSupported, voiceState, voiceText, voiceActive, voiceButtonLabel, voiceLevel, armVoiceInput, startVoiceInput, clearVoicePress, cancelVoiceInput } = useVoiceInput({
   getSender: () => sender,
   active: () => props.active,
@@ -222,8 +228,56 @@ watch(running, value => {
   skillMenuRef.value?.closeMenu();
 });
 
+// 生成模式：复用 mediaComposer 同一条通道（useNodeAi 的模型目录 / 报价 / generateImage|generateVideo），
+// 但发生在同一个输入框里，不再并列第二套控件。
+const ai = useNodeAi({});
+const mediaModels = ref<NodeMediaModel[]>([]);
+const generating = ref(false);
+void (async () => { try { mediaModels.value = await ai.getMediaModels(); } catch { mediaModels.value = []; } })();
+const generationModel = computed(() => {
+  const type = composerMode.value === "image" ? "image" : "video";
+  return mediaModels.value.find(model => model.type === type);
+});
+
+async function submitGeneration() {
+  if (generating.value) return;
+  const directory = props.directory;
+  const prompt = getDraftContent().trim();
+  if (!directory || !prompt) return;
+  const model = generationModel.value;
+  if (!model) { ElMessage.warning(translate("没有可用的生成模型，请先在设置里配置")); return; }
+  const identity = getNodeModelIdentity(model);
+  const base = { ...identity, directory, outputDirectory: "assets/composer", prompt };
+  const request = composerMode.value === "image"
+    ? { ...base, mediaType: "image" as const }
+    : { ...base, mediaType: "video" as const, duration: 5 };
+  generating.value = true;
+  try {
+    let quote = "";
+    if (model.supportsPrice) {
+      quote = await ai.getMediaPrice(request as never).then(value => value ? `\n${translate("预计扣费")} ${value.price}` : "").catch(() => "");
+    }
+    const ok = await ElMessageBox.confirm(`${model.label}${quote}`, translate("确认生成用量与报价"), {
+      confirmButtonText: translate("确认生成"), cancelButtonText: translate("取消"), closeOnClickModal: false,
+    }).then(() => true, () => false);
+    if (!ok) return;
+    const generated = composerMode.value === "image"
+      ? await ai.generateImage(request as never)
+      : await ai.generateVideo(request as never);
+    if (!generated.length) throw new Error(translate("供应商未返回素材"));
+    window.dispatchEvent(new CustomEvent("lumo:composer-generated", { detail: { directory, results: generated } }));
+    emit("generated", generated);
+    await clearDraft();
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : translate("生成失败"));
+  } finally {
+    generating.value = false;
+  }
+}
+
 function submitDraft(mode: "steer" | "followUp" = "followUp") {
-  if (generationVisible.value) return;
+  // 生成模式下同一个输入框用来写提示词：回车触发生成，而不是发消息。
+  if (composerMode.value !== "agent") { void submitGeneration(); return; }
   if (locked.value || !props.active || (running.value && editingId.value)) return;
   if (running.value && (draftAttachments.value.length || sender?.getTagData().mention.length)) {
     ElMessage.warning("附件和引用已保留在草稿中，本轮结束后即可发送");
@@ -644,7 +698,6 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 </script>
 
 <style lang="scss">
-}
 
 .agentConversation {
   .messageInput {
