@@ -1,6 +1,13 @@
 <template>
-  <mediaComposer v-if="generationVisible && directory" :key="directory" :mode="composerMode === 'image' ? 'image' : 'video'" :directory="directory" @update:mode="composerMode = $event" />
-  <div v-show="!generationVisible" class="messageInput" :class="{ draggingAttachments, voiceActive }" @dragenter.capture="dragEnterAttachments" @dragover.capture="dragOverAttachments" @dragleave.capture="dragLeaveAttachments" @drop.capture="dropAttachments">
+  <!-- N1：生成模式不再替换输入框，改成输入框上方一块可收起面板，用户随时能继续提问/剪辑。 -->
+  <section v-if="generationVisible && directory" class="generationDock" aria-label="生成模式面板">
+    <header class="generationDockBar">
+      <span>{{ translate('生成图片/视频（下面的对话框仍然可用）') }}</span>
+      <button type="button" class="generationDockClose" :aria-label="translate('收起生成面板')" @click="composerMode = 'agent'">{{ translate('收起') }}</button>
+    </header>
+    <mediaComposer :key="directory" :mode="composerMode === 'image' ? 'image' : 'video'" :directory="directory" @update:mode="composerMode = $event" />
+  </section>
+  <div class="messageInput" :class="{ draggingAttachments, voiceActive }" @dragenter.capture="dragEnterAttachments" @dragover.capture="dragOverAttachments" @dragleave.capture="dragLeaveAttachments" @drop.capture="dropAttachments">
     <div v-if="draggingAttachments" class="attachmentDropHint" role="status">
       <icon-paperclip :size="20" aria-hidden="true" />
       <span>松开添加附件</span>
@@ -646,6 +653,36 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 </script>
 
 <style lang="scss">
+// N1：生成模式改为输入框上方的可收起面板，不再抢占输入框。
+.generationDock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--el-bg-color);
+}
+.generationDockBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.generationDockClose {
+  border: 0;
+  background: transparent;
+  color: var(--el-color-primary);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  &:hover { background: var(--el-fill-color-light); }
+}
+
 .agentConversation {
   .messageInput {
     container-type: inline-size;
