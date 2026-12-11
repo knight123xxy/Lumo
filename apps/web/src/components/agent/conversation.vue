@@ -233,6 +233,7 @@ type MediaIntent = {
   model?: { providerId: string; modelId: string; label: string };
   ratio?: string; size?: string; resolution?: string; duration?: number;
   count?: number; voice?: string; speed?: number; background?: string;
+  format?: string; sampleRate?: number;
 };
 
 /** 生成模式的隐藏指令：告诉文本模型用 generateMediaInPanel 按用户选的模型与参数生成。 */
@@ -246,6 +247,9 @@ function buildMediaHint(intent: MediaIntent) {
     intent.type === "video" && intent.resolution ? `- resolution: ${intent.resolution}` : "",
     intent.type === "video" && intent.duration ? `- duration: ${intent.duration}` : "",
     intent.type === "audio" && intent.voice ? `- voice: ${intent.voice}` : "",
+    intent.type === "audio" && typeof intent.speed === "number" && intent.speed !== 1 ? `- speed: ${intent.speed}` : "",
+    intent.type === "audio" && intent.format ? `- format: ${intent.format}` : "",
+    intent.type === "audio" && intent.sampleRate ? `- sampleRate: ${intent.sampleRate}` : "",
     intent.count && intent.count > 1 ? `- count: ${intent.count}` : "",
     intent.background === "transparent" ? "- background: transparent" : "",
     "请严格使用上面的参数；生成后把结果路径与「已生成」结论告诉用户，并支持用户继续追加修改（如「再大一点」「换成蓝色」）。",
