@@ -1,6 +1,6 @@
 <template>
   <div class="recipeRail" :aria-label="translate('创作设置')">
-    <el-popover v-if="part !== 'end'" trigger="click" placement="top-start" :width="248" popperClass="railPopper">
+    <el-popover v-if="part !== 'end'" ref="modePopover" trigger="click" placement="top-start" :width="248" popperClass="railPopper">
       <template #reference>
         <button class="railButton" type="button" :aria-label="translate('创作模式')" :title="translate(`创作模式：${translate(modeLabel)}`)">
           <component :is="modeIcon" :size="17" aria-hidden="true" />
@@ -76,6 +76,7 @@ const skillQuery = ref("");
 const skills = ref<{ name: string; displayName: string; description: string }[]>([]);
 const skillsLoading = ref(false);
 
+const modePopover = ref<InstanceType<typeof ElPopover>>();
 const skillPopover = ref<InstanceType<typeof ElPopover>>();
 const skillOpen = ref(false);
 const allSkills = ref(false);
@@ -108,7 +109,11 @@ watch([skillOpen, () => props.directory], async ([open, directory], _, onCleanup
   }
 });
 
-function onMode(command: ComposerMode) { emit("update:mode", command); }
+// 选完模式要主动关菜单：el-popover(trigger="click") 点内部按钮不会自动收起。
+function onMode(command: ComposerMode) {
+  modePopover.value?.hide();
+  emit("update:mode", command);
+}
 function onSkill(name: string) {
   skillPopover.value?.hide();
   emit("skill", name);
