@@ -348,20 +348,28 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
   });
   // N7: 在当前面板直接出图/出片。不依赖画布——剪辑台、设置页都能用；产物写进项目 assets（媒体库）。
   const mediaToolInput = z.strictObject({
-    type: z.enum(["image", "video"]),
+    type: z.enum(["image", "video", "audio"]),
     prompt: z.string().trim().min(1).max(2000),
     model: z.string().trim().min(1).max(200).optional(),
     aspectRatio: z.string().regex(/^[1-9]\d{0,3}:[1-9]\d{0,3}$/).optional(),
+    size: z.string().trim().min(1).max(32).optional(),
+    resolution: z.string().trim().min(1).max(32).optional(),
+    duration: z.number().positive().max(120).optional(),
     count: z.number().int().min(1).max(4).optional(),
+    voice: z.string().trim().min(1).max(256).optional(),
+    speed: z.number().min(0.5).max(2).optional(),
+    background: z.enum(["auto", "transparent"]).optional(),
+    format: z.string().trim().min(1).max(16).optional(),
+    sampleRate: z.number().int().min(8000).max(192000).optional(),
   });
   tools.push({
     name: "generateMediaInPanel", label: "在当前面板生成图片/视频",
     description: "不依赖画布，直接按提示词生成图片或视频并保存到当前项目媒体库（assets/）。在任何面板（剪辑台、设置等）都能用，不会切换面板。"
-      + "model 省略时自动选当前可用的第一个同类型模型（可用 providerId/modelId 或模型名指定）；aspectRatio 传比例字符串如 16:9、9:16、1:1；count 为生成次数 1–4。"
+      + "model 省略时自动选当前可用的第一个同类型模型（可用 providerId/modelId 或模型名指定）；aspectRatio 传比例字符串如 16:9、9:16、1:1；size 为图片分辨率（1K/2K/4K 等）；resolution 为视频分辨率；duration 为视频秒数；count 为生成次数 1–4；voice 为音色 id；speed 为音频语速；background 透明背景传 transparent。"
       + "返回每个产物的项目内相对路径、绝对路径与媒体类型；需要放进剪辑台时再用 importTimelineClip。",
     parameters: z.toJSONSchema(mediaToolInput), executionMode: "sequential",
     async execute(_id, input, signal) {
-      const { type, prompt, model, aspectRatio, count = 1 } = mediaToolInput.parse(input);
+      const { type, prompt, model, aspectRatio, size, resolution, duration, count = 1, voice, speed, background, format, sampleRate } = mediaToolInput.parse(input);
       const catalog = await listMediaModels();
       const candidates = catalog.filter(item => item.type === type);
       const picked = model
@@ -371,7 +379,18 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       const outputs: { path: string; absolutePath: string; mimeType: string; mediaType: string }[] = [];
       for (let index = 0; index < count; index += 1) {
         signal?.throwIfAborted();
-        const request = { providerId: picked.providerId, modelId: picked.modelId, prompt, ...(aspectRatio ? { ratio: aspectRatio } : {}) };
+        const request = {
+          providerId: picked.providerId, modelId: picked.modelId, prompt,
+          ...(aspectRatio ? { ratio: aspectRatio } : {}),
+          ...(size ? { size } : {}),
+          ...(resolution ? { resolution } : {}),
+          ...(duration ? { duration } : {}),
+          ...(voice ? { voice } : {}),
+          ...(speed && speed !== 1 ? { speed } : {}),
+          ...(background === "transparent" ? { other: { background: "transparent" } } : {}),
+          ...(format ? { format } : {}),
+          ...(sampleRate ? { sampleRate } : {}),
+        };
         const generated = modelGateway.enabled()
           ? await (async () => {
               const actor = currentIdentity();
