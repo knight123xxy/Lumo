@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" width="min(1200px, calc(100vw - 96px))" alignCenter appendToBody class="lumo-settings" modalClass="lumo-settings-overlay">
+  <el-dialog v-model="visible" width="min(1400px, calc(100vw - 48px))" top="24px" appendToBody class="lumo-settings" modalClass="lumo-settings-overlay">
     <template #header>
       <header class="settingsHeader">
         <h1>{{ translate('设置') }}</h1>
@@ -202,8 +202,9 @@ defineExpose({ openPanel });
 .settings {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
-  // 对标 TapNow：固定大尺寸（≈1200×780），内容少时不缩、内容多时内部滚动，避免弹窗忽大忽小。
-  height: min(720px, calc(100vh - 156px));
+  // 对标 TapNow：顶部 24px 起、弹窗总高 min(900, 100vh-48)（含 60px 头，故内容区再减 108），
+  // 内容少时不缩、内容多时内部滚动，避免弹窗忽大忽小。
+  height: min(840px, calc(100vh - 108px));
   border-top: 1px solid var(--el-border-color-lighter);
 
   .settingsNav {
@@ -359,6 +360,11 @@ defineExpose({ openPanel });
 .el-overlay.lumo-settings-overlay {
   background-color: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(2px);
+}
+
+.el-dialog.lumo-settings {
+  // Element Plus 默认底部留 50px，会让 min(900, 100vh-48) 的弹窗超出窗口；这里收到 24px。
+  margin-bottom: 24px;
 }
 
 .lumo-settings {
