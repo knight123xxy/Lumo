@@ -1,12 +1,9 @@
 <template>
-  <el-dialog v-model="visible" width="min(1400px, calc(100vw - 48px))" top="24px" appendToBody class="lumo-settings" modalClass="lumo-settings-overlay">
-    <template #header>
-      <header class="settingsHeader">
-        <h1>{{ translate('设置') }}</h1>
-      </header>
-    </template>
+  <el-dialog v-model="visible" width="min(1400px, calc(100vw - 48px))" top="24px" appendToBody :showClose="false" :aria-label="translate('设置')" class="lumo-settings" modalClass="lumo-settings-overlay">
+    <!-- 342/v6.2：TapNow 式两块——不设独立顶栏，「设置」标题放在左导航顶部，关闭 × 浮在右上角。 -->
     <div class="settings">
       <nav class="settingsNav" :aria-label="translate('设置分类')">
+        <h1 class="settingsTitle">{{ translate('设置') }}</h1>
         <div class="navGroups">
           <div v-for="group in panelGroups" :key="group.label" class="settingsGroup" role="group" :aria-label="translate(group.label)">
             <span class="groupName" aria-hidden="true">{{ translate(group.label) }}</span>
@@ -36,6 +33,9 @@
           </button>
         </footer>
       </nav>
+      <button class="settingsClose" type="button" :aria-label="translate('关闭')" :title="translate('关闭')" @click="closeSettings">
+        <icon-x :size="18" aria-hidden="true" />
+      </button>
       <section class="content" :aria-label="translate(activePanel.label)">
         <header class="panelHeader">
           <h2 class="panelTitle">{{ translate(activePanel.label) }}</h2>
@@ -160,6 +160,8 @@ watch(settingsPanels, panels => {
 
 function loggedOut() { window.location.reload(); }
 
+function closeSettings() { visible.value = false; }
+
 async function confirmLogout() {
   if (loggingOut.value) return;
   try {
@@ -208,15 +210,12 @@ defineExpose({ openPanel });
 </script>
 
 <style lang="scss" scoped>
-.settingsHeader h1 { margin: 0; font-size: var(--fs-title); font-weight: 600; }
-
 .settings {
+  position: relative;
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
-  // 对标 TapNow：顶部 24px 起、弹窗总高 min(900, 100vh-48)（含 60px 头，故内容区再减 108），
-  // 内容少时不缩、内容多时内部滚动，避免弹窗忽大忽小。
-  height: min(840px, calc(100vh - 108px));
-  border-top: 1px solid var(--el-border-color-lighter);
+  // v6.2：顶栏已删，弹窗体从顶部开始；高度按去掉 60px 头前后外框一致取 min(900, 100vh-48)。
+  height: min(900px, calc(100vh - 48px));
 
   .settingsNav {
     display: flex;
@@ -225,6 +224,17 @@ defineExpose({ openPanel });
     padding: 14px 10px 10px;
     background: var(--color-panel-2);
     border-inline-end: 1px solid var(--el-border-color-lighter);
+
+    // TapNow：标题与分组标题同一列，位于导航最上面；不再是独立顶栏。
+    .settingsTitle {
+      flex-shrink: 0;
+      margin: 0;
+      padding: 2px 8px 14px;
+      color: var(--el-text-color-primary);
+      font-size: var(--fs-title);
+      font-weight: 600;
+      line-height: 28px;
+    }
 
     .navGroups {
       flex: 1;
@@ -335,13 +345,34 @@ defineExpose({ openPanel });
     background: var(--el-color-danger);
   }
 
+  // 关闭 × 浮在弹窗右上角，压在内容区之上，不占一行。
+  .settingsClose {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    color: var(--el-text-color-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+
+    &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
+    &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
+  }
+
   .content {
     display: flex;
     flex-direction: column;
     min-height: 0;
     min-width: 0;
 
-    .panelHeader { padding: 18px 20px 12px; }
+    .panelHeader { padding: 18px 56px 12px 20px; }
     .panelTitle { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; }
     .panelDescription { margin: 4px 0 0; color: var(--el-text-color-secondary); font-size: var(--fs-body-sm); }
     .panelContent { flex: 1; min-height: 0; padding: 0 20px 16px; overflow: auto; overscroll-behavior: contain; }
@@ -383,8 +414,7 @@ defineExpose({ openPanel });
   padding: 0;
   overflow: hidden;
 
-  .el-dialog__header { padding: 16px 20px; margin: 0; }
+  .el-dialog__header { display: none; }
   .el-dialog__body { padding: 0; }
-  .el-dialog__headerbtn { top: 8px; inset-inline-end: 8px; }
 }
 </style>
