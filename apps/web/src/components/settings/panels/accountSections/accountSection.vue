@@ -1,9 +1,9 @@
 <template>
   <div ref="shellRoot" class="accountSection"
     :class="{ sectionProfile: !fallbackFull && section === 'profile', sectionBilling: !fallbackFull && section === 'billing', sectionRedeem: !fallbackFull && section === 'redeem' }">
-    <template v-if="official">
-      <!-- 用量：包内 account 组件没有用量区块，这里只用现有余额快照做展示计算，不新增数据源、不改数据流。 -->
-      <section v-if="section === 'usage'" class="usageView" :aria-busy="balanceLoading">
+    <!-- 用量：包内 account 组件没有用量区块，这里只用现有余额快照做展示计算，不新增数据源、不改数据流。
+         不依赖 official——本地模式下同样出数字卡（无余额数据时为空态）。 -->
+    <section v-if="section === 'usage'" class="usageView" :aria-busy="balanceLoading">
         <el-alert v-if="balanceError" :title="balanceError" type="error" :closable="false" showIcon />
         <div class="usageCards">
           <section v-for="card in usageCards" :key="card.label" class="usageCard">
@@ -24,9 +24,10 @@
           </ol>
           <p v-if="!hasUsage" class="usageEmpty">{{ translate('暂无用量数据，发生一次模型调用后这里会显示消耗。') }}</p>
         </section>
-      </section>
+    </section>
+    <template v-else-if="official">
       <!-- 账单/兑换只对普通消费账号有意义，管理员账号给一句空态而不是空白面板。 -->
-      <p v-else-if="section !== 'profile' && !isConsumer" class="sectionEmpty">
+      <p v-if="section !== 'profile' && !isConsumer" class="sectionEmpty">
         {{ translate('当前账号类型没有账单或兑换记录。') }}
       </p>
       <!-- 个人资料 / 账单记录 / 兑换充值：薄壳转调包内组件，只用 CSS 指定显示哪个区块，不改包结构。 -->
@@ -82,8 +83,8 @@ const official = computed(() => props.official || Boolean(publicWeb.value) || Bo
 const localTab = computed(() => props.section === "billing" ? "taskRecords" : props.section === "redeem" ? "wallet" : "overview");
 const { balance, balancePage, balanceLoading, balanceError, redeeming, refreshBalance, redeemCard } = accountState;
 
-watch(() => [props.visible, official.value, props.section] as const, ([visible, isOfficial, section]) => {
-  if (visible && isOfficial && section === "usage") void refreshBalance();
+watch(() => [props.visible, props.section] as const, ([visible, section]) => {
+  if (visible && section === "usage") void refreshBalance();
 }, { immediate: true });
 
 const moneyFormat = computed(() => new Intl.NumberFormat(locale.value, { style: "currency", currency: "CNY", maximumFractionDigits: 2 }));
@@ -126,16 +127,21 @@ function barHeight(amount: number) {
 
 <style scoped lang="scss">
 // 薄壳只做区块取舍：只显示本面板需要的部分，包内组件的文案、表格、格式化保持不变。
-.accountSection.sectionProfile :deep(.billingSection) { display: none; }
+// profile：只留身份行（登出在导航底部，不再重复）
+.accountSection.sectionProfile {
+  :deep(.billingSection),
+  :deep(.accountActions) { display: none; }
+}
 
+// billing：只留余额头 + 流水表
 .accountSection.sectionBilling {
   :deep(.identityRow),
-  :deep(.sectionHeader),
   :deep(.redeemForm),
   :deep(.walletList),
   :deep(.accountActions) { display: none; }
 }
 
+// redeem：只留余额头 + 兑换卡密 + 钱包余额
 .accountSection.sectionRedeem {
   :deep(.identityRow),
   :deep(.transactions),
