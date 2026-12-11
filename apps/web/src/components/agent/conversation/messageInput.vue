@@ -142,6 +142,8 @@ const composerMode = ref<ComposerMode>("agent");
 const composerStyle = ref<string>("");
 // 标注能力由宿主页面注入：能选区域、时间线区间或文字稿句子时才启用。
 const annotate = inject<{ region?: () => void; range?: () => void; sentence?: () => void } | undefined>("agentAnnotate", undefined);
+// 生成失败引导：宿主提供设置面板入口（appShell provide("openSettingsPanel")）。
+const settingsPanelOpener = inject<((id?: string) => unknown) | undefined>("openSettingsPanel", undefined);
 const selectedModel = defineModel<string>("selectedModel", { required: true });
 const reasoningEffort = defineModel<string>("reasoningEffort", { required: true });
 const editingId = defineModel<string>("editingId");
@@ -269,12 +271,24 @@ const generationModel = computed(() => {
 
 // TODO(N1-followup): 输入框内加模型/比例/参考图 popover，替换现在的「首次可用模型 + 默认参数」简化。
 async function submitGeneration() {
-  if (generating.value) return;
+  // 产品缺陷 3：这里原来有多个静默 return，点发送「什么都没发生」。现在每条失败路径都有可见反馈。
+  const mode = composerMode.value;
   const directory = props.directory;
-  const prompt = getDraftContent().trim();
-  if (!directory || !prompt) return;
   const model = generationModel.value;
-  if (!model) { ElMessage.warning(translate("没有可用的生成模型，请先在设置里配置")); return; }
+  const prompt = (getDraftContent() || sender?.getText() || "").trim();
+  console.debug("[generate] 提交", { mode, hasDirectory: !!directory, promptLength: prompt.length, model: model?.label ?? null, references: generationReferences.value.length });
+  if (generating.value) { ElMessage.info(translate("正在生成，请稍候")); return; }
+  if (generationReferences.value.length) {
+    ElMessage.error(translate("参考图暂时不可用（下版生效），已取消本次生成；请先移除参考图再重试"));
+    return;
+  }
+  if (!directory) { ElMessage.warning(translate("请先打开或新建项目，再生成图片/视频")); return; }
+  if (!prompt) { ElMessage.warning(translate("请先输入要生成的内容描述")); return; }
+  if (!model) {
+    ElMessage.error(translate("没有可用的生成模型：请到「设置 → 模型」配置后重试"));
+    settingsPanelOpener?.("model");
+    return;
+  }
   const identity = getNodeModelIdentity(model);
   const base = { ...identity, directory, outputDirectory: "assets/composer", prompt };
   const request = composerMode.value === "image"
@@ -296,6 +310,8 @@ async function submitGeneration() {
     if (!generated.length) throw new Error(translate("供应商未返回素材"));
     window.dispatchEvent(new CustomEvent("lumo:composer-generated", { detail: { directory, results: generated } }));
     emit("generated", generated);
+    ElMessage.success(translate(`已生成 ${generated.length} 个素材`));
+    console.debug("[generate] 成功", { count: generated.length, paths: generated.map(item => item.path) });
     await clearDraft();
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : translate("生成失败"));
