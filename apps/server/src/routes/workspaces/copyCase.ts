@@ -5,15 +5,21 @@ import { z } from "zod";
 import u from "@/utils";
 import { validateFields } from "@/lib/middleware";
 import { success } from "@/lib/responseFormat";
-import { projectCase } from "@/lib/templateCatalog";
+import { baseCases } from "@/lib/marketCatalog";
 
-const input = z.strictObject({ caseId: z.literal(projectCase.id) });
+// 348 上架机制 A：可复制的示例工程按 id 查 market/cases.json；
+// 不在上架数据里的案例一律按「已下线」处理，不再从代码常量里兜底。
+const input = z.strictObject({ caseId: z.string().trim().min(1).max(96) });
 
 export default Router().post("/", validateFields(input.shape), async (req, res) => {
   u.mcpControl.assertAppRequest(req);
-  input.parse(req.body);
-  const source = join(req.app.locals.webRoot, "cases", projectCase.id);
-  const names = await readdir(join(source, "assets", "timeline"));
+  const { caseId } = input.parse(req.body);
+  const marketCase = baseCases.find(item => item.id === caseId);
+  if (!marketCase) throw Object.assign(new Error("案例已下线，无法再复制示例工程"), { status: 404 });
+  const source = join(req.app.locals.webRoot, "cases", marketCase.id);
+  const names = await readdir(join(source, "assets", "timeline")).catch(() => {
+    throw Object.assign(new Error("该案例没有可复制的示例工程"), { status: 404 });
+  });
   if (!names.length || names.length > 20 || names.some(name => !/^asset-[a-f0-9-]+\.(mp4|wav)$/.test(name))) {
     throw Object.assign(new Error("案例素材清单无效"), { status: 503 });
   }
@@ -25,7 +31,7 @@ export default Router().post("/", validateFields(input.shape), async (req, res) 
     return { path, bytes: await readFile(original.path) };
   }));
   if (req.aborted || res.destroyed) return;
-  const project = await u.workspace.createWorkspace(req, projectCase.name);
+  const project = await u.workspace.createWorkspace(req, marketCase.name);
   const release = u.workspaceFile.lockWorkspaceFiles([project.directory]);
   try {
     await mkdir(join(project.directory, "assets", "timeline"), { recursive: true });

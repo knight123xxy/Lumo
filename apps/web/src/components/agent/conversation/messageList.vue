@@ -220,7 +220,7 @@ const canvasSuggestions: WelcomeSuggestion[] = [
 ];
 // 剪辑模式入口卡：缩略图取应用市场案例封面，点击只把提示词写进输入框，不直接提交。
 const editingSuggestions: WelcomeSuggestion[] = [
-  { label: "口播剪辑", cover: "/cases/lumoPromo.jpg", icon: IconMovie,
+  { label: "口播剪辑", cover: "/covers/talking-head.png", icon: IconMovie,
     prompt: "把这条口播剪成一条节奏紧凑的成片。先确认目标时长和用途，再决定去掉哪些停顿和口癖。" },
   { label: "数据播报", cover: "/cases/dataBrief.jpg", icon: IconChartBar,
     prompt: "把这份数据做成一分钟的数据播报。先确认关键数字和结论，再决定图表形式。" },

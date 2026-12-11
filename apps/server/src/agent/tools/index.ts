@@ -1,4 +1,4 @@
-import { caseThemes, productPromoCase, projectCase, templateCatalog } from "@/lib/templateCatalog";
+import { caseThemes, templateCatalog } from "@/lib/templateCatalog";
 import { t } from "@/lib/i18n";
 import { listMediaModels, generateMedia } from "@/utils/media/generation";
 import { createWorkspaceFfmpeg, executeWorkspaceFfmpeg } from "@/utils/ffmpeg";
@@ -329,12 +329,9 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
         return [{ ...item, detail: `#/home/cases/${item.id}`, preview: `/cases/${item.id}.mp4`,
           themes: themes.map(theme => ({ ...theme, preview: `/cases/${theme.id}.mp4` })) }];
       });
-      const projects = terms.every(term => Object.values(projectCase).some(value => (typeof value === "string" ? value : Object.values(value).join(" ")).toLowerCase().includes(term)))
-        ? [{ ...projectCase, detail: `#/home/cases/${projectCase.id}`, copyFromDetail: true }]
-        : [];
-      const promo = terms.every(term => [productPromoCase.name, "Product Promo OpenMotion 产品宣传 产品录屏 动效", productPromoCase.id].some(value => value.toLowerCase().includes(term)))
-        ? [{ ...productPromoCase, detail: `#/home/cases/${productPromoCase.id}`, studio: "Product Promo" }] : [];
-      const matches = [...result, ...projects, ...promo];
+      // 项目案例与产品宣传片案例已下线（348 D3 / 上架机制 A），不再内联返回；
+      // 案例展示数据统一来自 market/cases.json，由服务端清单接口下发。
+      const matches = result;
       return { content: [{ type: "text", text: JSON.stringify(matches) }], details: matches };
     },
   });
