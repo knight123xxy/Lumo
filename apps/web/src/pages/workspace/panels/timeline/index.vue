@@ -4,42 +4,40 @@
       {{ translate("这个构建没有 OpenFilm 运行时，剪辑功能不可用；请使用带运行时的安装包") }}
     </p>
     <section v-if="openFilmUrl" class="embeddedEditor" :aria-label="translate('剪辑工作区')">
-      <!-- 浮动操作层：属于剪辑台内部（叠在 iframe 之上），不再有独立浅色按钮条 -->
-      <div class="studioOverlay">
-        <div class="studioOverlayTop">
-          <span v-if="!studioEditorReady" class="studioStatus" role="status">{{ translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
-          <div class="studioOverlayActions">
-            <button v-if="studioClipUndo" class="studioIconButton" type="button" :title="translate('撤销片段修改')" :aria-label="translate('撤销片段修改')" @click="undoStudioClipEdit">
-              <icon-arrow-back-up :size="16" aria-hidden="true" />
-            </button>
-            <el-popover trigger="click" placement="bottom-end" :width="240" :showArrow="false" popper-class="studioMenuPopper">
-              <template #reference>
-                <button class="studioIconButton" type="button" :title="translate('更多操作')" :aria-label="translate('更多操作')">
-                  <icon-dots :size="16" aria-hidden="true" />
-                </button>
-              </template>
-              <div class="studioMenu" role="menu">
-                <button v-if="canvasDraftReady" type="button" role="menuitem" :disabled="canvasDraftSending" @click="sendCanvasDraft">{{ translate('把画布成片发送到 OpenFilm') }}</button>
-                <button v-if="studioEditorSlow" type="button" role="menuitem" :disabled="openFilmLoading" @click="openStudio()">{{ translate('重新加载剪辑编辑器') }}</button>
-                <p v-if="!canvasDraftReady && !studioEditorSlow" class="studioMenuEmpty">{{ translate('暂无可用的额外操作') }}</p>
-              </div>
-            </el-popover>
-          </div>
-        </div>
-        <div v-if="studioSelectedIds.length || studioRange || studioRegion" class="studioSelectionBar" role="group" :aria-label="translate('选区操作')">
-          <span class="studioSelectionInfo">
-            <template v-if="studioRegion">{{ translate('已框选画面') }} · {{ studioRegion.time.toFixed(2) }}s</template>
-            <template v-else-if="studioRange">{{ translate('选中时间范围') }} {{ studioRange.start.toFixed(2) }}–{{ studioRange.end.toFixed(2) }}s</template>
-            <template v-else>{{ translate('已选') }} {{ studioSelectedIds.length }} {{ translate('个片段') }}</template>
-          </span>
-          <button type="button" :disabled="capturingRegion" @click="referStudioSelection()">{{ translate('将选区加入 Agent 草稿') }}</button>
-          <button v-if="studioRegion" type="button" @click="referStudioSelection(false)">{{ translate('仅选区信息') }}</button>
-          <button v-if="studioRange" type="button" :disabled="openFilmLoading" @click="renderStudioRange">{{ translate('渲染选区并发送到画布') }}</button>
-          <button v-if="studioRegion" type="button" @click="cancelStudioRegion">{{ translate('取消框选') }}</button>
+      <!-- 顶部操作栏：普通流、紧贴面板上沿（不是浮层），与 Studio 同深色 -->
+      <div class="studioTopBar" role="toolbar" :aria-label="translate('剪辑操作')">
+        <span class="studioTopStatus" role="status">{{ studioEditorReady ? "" : translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
+        <div class="studioTopActions">
+          <button v-if="studioClipUndo" class="studioTopButton" type="button" :title="translate('撤销片段修改')" :aria-label="translate('撤销片段修改')" @click="undoStudioClipEdit">
+            <icon-arrow-back-up :size="15" aria-hidden="true" />
+          </button>
+          <el-popover trigger="click" placement="bottom-end" :width="240" :showArrow="false" popper-class="studioMenuPopper">
+            <template #reference>
+              <button class="studioTopButton" type="button" :title="translate('更多操作')" :aria-label="translate('更多操作')">
+                <icon-dots :size="15" aria-hidden="true" />
+              </button>
+            </template>
+            <div class="studioMenu" role="menu">
+              <button v-if="canvasDraftReady" type="button" role="menuitem" :disabled="canvasDraftSending" @click="sendCanvasDraft">{{ translate('把画布成片发送到 OpenFilm') }}</button>
+              <button v-if="studioEditorSlow" type="button" role="menuitem" :disabled="openFilmLoading" @click="openStudio()">{{ translate('重新加载剪辑编辑器') }}</button>
+              <p v-if="!canvasDraftReady && !studioEditorSlow" class="studioMenuEmpty">{{ translate('暂无可用的额外操作') }}</p>
+            </div>
+          </el-popover>
         </div>
       </div>
-      <frameAnnotation v-if="studioSnapshot" :frame="studioSnapshot.frame" preselected initialTool="brush" @cancel="cancelStudioRegion" @save="saveStudioAnnotation" />
       <iframe :key="`${openFilmUrl}:${studioFrameRevision}`" ref="studioFrame" :src="openFilmUrl" :title="translate('时间线编辑器')" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer" class="editorFrame" />
+      <!-- 选区浮动条：上下文操作，保留浮动（仅选中时出现） -->
+      <div v-if="studioSelectedIds.length || studioRange || studioRegion" class="studioSelectionBar" role="group" :aria-label="translate('选区操作')">
+        <span class="studioSelectionInfo">
+          <template v-if="studioRegion">{{ translate('已框选画面') }} · {{ studioRegion.time.toFixed(2) }}s</template>
+          <template v-else-if="studioRange">{{ translate('选中时间范围') }} {{ studioRange.start.toFixed(2) }}–{{ studioRange.end.toFixed(2) }}s</template>
+          <template v-else>{{ translate('已选') }} {{ studioSelectedIds.length }} {{ translate('个片段') }}</template>
+        </span>
+        <button type="button" :disabled="capturingRegion" @click="referStudioSelection()">{{ translate('将选区加入 Agent 草稿') }}</button>
+        <button v-if="studioRegion" type="button" @click="referStudioSelection(false)">{{ translate('仅选区信息') }}</button>
+        <button v-if="studioRange" type="button" :disabled="openFilmLoading" @click="renderStudioRange">{{ translate('渲染选区并发送到画布') }}</button>
+        <button v-if="studioRegion" type="button" @click="cancelStudioRegion">{{ translate('取消框选') }}</button>
+      </div>
     </section>
     <templateDialog v-if="marketTemplate" v-model="marketTemplateVisible" :directory="directory" :assets="assets" :busy="busy"
       :initialTemplate="marketTemplate" :initialTheme="marketTheme" :importFiles="timeline.importFiles" :saveVideo="timeline.appendCanvasVideo" @closed="marketTemplate = undefined" />
@@ -51,6 +49,7 @@
 import { computed, inject, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
+import { resolvedThemeMode } from "@/lib/appearance";
 import { isBrowserAudioAsrSupported, transcribeBrowserAudio } from "@lumo/asr";
 import http from "@/lib/http";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
@@ -131,6 +130,17 @@ const openFilmLoading = ref(false);
 const preparingLegacyImport = ref(false);
 let legacyImportAttempt: symbol | undefined;
 const openFilmUrl = ref("");
+// Studio（OpenFilm）支持 ?theme=light|dark|system（构建期给它的 index.html 打的补丁）：
+// 打开时把 Lumo 当前主题带进去，避免「外壳浅色、编辑器深色」的割裂。
+function withStudioTheme(url: string) {
+  try {
+    const next = new URL(url);
+    next.searchParams.set("theme", resolvedThemeMode());
+    return next.toString();
+  } catch {
+    return url;
+  }
+}
 const studioFrameRevision = ref(0);
 const studioEditorReady = ref(false);
 const studioEditorSlow = ref(false);
@@ -377,7 +387,7 @@ function receiveOpenFilm(event: Event) {
     if (request.stayOnLegacyTimeline) return;
     // 同一工程写入后仍返回原地址，重载内嵌视图以读取已保存的时间线。
     if (openFilmUrl.value === result.url) studioFrameRevision.value++;
-    openFilmUrl.value = result.url;
+    openFilmUrl.value = withStudioTheme(result.url);
   } else if (result.clips) {
     studioClips.value = result.clips;
     const preferredId = studioClipId.value || studioSelectedId.value;
@@ -413,7 +423,7 @@ async function sendProjectVideo(video: StudioVideo) {
     if (!result.url) throw new Error(result.error || translate("发送到剪辑失败"));
     legacyTimelineSelected.value = false;
     if (openFilmUrl.value === result.url) studioFrameRevision.value++;
-    openFilmUrl.value = result.url;
+    openFilmUrl.value = withStudioTheme(result.url);
     return { timeline: "openFilm" as const };
   } finally {
     openFilmLoading.value = false;
@@ -1614,74 +1624,65 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     color: #e8e8ea;
 
     .editorFrame {
-      /* 绝对铺满：删掉工具栏后顶部不再留白，iframe 顶到面板边缘 */
-      position: absolute;
-      inset: 0;
       display: block;
+      flex: 1;
       width: 100%;
-      height: 100%;
+      min-height: 0;
       margin: 0;
       padding: 0;
       border: 0;
     }
 
-    // 浮动操作层：只让按钮本身接事件，其余区域完全透传给 Studio
-    .studioOverlay {
-      position: absolute;
-      inset: 0;
-      z-index: 6;
-      pointer-events: none;
-    }
-    .studioOverlayTop {
-      display: contents;
-    }
-    // 产品反馈「跟 Studio 顶栏按钮重合」→ 操作按钮改到右下角竖排，避开 Studio 顶部工具栏
-    .studioOverlayActions {
-      position: absolute;
-      right: 12px;
-      bottom: 12px;
+    // 顶部操作栏：普通流、紧贴面板上沿，与 Studio 同深色（不覆盖 Studio 自己的工具栏）
+    .studioTopBar {
       display: flex;
-      flex-direction: column;
+      flex: 0 0 36px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 36px;
+      padding: 0 10px 0 12px;
+      background: #16161a;
+      border-bottom: 1px solid #24242c;
+    }
+    .studioTopStatus {
+      min-width: 0;
+      overflow: hidden;
+      font-size: 12px;
+      color: #a6a6b0;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .studioTopActions {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
       gap: 6px;
     }
-    .studioIconButton {
-      pointer-events: auto;
+    .studioTopButton {
       display: grid;
       place-items: center;
-      width: 30px;
-      height: 30px;
+      width: 26px;
+      height: 26px;
       padding: 0;
       color: #e8e8ea;
-      background: rgba(27, 27, 27, 0.86);
-      border: 1px solid #2a2a34;
-      border-radius: 8px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(6px);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 7px;
       cursor: pointer;
       transition: background 0.15s ease, border-color 0.15s ease;
 
-      &:hover { background: #232330; border-color: #3a3a48; }
+      &:hover { background: #232330; border-color: #2a2a34; }
       &:focus-visible { outline: 2px solid #2b5bff; outline-offset: 1px; }
     }
-    .studioStatus {
-      position: absolute;
-      left: 12px;
-      bottom: 12px;
-      pointer-events: auto;
-      font-size: 12px;
-      color: #c9c9d1;
-      background: rgba(27, 27, 27, 0.86);
-      border: 1px solid #2a2a34;
-      border-radius: 8px;
-      padding: 5px 10px;
-      backdrop-filter: blur(6px);
-    }
+
     // 选区浮动条：贴在剪辑台底部中央，像 Studio 自己的控件
     .studioSelectionBar {
       position: absolute;
       left: 50%;
       bottom: 12px;
       transform: translateX(-50%);
+      z-index: 6;
       pointer-events: auto;
       display: flex;
       align-items: center;
