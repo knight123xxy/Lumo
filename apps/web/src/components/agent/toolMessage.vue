@@ -8,14 +8,14 @@
   <!-- 媒体产物：DSH 式文件卡片（缩略图 + 文件名 + 剪辑台/打开方式） -->
   <div v-if="mediaCards.length" class="mediaCards">
     <div v-for="(item, index) in mediaCards" :key="item.path" class="mediaCard">
-      <div class="mediaCardThumb" :class="{ audio: cardKind(item) === 'audio' }">
+      <button class="mediaCardThumb" type="button" :class="{ audio: cardKind(item) === 'audio' }" :title="translate('点击预览')" :aria-label="translate('预览')" @click="openMediaViewer(index)">
         <video v-if="cardKind(item) === 'video' && cardUrls[index]" :src="cardUrls[index]" preload="metadata" muted playsinline />
         <img v-else-if="cardKind(item) === 'image' && cardUrls[index]" :src="cardUrls[index]" alt="" />
         <icon-music v-else-if="cardKind(item) === 'audio'" :size="20" aria-hidden="true" />
         <icon-photo v-else :size="20" aria-hidden="true" />
-      </div>
+      </button>
       <div class="mediaCardInfo">
-        <span class="mediaCardName" :title="item.path">{{ cardName(item) }}</span>
+        <button class="mediaCardName" type="button" :title="item.path" @click="openMediaViewer(index)">{{ cardName(item) }}</button>
         <span class="mediaCardMeta">{{ cardMeta(item) }}</span>
       </div>
       <div class="mediaCardActions">
@@ -37,6 +37,19 @@
       </div>
     </div>
   </div>
+  <!-- 应用内预览：图片灯箱 / 视频播放器 / 音频播放条（Esc 关闭，与「▾ 打开方式」职责分开） -->
+  <el-dialog v-model="viewerOpen" :title="viewerItem ? cardName(viewerItem) : translate('预览')" width="min(920px, 86vw)" align-center append-to-body class="mediaViewer" @closed="viewerIndex = null">
+    <div v-if="viewerItem" class="mediaViewerBody">
+      <img v-if="cardKind(viewerItem) === 'image' && viewerUrl" :src="viewerUrl" alt="" />
+      <video v-else-if="cardKind(viewerItem) === 'video' && viewerUrl" :src="viewerUrl" controls autoplay playsinline />
+      <audio v-else-if="cardKind(viewerItem) === 'audio' && viewerUrl" :src="viewerUrl" controls autoplay />
+      <p v-else class="mediaViewerEmpty">{{ translate('预览加载失败，可用「打开方式」改用系统播放器') }}</p>
+    </div>
+    <template #footer>
+      <el-button v-if="actualPlatform.isDesktop && viewerItem" @click="openCard(viewerItem)">{{ translate('用默认播放器打开') }}</el-button>
+      <el-button @click="viewerOpen = false">{{ translate('关闭') }}</el-button>
+    </template>
+  </el-dialog>
   <div v-if="marketCases.length" class="marketCaseLinks">
     <router-link v-for="item in marketCases" :key="item.id" :to="{ name: 'marketCase', params: { caseId: item.id } }">{{ item.name }}</router-link>
   </div>
@@ -81,7 +94,7 @@ import { templateCatalog } from "@lumo/server/templateCatalog";
 const { tool, directory, toolSessionId } = defineProps<{ tool: AgentToolCall; directory?: string; toolSessionId?: string }>();
 const emit = defineEmits<{ copy: [content: string] }>();
 const openFilmTimeline = inject<(directory: string) => Promise<void>>("openFilmTimeline");
-const sendToTimeline = inject<(directory: string, path: string) => Promise<void>>("sendToTimeline");
+const sendToTimeline = inject<(directory: string, path: string, options?: { at?: number; inPoint?: number; outPoint?: number }) => Promise<void>>("sendToTimeline");
 // 工具产物里的媒体路径（相对或绝对）→ 内联预览：产品要求「剪出的前 3 秒要能在对话框里看到」。
 const previewName = computed(() => {
   if (tool.status !== "success") return "";
@@ -95,7 +108,7 @@ const previewName = computed(() => {
 });
 const previewVideo = computed(() => /\.(mp4|mov|webm|m4v)$/i.test(previewName.value));
 // 媒体产物卡片：generateMediaInPanel 的 items[]（图片/视频/音频统一）。
-type MediaCardItem = { path: string; absolutePath?: string; mimeType?: string; mediaType?: string };
+type MediaCardItem = { path: string; absolutePath?: string; mimeType?: string; mediaType?: string; durationSeconds?: number };
 const mediaCards = computed<MediaCardItem[]>(() => {
   if (tool.status !== "success") return [];
   try {
@@ -151,10 +164,21 @@ function cardMeta(item: MediaCardItem) {
   const label = kind === "video" ? translate("视频") : kind === "audio" ? translate("音频") : translate("图片");
   return label;
 }
+const viewerIndex = ref<number | null>(null);
+const viewerOpen = computed({
+  get: () => viewerIndex.value !== null,
+  set: value => { if (!value) viewerIndex.value = null; },
+});
+const viewerItem = computed<MediaCardItem | undefined>(() => viewerIndex.value === null ? undefined : mediaCards.value[viewerIndex.value]);
+const viewerUrl = computed(() => viewerIndex.value === null ? "" : cardUrls.value[viewerIndex.value] ?? "");
+function openMediaViewer(index: number) {
+  viewerIndex.value = index;
+}
 async function insertCard(item: MediaCardItem) {
   if (!sendToTimeline || !directory) return;
   try {
-    await sendToTimeline(directory, item.path);
+    // 生成结果自带 durationSeconds 时直接带上；没有则由 importTimelineSource 自动探测。
+    await sendToTimeline(directory, item.path, item.durationSeconds ? { outPoint: item.durationSeconds } : undefined);
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : translate("插入剪辑台失败"));
   }
@@ -309,6 +333,9 @@ function formatToolData(value: unknown) {
 .mediaCardThumb {
   width: 44px;
   height: 44px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
   border-radius: 8px;
   overflow: hidden;
   background: var(--el-fill-color-light);
@@ -327,6 +354,11 @@ function formatToolData(value: unknown) {
   gap: 2px;
 }
 .mediaCardName {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
   font-size: 13px;
   color: var(--el-text-color-primary);
   overflow: hidden;
@@ -342,6 +374,23 @@ function formatToolData(value: unknown) {
   align-items: center;
   gap: 2px;
   flex: 0 0 auto;
+}
+.mediaViewerBody {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 8px;
+  overflow: hidden;
+  img, video { max-width: 100%; max-height: 70vh; display: block; }
+  audio { width: 100%; }
+}
+.mediaViewerEmpty {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  padding: 40px;
+  margin: 0;
 }
 .mediaCardMenu {
   display: flex;
