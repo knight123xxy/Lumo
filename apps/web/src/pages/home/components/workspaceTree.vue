@@ -52,9 +52,9 @@
         <div v-for="chat in chatsFor(project.directory)" :key="chat.file" class="workspaceFolderRow">
         <button type="button" class="workspaceChat"
           :aria-current="active?.directory === project.directory && active.file === chat.file ? 'true' : undefined"
-          :title="chat.name" :disabled="disabled" @click="emit('openChat', project, chat.file, chat.mode)">
+          :title="displaySessionName(chat.name, chat.modified)" :disabled="disabled" @click="emit('openChat', project, chat.file, chat.mode)">
           <icon-message :size="14" aria-hidden="true" />
-          <span>{{ chat.name || translate('新对话') }}</span>
+          <span>{{ displaySessionName(chat.name, chat.modified) }}</span>
         </button>
         <el-dropdown class="rowAction" trigger="click" @command="command => editChat(project, chat, command)">
           <button class="treeIcon" type="button" :aria-label="`${translate('对话操作')} · ${chat.name}`" :disabled="disabled"><icon-dots :size="15" /></button>
@@ -72,6 +72,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, reactive, ref, watch } from "vue";
 import { translate } from "@lumo/i18n/vue";
+import { displaySessionName } from "@/lib/sessionName";
 import { IconAdjustmentsHorizontal, IconChevronDown, IconChevronRight, IconDots, IconFolder, IconMessage, IconPlus, IconSearch } from "@tabler/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";

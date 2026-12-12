@@ -62,10 +62,10 @@
               :title="item.name"
               @click="selectConversation(item.file)">
               <icon-message-circle :size="16" />
-              <span class="historyName">{{ item.name }}</span>
+              <span class="historyName">{{ displaySessionName(item.name, item.modified) }}</span>
               <icon-check v-if="item.file === sessionFile" :size="15" />
             </button>
-            <el-button class="historyAction" text circle :aria-label="`重命名对话 ${item.name}`" title="重命名对话" @click.stop="renameHistory(item)">
+            <el-button class="historyAction" text circle :aria-label="`重命名对话 ${displaySessionName(item.name, item.modified)}`" title="重命名对话" @click.stop="renameHistory(item)">
               <icon-pencil :size="14" />
             </el-button>
             <el-button v-if="history.length > 1" class="historyAction" text circle :aria-label="`移除历史对话 ${item.name}`" title="移除历史对话" @click.stop="emit('remove', item.file)">
@@ -95,6 +95,7 @@
 import { nextTick, ref, watch } from "vue";
 import { ElMessageBox, type InputInstance } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
+import { displaySessionName } from "@/lib/sessionName";
 import type { AgentHistory } from "./types";
 import type { AgentSubAgent } from "@lumo/server/agent/types";
 import nodeToolsDialog from "./nodeToolsDialog.vue";

@@ -46,6 +46,7 @@ import axios from "axios";
 import { translate } from "@lumo/i18n/vue";
 import { ElMessage } from "element-plus";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { displaySessionName } from "@/lib/sessionName";
 import http from "@/lib/http";
 import { stopAgent } from "@/lib/agentControl";
 import type { AgentConversation, AgentHistory, AgentMessage } from "./types";
@@ -98,7 +99,8 @@ function showConversation(session: AgentConversation | null, activate = true) {
     return existing;
   }
   const key = ++nextConversationKey;
-  const item = { mode: session ? history.value.find(entry => entry.file === session.file)?.mode ?? mode : mode, key, name: session?.name || "新对话", file: session?.file, parentFile: session?.parentFile, runId: session?.runId, retiredRunIds: new Set<string>(), subAgents: session?.subAgents ?? [], session };
+  const entry = session ? history.value.find(item => item.file === session.file) : undefined;
+  const item = { mode: session ? entry?.mode ?? mode : mode, key, name: session ? displaySessionName(session.name, entry?.modified) : displaySessionName(undefined, new Date().toISOString()), file: session?.file, parentFile: session?.parentFile, runId: session?.runId, retiredRunIds: new Set<string>(), subAgents: session?.subAgents ?? [], session };
   conversations.value.push(item);
   if (activate) conversationKey.value = key;
   return conversations.value[conversations.value.length - 1]!;
