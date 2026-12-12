@@ -321,8 +321,10 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 
   .sidebarToggle {
     position: absolute;
-    inset-block-start: calc(var(--shellHeaderTop) + (var(--shellHeaderHeight) - 24px) / 2);
-    inset-inline-start: calc(var(--sidebarWidth) - 38px);
+    /* TapNow 做法：展开按钮与内容区标题同一行（不再浮在顶部空行），
+       纵向与展开态侧栏 header 里的收起按钮同一带，两态切换位置不跳。 */
+    inset-block-start: calc(var(--shellHeaderTop) + 20px + 3px);
+    inset-inline-start: 12px;
     z-index: 20;
     display: grid;
     place-items: center;
@@ -340,10 +342,8 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
   }
 
   &.sidebarCollapsed {
-    --shellHeaderTop: 3px;
-    --agentHeaderStart: 44px;
-
-    .sidebarToggle { inset-inline-start: 8px; }
+    /* 收起态：侧栏不渲染，内容标题让出按钮宽度（48px），标题与按钮同行不重叠。 */
+    --agentHeaderStart: 48px;
   }
 
   // ACT: macOS hiddenInset 下顶部 var(--titlebarInset)（28px）是一条只放红绿灯的空行：
@@ -355,15 +355,8 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 
     .shellContent { padding-top: var(--titlebarInset); }
 
-    // 收起态展开按钮放在空行内：红绿灯右侧 18px（78 + 18 = 96），纵向与红绿灯同排居中。
-    &.sidebarCollapsed { --agentHeaderStart: 12px; }
-
-    .sidebarToggle {
-      inset-block-start: calc((var(--titlebarInset) - 24px) / 2);
-      inset-inline-start: auto;
-      left: 96px;
-      background: transparent;
-    }
+    // 收起态展开按钮与内容标题同一行（内容从 titlebarInset 之下开始，不会压到红绿灯）。
+    &.sidebarCollapsed { --agentHeaderStart: 48px; }
   }
 
   .shellContent {
