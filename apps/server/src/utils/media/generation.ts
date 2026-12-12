@@ -101,11 +101,31 @@ export async function readLocalMediaModels(): Promise<MediaModel[]> {
 
 export async function listMediaModels(): Promise<MediaModel[]> {
   // 网关目录失败（未登录/接口异常）不能拖垮本地目录。
-  const gateway = modelGateway.enabled()
-    ? await modelGateway.catalog(["image", "video", "audio"]).catch(() => [] as MediaModel[])
-    : [];
+  const enabled = modelGateway.enabled();
+  let gateway: MediaModel[] = [];
+  let gatewayError = "";
+  if (enabled) {
+    gateway = await modelGateway.catalog(["image", "video", "audio"]).catch(cause => {
+      gatewayError = cause instanceof Error ? cause.message : String(cause);
+      return [] as MediaModel[];
+    });
+  }
   const local = await readLocalMediaModels();
-  return mergeMediaCatalog(gateway, local);
+  const merged = mergeMediaCatalog(gateway, local);
+  // 证据埋点：登录态排查「模型列表只剩平台几个」时，这行能直接看出各分支命中情况。
+  console.info("[models] media", {
+    gatewayEnabled: enabled,
+    gateway: gateway.length,
+    local: local.length,
+    total: merged.length,
+    byType: {
+      image: merged.filter(item => item.type === "image").length,
+      video: merged.filter(item => item.type === "video").length,
+      audio: merged.filter(item => item.type === "audio").length,
+    },
+    ...(gatewayError ? { gatewayError } : {}),
+  });
+  return merged;
 }
 
 export async function readReference(cwd: string, reference: MediaReference, mediaType: string, signal?: AbortSignal): Promise<Extract<MediaInput, { type: "base64" }>> {

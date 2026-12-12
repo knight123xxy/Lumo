@@ -372,7 +372,35 @@ watch(running, value => {
 const ai = useNodeAi({});
 const mediaModels = ref<NodeMediaModel[]>([]);
 const generating = ref(false);
-void (async () => { try { mediaModels.value = await ai.getMediaModels(); } catch { mediaModels.value = []; } })();
+void (async () => {
+  try {
+    // 证据埋点：直接打一次原始响应，确认登录态下接口到底返回了几个模型。
+    const raw = await fetch("/api/ai/media/models", { headers: { "x-lumo-workspace": "1" }, cache: "no-store" })
+      .then(response => response.json()).catch(error => ({ code: -1, message: String(error) }));
+    console.debug("[models] raw /api/ai/media/models", {
+      code: raw?.code,
+      count: Array.isArray(raw?.data) ? raw.data.length : null,
+      byProvider: Array.isArray(raw?.data)
+        ? raw.data.reduce((acc: Record<string, number>, item: { providerId?: string }) => {
+            const key = item.providerId ?? "unknown";
+            acc[key] = (acc[key] ?? 0) + 1;
+            return acc;
+          }, {})
+        : null,
+    });
+    mediaModels.value = await ai.getMediaModels();
+  } catch { mediaModels.value = []; }
+  // 证据埋点：前端实际拿到的模型数与来源拆分。
+  console.debug("[models] media", {
+    total: mediaModels.value.length,
+    platform: mediaModels.value.filter(model => model.providerId === "multiTenant").length,
+    local: mediaModels.value.filter(model => model.providerId !== "multiTenant").length,
+    byProvider: mediaModels.value.reduce((acc: Record<string, number>, model) => {
+      acc[model.providerId] = (acc[model.providerId] ?? 0) + 1;
+      return acc;
+    }, {}),
+  });
+})();
 // 生成模式对应的媒体模型类型（第四个模式 audio 复用同一条链路）。
 // ACT: 只用渲染需要的结构子集，避免 providers 与 toolScaffold 两份 form-create Rule 声明的类型冲突。
 type GenerationModel = {
@@ -401,7 +429,10 @@ const mediaModelPopover = ref<InstanceType<typeof ElPopover>>();
 // 列表标题带类型与总数（产品反馈「只有两个 seedance」多半是没意识到还有更多）。
 const modelListTitle = computed(() => {
   const label = generationType.value === "image" ? translate("图片模型") : generationType.value === "video" ? translate("视频模型") : translate("音频模型");
-  return label;
+  const platform = generationModels.value.filter(model => model.providerId === "multiTenant").length;
+  const local = generationModels.value.length - platform;
+  // 证据优先：标题直接显示来源拆分，排查「登录后只剩平台几个」时一眼可辨。
+  return `${label} ${generationModels.value.length}（${translate("平台")} ${platform} · ${translate("本地")} ${local}）`;
 });
 // 生成参数：全部来自模型能力（imageRatios/imageSizes/durationResolutionMap），不支持的不显示。
 const genForm = reactive({ ratio: "", size: "", count: 1, background: "auto", resolution: "", duration: 0, speed: 1, format: "mp3", sampleRate: 24000 });
