@@ -1112,6 +1112,10 @@ function directoryRoot() {
 
 /** 把项目内素材导入 OpenFilm 剪辑台：Agent 工具与聊天「发送到剪辑台」共用同一条通道。 */
 // 用媒体元素读取素材真实时长（视频/音频）；不依赖 ffmpeg，桌面与网页环境一致。
+// 图片是静帧：没有时长，入轨时给固定默认时长（秒）。
+const IMAGE_STILL_SECONDS = 5;
+const IMAGE_SOURCE_PATTERN = /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i;
+
 async function probeSourceDuration(source: string): Promise<number> {
   const root = directoryRoot();
   const normalized = source.replace(/\\/g, "/");
@@ -1153,10 +1157,13 @@ async function importTimelineSource(source: string, options: { at?: number; inPo
   // 这里统一按「能转成有限数字才采用」兜底，并在 web 层给出可读错误，避免把 NaN 传到桌面。
   const finite = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : undefined);
   const inPoint = finite(options.inPoint) ?? 0;
-  // A：只知道路径也能导入——outPoint 缺省时自动探测素材真实时长（视频/音频），探测失败才报错并点名原因。
-  const rawOutPoint = finite(options.outPoint) ?? await probeSourceDuration(source).catch(error => {
-    throw new Error(`需要素材的源区间终点（outPoint，秒）才能导入剪辑台：${error instanceof Error ? error.message : "自动探测失败"}`);
-  });
+  // A：只知道路径也能导入——outPoint 缺省时自动探测素材真实时长（视频/音频）。
+  // 图片是静帧、没有时长：按默认 5 秒入轨，不探测也不报错。
+  const isStillImage = IMAGE_SOURCE_PATTERN.test(source.replace(/\\/g, "/"));
+  const rawOutPoint = finite(options.outPoint)
+    ?? (isStillImage ? IMAGE_STILL_SECONDS : await probeSourceDuration(source).catch(error => {
+      throw new Error(`需要素材的源区间终点（outPoint，秒）才能导入剪辑台：${error instanceof Error ? error.message : "自动探测失败"}`);
+    }));
   const outPoint = rawOutPoint;
   if (inPoint < 0) throw new Error("入点必须是 ≥0 的数字（秒）");
   if (outPoint <= inPoint) throw new Error("出点必须晚于入点");
