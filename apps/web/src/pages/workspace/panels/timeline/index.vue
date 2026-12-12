@@ -1583,6 +1583,8 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   box-sizing: border-box;
   overflow: hidden;
   container: timelineWorkspace / inline-size;
+  margin: 0;
+  padding: 0;
   background: #14121a;
   color: #e8e8ea;
 
@@ -1612,35 +1614,35 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     color: #e8e8ea;
 
     .editorFrame {
+      /* 绝对铺满：删掉工具栏后顶部不再留白，iframe 顶到面板边缘 */
+      position: absolute;
+      inset: 0;
       display: block;
-      flex: 1;
       width: 100%;
-      min-height: 0;
+      height: 100%;
+      margin: 0;
+      padding: 0;
       border: 0;
     }
 
-    // 浮动操作层：只让按钮本身接事件，其余区域仍给 iframe
+    // 浮动操作层：只让按钮本身接事件，其余区域完全透传给 Studio
     .studioOverlay {
       position: absolute;
       inset: 0;
       z-index: 6;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 10px;
       pointer-events: none;
     }
     .studioOverlayTop {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      display: contents;
     }
+    // 产品反馈「跟 Studio 顶栏按钮重合」→ 操作按钮改到右下角竖排，避开 Studio 顶部工具栏
     .studioOverlayActions {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
       display: flex;
-      align-items: center;
+      flex-direction: column;
       gap: 6px;
-      margin-inline-start: auto;
     }
     .studioIconButton {
       pointer-events: auto;
@@ -1662,6 +1664,9 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       &:focus-visible { outline: 2px solid #2b5bff; outline-offset: 1px; }
     }
     .studioStatus {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
       pointer-events: auto;
       font-size: 12px;
       color: #c9c9d1;
@@ -1673,13 +1678,16 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     }
     // 选区浮动条：贴在剪辑台底部中央，像 Studio 自己的控件
     .studioSelectionBar {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
       pointer-events: auto;
-      align-self: center;
       display: flex;
       align-items: center;
       flex-wrap: wrap;
       gap: 6px;
-      max-width: calc(100% - 24px);
+      max-width: min(640px, calc(100% - 200px));
       padding: 6px 8px;
       color: #e8e8ea;
       background: rgba(27, 27, 27, 0.94);
