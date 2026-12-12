@@ -2,7 +2,7 @@ import logger from "morgan";
 import express from "express";
 import cors from "cors";
 import { dirname, resolve } from "node:path";
-import { lstat, readdir, unlink } from "@lumo/file";
+import { lstat, readdir, realpath, unlink } from "@lumo/file";
 import type { Request, Response, NextFunction } from "express";
 import buildRoute from "@/core";
 import { errorFromCause } from "@/lib/responseFormat";
@@ -93,6 +93,17 @@ export async function createApp({
   // conf 由下方的路由动态加载，必须先确定整个进程共用的数据目录。
   if (dataDirectory) process.env.LUMO_DATA_DIR = resolve(dataDirectory);
   const { default: conf } = await import("@/utils/conf");
+  // ACT: 主进程与服务端必须使用同一个数据目录。conf 在**导入时**就确定目录；
+  // 若有人在注入 LUMO_DATA_DIR 之前导入了 conf（历史 bug：桌面打包版落到 /Applications/data），
+  // 这里直接报错，而不是静默使用空目录（否则 providers 读不到 → 本地模型 0 个）。
+  const confDirectory = resolve(dirname(conf.path));
+  // conf 内部会 realpath；这里也按 realpath 比较，避免 /tmp、符号链接造成假告警。
+  const expectedDirectory = process.env.LUMO_DATA_DIR
+    ? await realpath(resolve(process.env.LUMO_DATA_DIR)).catch(() => resolve(process.env.LUMO_DATA_DIR!))
+    : confDirectory;
+  if (confDirectory !== expectedDirectory) {
+    throw new Error(`[data] 数据目录不一致：conf=${confDirectory}、期望=${expectedDirectory}；LUMO_DATA_DIR 必须在导入 conf 之前注入`);
+  }
   const providerDirectory = resolve(dirname(conf.path), "providers");
   const providerDirectoryInfo = await lstat(providerDirectory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return null;
@@ -107,6 +118,11 @@ export async function createApp({
         if (error.code !== "ENOENT") throw error;
       });
     }
+  }
+  {
+    const files = await readdir(providerDirectory).catch(() => [] as string[]);
+    const hasSettings = await lstat(resolve(confDirectory, "settings.json")).then(() => true).catch(() => false);
+    console.info(`[data] server dataDirectory=${confDirectory} providers=${files.filter(name => name.endsWith(".ts")).length} settings=${hasSettings ? "yes" : "no"}`);
   }
   // ACT: 内置供应商 seed 走版本感知同步：缺失写入、版本低于内置就合并升级（升级以内置源码为基准，
   // 只把用户自加模型/音色合回来），用户填写的 apiKey/apiUrl 存在 settings.mediaProviderConfigs，
