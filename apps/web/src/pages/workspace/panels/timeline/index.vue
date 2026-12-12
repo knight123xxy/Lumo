@@ -4,25 +4,39 @@
       {{ translate("这个构建没有 OpenFilm 运行时，剪辑功能不可用；请使用带运行时的安装包") }}
     </p>
     <section v-if="openFilmUrl" class="embeddedEditor" :aria-label="translate('剪辑工作区')">
-      <div class="studioTransfer">
-        <el-button v-if="studioDraft" size="small" :disabled="openFilmLoading" @click="requestStudio('importDraft', { draft: studioDraft })">{{ translate('加入成片草稿') }}</el-button>
-        <el-button v-if="canvasDraftReady" size="small" :loading="canvasDraftSending" @click="sendCanvasDraft">{{ translate('把画布成片发送到 OpenFilm') }}</el-button>
-        <el-button v-if="!hostOnly" text size="small" @click="showLegacyTimeline">{{ translate('旧版时间线') }}</el-button>
-        <el-button v-if="studioClipUndo" size="small" @click="undoStudioClipEdit">{{ translate('撤销片段修改') }}</el-button>
-        <span v-if="!studioEditorReady" role="status">{{ translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
-        <el-button v-if="studioEditorSlow" text size="small" :disabled="openFilmLoading" @click="openStudio()">{{ translate('重新加载剪辑编辑器') }}</el-button>
-        <el-button :loading="openFilmLoading && !studioClipId" :disabled="openFilmLoading" @click="requestStudio('listVideos')">{{ translate('读取剪辑视频片段') }}</el-button>
-        <el-select v-if="studioClips.length" v-model="studioClipId" :disabled="openFilmLoading" :placeholder="translate('选择视频片段')" style="width: 260px">
-          <el-option v-for="clip in studioClips" :key="clip.id" :value="clip.id" :label="`${clip.name} · ${clip.at} s`" />
-        </el-select>
-        <el-button v-if="studioSelectedId || studioClips.length" :disabled="!(studioClipId || studioSelectedId) || openFilmLoading" @click="requestStudio('copyVideo', { clipId: studioClipId || studioSelectedId })">{{ translate('发送原素材到画布') }}</el-button>
-        <el-button v-if="studioSelectedId || studioClips.length" :disabled="!(studioClipId || studioSelectedId) || openFilmLoading" @click="requestStudio('renderVideo', { clipId: studioClipId || studioSelectedId })">{{ translate('渲染片段并发送到画布') }}</el-button>
-        <el-button v-if="studioSelectedIds.length || studioRange || studioRegion" :loading="capturingRegion" @click="referStudioSelection()">{{ translate('将选区加入 Agent 草稿') }}</el-button>
-        <el-button v-if="studioRegion" @click="cancelStudioRegion">{{ translate('取消框选') }}</el-button>
-        <el-button v-if="studioRegion" @click="referStudioSelection(false)">{{ translate('仅将选区信息加入 Agent 草稿') }}</el-button>
-        <span v-if="studioRegion">{{ translate('已框选画面') }} · {{ studioRegion.time.toFixed(2) }} s</span>
-        <el-button v-if="studioRange" :disabled="openFilmLoading" @click="renderStudioRange">{{ translate('渲染选区并发送到画布') }}</el-button>
-        <span v-if="studioRange">{{ translate('选中时间范围') }} {{ studioRange.start.toFixed(2) }}–{{ studioRange.end.toFixed(2) }} s</span>
+      <!-- 浮动操作层：属于剪辑台内部（叠在 iframe 之上），不再有独立浅色按钮条 -->
+      <div class="studioOverlay">
+        <div class="studioOverlayTop">
+          <span v-if="!studioEditorReady" class="studioStatus" role="status">{{ translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
+          <div class="studioOverlayActions">
+            <button v-if="studioClipUndo" class="studioIconButton" type="button" :title="translate('撤销片段修改')" :aria-label="translate('撤销片段修改')" @click="undoStudioClipEdit">
+              <icon-arrow-back-up :size="16" aria-hidden="true" />
+            </button>
+            <el-popover trigger="click" placement="bottom-end" :width="240" :showArrow="false" popper-class="studioMenuPopper">
+              <template #reference>
+                <button class="studioIconButton" type="button" :title="translate('更多操作')" :aria-label="translate('更多操作')">
+                  <icon-dots :size="16" aria-hidden="true" />
+                </button>
+              </template>
+              <div class="studioMenu" role="menu">
+                <button v-if="canvasDraftReady" type="button" role="menuitem" :disabled="canvasDraftSending" @click="sendCanvasDraft">{{ translate('把画布成片发送到 OpenFilm') }}</button>
+                <button v-if="studioEditorSlow" type="button" role="menuitem" :disabled="openFilmLoading" @click="openStudio()">{{ translate('重新加载剪辑编辑器') }}</button>
+                <p v-if="!canvasDraftReady && !studioEditorSlow" class="studioMenuEmpty">{{ translate('暂无可用的额外操作') }}</p>
+              </div>
+            </el-popover>
+          </div>
+        </div>
+        <div v-if="studioSelectedIds.length || studioRange || studioRegion" class="studioSelectionBar" role="group" :aria-label="translate('选区操作')">
+          <span class="studioSelectionInfo">
+            <template v-if="studioRegion">{{ translate('已框选画面') }} · {{ studioRegion.time.toFixed(2) }}s</template>
+            <template v-else-if="studioRange">{{ translate('选中时间范围') }} {{ studioRange.start.toFixed(2) }}–{{ studioRange.end.toFixed(2) }}s</template>
+            <template v-else>{{ translate('已选') }} {{ studioSelectedIds.length }} {{ translate('个片段') }}</template>
+          </span>
+          <button type="button" :disabled="capturingRegion" @click="referStudioSelection()">{{ translate('将选区加入 Agent 草稿') }}</button>
+          <button v-if="studioRegion" type="button" @click="referStudioSelection(false)">{{ translate('仅选区信息') }}</button>
+          <button v-if="studioRange" type="button" :disabled="openFilmLoading" @click="renderStudioRange">{{ translate('渲染选区并发送到画布') }}</button>
+          <button v-if="studioRegion" type="button" @click="cancelStudioRegion">{{ translate('取消框选') }}</button>
+        </div>
       </div>
       <frameAnnotation v-if="studioSnapshot" :frame="studioSnapshot.frame" preselected initialTool="brush" @cancel="cancelStudioRegion" @save="saveStudioAnnotation" />
       <iframe :key="`${openFilmUrl}:${studioFrameRevision}`" ref="studioFrame" :src="openFilmUrl" :title="translate('时间线编辑器')" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads" referrerpolicy="no-referrer" class="editorFrame" />
@@ -45,6 +59,7 @@ import templateDialog from "./components/templateDialog.vue";
 import { caseThemes, templateCatalog, type CaseThemeId, type TemplateStructure } from "@lumo/server/templateCatalog";
 import {
   IconArrowBackUp,
+  IconDots,
   IconArrowsHorizontal,
   IconArrowForwardUp,
   IconChevronLeft,
