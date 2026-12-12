@@ -44,6 +44,35 @@ function authHeaders(config: { apiKey?: string }): Record<string, string> {
   return { Authorization: "Bearer " + (config.apiKey || "").trim() };
 }
 
+// ACT: 算力汇图片接口只吃 size，不吃 ratio；这里把比例映射到最接近的尺寸（显式 size 优先）。
+// 目前只把 1:1 / 16:9 / 9:16 作为可选档声明给界面，其余比例仍可按需映射（透传兜底）。
+const ratioSizes: Record<string, string> = {
+  "1:1": "1024x1024",
+  "16:9": "1536x864",
+  "9:16": "864x1536",
+  "4:3": "1280x960",
+  "3:4": "960x1280",
+  "3:2": "1344x896",
+  "2:3": "896x1344",
+};
+
+function ratioToSize(ratio?: string): string | undefined {
+  if (!ratio) return undefined;
+  const key = String(ratio).trim();
+  if (ratioSizes[key]) return ratioSizes[key];
+  const parts = key.split(":").map(Number);
+  if (parts.length !== 2 || !parts.every((value) => Number.isFinite(value) && value > 0)) return undefined;
+  const target = parts[0] / parts[1];
+  let best: string | undefined;
+  let bestDiff = Infinity;
+  for (const [candidate, size] of Object.entries(ratioSizes)) {
+    const [width, height] = candidate.split(":").map(Number);
+    const diff = Math.abs(width / height - target);
+    if (diff < bestDiff) { bestDiff = diff; best = size; }
+  }
+  return best;
+}
+
 const videoPrices: Record<string, { price: string; unit: string; tip: string }> = {
   // 2026-12-09 第二次同步：算力汇恢复 seedance-2.0 按秒，MiniMax-H3 从按次改为按秒，
   // seedance-2.0 的按次条目已下架。价格按 /api/pricing 的美元价 ×7 折算。
@@ -72,7 +101,7 @@ const imagePrices: Record<string, { price: string; discount: string }> = {
 export default {
   id: "ideamine",
   label: "算力汇",
-  version: "1.3.2",
+  version: "1.4.0",
   readme: "算力汇（api.ideamine.cn）OpenAI 兼容服务：Seedance 视频、gpt-image 图片。参考图需使用可公开读取的 URL。 [去注册](https://api.ideamine.cn/register) · [去充值](https://api.ideamine.cn/topup)",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://api.ideamine.cn/v1", props: { placeholder: "https://api.ideamine.cn/v1" } },
@@ -92,9 +121,9 @@ export default {
     { id: "HappyWan", label: "HappyWan（按次·未实测）", type: "video" },
     { id: "HappyWan-Prime", label: "HappyWan Prime（按次·未实测）", type: "video" },
     { id: "vidu-q2", label: "Vidu Q2（按次·未实测）", type: "video" },
-    { id: "gpt-image-2.5", label: "GPT Image 2.5", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
-    { id: "gpt-image-2.6", label: "GPT Image 2.6", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
-    { id: "qwen-image-plus", label: "Qwen Image Plus", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    { id: "gpt-image-2.5", label: "GPT Image 2.5", type: "image", mode: ["text"], imageSizes: ["1024x1024", "1536x864", "864x1536"], imageRatios: ["1:1", "16:9", "9:16"] },
+    { id: "gpt-image-2.6", label: "GPT Image 2.6", type: "image", mode: ["text"], imageSizes: ["1024x1024", "1536x864", "864x1536"], imageRatios: ["1:1", "16:9", "9:16"] },
+    { id: "qwen-image-plus", label: "Qwen Image Plus", type: "image", mode: ["text"], imageSizes: ["1024x1024", "1536x864", "864x1536"], imageRatios: ["1:1", "16:9", "9:16"] },
     // ACT: 2026-12-11 补录 Kling-3.0-image：算力汇侧命名/Vendor(快手·可灵)/按次价都指向图片模型，
     // 且渠道没有任何其它 Kling 档位可作视频候选。类型与尺寸档未实测，先按图片模型接入，
     // 沿用适配器默认尺寸提交；实测确认后再补 imageSizes/imageRatios。
@@ -133,7 +162,7 @@ export default {
     const response = await this.tool.fetch(baseUrl(this.config) + "/images/generations", {
       method: "POST",
       headers: { ...authHeaders(this.config), "Content-Type": "application/json" },
-      body: JSON.stringify({ model: request.model, prompt: request.prompt, n: request.n ?? 1, size: request.size ?? "1024x1024" }),
+      body: JSON.stringify({ model: request.model, prompt: request.prompt, n: request.n ?? 1, size: request.size ?? ratioToSize(request.ratio) ?? "1024x1024" }),
       signal: this.signal,
     });
     if (!response.ok) throw new Error("图片生成失败，HTTP " + response.status);
