@@ -7,6 +7,11 @@ import type {
   UpdatePluginParams, UploadExploreProjectParams, UploadPluginParams, UsageStatistics, UsageStatisticsParams, Vendor, VendorKind, VendorSource, WalletActivity, WalletBonusBatchesPage, WalletBonusBatchesParams, WalletOrdersPage, WalletOrdersParams, WalletPayment, WalletPaymentParams, WalletPaymentStatus, WalletPlan, WalletPresentation,
 } from "./types";
 
+// ACT: 账号/平台后端的唯一 base（历史遗留写死的 api.toonflow.net 不是我们的服务）。
+// 所有账号接口都走 Lumo.request()，改这一处即整体切换；可用 LUMO_ACCOUNT_BASE_URL 覆盖（自建/测试环境）。
+const accountBaseUrl = (process.env.LUMO_ACCOUNT_BASE_URL?.trim() || "https://app.lumoai.pro/api").replace(/\/+$/, "");
+console.info(`[account] base=${accountBaseUrl}`);
+
 const pluginTypes: PluginType[] = ["node", "tool", "skill", "agent", "ext"];
 const vendorKind = z.enum(["language", "media"]);
 const vendor = z.object({
@@ -203,7 +208,7 @@ export class Lumo implements Channel {
     let response: Response | undefined;
     let body: { code?: unknown; data?: unknown; message?: unknown } | null;
     try {
-      response = await fetch("https://api.toonflow.net" + params.path, {
+      response = await fetch(accountBaseUrl + params.path, {
         method: params.method,
         signal,
         redirect: "error",
