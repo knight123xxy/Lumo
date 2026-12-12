@@ -56,7 +56,8 @@ export function createAgentToolContext(cwd: string, config: Record<string, unkno
   async function generate(mediaType: "image" | "video" | "audio", request: MediaGenerationRequest, signal?: AbortSignal) {
     requireWorkspace();
     signal?.throwIfAborted();
-    if (!modelGateway.enabled()) return generateMedia(cwd, mediaType, request, signal);
+    // 只有网关模型（providerId=multiTenant）走平台持久任务；本地 provider 直接本地生成。
+    if (!modelGateway.enabled() || request.providerId !== "multiTenant") return generateMedia(cwd, mediaType, request, signal);
     if (!actor) throw Object.assign(new Error("请先登录 算力汇"), { status: 401 });
     const taskId = crypto.randomUUID();
     await mediaTasks.start(cwd, taskId, mediaType, request, {}, actor);
@@ -427,7 +428,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
           ...(format ? { format } : {}),
           ...(sampleRate ? { sampleRate } : {}),
         };
-        const generated = modelGateway.enabled()
+        const generated = modelGateway.enabled() && picked.providerId === "multiTenant"
           ? await (async () => {
               const actor = currentIdentity();
               if (!actor) throw Object.assign(new Error("请先登录 算力汇"), { status: 401 });

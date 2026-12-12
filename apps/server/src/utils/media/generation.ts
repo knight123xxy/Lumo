@@ -50,9 +50,8 @@ function invalid(message: string): never {
 }
 
 function requireGenerationMode(task?: MediaGenerationTask) {
-  if (modelGateway.enabled()) {
-    if (!task?.modelRouteCipher) invalid("多租户媒体生成必须通过持久任务提交");
-  } else if (task?.modelRouteCipher) {
+  // ACT: 只有网关路由（modelRouteCipher）必须走平台持久任务；本地 provider 生成不需要。
+  if (!modelGateway.enabled() && task?.modelRouteCipher) {
     throw Object.assign(new Error("多租户模型路由尚未开启"), { status: 403 });
   }
 }
@@ -65,11 +64,25 @@ function imageOptions(value: unknown, pattern: RegExp) {
   return Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string" && item.length <= 64 && item === item.trim() && pattern.test(item)))] : undefined;
 }
 
-export async function listMediaModels(): Promise<MediaModel[]> {
-  if (modelGateway.enabled()) return modelGateway.catalog(["image", "video", "audio"]);
+/** 网关目录里的模型 providerId 固定为 multiTenant（平台发布的路由）。 */
+const gatewayMediaProviderId = "multiTenant";
+
+/**
+ * 合并「平台网关目录」与「本地 provider 目录」。
+ * ACT: 以前登录后这里直接 return 网关目录，导致本地 provider（13 个图片模型、豆包音频、
+ * 以及 v6.10~v6.14 的能力修复）整体失效。现在两者合并：同 providerId+modelId 时网关优先
+ * （平台计价/折扣），网关没发布的模型用本地补齐。
+ */
+export function mergeMediaCatalog(gateway: MediaModel[], local: MediaModel[]): MediaModel[] {
+  if (!gateway.length) return local;
+  const seen = new Set(gateway.map(model => `${model.providerId}/${model.modelId}`));
+  return [...gateway, ...local.filter(model => !seen.has(`${model.providerId}/${model.modelId}`))];
+}
+
+/** 只读本地已安装 provider 的模型目录（不请求在线预设；旧源码需更新后才能获得新增能力）。 */
+export async function readLocalMediaModels(): Promise<MediaModel[]> {
   const installedProviders = await listMediaProviders();
   installedProviders.sort((left, right) => Number(right.id === "lumo") - Number(left.id === "lumo"));
-  // ACT: 模型能力以已安装源码为准，读取目录不请求在线预设；旧源码需更新后才能获得新增能力。
   return installedProviders.filter(provider => provider.id !== "lumo" || !!getAccountProvider()).flatMap(provider => provider.models.flatMap(model => {
     if (model.type !== "image" && model.type !== "video" && model.type !== "audio") return [];
     return [{
@@ -84,6 +97,15 @@ export async function listMediaModels(): Promise<MediaModel[]> {
       } : {}),
     } as MediaModel];
   }));
+}
+
+export async function listMediaModels(): Promise<MediaModel[]> {
+  // 网关目录失败（未登录/接口异常）不能拖垮本地目录。
+  const gateway = modelGateway.enabled()
+    ? await modelGateway.catalog(["image", "video", "audio"]).catch(() => [] as MediaModel[])
+    : [];
+  const local = await readLocalMediaModels();
+  return mergeMediaCatalog(gateway, local);
 }
 
 export async function readReference(cwd: string, reference: MediaReference, mediaType: string, signal?: AbortSignal): Promise<Extract<MediaInput, { type: "base64" }>> {
@@ -205,7 +227,7 @@ async function prepareRequest<T>(directory: string | undefined, mediaType: "imag
 
 async function configuredProvider(request: MediaGenerationRequest, mediaType: "image" | "video" | "audio", signal?: AbortSignal, directory?: string,
   saveTaskData?: (data: ProviderTaskData) => Promise<void>, resume = false, modelRouteCipher?: string, ownerUserId?: string) {
-  if (modelGateway.enabled() || modelRouteCipher) {
+  if (modelRouteCipher || (modelGateway.enabled() && request.providerId === gatewayMediaProviderId)) {
     const { route, upstream } = await modelGateway.resolve(mediaType, request.providerId, request.modelId, modelRouteCipher, request);
     let config = upstream.config;
     if (ownerUserId && route.providerId === hostedMediaProviderId) {
@@ -244,7 +266,7 @@ async function preparePriceRequest(directory: string | undefined, mediaType: "im
 
 export async function getMediaPrice(directory: string | undefined, mediaType: "image" | "video" | "audio", request: MediaGenerationRequest, signal?: AbortSignal) {
   signal?.throwIfAborted();
-  if (modelGateway.enabled()) {
+  if (modelGateway.enabled() && request.providerId === gatewayMediaProviderId) {
     const quote = await modelGateway.quoteRequest(mediaType, request.providerId, request.modelId, request);
     return { ...quote, price: `${quote.amount} ${quote.currency}`, tips: translateMessage("平台售价，按实际用量结算") };
   }

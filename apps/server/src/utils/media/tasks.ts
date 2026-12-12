@@ -478,7 +478,8 @@ export async function start(cwd: string, taskId: string, mediaType: "image" | "v
       return snapshot(current, owner);
     }
     if (activeCount >= 1000) invalid("生成任务过多，请稍后重试", 429);
-    const modelRouteCipher = modelGateway.enabled()
+    // 只有网关模型（multiTenant）需要平台路由凭证；本地 provider 走本地适配器。
+    const modelRouteCipher = modelGateway.enabled() && parsed.providerId === "multiTenant"
       ? await modelGateway.capture(mediaType, parsed.providerId, parsed.modelId, parsed) : undefined;
     if (owner?.role === "user" && !modelRouteCipher) invalid("多租户模型路由尚未开启", 403);
     const now = Date.now();
