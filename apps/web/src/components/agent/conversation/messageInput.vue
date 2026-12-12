@@ -83,15 +83,12 @@
       </label>
       <label v-if="generationType === 'audio' && audioRuleSupport.format" class="paramItem"><span>{{ translate('格式') }}</span>
         <el-select v-model="genForm.format" size="small" :aria-label="translate('音频格式')">
-          <el-option label="mp3" value="mp3" />
-          <el-option label="pcm" value="pcm" />
-          <el-option label="ogg_opus" value="ogg_opus" />
+          <el-option v-for="item in audioFormatOptions" :key="item" :label="item" :value="item" />
         </el-select>
       </label>
       <label v-if="generationType === 'audio' && audioRuleSupport.sampleRate" class="paramItem"><span>{{ translate('采样率') }}</span>
         <el-select v-model="genForm.sampleRate" size="small" :aria-label="translate('采样率')">
-          <el-option label="24000" :value="24000" />
-          <el-option label="48000" :value="48000" />
+          <el-option v-for="item in audioSampleRateOptions" :key="item" :label="String(item)" :value="item" />
         </el-select>
       </label>
       <label class="paramItem"><span>{{ translate('数量') }}</span>
@@ -358,6 +355,8 @@ type GenerationModel = {
   supportsPrice?: boolean; imageSizes?: string[]; imageRatios?: string[];
   durationResolutionMap?: { duration: number[]; resolution: string[] }[];
   voices?: { title: string; voice: string; sample?: string }[];
+  audioFormats?: string[];
+  audioSampleRates?: number[];
   rules?: unknown;
 };
 const generationType = computed<"image" | "video" | "audio">(() =>
@@ -390,16 +389,20 @@ const genDurationOptions = computed<number[]>(() => {
     .flatMap(entry => entry.duration);
   return [...new Set(durations.length ? durations : map.flatMap(entry => entry.duration))];
 });
-// ACT: 音频格式/采样率没有独立能力字段，按 provider 的表单规则（rules）是否声明来判断，未声明就不显示。
-const audioRuleSupport = computed(() => {
-  const text = JSON.stringify(generationModel.value?.rules ?? []);
-  return { format: text.includes('"format"'), sampleRate: text.includes('"sampleRate"') };
-});
+// 音频格式/采样率按模型声明的能力字段显示（适配器支持才给选项，避免死选项）。
+const audioRuleSupport = computed(() => ({
+  format: (generationModel.value?.audioFormats?.length ?? 0) > 0,
+  sampleRate: (generationModel.value?.audioSampleRates?.length ?? 0) > 0,
+}));
+const audioFormatOptions = computed(() => generationModel.value?.audioFormats ?? []);
+const audioSampleRateOptions = computed(() => generationModel.value?.audioSampleRates ?? []);
 // ACT: 供应商能力表暂未声明透明背景，按模型族判断；provider 增加字段后替换这里。
 const genBackgroundSupported = computed(() => /gpt-image|seedream|kling/i.test(`${generationModel.value?.modelId ?? ""} ${generationModel.value?.label ?? ""}`));
 watch([generationModel, generationType], () => {
   const model = generationModel.value;
   if (!model) return;
+  if (model.audioFormats?.length && !model.audioFormats.includes(genForm.format)) genForm.format = model.audioFormats[0];
+  if (model.audioSampleRates?.length && !model.audioSampleRates.includes(genForm.sampleRate)) genForm.sampleRate = model.audioSampleRates[0];
   if (!genRatioOptions.value.includes(genForm.ratio)) genForm.ratio = genRatioOptions.value.includes("16:9") ? "16:9" : genRatioOptions.value[0] ?? "";
   if (model.type === "image" && !genSizeOptions.value.includes(genForm.size)) genForm.size = genSizeOptions.value[0] ?? "";
   if (model.type === "video") {

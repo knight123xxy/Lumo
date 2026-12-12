@@ -452,6 +452,8 @@ type AudioRequest = {
   speed?: number;
   volume?: number;
   pitch?: number;
+  format?: string;
+  sampleRate?: number;
   other?: Record<string, unknown>;
 };
 
@@ -480,7 +482,7 @@ function toBase64(bytes: Uint8Array) {
 export default {
   id: "doubaoAudio",
   label: "豆包语音合成",
-  version: "2.1.0",
+  version: "2.2.0",
   readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 API Key 与 3.0 音色 ID（voice_id）。单句超时 30 秒。按字数计费：每千字 0.2 元（每万字 2 元）。",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://voice.cn-beijing.volces.com", props: { placeholder: "https://voice.cn-beijing.volces.com" } },
@@ -496,7 +498,7 @@ export default {
   // 2026-12-11 抓取)，是真实 id 不是猜的；本账号没有逐个跑过合成，未跑过的 title 标「未实测」。
   // sample 是同音色 2.0 版的官方样音（同 CDN，2026-12-11 校验 HTTP 200），用于 0 算力试听；
   // 3.0 版声线与 2.0 略有差异，样音只作选音色参考，不等于 3.0 合成效果。
-  models: [{ id: "doubao-seed-tts-3.0", label: "豆包语音合成 3.0", type: "audio", voices: [
+  models: [{ id: "doubao-seed-tts-3.0", label: "豆包语音合成 3.0", type: "audio", audioFormats: ["mp3", "pcm", "ogg_opus"], audioSampleRates: [24000, 48000], voices: [
     { group: "中文", title: "小天 3.0（男声）", voice: "multi_male_taocheng_v3_uranus_bigtts", sample: "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/zh_male_taocheng_uranus_bigtts.mp3" },
     { group: "中文", title: "流畅女声 3.0（女声·未实测）", voice: "multi_female_liuchangnv_v3_uranus_bigtts", sample: "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/zh_female_liuchangnv_uranus_bigtts.mp3" },
     { group: "中文", title: "儒雅青年 3.0（男声·未实测）", voice: "multi_male_ruyaqingnian_v3_uranus_bigtts", sample: "https://lf3-static.bytednsdoc.com/obj/eden-cn/lm_hz_ihsph/ljhwZthlaukjlkulzlp/portal/bigtts/zh_male_ruyaqingnian_uranus_bigtts.mp3" },
@@ -520,9 +522,10 @@ export default {
     const voiceId = (request.voice?.trim() || this.config.voiceId?.trim() || "");
     if (!voiceId) throw new Error("请选择音色，或在供应商设置里填写默认 voice_id");
     const baseUrl = (this.config.apiUrl?.trim() || "https://voice.cn-beijing.volces.com").replace(/\\/+$/, "");
-    const format = (this.config.format?.trim() || "mp3").toLowerCase();
+    // ACT: 生成请求里的 format/sampleRate 优先，缺省回退供应商设置（这样 UI 可以按次临时改格式）。
+    const format = String(request.format ?? this.config.format ?? "mp3").trim().toLowerCase();
     if (!["mp3", "pcm", "ogg_opus"].includes(format)) throw new Error("音频格式只支持 mp3 / pcm / ogg_opus");
-    const sampleRate = Number(this.config.sampleRate);
+    const sampleRate = Number(request.sampleRate ?? this.config.sampleRate);
     const body: Record<string, unknown> = {
       text,
       model_id: request.model || this.config.modelId?.trim() || "doubao-seed-tts-3.0",

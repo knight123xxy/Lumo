@@ -96,6 +96,10 @@ export interface MediaModel {
   durationResolutionMap?: { duration: number[]; resolution: string[] }[];
   audio?: boolean | "optional";
   voices?: { title: string; voice: string; sample?: string }[];
+  /** 音频供应商支持的输出格式（如 mp3/pcm/ogg_opus）；缺省表示不支持按次指定。 */
+  audioFormats?: string[];
+  /** 音频供应商支持的采样率；缺省表示不支持按次指定。 */
+  audioSampleRates?: number[];
 }
 
 export interface MediaReference {

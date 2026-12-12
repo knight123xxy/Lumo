@@ -23,6 +23,10 @@ interface ProviderModel<TRules extends readonly ProviderFormRule[] = readonly Pr
   imageRatios?: string[];
   durationResolutionMap?: { duration: number[]; resolution: string[] }[];
   voices?: { title: string; voice: string; sample?: string }[];
+  /** 音频供应商支持的输出格式（如 mp3/pcm/ogg_opus）；缺省表示不支持按次指定。 */
+  audioFormats?: string[];
+  /** 音频供应商支持的采样率；缺省表示不支持按次指定。 */
+  audioSampleRates?: number[];
   /** 模型专属的 form-create JSON 规则，节点表单值作为 request.other 传入。 */
   rules?: TRules;
 }
