@@ -31,6 +31,36 @@
       </span>
     </div>
     <attachmentList v-if="draftAttachments.length" class="draftAttachments" :attachments="draftAttachments" :directory="directory" removable restorable :disabled="locked" @remove="draftAttachments.splice($event, 1)" @restore="restoreTextAttachment" />
+    <!-- 生成模式工具条：上传 / 预设提示词（都在输入框上方一行，不侵占输入框主体） -->
+    <div v-if="composerMode !== 'agent' && !editingId" class="genToolbar" role="toolbar" :aria-label="translate('生成工具')">
+      <el-popover v-model:visible="uploadMenuOpen" trigger="click" placement="top-start" :width="212" :showArrow="false" :disabled="locked">
+        <template #reference>
+          <button class="genToolButton" type="button" :disabled="locked" :aria-expanded="uploadMenuOpen" :aria-label="translate('上传')">
+            <icon-plus :size="15" aria-hidden="true" /><span>{{ translate('上传') }}</span><icon-chevron-down :size="12" aria-hidden="true" />
+          </button>
+        </template>
+        <div class="genMenu" role="menu" :aria-label="translate('上传')">
+          <button class="genMenuItem" type="button" role="menuitem" @click="chooseGenerationUpload">
+            <icon-paperclip :size="15" aria-hidden="true" /><span>{{ translate('本地上传') }}</span>
+          </button>
+          <button class="genMenuItem" type="button" role="menuitem" @click="chooseAssetLibraryUpload">
+            <icon-photo :size="15" aria-hidden="true" /><span>{{ translate('资产库上传') }}</span><em>{{ translate('下版支持') }}</em>
+          </button>
+        </div>
+      </el-popover>
+      <el-popover v-model:visible="presetMenuOpen" trigger="click" placement="top-start" :width="276" :showArrow="false">
+        <template #reference>
+          <button class="genToolButton" type="button" :aria-expanded="presetMenuOpen" :aria-label="translate('预设提示词')">
+            <icon-sparkles :size="15" aria-hidden="true" /><span>{{ translate('预设提示词') }}</span>
+          </button>
+        </template>
+        <div class="genMenu" role="menu" :aria-label="translate('预设提示词')">
+          <button v-for="preset in activePresets" :key="preset.label" class="genMenuItem" type="button" role="menuitem" @click="applyPreset(preset.prompt)">
+            <span>{{ translate(preset.label) }}</span><em>{{ preset.prompt }}</em>
+          </button>
+        </div>
+      </el-popover>
+    </div>
     <div class="senderInput" @pointerdown.capture="armVoiceInput" @contextmenu="voiceActive && $event.preventDefault()" @dragstart="voiceActive && $event.preventDefault()">
       <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown" @keyup="refreshDraftState" @input="refreshDraftState" @paste="refreshDraftState"></div>
       <div v-if="voiceActive" class="voiceOverlay" role="status" aria-live="polite">
@@ -43,60 +73,6 @@
     </div>
     <teleport v-for="target in draftMentionTargets" :key="target.key" :to="target.element"><mentionThumbnail v-bind="mentionThumbnailProps(target.mention)" :directory="directory"><icon-photo :size="14" /></mentionThumbnail></teleport>
     <mentionContent ref="draftMentionPreview" :mentions="draftMentions" :directory="directory" removable @remove="removeDraftMention" />
-    <!-- 预设提示词：和「图片参考」并排，让输入区一眼看到还能加点东西 -->
-    <div v-if="composerMode !== 'agent' && !editingId" class="presetRow" role="group" :aria-label="translate('预设提示词')">
-      <span class="presetLabel">{{ translate('预设提示词') }}</span>
-      <button v-for="preset in activePresets" :key="preset.label" class="presetChip" type="button" @click="setDraftText(preset.prompt)">{{ translate(preset.label) }}</button>
-    </div>
-    <!-- 生成参数：比例/分辨率/数量/背景（按模型能力显示） -->
-    <div v-if="composerMode !== 'agent' && generationModel" class="generationParams" role="group" :aria-label="translate('生成参数')">
-      <label v-if="genRatioOptions.length" class="paramItem"><span>{{ translate('比例') }}</span>
-        <el-select v-model="genForm.ratio" size="small" :aria-label="translate('比例')">
-          <el-option v-for="ratio in genRatioOptions" :key="ratio" :label="ratio" :value="ratio" />
-        </el-select>
-      </label>
-      <label v-if="generationType === 'image' && genSizeOptions.length" class="paramItem"><span>{{ translate('分辨率') }}</span>
-        <el-select v-model="genForm.size" size="small" :aria-label="translate('分辨率')">
-          <el-option v-for="size in genSizeOptions" :key="size" :label="size" :value="size" />
-        </el-select>
-      </label>
-      <template v-if="generationType === 'video'">
-        <label v-if="genResolutionOptions.length" class="paramItem"><span>{{ translate('分辨率') }}</span>
-          <el-select v-model="genForm.resolution" size="small" :aria-label="translate('分辨率')">
-            <el-option v-for="resolution in genResolutionOptions" :key="resolution" :label="resolution" :value="resolution" />
-          </el-select>
-        </label>
-        <label v-if="genDurationOptions.length" class="paramItem"><span>{{ translate('时长') }}</span>
-          <el-select v-model="genForm.duration" size="small" :aria-label="translate('时长')">
-            <el-option v-for="duration in genDurationOptions" :key="duration" :label="`${duration}s`" :value="duration" />
-          </el-select>
-        </label>
-      </template>
-      <label v-if="generationType === 'image' && genBackgroundSupported" class="paramItem"><span>{{ translate('背景') }}</span>
-        <el-select v-model="genForm.background" size="small" :aria-label="translate('背景')">
-          <el-option :label="translate('自动')" value="auto" />
-          <el-option :label="translate('透明')" value="transparent" />
-        </el-select>
-      </label>
-      <label v-if="generationType === 'audio'" class="paramItem"><span>{{ translate('语速') }}</span>
-        <el-input-number v-model="genForm.speed" size="small" :min="0.5" :max="2" :step="0.1" controls-position="right" :aria-label="translate('语速')" />
-      </label>
-      <label v-if="generationType === 'audio' && audioRuleSupport.format" class="paramItem"><span>{{ translate('格式') }}</span>
-        <el-select v-model="genForm.format" size="small" :aria-label="translate('音频格式')">
-          <el-option v-for="item in audioFormatOptions" :key="item" :label="item" :value="item" />
-        </el-select>
-      </label>
-      <label v-if="generationType === 'audio' && audioRuleSupport.sampleRate" class="paramItem"><span>{{ translate('采样率') }}</span>
-        <el-select v-model="genForm.sampleRate" size="small" :aria-label="translate('采样率')">
-          <el-option v-for="item in audioSampleRateOptions" :key="item" :label="String(item)" :value="item" />
-        </el-select>
-      </label>
-      <label class="paramItem"><span>{{ translate('数量') }}</span>
-        <el-select v-model="genForm.count" size="small" :aria-label="translate('生成数量')">
-          <el-option v-for="count in [1, 2, 4]" :key="count" :label="`${count}`" :value="count" />
-        </el-select>
-      </label>
-    </div>
     <div class="senderActions">
       <div class="senderLeft">
       <recipeRail v-if="active && !editingId" part="start" class="railStart" :mode="composerMode" :styleId="composerStyle" :directory="directory"
@@ -127,6 +103,57 @@
             <span v-if="item.providerId === 'multiTenant'" class="mediaModelTag">{{ translate('算力汇') }}</span>
           </button>
           <p v-if="!generationModels.length" class="mediaModelEmpty">{{ translate('没有可用的生成模型：请到设置 → 媒体模型配置') }}</p>
+        </div>
+      </el-popover>
+      <el-popover v-if="composerMode !== 'agent'" v-model:visible="paramsOpen" trigger="click" placement="top-start" :width="336" popperClass="paramsPopper">
+        <template #reference>
+          <button class="paramsSummaryButton" type="button" :disabled="locked || !generationModel" :aria-expanded="paramsOpen" :aria-label="translate('生成参数')">
+            <span>{{ paramsSummary }}</span><icon-chevron-down :size="12" aria-hidden="true" />
+          </button>
+        </template>
+        <div class="paramsPanel" role="group" :aria-label="translate('生成参数')">
+          <template v-if="generationType === 'image'">
+            <div v-if="genSizeOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}</span>
+              <div class="paramChips"><button v-for="size in genSizeOptions" :key="size" class="paramChip" :class="{ on: genForm.size === size }" type="button" @click="genForm.size = size">{{ size }}</button></div>
+            </div>
+          </template>
+          <template v-else-if="generationType === 'video'">
+            <div v-if="genResolutionOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}</span>
+              <div class="paramChips"><button v-for="resolution in genResolutionOptions" :key="resolution" class="paramChip" :class="{ on: genForm.resolution === resolution }" type="button" @click="genForm.resolution = resolution">{{ resolution }}</button></div>
+            </div>
+          </template>
+          <div class="paramGroup"><span class="paramTitle">{{ translate('比例') }}</span>
+            <div class="paramChips"><button v-for="ratio in genRatioOptions" :key="ratio" class="paramChip ratio" :class="{ on: genForm.ratio === ratio }" type="button" @click="genForm.ratio = ratio">
+              <span class="ratioShape" :style="ratioShapeStyle(ratio)" aria-hidden="true" />{{ ratio }}
+            </button></div>
+          </div>
+          <template v-if="generationType === 'video'">
+            <div v-if="genDurationOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('时长') }}</span>
+              <div class="paramChips"><button v-for="duration in genDurationOptions" :key="duration" class="paramChip" :class="{ on: genForm.duration === duration }" type="button" @click="genForm.duration = duration">{{ duration }}s</button></div>
+            </div>
+          </template>
+          <template v-if="generationType === 'image' && genBackgroundSupported">
+            <div class="paramGroup"><span class="paramTitle">{{ translate('背景') }}</span>
+              <div class="paramChips"><button v-for="option in backgroundOptions" :key="option.value" class="paramChip" :class="{ on: genForm.background === option.value }" type="button" @click="genForm.background = option.value">{{ option.label }}</button></div>
+            </div>
+          </template>
+          <template v-if="generationType === 'audio'">
+            <div v-if="(generationModel?.voices?.length ?? 0) > 0" class="paramGroup"><span class="paramTitle">{{ translate('音色') }}</span>
+              <div class="paramChips"><button v-for="voice in generationModel?.voices ?? []" :key="voice.voice" class="paramChip" :class="{ on: audioVoice === voice.voice }" type="button" @click="audioVoice = voice.voice">{{ voice.title }}</button></div>
+            </div>
+            <div class="paramGroup"><span class="paramTitle">{{ translate('语速') }}</span>
+              <div class="paramChips"><button v-for="speed in speechSpeeds" :key="speed" class="paramChip" :class="{ on: genForm.speed === speed }" type="button" @click="genForm.speed = speed">{{ speed.toFixed(1) }}x</button></div>
+            </div>
+            <div v-if="audioRuleSupport.format" class="paramGroup"><span class="paramTitle">{{ translate('格式') }}</span>
+              <div class="paramChips"><button v-for="item in audioFormatOptions" :key="item" class="paramChip" :class="{ on: genForm.format === item }" type="button" @click="genForm.format = item">{{ item }}</button></div>
+            </div>
+            <div v-if="audioRuleSupport.sampleRate" class="paramGroup"><span class="paramTitle">{{ translate('采样率') }}</span>
+              <div class="paramChips"><button v-for="item in audioSampleRateOptions" :key="item" class="paramChip" :class="{ on: genForm.sampleRate === item }" type="button" @click="genForm.sampleRate = item">{{ item }}</button></div>
+            </div>
+          </template>
+          <div class="paramGroup"><span class="paramTitle">{{ translate('生成数量') }}</span>
+            <div class="paramChips"><button v-for="count in [1, 2, 4]" :key="count" class="paramChip" :class="{ on: genForm.count === count }" type="button" @click="genForm.count = count">{{ count }}{{ countUnit }}</button></div>
+          </div>
         </div>
       </el-popover>
       </div>
@@ -164,15 +191,6 @@
       <input ref="attachmentInput" type="file" :accept="attachmentAccept" multiple hidden :disabled="locked" @change="selectAttachments" />
       <!-- 图片模式的参考图入口：复用附件上传通道，但只收图片 -->
       <input ref="referenceInput" type="file" accept="image/*" multiple hidden :disabled="locked" @change="selectReferences" />
-      <el-select v-if="composerMode === 'audio' && (generationModel?.voices?.length ?? 0) > 0" v-model="audioVoice" class="voiceSelect" size="small"
-        :aria-label="translate('音色')" :title="translate('音色')" placeholder="音色">
-        <el-option v-for="voice in generationModel?.voices ?? []" :key="voice.voice" :label="voice.title" :value="voice.voice" />
-      </el-select>
-      <button v-if="composerMode === 'image' && !editingId" class="referenceButton" type="button" :disabled="locked"
-        :aria-label="translate('上传图片参考')" :title="translate('上传图片参考（本轮生成暂不使用，仅预览）')"
-        @mousedown.prevent @click="referenceInput?.click()">
-        <icon-photo :size="16" aria-hidden="true" /><span>{{ translate('图片参考') }}</span>
-      </button>
       <mentionMenu ref="mentionMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="mentionQuery" :editor="senderElement" :currentCanvasId="createCanvasContext?.()?.id" @open="captureMentionPosition" @select="insertMentions" @dismiss="mentionQuery = undefined" />
       <skillMenu ref="skillMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="skillQuery" :editor="senderElement" @select="selectSkill" @dismiss="skillQuery = undefined" />
       <contextUsagePopover v-if="contextUsage?.tokens != null" v-model:visible="contextMenuVisible" :usage="contextUsage" :stats="stats" :contextWindow="contextWindow" :disabled="voiceActive" />
@@ -196,7 +214,7 @@
 import { locale, t, translate } from "@lumo/i18n/vue";
 import { computed, inject, nextTick, reactive, ref, shallowRef, watch } from "vue";
 import { IconArrowUp, IconAt, IconChevronDown, IconMicrophone, IconMovie, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
-import { ElInputNumber, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect } from "element-plus";
+import { ElMessage, ElMessageBox, ElPopover } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
 import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
 import type { AgentContext, AgentMention, AgentStats } from "@lumo/server/agent/types";
@@ -289,9 +307,9 @@ const locked = computed(() => props.disabled || props.submitting || props.stoppi
 const sendLabel = computed(() => running.value ? "排队发送" : editingId.value ? "重发消息" : "发送消息");
 const sendTitle = computed(() => running.value ? "排队发送，本轮完成后处理（Enter）；Ctrl/Cmd + Enter 引导当前任务" : `${sendLabel.value}（Enter）`);
 const placeholder = computed(() => {
-  if (composerMode.value === "image") return translate("描述要生成的图片，回车生成并扣积分");
-  if (composerMode.value === "video") return translate("描述要生成的视频，回车生成并扣积分");
-  if (composerMode.value === "audio") return translate("描述要生成的对白/旁白，回车生成并扣积分");
+  if (composerMode.value === "image") return translate("描述你想生成的画面，@ 引用素材");
+  if (composerMode.value === "video") return translate("描述你想生成的视频，@ 引用素材");
+  if (composerMode.value === "audio") return translate("描述你想生成的对白或旁白，@ 引用素材");
   if (running.value) return translate("输入文字，Enter 排队，Ctrl/Cmd + Enter 引导…");
   return translate("随心输入，@ 引用素材，/ 使用技能…");
 });
@@ -396,6 +414,48 @@ const audioRuleSupport = computed(() => ({
 }));
 const audioFormatOptions = computed(() => generationModel.value?.audioFormats ?? []);
 const audioSampleRateOptions = computed(() => generationModel.value?.audioSampleRates ?? []);
+// 工具条与参数浮层的展开状态（参数不常驻，点摘要才展开）
+const uploadMenuOpen = ref(false);
+const presetMenuOpen = ref(false);
+const paramsOpen = ref(false);
+const speechSpeeds = [0.8, 1, 1.2, 1.5];
+const backgroundOptions = computed(() => [
+  { value: "auto", label: translate("自动") },
+  { value: "transparent", label: translate("透明") },
+]);
+const countUnit = computed(() => generationType.value === "audio" ? translate(" 条") : generationType.value === "video" ? translate(" 个") : translate(" 张"));
+// 参数摘要：一行文本，点开才是浮层（TapNow 结构）
+const paramsSummary = computed(() => {
+  if (!generationModel.value) return translate("参数");
+  if (generationType.value === "image") return [genForm.ratio, genForm.size, `${genForm.count}${countUnit.value}`].filter(Boolean).join(" · ");
+  if (generationType.value === "video") return [genForm.ratio, genForm.resolution, genForm.duration ? `${genForm.duration}s` : "", `${genForm.count}${countUnit.value}`].filter(Boolean).join(" · ");
+  const voice = generationModel.value.voices?.find(item => item.voice === audioVoice.value)?.title ?? translate("音色");
+  return [voice, `${genForm.speed.toFixed(1)}x`].filter(Boolean).join(" · ");
+});
+// 比例示意图形：按比例给出小方块
+function ratioShapeStyle(ratio: string) {
+  const [width, height] = ratio.split(":").map(Number);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return {};
+  const base = 14;
+  return width >= height
+    ? { width: `${base}px`, height: `${Math.max(5, Math.round(base * height / width))}px` }
+    : { width: `${Math.max(5, Math.round(base * width / height))}px`, height: `${base}px` };
+}
+function chooseGenerationUpload() {
+  uploadMenuOpen.value = false;
+  // 图片模式上传的是参考图（只收图片），其它模式走普通附件。
+  if (composerMode.value === "image") referenceInput.value?.click();
+  else attachmentInput.value?.click();
+}
+function chooseAssetLibraryUpload() {
+  uploadMenuOpen.value = false;
+  // 资产库上传还没接：明确告知，不做假接受。
+  ElMessage.info(translate("资产库上传下版支持"));
+}
+function applyPreset(prompt: string) {
+  presetMenuOpen.value = false;
+  void setDraftText(prompt);
+}
 // ACT: 供应商能力表暂未声明透明背景，按模型族判断；provider 增加字段后替换这里。
 const genBackgroundSupported = computed(() => /gpt-image|seedream|kling/i.test(`${generationModel.value?.modelId ?? ""} ${generationModel.value?.label ?? ""}`));
 watch([generationModel, generationType], () => {
@@ -949,26 +1009,305 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 </script>
 
 <style lang="scss">
-// 预设提示词行
-.presetRow {
+// 生成模式工具条（上传 / 预设提示词）：一行，在输入框上方，不侵占输入框
+.genToolbar {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
   margin: 0 12px 6px;
 }
-.presetLabel { font-size: 12px; color: var(--el-text-color-secondary); }
-.presetChip {
+.genToolButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 1px solid var(--el-border-color-lighter);
   background: transparent;
   color: var(--el-text-color-regular);
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+}
+.genMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.genMenuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+  &:hover { background: var(--el-fill-color-light); }
+  em { font-size: 11px; font-style: normal; color: var(--el-text-color-secondary); margin-left: auto; }
+}
+// 底部一行的参数摘要（点开才是浮层）
+.paramsSummaryButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+}
+// 参数浮层：方块按钮 + 选中描边（TapNow 结构）
+.paramsPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.paramGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.paramTitle {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.paramChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.paramChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 56px;
+  justify-content: center;
+  border: 1px solid var(--el-border-color-lighter);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 8px;
+  padding: 6px 10px;
   font-size: 12px;
   cursor: pointer;
   &:hover { background: var(--el-fill-color-light); }
+  &.on {
+    border-color: var(--el-color-primary);
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+  }
+}
+.ratioShape {
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  opacity: .8;
+}
+// 图片模式的参考图已选列表
+.referenceList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 12px 6px;
+}
+.referenceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--el-fill-color-light);
+  button { border: 0; background: transparent; cursor: pointer; color: var(--el-text-color-secondary); }
 }
 // 生成模式的媒体模型选择器（产品：不该是文本模型）
+
+.mediaModelButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+  .mediaModelName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.mediaModelMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.mediaModelRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  &:hover { background: var(--el-fill-color-light); }
+  &.on { background: var(--el-color-primary-light-9); }
+  .mediaModelText { display: flex; flex-direction: column; min-width: 0; flex: 1; b { font-size: 13px; font-weight: 500; } em { font-size: 11px; font-style: normal; color: var(--el-text-color-secondary); } }
+  .mediaModelTag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--el-fill-color); color: var(--el-text-color-secondary); }
+}
+.mediaModelEmpty { font-size: 12px; color: var(--el-text-color-secondary); padding: 8px; margin: 0; }
+.referenceList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 12px 6px;
+}
+.referenceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--el-fill-color-light);
+  button { border: 0; background: transparent; cursor: pointer; color: var(--el-text-color-secondary); }
+}
+// 生成模式的媒体模型选择器（产品：不该是文本模型）
+
+.mediaModelButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+  .mediaModelName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.mediaModelMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.mediaModelRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  &:hover { background: var(--el-fill-color-light); }
+  &.on { background: var(--el-color-primary-light-9); }
+  .mediaModelText { display: flex; flex-direction: column; min-width: 0; flex: 1; b { font-size: 13px; font-weight: 500; } em { font-size: 11px; font-style: normal; color: var(--el-text-color-secondary); } }
+  .mediaModelTag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--el-fill-color); color: var(--el-text-color-secondary); }
+}
+.mediaModelEmpty { font-size: 12px; color: var(--el-text-color-secondary); padding: 8px; margin: 0; }
+.referenceList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 12px 6px;
+}
+.referenceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--el-fill-color-light);
+  button { border: 0; background: transparent; cursor: pointer; color: var(--el-text-color-secondary); }
+}
+// 生成模式的媒体模型选择器（产品：不该是文本模型）
+
+.mediaModelButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  &:hover:not(:disabled) { background: var(--el-fill-color-light); }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+  .mediaModelName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.mediaModelMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.mediaModelRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  &:hover { background: var(--el-fill-color-light); }
+  &.on { background: var(--el-color-primary-light-9); }
+  .mediaModelText { display: flex; flex-direction: column; min-width: 0; flex: 1; b { font-size: 13px; font-weight: 500; } em { font-size: 11px; font-style: normal; color: var(--el-text-color-secondary); } }
+  .mediaModelTag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--el-fill-color); color: var(--el-text-color-secondary); }
+}
+.mediaModelEmpty { font-size: 12px; color: var(--el-text-color-secondary); padding: 8px; margin: 0; }
+.referenceList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 12px 6px;
+}
+.referenceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--el-fill-color-light);
+  button { border: 0; background: transparent; cursor: pointer; color: var(--el-text-color-secondary); }
+}
+// 生成模式的媒体模型选择器（产品：不该是文本模型）
+
 .mediaModelButton {
   display: inline-flex;
   align-items: center;
