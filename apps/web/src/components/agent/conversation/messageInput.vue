@@ -1147,6 +1147,8 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   display: flex;
   flex-direction: column;
   gap: 12px;
+  /* 固定高度：切 tab（含空状态）时弹窗尺寸不变 */
+  height: min(56vh, 460px);
 }
 .presetTabs {
   display: flex;
@@ -1179,8 +1181,10 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  max-height: 46vh;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding-right: 2px;
 }
 .presetCard {
@@ -1206,6 +1210,10 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   }
 }
 .presetEmpty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 13px;
   color: var(--el-text-color-secondary);
   padding: 24px 8px;
