@@ -224,8 +224,20 @@ export class Lumo implements Channel {
     } catch {
       if (params.signal?.aborted) fail("请求已取消", 499);
       if (timeout.aborted) fail("算力汇 请求超时，请重试", 504);
-      if (response && !response.ok) fail(t`算力汇 请求失败（HTTP ${response.status}）`, response.status >= 400 && response.status <= 599 ? response.status : 502);
-      fail(response ? "算力汇 响应格式不正确" : "算力汇 请求失败，请检查网络连接", 502);
+      if (response && !response.ok) {
+        const status = response.status;
+        if (status === 404) {
+          console.error(`[account] 账号后端路径错误（HTTP 404）：${accountBaseUrl}${params.path}`);
+          fail(t`账号后端路径错误（HTTP 404）：请检查 LUMO_ACCOUNT_BASE_URL（当前 ${accountBaseUrl}）`, 502);
+        }
+        console.error(`[account] 账号后端请求失败（HTTP ${status}）：${accountBaseUrl}${params.path}`);
+        fail(t`算力汇 请求失败（HTTP ${status}）`, status >= 400 && status <= 599 ? status : 502);
+      }
+      if (!response) {
+        console.error(`[account] 账号后端不可达：${accountBaseUrl}${params.path}（DNS/网络失败）`);
+        fail(t`账号后端不可达：${accountBaseUrl}（请检查网络或 LUMO_ACCOUNT_BASE_URL）`, 502);
+      }
+      fail("算力汇 响应格式不正确", 502);
     }
     if (params.signal?.aborted) fail("请求已取消", 499);
     if (!response.ok || body?.code !== 200) {
