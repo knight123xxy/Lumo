@@ -109,7 +109,7 @@
           </button>
         </template>
         <div class="mediaModelMenu" role="listbox" :aria-label="translate('生成模型')">
-          <div class="menuHead"><span>{{ translate('生成模型') }}</span><em>{{ generationModels.length }}</em></div>
+          <div class="menuHead"><span>{{ modelListTitle }}</span><em>{{ generationModels.length }}</em></div>
           <button v-for="item in generationModels" :key="`${item.providerId}/${item.modelId}`" class="mediaModelRow"
             :class="{ on: generationModel?.modelId === item.modelId && generationModel?.providerId === item.providerId }" type="button" role="option"
             :aria-selected="generationModel?.modelId === item.modelId" @click="pickGenerationModel(item)">
@@ -129,46 +129,36 @@
           </button>
         </template>
         <div class="paramsPanel" role="group" :aria-label="translate('生成参数')" @click.stop>
-          <template v-if="generationType === 'image'">
-            <div v-if="genSizeOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ genSizeOptions.length }}</em></span>
-              <div class="paramChips"><button v-for="size in genSizeOptions" :key="size" class="paramChip" :class="{ on: genForm.size === size }" type="button" @click="genForm.size = size">{{ size }}</button></div>
-            </div>
-          </template>
-          <template v-else-if="generationType === 'video'">
-            <div v-if="genResolutionOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ genResolutionOptions.length }}</em></span>
-              <div class="paramChips"><button v-for="resolution in genResolutionOptions" :key="resolution" class="paramChip" :class="{ on: genForm.resolution === resolution }" type="button" @click="genForm.resolution = resolution">{{ resolution }}</button></div>
-            </div>
-          </template>
-          <div class="paramGroup"><span class="paramTitle">{{ translate('比例') }}<em class="paramCount">{{ genRatioOptions.length }}</em></span>
+          <div v-if="modeParams.includes('size')" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ genSizeOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="size in genSizeOptions" :key="size" class="paramChip" :class="{ on: genForm.size === size }" type="button" @click="genForm.size = size">{{ size }}</button></div>
+          </div>
+          <div v-if="modeParams.includes('resolution')" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ genResolutionOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="resolution in genResolutionOptions" :key="resolution" class="paramChip" :class="{ on: genForm.resolution === resolution }" type="button" @click="genForm.resolution = resolution">{{ resolution }}</button></div>
+          </div>
+          <div v-if="modeParams.includes('ratio')" class="paramGroup"><span class="paramTitle">{{ translate('比例') }}<em class="paramCount">{{ genRatioOptions.length }}</em></span>
             <div class="paramChips"><button v-for="ratio in genRatioOptions" :key="ratio" class="paramChip ratio" :class="{ on: genForm.ratio === ratio }" type="button" @click="genForm.ratio = ratio">
               <span class="ratioShape" :style="ratioShapeStyle(ratio)" aria-hidden="true" />{{ ratio }}
             </button></div>
           </div>
-          <template v-if="generationType === 'video'">
-            <div v-if="genDurationOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('时长') }}<em class="paramCount">{{ genDurationOptions.length }}</em></span>
-              <div class="paramChips"><button v-for="duration in genDurationOptions" :key="duration" class="paramChip" :class="{ on: genForm.duration === duration }" type="button" @click="genForm.duration = duration">{{ duration }}s</button></div>
-            </div>
-          </template>
-          <template v-if="generationType === 'image' && genBackgroundSupported">
-            <div class="paramGroup"><span class="paramTitle">{{ translate('背景') }}<em class="paramCount">{{ backgroundOptions.length }}</em></span>
-              <div class="paramChips"><button v-for="option in backgroundOptions" :key="option.value" class="paramChip" :class="{ on: genForm.background === option.value }" type="button" @click="genForm.background = option.value">{{ option.label }}</button></div>
-            </div>
-          </template>
-          <template v-if="generationType === 'audio'">
-            <div v-if="(generationModel?.voices?.length ?? 0) > 0" class="paramGroup"><span class="paramTitle">{{ translate('音色') }}<em class="paramCount">{{ generationModel?.voices?.length ?? 0 }}</em></span>
-              <div class="paramChips"><button v-for="voice in generationModel?.voices ?? []" :key="voice.voice" class="paramChip" :class="{ on: audioVoice === voice.voice }" type="button" @click="audioVoice = voice.voice">{{ voice.title }}</button></div>
-            </div>
-            <div class="paramGroup"><span class="paramTitle">{{ translate('语速') }}<em class="paramCount">{{ speechSpeeds.length }}</em></span>
-              <div class="paramChips"><button v-for="speed in speechSpeeds" :key="speed" class="paramChip" :class="{ on: genForm.speed === speed }" type="button" @click="genForm.speed = speed">{{ speed.toFixed(1) }}x</button></div>
-            </div>
-            <div v-if="audioRuleSupport.format" class="paramGroup"><span class="paramTitle">{{ translate('格式') }}<em class="paramCount">{{ audioFormatOptions.length }}</em></span>
-              <div class="paramChips"><button v-for="item in audioFormatOptions" :key="item" class="paramChip" :class="{ on: genForm.format === item }" type="button" @click="genForm.format = item">{{ item }}</button></div>
-            </div>
-            <div v-if="audioRuleSupport.sampleRate" class="paramGroup"><span class="paramTitle">{{ translate('采样率') }}<em class="paramCount">{{ audioSampleRateOptions.length }}</em></span>
-              <div class="paramChips"><button v-for="item in audioSampleRateOptions" :key="item" class="paramChip" :class="{ on: genForm.sampleRate === item }" type="button" @click="genForm.sampleRate = item">{{ item }}</button></div>
-            </div>
-          </template>
-          <div class="paramGroup"><span class="paramTitle">{{ translate('生成数量') }}<em class="paramCount">{{ 3 }}</em></span>
+          <div v-if="modeParams.includes('duration')" class="paramGroup"><span class="paramTitle">{{ translate('时长') }}<em class="paramCount">{{ genDurationOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="duration in genDurationOptions" :key="duration" class="paramChip" :class="{ on: genForm.duration === duration }" type="button" @click="genForm.duration = duration">{{ duration }}s</button></div>
+          </div>
+          <div v-if="modeParams.includes('background')" class="paramGroup"><span class="paramTitle">{{ translate('背景') }}<em class="paramCount">{{ backgroundOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="option in backgroundOptions" :key="option.value" class="paramChip" :class="{ on: genForm.background === option.value }" type="button" @click="genForm.background = option.value">{{ option.label }}</button></div>
+          </div>
+          <div v-if="modeParams.includes('voice') && (generationModel?.voices?.length ?? 0) > 0" class="paramGroup"><span class="paramTitle">{{ translate('音色') }}<em class="paramCount">{{ generationModel?.voices?.length ?? 0 }}</em></span>
+            <div class="paramChips"><button v-for="voice in generationModel?.voices ?? []" :key="voice.voice" class="paramChip" :class="{ on: audioVoice === voice.voice }" type="button" @click="audioVoice = voice.voice">{{ voice.title }}</button></div>
+          </div>
+          <div v-if="modeParams.includes('speed')" class="paramGroup"><span class="paramTitle">{{ translate('语速') }}<em class="paramCount">{{ speechSpeeds.length }}</em></span>
+            <div class="paramChips"><button v-for="speed in speechSpeeds" :key="speed" class="paramChip" :class="{ on: genForm.speed === speed }" type="button" @click="genForm.speed = speed">{{ speed.toFixed(1) }}x</button></div>
+          </div>
+          <div v-if="modeParams.includes('format') && audioRuleSupport.format" class="paramGroup"><span class="paramTitle">{{ translate('格式') }}<em class="paramCount">{{ audioFormatOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="item in audioFormatOptions" :key="item" class="paramChip" :class="{ on: genForm.format === item }" type="button" @click="genForm.format = item">{{ item }}</button></div>
+          </div>
+          <div v-if="modeParams.includes('sampleRate') && audioRuleSupport.sampleRate" class="paramGroup"><span class="paramTitle">{{ translate('采样率') }}<em class="paramCount">{{ audioSampleRateOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="item in audioSampleRateOptions" :key="item" class="paramChip" :class="{ on: genForm.sampleRate === item }" type="button" @click="genForm.sampleRate = item">{{ item }}</button></div>
+          </div>
+          <div v-if="modeParams.includes('count')" class="paramGroup"><span class="paramTitle">{{ translate('生成数量') }}<em class="paramCount">3</em></span>
             <div class="paramChips"><button v-for="count in [1, 2, 4]" :key="count" class="paramChip" :class="{ on: genForm.count === count }" type="button" @click="genForm.count = count">{{ count }}{{ countUnit }}</button></div>
           </div>
         </div>
@@ -408,6 +398,11 @@ watch([generationModels, generationType], () => {
   }
 }, { immediate: true });
 const mediaModelPopover = ref<InstanceType<typeof ElPopover>>();
+// 列表标题带类型与总数（产品反馈「只有两个 seedance」多半是没意识到还有更多）。
+const modelListTitle = computed(() => {
+  const label = generationType.value === "image" ? translate("图片模型") : generationType.value === "video" ? translate("视频模型") : translate("音频模型");
+  return label;
+});
 // 生成参数：全部来自模型能力（imageRatios/imageSizes/durationResolutionMap），不支持的不显示。
 const genForm = reactive({ ratio: "", size: "", count: 1, background: "auto", resolution: "", duration: 0, speed: 1, format: "mp3", sampleRate: 24000 });
 const genRatioOptions = computed(() => {
@@ -425,6 +420,13 @@ const genDurationOptions = computed<number[]>(() => {
   return [...new Set(durations.length ? durations : map.flatMap(entry => entry.duration))];
 });
 // 音频格式/采样率按模型声明的能力字段显示（适配器支持才给选项，避免死选项）。
+// 模式 → 参数分组的硬编码映射（模型能力只决定组内选项多少，不决定出现哪些组）。
+const PARAMS_BY_MODE: Record<"image" | "video" | "audio", readonly string[]> = {
+  image: ["size", "ratio", "background", "count"],
+  video: ["resolution", "ratio", "duration", "count"],
+  audio: ["voice", "speed", "format", "sampleRate", "count"],
+};
+const modeParams = computed(() => PARAMS_BY_MODE[generationType.value]);
 const audioRuleSupport = computed(() => ({
   format: (generationModel.value?.audioFormats?.length ?? 0) > 0,
   sampleRate: (generationModel.value?.audioSampleRates?.length ?? 0) > 0,
@@ -1315,8 +1317,11 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 320px;
+  /* 产品反馈「只看到两个」：提高可视高度并稳定滚动槽，确保能滚到最后一个 */
+  max-height: 440px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-right: 2px;
 }
 .mediaModelRow {
   display: flex;
