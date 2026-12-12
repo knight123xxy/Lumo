@@ -101,7 +101,7 @@ const imagePrices: Record<string, { price: string; discount: string }> = {
 export default {
   id: "ideamine",
   label: "算力汇",
-  version: "1.4.0",
+  version: "1.5.0",
   readme: "算力汇（api.ideamine.cn）OpenAI 兼容服务：Seedance 视频、gpt-image 图片。参考图需使用可公开读取的 URL。 [去注册](https://api.ideamine.cn/register) · [去充值](https://api.ideamine.cn/topup)",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://api.ideamine.cn/v1", props: { placeholder: "https://api.ideamine.cn/v1" } },
@@ -122,8 +122,25 @@ export default {
     { id: "HappyWan-Prime", label: "HappyWan Prime（按次·未实测）", type: "video" },
     { id: "vidu-q2", label: "Vidu Q2（按次·未实测）", type: "video" },
     { id: "gpt-image-2.5", label: "GPT Image 2.5", type: "image", mode: ["text"], imageSizes: ["1024x1024", "1536x864", "864x1536"], imageRatios: ["1:1", "16:9", "9:16"] },
-    { id: "gpt-image-2.6", label: "GPT Image 2.6", type: "image", mode: ["text"], imageSizes: ["1024x1024", "1536x864", "864x1536"], imageRatios: ["1:1", "16:9", "9:16"] },
-    { id: "qwen-image-plus", label: "Qwen Image Plus", type: "image", mode: ["text"], imageSizes: ["1024x1024", "1536x864", "864x1536"], imageRatios: ["1:1", "16:9", "9:16"] },
+    { id: "gpt-image-2.6", label: "GPT Image 2.6", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    // ACT: 2026-12-12 按算力汇 /v1/models 真实清单补齐图片档（此前只接 4 个）。
+    // 每个新档都用 gpt-image-2.5 档价格实跑一张（2026-12-12，9 张共约 ¥0.17）实测：
+    //  · gpt-image-2.5-flare 传 16:9 → 返回 1536x864（支持比例，声明 3 比例）
+    //  · gpt-image-2.5 / 2.6 / 2.5-sunburst / 2.6-flare / 2.6-sunburst 传 16:9 → 返回 1024x1024
+    //    （渠道忽略 size，只按 1:1 出图）→ 只声明 1:1，避免给用户假能力
+    //  · qwen-image-plus / 2.0 / 2.0-pro / 2.1 / 3.0-pro 传 16:9 → 返回 1024x1024 → 只声明 1:1
+    //  · z-image-turbo 默认出图正常（1024x1024）→ 只声明 1:1
+    //  · qwen-image-3.0 调用返回 404「not configured for any group available to this request」
+    //    → 该账号分组未开通，目录里不列（避免用户选中后必失败）
+    { id: "gpt-image-2.5-flare", label: "GPT Image 2.5 Flare", type: "image", mode: ["text"], imageSizes: ["1024x1024", "1536x864", "864x1536"], imageRatios: ["1:1", "16:9", "9:16"] },
+    { id: "gpt-image-2.5-sunburst", label: "GPT Image 2.5 Sunburst", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    { id: "gpt-image-2.6-flare", label: "GPT Image 2.6 Flare", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    { id: "gpt-image-2.6-sunburst", label: "GPT Image 2.6 Sunburst", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    { id: "qwen-image-2.0", label: "Qwen Image 2.0", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    { id: "qwen-image-2.0-pro", label: "Qwen Image 2.0 Pro", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    { id: "qwen-image-2.1", label: "Qwen Image 2.1", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    { id: "qwen-image-3.0-pro", label: "Qwen Image 3.0 Pro", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    { id: "z-image-turbo", label: "Z-Image Turbo", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     // ACT: 2026-12-11 补录 Kling-3.0-image：算力汇侧命名/Vendor(快手·可灵)/按次价都指向图片模型，
     // 且渠道没有任何其它 Kling 档位可作视频候选。类型与尺寸档未实测，先按图片模型接入，
     // 沿用适配器默认尺寸提交；实测确认后再补 imageSizes/imageRatios。
