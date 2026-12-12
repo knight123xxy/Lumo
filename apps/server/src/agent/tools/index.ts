@@ -412,7 +412,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
         const available = candidates.map(item => `${item.providerId}/${item.modelId}（${item.label}）`).join("、");
         console.warn(`[generateMediaInPanel] model "${requestedModel}" 未匹配，回退 ${picked.providerId}/${picked.modelId}；可用：${available}`);
       }
-      const outputs: { path: string; absolutePath: string; mimeType: string; mediaType: string }[] = [];
+      const outputs: { path: string; absolutePath: string; mimeType: string; mediaType: string; durationSeconds?: number }[] = [];
       for (let index = 0; index < count; index += 1) {
         signal?.throwIfAborted();
         const request = {
@@ -438,7 +438,14 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
           : await generateMedia(cwd, type, request, signal);
         for (const item of generated) {
           const absolute = isAbsolute(item.path) ? item.path : resolve(cwd, item.path);
-          outputs.push({ path: relative(cwd, absolute).replaceAll("\\", "/"), absolutePath: absolute, mimeType: item.mimeType, mediaType: item.mediaType });
+          // B：生成时就探测好时长，调用方（聊天卡片）可直接带 outPoint，省一次探测。
+          const durationSeconds = item.mediaType === "image"
+            ? undefined
+            : await probeMediaDuration(cwd, absolute, signal).catch(() => undefined);
+          outputs.push({
+            path: relative(cwd, absolute).replaceAll("\\", "/"), absolutePath: absolute, mimeType: item.mimeType, mediaType: item.mediaType,
+            ...(durationSeconds !== undefined ? { durationSeconds: Math.round(durationSeconds * 1000) / 1000 } : {}),
+          });
         }
       }
       const result = {

@@ -459,14 +459,14 @@ defineExpose({
     await router.replace({ query: { ...route.query, panel: "timeline" } });
   },
   // ACT: 聊天里的「发送到剪辑台」复用 Agent 的导入通道（同一个 insertClip + 媒体库 bring）。
-  async sendToTimeline(path: string) {
+  async sendToTimeline(path: string, options?: { at?: number; inPoint?: number; outPoint?: number }) {
     if (!await switchPanel("timeline")) return;
     await router.replace({ query: { ...route.query, panel: "timeline" } });
     const deadline = Date.now() + 10_000;
     while (!timelinePanelRef.value && Date.now() < deadline) await new Promise(done => setTimeout(done, 100));
     const panel = timelinePanelRef.value;
     if (!panel) throw new Error("剪辑台还没有就绪，请先打开剪辑面板");
-    await panel.importTimelineSource(path);
+    await panel.importTimelineSource(path, options ?? {});
   },
   navigationBusy: switchingProject,
   openSidebarProject,

@@ -92,7 +92,7 @@ type WorkspaceAgentPage = {
   getMentionSource(): MentionCanvasSource | undefined;
   activateCanvas(): Promise<boolean>;
   openFilmTimeline(): Promise<void>;
-  sendToTimeline(path: string): Promise<void>;
+  sendToTimeline(path: string, options?: { at?: number; inPoint?: number; outPoint?: number }): Promise<void>;
   canAnnotate(kind: "region" | "range" | "sentence"): boolean;
   annotateSelection(kind: "region" | "range" | "sentence"): void;
 };
@@ -182,9 +182,9 @@ provide("openFilmTimeline", async (directory: string) => {
   if (directory !== workspaceStore.project?.directory) return;
   await withWorkspace(page => page.openFilmTimeline());
 });
-provide("sendToTimeline", async (directory: string, path: string) => {
+provide("sendToTimeline", async (directory: string, path: string, options?: { at?: number; inPoint?: number; outPoint?: number }) => {
   if (directory !== workspaceStore.project?.directory) return;
-  await withWorkspace(page => page.sendToTimeline(path));
+  await withWorkspace(page => page.sendToTimeline(path, options));
 });
 
 async function withWorkspace<T>(action: (page: WorkspaceAgentPage, directory: string) => T | Promise<T>) {

@@ -1111,6 +1111,36 @@ function directoryRoot() {
 }
 
 /** 把项目内素材导入 OpenFilm 剪辑台：Agent 工具与聊天「发送到剪辑台」共用同一条通道。 */
+// 用媒体元素读取素材真实时长（视频/音频）；不依赖 ffmpeg，桌面与网页环境一致。
+async function probeSourceDuration(source: string): Promise<number> {
+  const root = directoryRoot();
+  const normalized = source.replace(/\\/g, "/");
+  const relative = normalized.startsWith(`${root}/`) ? normalized.slice(root.length + 1) : normalized;
+  if (!relative || relative.startsWith("/")) throw new Error("素材不在当前项目内，无法自动探测时长");
+  const kind = /\.(mp4|mov|webm|m4v)$/i.test(relative) ? "video"
+    : /\.(mp3|wav|m4a|aac|flac|ogg)$/i.test(relative) ? "audio" : "";
+  if (!kind) throw new Error("仅支持视频/音频自动探测时长，请显式指定 outPoint");
+  const preview = useWorkspaceFiles(props.directory).acquireUrl(relative, kind === "video" ? "video/mp4" : "audio/mpeg");
+  try {
+    const url = await preview.url;
+    return await new Promise<number>((done, fail) => {
+      const element = document.createElement(kind) as HTMLMediaElement;
+      element.preload = "metadata";
+      element.onloadedmetadata = () => {
+        const duration = Number(element.duration);
+        element.removeAttribute("src");
+        element.load();
+        if (Number.isFinite(duration) && duration > 0) done(duration);
+        else fail(new Error("素材时长无效"));
+      };
+      element.onerror = () => fail(new Error("无法读取素材时长"));
+      element.src = url;
+    });
+  } finally {
+    preview.release();
+  }
+}
+
 async function importTimelineSource(source: string, options: { at?: number; inPoint?: number; outPoint?: number; speed?: number; volume?: number } = {}, signal?: AbortSignal) {
   // 聊天按钮进来时工程可能还没打开，先打开 Studio 再等工程 id。
   if (!openFilmUrl.value) {
@@ -1122,9 +1152,11 @@ async function importTimelineSource(source: string, options: { at?: number; inPo
   // ACT: 真机报过「插入片段参数无效」——数值字段任何一个是 NaN 都会被桥接拒绝。
   // 这里统一按「能转成有限数字才采用」兜底，并在 web 层给出可读错误，避免把 NaN 传到桌面。
   const finite = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : undefined);
-  const rawOutPoint = finite(options.outPoint);
-  if (rawOutPoint === undefined) throw new Error("需要素材的源区间终点（outPoint，秒）才能导入剪辑台");
   const inPoint = finite(options.inPoint) ?? 0;
+  // A：只知道路径也能导入——outPoint 缺省时自动探测素材真实时长（视频/音频），探测失败才报错并点名原因。
+  const rawOutPoint = finite(options.outPoint) ?? await probeSourceDuration(source).catch(error => {
+    throw new Error(`需要素材的源区间终点（outPoint，秒）才能导入剪辑台：${error instanceof Error ? error.message : "自动探测失败"}`);
+  });
   const outPoint = rawOutPoint;
   if (inPoint < 0) throw new Error("入点必须是 ≥0 的数字（秒）");
   if (outPoint <= inPoint) throw new Error("出点必须晚于入点");
