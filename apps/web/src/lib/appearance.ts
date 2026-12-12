@@ -1,6 +1,14 @@
 import { ref, watchEffect } from "vue";
 import { uiSettings } from "@/stores/settings";
 
+/** 当前生效主题（system 按系统偏好解析）——供需要跟随 Lumo 主题的内嵌窗口使用（如 OpenFilm Studio）。 */
+export function resolvedThemeMode(): "light" | "dark" {
+  const theme = uiSettings.value.theme;
+  if (theme === "dark") return "dark";
+  if (theme === "light") return "light";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
 export function registerAppearance() {
   const hostWindow = window as Window & {
     __electrobunSendToHost?: (message: { type: "appearance"; dark: boolean; backgroundColor: string; textColor: string }) => void;

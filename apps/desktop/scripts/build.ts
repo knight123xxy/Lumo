@@ -63,6 +63,30 @@ if (isMac) {
 }
 // ACT: 批次3 要求 OpenFilm 包由构建自己产出运行时：缺 bundle 就跑准备脚本，
 // 已存在则复用（重跑要 10–25 分钟，且需要 node ≥22.18 与 pnpm 9.15.9）。
+// ACT: OpenFilm Studio 的 UI 只读 localStorage('openfilm.theme') 且默认 dark（跨源 iframe 无法注入 CSS）。
+// 在构建期给它打一个**幂等**补丁：支持 ?theme=light|dark|system 且默认 system，Lumo 按当前主题传参，
+// 这样「外壳浅色 / 编辑器深色」的割裂可以从根上缓解。补丁在复用已有 bundle 时也会执行。
+async function patchOpenFilmTheme(bundleDir: string) {
+  const file = resolve(bundleDir, "source/packages/openfilm/studio/ui/index.html");
+  if (!existsSync(file)) return;
+  const html = await Bun.file(file).text();
+  if (html.includes("LUMO_THEME_PARAM")) return;
+  const defaultLine = "    var t = 'dark';";
+  if (!html.includes(defaultLine)) throw new Error("OpenFilm 主题补丁失败：index.html 初始化脚本结构变化，请更新补丁");
+  const storedLine = "    try { t = localStorage.getItem('openfilm.theme') || 'dark'; } catch (e) {}";
+  if (!html.includes(storedLine)) throw new Error("OpenFilm 主题补丁失败：未找到 localStorage 读取行，请更新补丁");
+  const patched = html
+    .replace(defaultLine, [
+      "    /* LUMO_THEME_PARAM: ?theme= 优先于本地存储（默认 system，跟随系统） */",
+      "    var q = null;",
+      "    try { q = new URLSearchParams(location.search).get('theme'); } catch (e) {}",
+      "    var t = q || 'system';",
+    ].join("\n"))
+    .replace(storedLine, "    try { t = q || localStorage.getItem('openfilm.theme') || 'system'; } catch (e) {}");
+  await Bun.write(file, patched);
+  console.info("[build] 已为 OpenFilm Studio 打主题参数补丁:", file);
+}
+
 if (isMac && (mode === "build" || mode === "package") && process.env.LUMO_OPENFILM !== "0") {
   const openFilmBundle = resolve(projectDir, "build/openFilmStudio/bundle");
   const entry = resolve(openFilmBundle, "source/packages/openfilm/studio/server/main.mjs");
@@ -73,6 +97,7 @@ if (isMac && (mode === "build" || mode === "package") && process.env.LUMO_OPENFI
   } else {
     console.info("[build] 复用已有 OpenFilm 运行时:", openFilmBundle);
   }
+  await patchOpenFilmTheme(openFilmBundle);
 }
 
 const ffmpegBuild = await Bun.build({
