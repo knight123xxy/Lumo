@@ -79,6 +79,27 @@ export function mergeMediaCatalog(gateway: MediaModel[], local: MediaModel[]): M
   return [...gateway, ...local.filter(model => !seen.has(`${model.providerId}/${model.modelId}`))];
 }
 
+const mediaTypes = ["image", "video", "audio"] as const;
+
+/** 按类型应用「平台优先 / 本地回退 / 开关追加」。 */
+export function mergeByTypePolicy(gateway: MediaModel[], local: MediaModel[], includeLocal: boolean): MediaModel[] {
+  if (!gateway.length) return local;
+  const result: MediaModel[] = [];
+  for (const type of mediaTypes) {
+    const platform = gateway.filter(model => model.type === type);
+    const localOfType = local.filter(model => model.type === type);
+    if (!platform.length) { result.push(...localOfType); continue; }
+    result.push(...platform);
+    if (!includeLocal) continue;
+    const seen = new Set(platform.map(model => `${model.providerId}/${model.modelId}`));
+    result.push(...localOfType.filter(model => !seen.has(`${model.providerId}/${model.modelId}`)));
+  }
+  // 未知类型（防御）：平台优先保留，避免新类型被静默丢弃。
+  const known = new Set<string>(mediaTypes);
+  result.push(...gateway.filter(model => !known.has(model.type)));
+  return result;
+}
+
 /** 只读本地已安装 provider 的模型目录（不请求在线预设；旧源码需更新后才能获得新增能力）。 */
 export async function readLocalMediaModels(): Promise<MediaModel[]> {
   const installedProviders = await listMediaProviders();
@@ -99,6 +120,25 @@ export async function readLocalMediaModels(): Promise<MediaModel[]> {
   }));
 }
 
+/** 高级开关：设置 → 模型 → 「显示我自己的渠道模型」（默认关）。 */
+async function showLocalMediaProviders(): Promise<boolean> {
+  try {
+    const { default: conf } = await import("@/utils/conf");
+    const settings = conf.get("settings", {}) as { general?: { showLocalMediaProviders?: unknown } };
+    return settings?.general?.showLocalMediaProviders === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 模型目录合并策略（产品拍板：合并成一套、默认平台优先）：
+ * - 未登录 → 只显示本地 provider 模型
+ * - 登录态且该类型平台有模型 → 只显示平台模型（代理计费/带折扣，用户无需 Key）
+ * - 登录态但该类型平台没有模型 → 该类型回退本地（算力汇没有 TTS，音频必须回退到本地豆包）
+ * - 高级开关开启 → 在平台模型后追加本地模型（按 providerId+modelId 去重、平台优先）
+ * 生成路由按 providerId 分流（multiTenant → 网关任务，其余 → 本地适配器），与展示一致。
+ */
 export async function listMediaModels(): Promise<MediaModel[]> {
   // 网关目录失败（未登录/接口异常）不能拖垮本地目录。
   const enabled = modelGateway.enabled();
@@ -111,10 +151,12 @@ export async function listMediaModels(): Promise<MediaModel[]> {
     });
   }
   const local = await readLocalMediaModels();
-  const merged = mergeMediaCatalog(gateway, local);
+  const includeLocal = enabled ? await showLocalMediaProviders() : false;
+  const merged = enabled ? mergeByTypePolicy(gateway, local, includeLocal) : local;
   // 证据埋点：登录态排查「模型列表只剩平台几个」时，这行能直接看出各分支命中情况。
   console.info("[models] media", {
     gatewayEnabled: enabled,
+    includeLocal,
     gateway: gateway.length,
     local: local.length,
     total: merged.length,
