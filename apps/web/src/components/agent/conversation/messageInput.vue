@@ -176,7 +176,7 @@
       </div>
       <div class="senderRight">
       <div class="senderRightIcons">
-      <el-popover v-model:visible="plusOpen" trigger="click" placement="top-start" :width="244" :showArrow="false" :disabled="locked">
+      <el-popover v-if="composerMode === 'agent'" v-model:visible="plusOpen" trigger="click" placement="top-start" :width="244" :showArrow="false" :disabled="locked">
         <template #reference>
           <el-button class="addMenuTrigger" text circle :disabled="locked" :aria-label="translate('添加内容')" :title="translate('添加内容')" :aria-expanded="plusOpen" aria-haspopup="menu" @mousedown.prevent><icon-plus :size="18" /></el-button>
         </template>
@@ -211,11 +211,11 @@
       <mentionMenu ref="mentionMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="mentionQuery" :editor="senderElement" :currentCanvasId="createCanvasContext?.()?.id" @open="captureMentionPosition" @select="insertMentions" @dismiss="mentionQuery = undefined" />
       <skillMenu ref="skillMenuRef" :directory="directory" :active="active" :disabled="locked || running || !directory" :query="skillQuery" :editor="senderElement" @select="selectSkill" @dismiss="skillQuery = undefined" />
       <contextUsagePopover v-if="contextUsage?.tokens != null" v-model:visible="contextMenuVisible" :usage="contextUsage" :stats="stats" :contextWindow="contextWindow" :disabled="voiceActive" />
-      <recipeRail v-if="active && !editingId" part="end" class="railEnd" :mode="composerMode" :styleId="composerStyle" :directory="directory"
+      <recipeRail v-if="active && !editingId && composerMode === 'agent'" part="end" class="railEnd" :mode="composerMode" :styleId="composerStyle" :directory="directory"
         :canRegion="!!annotate?.region" :canRange="!!annotate?.range" :canSentence="!!annotate?.sentence"
         @update:mode="composerMode = $event" @update:styleId="applyComposerStyle"
         @skill="selectSkill" @annotate="startAnnotate" />
-      <el-button class="voiceButton" :class="{ voiceActive }" text circle :disabled="!voiceSupported || (!voiceActive && locked)" :aria-label="voiceButtonLabel" :aria-pressed="voiceActive" :title="voiceButtonLabel" @click="voiceActive ? cancelVoiceInput() : startVoiceInput()"><icon-microphone :size="18" /></el-button>
+      <el-button v-if="composerMode === 'agent'" class="voiceButton" :class="{ voiceActive }" text circle :disabled="!voiceSupported || (!voiceActive && locked)" :aria-label="voiceButtonLabel" :aria-pressed="voiceActive" :title="voiceButtonLabel" @click="voiceActive ? cancelVoiceInput() : startVoiceInput()"><icon-microphone :size="18" /></el-button>
       </div>
       <!-- 一个按钮两种形态：Agent 运行中且没输入时是停止，一旦有输入立刻变回发送。 -->
       <el-button class="sendButton" :class="{ stopMode }" :type="stopMode ? 'default' : 'primary'" circle :disabled="locked && !stopMode" :aria-label="stopMode ? '停止生成' : sendLabel" :title="stopMode ? '停止生成' : sendTitle" @click="onPrimaryAction">
