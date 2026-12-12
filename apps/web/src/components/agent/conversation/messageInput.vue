@@ -48,19 +48,36 @@
           </button>
         </div>
       </el-popover>
-      <el-popover v-model:visible="presetMenuOpen" trigger="click" placement="top-start" :width="276" :showArrow="false">
-        <template #reference>
-          <button class="genToolButton" type="button" :aria-expanded="presetMenuOpen" :aria-label="translate('预设提示词')">
-            <icon-sparkles :size="15" aria-hidden="true" /><span>{{ translate('预设提示词') }}</span>
-          </button>
-        </template>
-        <div class="genMenu" role="menu" :aria-label="translate('预设提示词')">
-          <button v-for="preset in activePresets" :key="preset.label" class="genMenuItem" type="button" role="menuitem" @click="applyPreset(preset.prompt)">
-            <span>{{ translate(preset.label) }}</span><em>{{ preset.prompt }}</em>
-          </button>
-        </div>
-      </el-popover>
+      <button class="genToolButton" type="button" :aria-label="translate('预设提示词')" @click="openPresetDialog">
+        <icon-sparkles :size="15" aria-hidden="true" /><span>{{ translate('预设提示词') }}</span>
+      </button>
     </div>
+    <!-- 预设提示词弹窗：官方 / 我的 / 最近 + 搜索 + 卡片网格（点卡片填入并关闭） -->
+    <el-dialog v-model="presetDialogOpen" :title="translate('预设提示词')" width="760px" align-center append-to-body class="presetDialog" @closed="presetQuery = ''">
+      <div class="presetDialogBody">
+        <div class="presetTabs" role="tablist" :aria-label="translate('提示词分类')">
+          <button v-for="tab in presetTabs" :key="tab.id" class="presetTab" :class="{ on: presetTab === tab.id }" type="button" role="tab"
+            :aria-selected="presetTab === tab.id" @click="presetTab = tab.id">{{ translate(tab.label) }}</button>
+        </div>
+        <label class="presetSearch">
+          <icon-search :size="14" aria-hidden="true" />
+          <input v-model="presetQuery" type="search" :placeholder="translate('搜索提示词')" :aria-label="translate('搜索提示词')" />
+        </label>
+        <template v-if="presetTab === 'official'">
+          <div v-if="filteredPresets.length" class="presetGrid">
+            <button v-for="preset in filteredPresets" :key="preset.label" class="presetCard" type="button" @click="applyPreset(preset.prompt)">
+              <b>{{ translate(preset.label) }}</b>
+              <em>{{ preset.prompt }}</em>
+            </button>
+          </div>
+          <p v-else class="presetEmpty">{{ translate('没有匹配的提示词') }}</p>
+        </template>
+        <p v-else class="presetEmpty">{{ translate('「我的提示词」与「最近使用」后续支持') }}</p>
+      </div>
+      <template #footer>
+        <el-button @click="presetDialogOpen = false">{{ translate('关闭') }}</el-button>
+      </template>
+    </el-dialog>
     <div class="senderInput" @pointerdown.capture="armVoiceInput" @contextmenu="voiceActive && $event.preventDefault()" @dragstart="voiceActive && $event.preventDefault()">
       <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown" @keyup="refreshDraftState" @input="refreshDraftState" @paste="refreshDraftState"></div>
       <div v-if="voiceActive" class="voiceOverlay" role="status" aria-live="polite">
@@ -87,7 +104,7 @@
             <icon-photo v-if="generationType === 'image'" :size="15" aria-hidden="true" />
             <icon-movie v-else-if="generationType === 'video'" :size="15" aria-hidden="true" />
             <icon-microphone v-else :size="15" aria-hidden="true" />
-            <span class="mediaModelName">{{ generationModel?.label ?? translate('选择生成模型') }}</span>
+            <span class="mediaModelName" :title="generationModel?.label">{{ modelShortName(generationModel) }}</span>
             <icon-chevron-down :size="12" aria-hidden="true" />
           </button>
         </template>
@@ -213,8 +230,8 @@
 <script setup lang="ts">
 import { locale, t, translate } from "@lumo/i18n/vue";
 import { computed, inject, nextTick, reactive, ref, shallowRef, watch } from "vue";
-import { IconArrowUp, IconAt, IconChevronDown, IconMicrophone, IconMovie, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSparkles } from "@tabler/icons-vue";
-import { ElMessage, ElMessageBox, ElPopover } from "element-plus";
+import { IconArrowUp, IconAt, IconChevronDown, IconMicrophone, IconMovie, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSearch, IconSparkles } from "@tabler/icons-vue";
+import { ElButton, ElDialog, ElMessage, ElMessageBox, ElPopover } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
 import { getMediaMimeType } from "@lumo/node-shared/mediaTypes";
 import type { AgentContext, AgentMention, AgentStats } from "@lumo/server/agent/types";
@@ -416,7 +433,6 @@ const audioFormatOptions = computed(() => generationModel.value?.audioFormats ??
 const audioSampleRateOptions = computed(() => generationModel.value?.audioSampleRates ?? []);
 // 工具条与参数浮层的展开状态（参数不常驻，点摘要才展开）
 const uploadMenuOpen = ref(false);
-const presetMenuOpen = ref(false);
 const paramsOpen = ref(false);
 const speechSpeeds = [0.8, 1, 1.2, 1.5];
 const backgroundOptions = computed(() => [
@@ -424,10 +440,15 @@ const backgroundOptions = computed(() => [
   { value: "transparent", label: translate("透明") },
 ]);
 const countUnit = computed(() => generationType.value === "audio" ? translate(" 条") : generationType.value === "video" ? translate(" 个") : translate(" 张"));
+// 模型只显示关键名（价格/规格放在展开列表里，避免长串截断）
+function modelShortName(model?: GenerationModel) {
+  if (!model) return translate("选择生成模型");
+  return model.label.replace(/[（(][^）)]*[）)]/g, "").split("·")[0].trim() || model.label;
+}
 // 参数摘要：一行文本，点开才是浮层（TapNow 结构）
 const paramsSummary = computed(() => {
   if (!generationModel.value) return translate("参数");
-  if (generationType.value === "image") return [genForm.ratio, genForm.size, `${genForm.count}${countUnit.value}`].filter(Boolean).join(" · ");
+  if (generationType.value === "image") return [genForm.ratio, genForm.size.replace("x", "×"), `${genForm.count}${countUnit.value}`].filter(Boolean).join(" · ");
   if (generationType.value === "video") return [genForm.ratio, genForm.resolution, genForm.duration ? `${genForm.duration}s` : "", `${genForm.count}${countUnit.value}`].filter(Boolean).join(" · ");
   const voice = generationModel.value.voices?.find(item => item.voice === audioVoice.value)?.title ?? translate("音色");
   return [voice, `${genForm.speed.toFixed(1)}x`].filter(Boolean).join(" · ");
@@ -453,7 +474,7 @@ function chooseAssetLibraryUpload() {
   ElMessage.info(translate("资产库上传下版支持"));
 }
 function applyPreset(prompt: string) {
-  presetMenuOpen.value = false;
+  presetDialogOpen.value = false;
   void setDraftText(prompt);
 }
 // ACT: 供应商能力表暂未声明透明背景，按模型族判断；provider 增加字段后替换这里。
@@ -498,18 +519,64 @@ const imagePresets = [
   { label: "人物肖像", prompt: "人物肖像：自然光侧逆光，浅景深，真实皮肤质感，眼神看向镜头" },
   { label: "场景氛围", prompt: "场景氛围：黄昏暖光，电影感构图，空气中有细微颗粒与光斑" },
   { label: "插画风格", prompt: "插画风格：扁平配色，简洁线条，大量留白，杂志插画质感" },
+  { label: "电商主图", prompt: "电商主图：白色背景，45 度俯拍，产品居中，投影自然，促销氛围" },
+  { label: "海报视觉", prompt: "海报视觉：强对比构图，大标题留白区，戏剧性打光，高级质感" },
+  { label: "头像特写", prompt: "头像特写：正脸居中，柔和环形光，背景纯净虚化，眼神明亮" },
+  { label: "建筑空间", prompt: "建筑空间：广角透视，清晨斜射光，材质纹理清晰，极简几何" },
+  { label: "国风写意", prompt: "国风写意：水墨晕染，留白构图，淡雅青绿，宣纸质感" },
+  { label: "赛博霓虹", prompt: "赛博霓虹：夜晚街道，粉蓝霓虹反光，潮湿地面，未来都市感" },
+  { label: "胶片质感", prompt: "胶片质感：35mm 颗粒，柔和褪色，自然光，复古色调" },
+  { label: "极简静物", prompt: "极简静物：单一主体，大面积留白，柔和阴影，克制的配色" },
+  { label: "美食特写", prompt: "美食特写：微距视角，热气与油光，暖色调，浅景深" },
+  { label: "自然风景", prompt: "自然风景：开阔远景，层次分明的云层，柔和晨雾，通透空气感" },
 ];
 const videoPresets = [
   { label: "产品旋转", prompt: "产品在柔光棚里缓慢旋转，镜头环绕，浅景深，商业广告质感" },
   { label: "氛围空镜", prompt: "黄昏城市空镜：缓慢推镜，暖色光晕，轻微手持呼吸感" },
   { label: "人物动作", prompt: "人物自然走向镜头，微笑，中景跟随，背景虚化" },
   { label: "动效开场", prompt: "极简动效开场：几何元素依次浮现，节奏克制，留白充足" },
+  { label: "运镜推进", prompt: "镜头缓慢向主体推进，景深逐渐变浅，结尾定格特写" },
+  { label: "环绕展示", prompt: "镜头绕主体 180 度环绕，稳定运镜，高光沿着边缘滑动" },
+  { label: "延时流动", prompt: "延时摄影：云层快速流动，光影在地面缓慢移动，时间流逝感" },
+  { label: "生活记录", prompt: "生活化手持跟拍，自然光，轻微晃动，真实日常氛围" },
+  { label: "科技感", prompt: "深色背景中发光线条汇聚成形，粒子缓慢漂浮，冷色调科技感" },
+  { label: "美食制作", prompt: "俯拍美食制作过程，手部动作清晰，热气升腾，暖色调" },
+  { label: "产品细节", prompt: "微距推近产品细节，材质纹理与光泽清晰，浅景深缓慢移动" },
+  { label: "情绪人像", prompt: "人物侧脸特写，光线变化，缓慢呼吸感，情绪化氛围" },
 ];
 const audioPresets = [
   { label: "产品口播", prompt: "用沉稳专业的语气介绍产品卖点，语速适中，尾音干净" },
   { label: "温柔旁白", prompt: "用温柔亲近的语气朗读这段旁白，句间留一点呼吸" },
   { label: "短视频解说", prompt: "用轻快有活力的语气做短视频解说，重音落在关键信息" },
+  { label: "纪录片旁白", prompt: "纪录片式旁白：低沉平稳，克制情绪，重音清晰" },
+  { label: "广告配音", prompt: "广告配音：明亮有力，节奏利落，结尾上扬" },
+  { label: "知识讲解", prompt: "知识讲解：清晰耐心，适当停顿，像在给人讲明白一件事" },
+  { label: "情感电台", prompt: "情感电台：慢一点，气声多一点，夜色里的私语感" },
+  { label: "新闻播报", prompt: "新闻播报：标准语速，咬字清楚，客观平稳" },
+  { label: "儿童故事", prompt: "儿童故事：语气活泼，角色区分明显，句尾温柔" },
+  { label: "游戏解说", prompt: "游戏解说：语速偏快，情绪起伏明显，带一点兴奋" },
+  { label: "商务演示", prompt: "商务演示：稳重新闻腔，条理清楚，重点处放慢" },
+  { label: "睡前哄睡", prompt: "睡前哄睡：极慢语速，轻声，句间长停留" },
 ];
+// 预设提示词弹窗状态（tabs / 搜索 / 卡片）
+const presetDialogOpen = ref(false);
+const presetTab = ref<"official" | "mine" | "recent">("official");
+const presetQuery = ref("");
+const presetTabs = [
+  { id: "official" as const, label: "官方提示词" },
+  { id: "mine" as const, label: "我的提示词" },
+  { id: "recent" as const, label: "最近使用" },
+];
+const filteredPresets = computed(() => {
+  const keyword = presetQuery.value.trim().toLowerCase();
+  if (!keyword) return activePresets.value;
+  return activePresets.value.filter(preset => `${translate(preset.label)} ${preset.prompt}`.toLowerCase().includes(keyword));
+});
+function openPresetDialog() {
+  presetTab.value = "official";
+  presetQuery.value = "";
+  presetDialogOpen.value = true;
+}
 const activePresets = computed(() =>
   composerMode.value === "video" ? videoPresets : composerMode.value === "audio" ? audioPresets : imagePresets);
 // 只替换输入框文本、不切换模式（与 fillPrompt 的区别）。
@@ -1019,13 +1086,15 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 .genToolButton {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: 1px solid var(--el-border-color-lighter);
   background: transparent;
   color: var(--el-text-color-regular);
-  border-radius: 999px;
-  padding: 3px 10px;
+  /* 产品反馈：pill 太大、文字占比小 → 小圆角 + 收紧内边距 */
+  border-radius: 7px;
+  padding: 3px 8px;
   font-size: 12px;
+  line-height: 18px;
   cursor: pointer;
   &:hover:not(:disabled) { background: var(--el-fill-color-light); }
   &:disabled { opacity: .5; cursor: not-allowed; }
@@ -1056,18 +1125,92 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 .paramsSummaryButton {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 220px;
+  gap: 4px;
+  /* 摘要优先展示完整三项，不被挤压 */
+  flex: 0 0 auto;
+  max-width: none;
   border: 1px solid var(--el-border-color-lighter);
   background: transparent;
   color: var(--el-text-color-regular);
-  border-radius: 999px;
-  padding: 3px 10px;
+  border-radius: 7px;
+  padding: 3px 8px;
   font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
   cursor: pointer;
-  span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  span { min-width: 0; white-space: nowrap; }
   &:hover:not(:disabled) { background: var(--el-fill-color-light); }
   &:disabled { opacity: .5; cursor: not-allowed; }
+}
+// 预设提示词弹窗
+.presetDialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.presetTabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding-bottom: 8px;
+}
+.presetTab {
+  border: 0;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  &:hover { background: var(--el-fill-color-light); }
+  &.on { color: var(--el-color-primary); background: var(--el-color-primary-light-9); font-weight: 500; }
+}
+.presetSearch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: var(--el-text-color-secondary);
+  input { flex: 1; border: 0; outline: none; background: transparent; font-size: 13px; color: var(--el-text-color-primary); }
+}
+.presetGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.presetCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: transparent;
+  padding: 10px 12px;
+  cursor: pointer;
+  &:hover { border-color: var(--el-color-primary-light-5); background: var(--el-fill-color-lighter); }
+  b { font-size: 13px; font-weight: 500; color: var(--el-text-color-primary); }
+  em {
+    font-size: 12px;
+    font-style: normal;
+    color: var(--el-text-color-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+.presetEmpty {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  padding: 24px 8px;
+  text-align: center;
+  margin: 0;
 }
 // 参数浮层：方块按钮 + 选中描边（TapNow 结构）
 .paramsPanel {
@@ -1137,14 +1280,15 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
 .mediaModelButton {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 190px;
+  gap: 4px;
+  max-width: 150px;
   border: 1px solid var(--el-border-color-lighter);
   background: transparent;
   color: var(--el-text-color-regular);
-  border-radius: 999px;
-  padding: 3px 10px;
+  border-radius: 7px;
+  padding: 3px 8px;
   font-size: 12px;
+  line-height: 18px;
   cursor: pointer;
   &:hover:not(:disabled) { background: var(--el-fill-color-light); }
   &:disabled { opacity: .5; cursor: not-allowed; }
