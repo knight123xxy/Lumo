@@ -219,7 +219,7 @@
 
 <script setup lang="ts">
 import { locale, t, translate } from "@lumo/i18n/vue";
-import { computed, inject, nextTick, reactive, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
 import { IconArrowUp, IconAt, IconChevronDown, IconMicrophone, IconMovie, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconPlus, IconSearch, IconSparkles } from "@tabler/icons-vue";
 import { ElButton, ElDialog, ElMessage, ElMessageBox, ElPopover } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@lumo/server/documentFormats";
@@ -239,7 +239,8 @@ import contextUsagePopover from "./contextUsage.vue";
 import { buildStyleConstraint } from "@/pages/workspace/panels/timeline/stylePrompt";
 import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTypes";
 import recipeRail, { type ComposerMode } from "./recipeRail.vue";
-import { getNodeModelIdentity, useNodeAi, type NodeMediaModel } from "@lumo/nodes-scaffold/nodeAi";
+import { getNodeModelIdentity, invalidateNodeModels, subscribeNodeModels, useNodeAi, type NodeMediaModel } from "@lumo/nodes-scaffold/nodeAi";
+import { generalSettings } from "@/stores/settings";
 import useVoiceInput from "./useVoiceInput";
 import xSender, { type AnyTagProps } from "x-sender";
 import "x-sender/lib/XSender.css";
@@ -414,6 +415,13 @@ type GenerationModel = {
 };
 const generationType = computed<"image" | "video" | "audio">(() =>
   composerMode.value === "image" ? "image" : composerMode.value === "video" ? "video" : "audio");
+// 订阅模型目录变化：设置里切换「显示我自己的渠道模型」或改 provider 后，列表立即刷新。
+const stopModelSubscription = subscribeNodeModels(type => {
+  if (type !== "media") return;
+  void (async () => { try { mediaModels.value = await ai.getMediaModels(undefined, true); } catch { /* 保留旧列表 */ } })();
+});
+onScopeDispose(stopModelSubscription);
+
 const generationModels = computed<GenerationModel[]>(() =>
   mediaModels.value.filter(model => model.type === generationType.value) as unknown as GenerationModel[]);
 // 产品反馈「看不到也改不了图片模型」：这里改成可选状态，默认取同类型第一个。
@@ -427,12 +435,17 @@ watch([generationModels, generationType], () => {
 }, { immediate: true });
 const mediaModelPopover = ref<InstanceType<typeof ElPopover>>();
 // 列表标题带类型与总数（产品反馈「只有两个 seedance」多半是没意识到还有更多）。
+// 标题默认只显示总数（产品：不要「平台 X · 本地 Y」这种让人困惑的拆分）；
+// 只有开了「显示我自己的渠道模型」且两类同时存在时，才附来源提示。
+const platformModelCount = computed(() => generationModels.value.filter(model => model.providerId === "multiTenant").length);
+const localModelCount = computed(() => generationModels.value.length - platformModelCount.value);
 const modelListTitle = computed(() => {
   const label = generationType.value === "image" ? translate("图片模型") : generationType.value === "video" ? translate("视频模型") : translate("音频模型");
-  const platform = generationModels.value.filter(model => model.providerId === "multiTenant").length;
-  const local = generationModels.value.length - platform;
-  // 证据优先：标题直接显示来源拆分，排查「登录后只剩平台几个」时一眼可辨。
-  return `${label} ${generationModels.value.length}（${translate("平台")} ${platform} · ${translate("本地")} ${local}）`;
+  const total = generationModels.value.length;
+  const mixed = generalSettings.value.showLocalMediaProviders && platformModelCount.value > 0 && localModelCount.value > 0;
+  return mixed
+    ? `${label} ${total}（${translate("平台")} ${platformModelCount.value} · ${translate("本地")} ${localModelCount.value}）`
+    : `${label} ${total}`;
 });
 // 生成参数：全部来自模型能力（imageRatios/imageSizes/durationResolutionMap），不支持的不显示。
 const genForm = reactive({ ratio: "", size: "", count: 1, background: "auto", resolution: "", duration: 0, speed: 1, format: "mp3", sampleRate: 24000 });
