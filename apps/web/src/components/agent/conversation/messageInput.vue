@@ -128,47 +128,47 @@
             <span>{{ paramsSummary }}</span><icon-chevron-down :size="12" aria-hidden="true" />
           </button>
         </template>
-        <div class="paramsPanel" role="group" :aria-label="translate('生成参数')">
+        <div class="paramsPanel" role="group" :aria-label="translate('生成参数')" @click.stop>
           <template v-if="generationType === 'image'">
-            <div v-if="genSizeOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}</span>
+            <div v-if="genSizeOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ genSizeOptions.length }}</em></span>
               <div class="paramChips"><button v-for="size in genSizeOptions" :key="size" class="paramChip" :class="{ on: genForm.size === size }" type="button" @click="genForm.size = size">{{ size }}</button></div>
             </div>
           </template>
           <template v-else-if="generationType === 'video'">
-            <div v-if="genResolutionOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}</span>
+            <div v-if="genResolutionOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ genResolutionOptions.length }}</em></span>
               <div class="paramChips"><button v-for="resolution in genResolutionOptions" :key="resolution" class="paramChip" :class="{ on: genForm.resolution === resolution }" type="button" @click="genForm.resolution = resolution">{{ resolution }}</button></div>
             </div>
           </template>
-          <div class="paramGroup"><span class="paramTitle">{{ translate('比例') }}</span>
+          <div class="paramGroup"><span class="paramTitle">{{ translate('比例') }}<em class="paramCount">{{ genRatioOptions.length }}</em></span>
             <div class="paramChips"><button v-for="ratio in genRatioOptions" :key="ratio" class="paramChip ratio" :class="{ on: genForm.ratio === ratio }" type="button" @click="genForm.ratio = ratio">
               <span class="ratioShape" :style="ratioShapeStyle(ratio)" aria-hidden="true" />{{ ratio }}
             </button></div>
           </div>
           <template v-if="generationType === 'video'">
-            <div v-if="genDurationOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('时长') }}</span>
+            <div v-if="genDurationOptions.length" class="paramGroup"><span class="paramTitle">{{ translate('时长') }}<em class="paramCount">{{ genDurationOptions.length }}</em></span>
               <div class="paramChips"><button v-for="duration in genDurationOptions" :key="duration" class="paramChip" :class="{ on: genForm.duration === duration }" type="button" @click="genForm.duration = duration">{{ duration }}s</button></div>
             </div>
           </template>
           <template v-if="generationType === 'image' && genBackgroundSupported">
-            <div class="paramGroup"><span class="paramTitle">{{ translate('背景') }}</span>
+            <div class="paramGroup"><span class="paramTitle">{{ translate('背景') }}<em class="paramCount">{{ backgroundOptions.length }}</em></span>
               <div class="paramChips"><button v-for="option in backgroundOptions" :key="option.value" class="paramChip" :class="{ on: genForm.background === option.value }" type="button" @click="genForm.background = option.value">{{ option.label }}</button></div>
             </div>
           </template>
           <template v-if="generationType === 'audio'">
-            <div v-if="(generationModel?.voices?.length ?? 0) > 0" class="paramGroup"><span class="paramTitle">{{ translate('音色') }}</span>
+            <div v-if="(generationModel?.voices?.length ?? 0) > 0" class="paramGroup"><span class="paramTitle">{{ translate('音色') }}<em class="paramCount">{{ generationModel?.voices?.length ?? 0 }}</em></span>
               <div class="paramChips"><button v-for="voice in generationModel?.voices ?? []" :key="voice.voice" class="paramChip" :class="{ on: audioVoice === voice.voice }" type="button" @click="audioVoice = voice.voice">{{ voice.title }}</button></div>
             </div>
-            <div class="paramGroup"><span class="paramTitle">{{ translate('语速') }}</span>
+            <div class="paramGroup"><span class="paramTitle">{{ translate('语速') }}<em class="paramCount">{{ speechSpeeds.length }}</em></span>
               <div class="paramChips"><button v-for="speed in speechSpeeds" :key="speed" class="paramChip" :class="{ on: genForm.speed === speed }" type="button" @click="genForm.speed = speed">{{ speed.toFixed(1) }}x</button></div>
             </div>
-            <div v-if="audioRuleSupport.format" class="paramGroup"><span class="paramTitle">{{ translate('格式') }}</span>
+            <div v-if="audioRuleSupport.format" class="paramGroup"><span class="paramTitle">{{ translate('格式') }}<em class="paramCount">{{ audioFormatOptions.length }}</em></span>
               <div class="paramChips"><button v-for="item in audioFormatOptions" :key="item" class="paramChip" :class="{ on: genForm.format === item }" type="button" @click="genForm.format = item">{{ item }}</button></div>
             </div>
-            <div v-if="audioRuleSupport.sampleRate" class="paramGroup"><span class="paramTitle">{{ translate('采样率') }}</span>
+            <div v-if="audioRuleSupport.sampleRate" class="paramGroup"><span class="paramTitle">{{ translate('采样率') }}<em class="paramCount">{{ audioSampleRateOptions.length }}</em></span>
               <div class="paramChips"><button v-for="item in audioSampleRateOptions" :key="item" class="paramChip" :class="{ on: genForm.sampleRate === item }" type="button" @click="genForm.sampleRate = item">{{ item }}</button></div>
             </div>
           </template>
-          <div class="paramGroup"><span class="paramTitle">{{ translate('生成数量') }}</span>
+          <div class="paramGroup"><span class="paramTitle">{{ translate('生成数量') }}<em class="paramCount">{{ 3 }}</em></span>
             <div class="paramChips"><button v-for="count in [1, 2, 4]" :key="count" class="paramChip" :class="{ on: genForm.count === count }" type="button" @click="genForm.count = count">{{ count }}{{ countUnit }}</button></div>
           </div>
         </div>
@@ -1225,6 +1225,15 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 320px;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+.paramCount {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
 }
 .paramGroup {
   display: flex;
