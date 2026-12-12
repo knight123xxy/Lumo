@@ -1,3 +1,4 @@
+import "./dataDirectory";
 import { setLocaleFallback, t, translateMessage } from "@lumo/server/i18n";
 import { setRuntimeHost } from "@lumo/server/platform";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
@@ -154,6 +155,10 @@ async function start() {
     const dataDirectory = process.env.LUMO_DATA_DIR ?? (process.platform === "win32"
       ? legacyDataDirectory
       : await prepareDataDirectory(resolve(Utils.paths.appData, "lumo/data"), legacyDataDirectory, process.platform === "darwin"));
+    // ACT: 服务端 conf 在导入时读取 LUMO_DATA_DIR；主进程必须先把最终目录写进 env，
+    // 否则打包版会落到 Resources 旁的 data（不存在）→ providers 读不到 → 本地模型 0 个。
+    process.env.LUMO_DATA_DIR = dataDirectory;
+    console.info(`[data] desktop dataDirectory=${dataDirectory}`);
     // ACT: 先显示原生动画，再加载服务，避免初始化期间没有反馈。
     const startupSettings = await file(resolve(dataDirectory, "settings.json")).json().catch((error) => {
       if (error.code !== "ENOENT") console.error("读取启动设置失败，使用默认启动动画：", error);
