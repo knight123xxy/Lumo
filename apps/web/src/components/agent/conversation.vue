@@ -57,8 +57,7 @@
       :stats="stats"
       :contextWindow="contextWindow"
       @submit="submitMessage"
-      @stop="stopMessage"
-      @generated="appendGeneratedResults" />
+      @stop="stopMessage" />
   </div>
 </template>
 
@@ -93,24 +92,6 @@ const workspaceStore = useWorkspaceStore();
 const directory = workspaceStore.project?.directory;
 const createCanvasContext = inject<(() => CanvasContext | undefined) | undefined>("canvas", undefined);
 const messages = ref<AgentMessage[]>((props.initialSession?.messages ?? []).map(message => ({ ...message })));
-// N1：生成模式的结果以一条本地临时消息显示（图片/视频附件走 messageList 的 attachmentList 渲染）。
-// ACT: 会话层目前没有稳定的「写入一条 assistant 消息」API，这里只做本地可见、不落盘；
-// 等会话层提供 appendAssistantMessage 后再改成持久化写入。
-function appendGeneratedResults(items: { path: string; mimeType: string; mediaType: string }[]) {
-  if (!items.length) return;
-  messages.value.push({
-    id: `local-generation-${crypto.randomUUID()}`,
-    role: "assistant",
-    // 明确标注「未保存」：这条本地消息不落盘，重开会话就没了，避免用户以为数据丢了。
-    content: `已生成 ${items.length} 个素材\n\n> 未保存：仅本次会话可见（重开会话后不再显示）。需要保留请「加入时间线」或从项目 assets/composer/ 取用。`,
-    attachments: items.map(item => ({
-      name: item.path.split("/").at(-1) || item.path,
-      path: item.path,
-      mimeType: item.mimeType,
-    })),
-  });
-}
-
 const stream = createConversationStream(messages);
 const remoteRunning = ref(props.initialSession?.running ?? false);
 const stats = ref(props.initialSession?.stats);
@@ -252,7 +233,7 @@ function buildMediaHint(intent: MediaIntent) {
     intent.type === "audio" && intent.sampleRate ? `- sampleRate: ${intent.sampleRate}` : "",
     intent.count && intent.count > 1 ? `- count: ${intent.count}` : "",
     intent.background === "transparent" ? "- background: transparent" : "",
-    "请严格使用上面的参数；生成后把结果路径与「已生成」结论告诉用户，并支持用户继续追加修改（如「再大一点」「换成蓝色」）。",
+    "请严格使用上面的参数；生成后只用一句话说明结论（如「已生成 2 张」），不要再贴图片、markdown 图片链接或重复粘贴产物路径——工具结果卡片会展示它们。支持用户继续追加修改（如「再大一点」「换成蓝色」）。",
   ].filter(Boolean);
   return lines.join("\n");
 }
