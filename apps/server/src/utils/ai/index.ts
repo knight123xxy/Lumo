@@ -23,7 +23,8 @@ export { fetchProviderModels } from "@/utils/ai/models";
 export { accountProviderSchema, getAccountProvider, getAccountToken, getConfiguredProviders, getModelLimits, getModelReasoning, providerSchema, reasoningEffortsSchema } from "@/utils/ai/provider";
 
 export async function getConfiguredModel(providerId: string, modelId: string) {
-  const execution = modelGateway.enabled() ? await modelGateway.resolve("text", providerId, modelId) : undefined;
+  // 只有网关模型（multiTenant）才解析平台路由；本地 provider 仍读本地配置。
+  const execution = modelGateway.enabled() && providerId === "multiTenant" ? await modelGateway.resolve("text", providerId, modelId) : undefined;
   const resolved = execution?.upstream;
   const parsed = providerSchema.safeParse(resolved?.provider ?? getConfiguredProviders().find(item => item?.id === providerId));
   if (!parsed.success) {
@@ -55,7 +56,16 @@ export async function getConfiguredModel(providerId: string, modelId: string) {
 export type ConfiguredModel = Awaited<ReturnType<typeof getConfiguredModel>>;
 
 export async function listAiModels() {
-  if (modelGateway.enabled()) return modelGateway.catalog(["text"]);
+  // ACT: 与媒体目录同一问题——以前登录后直接 return 网关目录，本地文本 provider（ideamineText 等）被整体替代。
+  // 现在网关优先 + 本地补齐（本地模型 id 与平台路由 id 不冲突）。
+  const gateway = modelGateway.enabled() ? await modelGateway.catalog(["text"]).catch(() => []) : [];
+  const local = readLocalAiModels();
+  if (!gateway.length) return local;
+  const seen = new Set(gateway.map(model => `${model.providerId}/${model.modelId}`));
+  return [...gateway, ...local.filter(model => !seen.has(`${model.providerId}/${model.modelId}`))];
+}
+
+function readLocalAiModels() {
   return getConfiguredProviders().flatMap(item => {
     const parsed = providerSchema.extend({ id: z.string().min(1), label: z.string() }).safeParse(item);
     if (!parsed.success) return [];
