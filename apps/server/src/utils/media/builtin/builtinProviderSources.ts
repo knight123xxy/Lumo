@@ -136,6 +136,7 @@ export default {
     { id: "gpt-image-2.5-sunburst", label: "GPT Image 2.5 Sunburst", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "gpt-image-2.6-flare", label: "GPT Image 2.6 Flare", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "gpt-image-2.6-sunburst", label: "GPT Image 2.6 Sunburst", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
+    { id: "qwen-image-plus", label: "Qwen Image Plus", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "qwen-image-2.0", label: "Qwen Image 2.0", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "qwen-image-2.0-pro", label: "Qwen Image 2.0 Pro", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
     { id: "qwen-image-2.1", label: "Qwen Image 2.1", type: "image", mode: ["text"], imageSizes: ["1024x1024"], imageRatios: ["1:1"] },
