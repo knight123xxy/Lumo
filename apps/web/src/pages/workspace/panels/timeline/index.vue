@@ -1567,6 +1567,14 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
 .effectForm { display: grid; align-content: start; gap: 8px; padding: 10px; }
 .effectSummary { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-caption); line-height: 1.6; }
 .timelinePanel {
+  /* 剪辑台固定深色（跟随 OpenFilm Studio 调色板），不跟随 Lumo 浅/深主题。 */
+  --studioBg: #14121a;
+  --studioSurface: #1b1b1b;
+  --studioSurfaceHover: #232330;
+  --studioBorder: #2a2a34;
+  --studioText: #e8e8ea;
+  --studioTextDim: #a6a6b0;
+  --studioAccent: #2b5bff;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1575,7 +1583,8 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   box-sizing: border-box;
   overflow: hidden;
   container: timelineWorkspace / inline-size;
-  background: var(--el-bg-color);
+  background: #14121a;
+  color: #e8e8ea;
 
   .timelineError {
     margin: 0;
@@ -1590,16 +1599,17 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    background: var(--el-bg-color);
-
-    .studioTransfer {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 10px;
-      border-bottom: 1px solid var(--el-border-color-lighter);
-    }
+    /* 局部深色作用域：只作用于剪辑台面板内部 */
+    --el-bg-color: #14121a;
+    --el-bg-color-overlay: #16161a;
+    --el-text-color-primary: #e8e8ea;
+    --el-text-color-regular: #c9c9d1;
+    --el-text-color-secondary: #a6a6b0;
+    --el-border-color: #2a2a34;
+    --el-border-color-lighter: #24242c;
+    --el-fill-color-light: #232330;
+    background: #14121a;
+    color: #e8e8ea;
 
     .editorFrame {
       display: block;
@@ -1607,6 +1617,89 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       width: 100%;
       min-height: 0;
       border: 0;
+    }
+
+    // 浮动操作层：只让按钮本身接事件，其余区域仍给 iframe
+    .studioOverlay {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px;
+      pointer-events: none;
+    }
+    .studioOverlayTop {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .studioOverlayActions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-inline-start: auto;
+    }
+    .studioIconButton {
+      pointer-events: auto;
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      color: #e8e8ea;
+      background: rgba(27, 27, 27, 0.86);
+      border: 1px solid #2a2a34;
+      border-radius: 8px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(6px);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+
+      &:hover { background: #232330; border-color: #3a3a48; }
+      &:focus-visible { outline: 2px solid #2b5bff; outline-offset: 1px; }
+    }
+    .studioStatus {
+      pointer-events: auto;
+      font-size: 12px;
+      color: #c9c9d1;
+      background: rgba(27, 27, 27, 0.86);
+      border: 1px solid #2a2a34;
+      border-radius: 8px;
+      padding: 5px 10px;
+      backdrop-filter: blur(6px);
+    }
+    // 选区浮动条：贴在剪辑台底部中央，像 Studio 自己的控件
+    .studioSelectionBar {
+      pointer-events: auto;
+      align-self: center;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-width: calc(100% - 24px);
+      padding: 6px 8px;
+      color: #e8e8ea;
+      background: rgba(27, 27, 27, 0.94);
+      border: 1px solid #2a2a34;
+      border-radius: 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+
+      .studioSelectionInfo { font-size: 12px; color: #a6a6b0; padding-inline: 4px; }
+      button {
+        font-size: 12px;
+        color: #e8e8ea;
+        background: #232330;
+        border: 1px solid #30303c;
+        border-radius: 7px;
+        padding: 5px 10px;
+        cursor: pointer;
+        &:hover:not(:disabled) { border-color: #2b5bff; color: #fff; }
+        &:disabled { opacity: 0.5; cursor: not-allowed; }
+      }
     }
   }
 
@@ -1983,6 +2076,36 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
 
     &:hover { border-color: var(--el-border-color); }
     &.on { color: var(--el-color-primary); background: var(--el-color-primary-light-9); border-color: var(--el-color-primary-light-7); }
+  }
+}
+</style>
+
+<style lang="scss">
+// 剪辑台 ⋯ 菜单（popover 内容会被 teleport 到 body，必须用非 scoped 样式）
+.studioMenuPopper {
+  background: #1b1b1b;
+  border: 1px solid #2a2a34;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+
+  .studioMenu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    button {
+      text-align: left;
+      font-size: 12px;
+      color: #e8e8ea;
+      background: transparent;
+      border: 0;
+      border-radius: 7px;
+      padding: 7px 9px;
+      cursor: pointer;
+      &:hover:not(:disabled) { background: #232330; }
+      &:disabled { opacity: 0.5; cursor: not-allowed; }
+    }
+    .studioMenuEmpty { margin: 0; padding: 8px 9px; font-size: 12px; color: #a6a6b0; }
   }
 }
 </style>
