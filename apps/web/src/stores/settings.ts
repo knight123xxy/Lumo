@@ -80,6 +80,8 @@ export const generalSettings = computed(() => {
   }));
   return {
     nodeMenu: normalizeNodeMenu(general.nodeMenu),
+    // 高级开关：模型列表是否追加「我自己的渠道」本地模型（默认关，平台优先）。
+    showLocalMediaProviders: general.showLocalMediaProviders === true,
     agentNotificationsEnabled: general.agentNotificationsEnabled !== false,
     assetFoldersExpanded: general.assetFoldersExpanded === true,
     canvasCompositingEnabled: general.canvasCompositingEnabled === true,

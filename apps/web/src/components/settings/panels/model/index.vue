@@ -25,6 +25,13 @@
       <span class="vendorHint">{{ activeType === "audio" ? translate('音频默认由豆包语音合成提供') : translate('文本/图片/视频默认由算力汇提供') }}</span>
     </section>
 
+    <!-- 高级开关：默认只显示平台模型（代理计费/带折扣）；开启后追加自己的渠道模型 -->
+    <section class="vendorRow" aria-label="模型来源">
+      <span class="vendorLabel">{{ translate('显示我自己的渠道模型') }}</span>
+      <el-switch :model-value="showLocalProviders" :aria-label="translate('显示我自己的渠道模型')" @change="toggleLocalProviders" />
+      <span class="vendorHint">{{ translate('关闭时只显示平台模型；开启后追加本地渠道模型（平台优先去重）') }}</span>
+    </section>
+
     <el-alert v-if="catalogError" :title="catalogError" type="error" :closable="false" showIcon>
       <el-button size="small" @click="refresh(true)">{{ translate('重试') }}</el-button>
     </el-alert>
@@ -67,7 +74,8 @@ import { computed, defineAsyncComponent, onScopeDispose, ref, shallowRef, watch 
 import { translate } from "@lumo/i18n/vue";
 import { findNodeModel, getNodeModelKey, readNodeModels, subscribeNodeModels, type NodeAiModel, type NodeMediaModel } from "@lumo/nodes-scaffold/nodeAi";
 import { publicWeb } from "@/stores/multiTenant";
-import { multiTenantEnabled } from "@/stores/settings";
+import { generalSettings, multiTenantEnabled, updateGeneralSettings } from "@/stores/settings";
+import { invalidateNodeModels } from "@lumo/nodes-scaffold/nodeAi";
 import { readDefaultModel, saveDefaultModel, type DefaultModelType } from "./defaultModels";
 
 const props = withDefaults(defineProps<{ visible?: boolean; official?: boolean; maintenance?: boolean }>(), {
@@ -92,6 +100,12 @@ const models = computed(() => catalog.value.filter(model => (!publicWeb.value ||
   && ("type" in model ? model.type : "text") === activeType.value));
 // 供应商管理只在本地维护模式露出；官方/多租户模式下供应商由算力汇下发。
 const providerSettingsVisible = computed(() => props.maintenance && !publicWeb.value && !multiTenantEnabled.value);
+const showLocalProviders = computed(() => generalSettings.value.showLocalMediaProviders);
+function toggleLocalProviders(value: string | number | boolean) {
+  updateGeneralSettings({ showLocalMediaProviders: value === true });
+  // 模型目录按该开关合并：让缓存失效，生成模式与设置页都会重新读取。
+  invalidateNodeModels("media");
+}
 const pickerVisible = ref(false);
 const filterText = ref("");
 
