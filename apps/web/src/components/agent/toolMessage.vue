@@ -5,17 +5,38 @@
     text size="small" @click="openFilmTimeline(directory)">{{ translate('查看成片时间线') }}</el-button>
   <el-button v-if="exportedPath && sendToTimeline && directory"
     text size="small" @click="sendToTimeline(directory, exportedPath)">{{ translate('发送到剪辑台') }}</el-button>
-  <figure v-if="previewUrl" class="toolPreview">
-    <video v-if="previewVideo" :src="previewUrl" controls preload="metadata" playsinline />
-    <img v-else :src="previewUrl" alt="" />
-    <figcaption>
-      <span class="toolPreviewName">{{ previewName.split('/').at(-1) }}</span>
-      <span class="toolPreviewActions">
-        <el-button v-if="actualPlatform.isDesktop" text size="small" @click="revealInFinder">{{ translate('在文件夹中显示') }}</el-button>
-        <el-button v-if="actualPlatform.isDesktop" text size="small" @click="openWithDefaultApp">{{ translate('用默认播放器打开') }}</el-button>
-      </span>
-    </figcaption>
-  </figure>
+  <!-- 媒体产物：DSH 式文件卡片（缩略图 + 文件名 + 剪辑台/打开方式） -->
+  <div v-if="mediaCards.length" class="mediaCards">
+    <div v-for="(item, index) in mediaCards" :key="item.path" class="mediaCard">
+      <div class="mediaCardThumb" :class="{ audio: cardKind(item) === 'audio' }">
+        <video v-if="cardKind(item) === 'video' && cardUrls[index]" :src="cardUrls[index]" preload="metadata" muted playsinline />
+        <img v-else-if="cardKind(item) === 'image' && cardUrls[index]" :src="cardUrls[index]" alt="" />
+        <icon-music v-else-if="cardKind(item) === 'audio'" :size="20" aria-hidden="true" />
+        <icon-photo v-else :size="20" aria-hidden="true" />
+      </div>
+      <div class="mediaCardInfo">
+        <span class="mediaCardName" :title="item.path">{{ cardName(item) }}</span>
+        <span class="mediaCardMeta">{{ cardMeta(item) }}</span>
+      </div>
+      <div class="mediaCardActions">
+        <el-button v-if="sendToTimeline && directory" class="mediaCardAction" text circle :title="translate('在剪辑台中打开')" :aria-label="translate('在剪辑台中打开')" @click="insertCard(item)">
+          <icon-movie :size="16" />
+        </el-button>
+        <el-popover trigger="click" placement="bottom-end" :width="196" :showArrow="false">
+          <template #reference>
+            <el-button class="mediaCardAction" text circle :title="translate('打开方式')" :aria-label="translate('打开方式')">
+              <icon-dots :size="16" />
+            </el-button>
+          </template>
+          <div class="mediaCardMenu" role="menu">
+            <button v-if="actualPlatform.isDesktop" type="button" role="menuitem" @click="openCard(item)">{{ translate('用默认播放器打开') }}</button>
+            <button v-if="actualPlatform.isDesktop" type="button" role="menuitem" @click="revealCard(item)">{{ translate('在文件夹中显示') }}</button>
+            <button type="button" role="menuitem" @click="copyCard(item)">{{ translate('复制路径') }}</button>
+          </div>
+        </el-popover>
+      </div>
+    </div>
+  </div>
   <div v-if="marketCases.length" class="marketCaseLinks">
     <router-link v-for="item in marketCases" :key="item.id" :to="{ name: 'marketCase', params: { caseId: item.id } }">{{ item.name }}</router-link>
   </div>
@@ -45,9 +66,10 @@
 
 <script setup lang="ts">
 import { computed, inject, onErrorCaptured, ref, shallowRef, watch, type Component } from "vue";
+import { ElMessage } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { getCachedToolComponent, loadToolComponent } from "@lumo/tools-scaffold/client";
-import { IconChevronDown, IconChevronRight, IconCopy, IconTool } from "@tabler/icons-vue";
+import { IconChevronDown, IconChevronRight, IconCopy, IconDots, IconMovie, IconMusic, IconPhoto, IconTool } from "@tabler/icons-vue";
 import chatReasoning from "@tdesign-vue-next/chat/es/chat-reasoning";
 import type { AgentToolCall } from "@lumo/server/agent/types";
 import messageMarkdown from "@/components/messageMarkdown.vue";
@@ -72,6 +94,86 @@ const previewName = computed(() => {
   } catch { return ""; }
 });
 const previewVideo = computed(() => /\.(mp4|mov|webm|m4v)$/i.test(previewName.value));
+// 媒体产物卡片：generateMediaInPanel 的 items[]（图片/视频/音频统一）。
+type MediaCardItem = { path: string; absolutePath?: string; mimeType?: string; mediaType?: string };
+const mediaCards = computed<MediaCardItem[]>(() => {
+  if (tool.status !== "success") return [];
+  try {
+    const value = typeof tool.result === "string" ? JSON.parse(tool.result) : tool.result;
+    const items = (value as { items?: unknown })?.items;
+    if (!Array.isArray(items)) return [];
+    return items.filter((item): item is MediaCardItem => !!item && typeof (item as MediaCardItem).path === "string");
+  } catch { return []; }
+});
+const cardUrls = ref<Record<number, string>>({});
+function cardKind(item: MediaCardItem): string {
+  if (item.mediaType === "audio" || item.mediaType === "video" || item.mediaType === "image") return item.mediaType;
+  if (/\.(mp4|mov|webm|m4v)$/i.test(item.path)) return "video";
+  if (/\.(mp3|wav|m4a|aac|flac)$/i.test(item.path)) return "audio";
+  return "image";
+}
+watch([mediaCards, () => directory], async ([items, dir], _old, onCleanup) => {
+  cardUrls.value = {};
+  if (!dir || !items.length) return;
+  let cancelled = false;
+  onCleanup(() => { cancelled = true; });
+  const root = dir.replace(/\\/g, "/").replace(/\/$/, "");
+  for (const [index, item] of items.entries()) {
+    const kind = cardKind(item);
+    if (kind === "audio") continue;
+    const normalized = item.path.replace(/\\/g, "/");
+    const relative = normalized.startsWith(`${root}/`) ? normalized.slice(root.length + 1) : normalized;
+    if (!relative || relative.startsWith("/")) continue;
+    const mime = kind === "video" ? "video/mp4" : (item.mimeType ?? "image/png");
+    const preview = useWorkspaceFiles(dir).acquireUrl(relative, mime);
+    onCleanup(() => preview.release());
+    try {
+      const url = await preview.url;
+      if (!cancelled) cardUrls.value = { ...cardUrls.value, [index]: url };
+    } catch { /* 缩略图失败仍保留卡片与动作 */ }
+  }
+}, { immediate: true });
+function cardRoot() {
+  return (directory ?? "").replace(/\\/g, "/").replace(/\/$/, "");
+}
+function cardAbsolute(item: MediaCardItem) {
+  const root = cardRoot();
+  if (item.absolutePath) return item.absolutePath;
+  const normalized = item.path.replace(/\\/g, "/");
+  if (!root || normalized.startsWith("/")) return normalized;
+  return `${root}/${normalized}`;
+}
+function cardName(item: MediaCardItem) {
+  return item.path.split("/").at(-1) ?? item.path;
+}
+function cardMeta(item: MediaCardItem) {
+  const kind = cardKind(item);
+  const label = kind === "video" ? translate("视频") : kind === "audio" ? translate("音频") : translate("图片");
+  return label;
+}
+async function insertCard(item: MediaCardItem) {
+  if (!sendToTimeline || !directory) return;
+  try {
+    await sendToTimeline(directory, item.path);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : translate("插入剪辑台失败"));
+  }
+}
+function openCard(item: MediaCardItem) {
+  hostBridge.__electrobunSendToHost?.({ type: "openPath", path: cardAbsolute(item) });
+}
+function revealCard(item: MediaCardItem) {
+  hostBridge.__electrobunSendToHost?.({ type: "showItemInFolder", path: cardAbsolute(item) });
+}
+async function copyCard(item: MediaCardItem) {
+  try {
+    await navigator.clipboard.writeText(cardAbsolute(item));
+    ElMessage.success(translate("路径已复制"));
+  } catch {
+    ElMessage.warning(translate("复制失败，请手动选择路径"));
+  }
+}
+
 const previewUrl = ref("");
 watch([() => previewName.value, () => directory], async ([path, dir], _old, onCleanup) => {
   previewUrl.value = "";
@@ -188,6 +290,73 @@ function formatToolData(value: unknown) {
 </script>
 
 <style scoped lang="scss">
+// 媒体产物卡片（DSH 式一个交互框：缩略图 + 文件名 + 剪辑台/打开方式）
+.mediaCards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+.mediaCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--el-fill-color-blank);
+}
+.mediaCardThumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--el-fill-color-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-secondary);
+  flex: 0 0 auto;
+  img, video { width: 100%; height: 100%; object-fit: cover; display: block; }
+}
+.mediaCardInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mediaCardName {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mediaCardMeta {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+.mediaCardActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.mediaCardMenu {
+  display: flex;
+  flex-direction: column;
+  button {
+    text-align: left;
+    border: 0;
+    background: transparent;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    &:hover { background: var(--el-fill-color-light); }
+  }
+}
 .toolPreview {
   margin: 8px 0 4px;
   max-width: 420px;
