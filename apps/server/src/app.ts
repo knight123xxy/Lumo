@@ -11,10 +11,10 @@ import { getRuntimePlatform } from "@/lib/platform";
 import initializePlugins from "@/utils/plugins/initialize";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
-import { doubaoAudioProviderSource, ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, minimaxAudioProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
+import { doubaoAudioProviderSource, ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, ideamineTextSeedVersion, minimaxAudioProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
 
-// 文本内置供应商目录版本：改动 ideamineText 的内置文本模型时一起 +1，customProviders 里同 id 的 version 用来判断升级。
-const ideamineTextSeedVersion = "1.1.0";
+// 文本内置供应商目录版本：唯一来源在 builtinProviderSources（改动内置文本模型时一起 +1），
+// customProviders 里同 id 的 version 用来判断升级。
 
 // ACT: 版本只比较数字段；缺失/非法版本按「旧版」处理（老安装没有 version 字段）。
 // 与 utils/media/provider.ts 的同类实现分属两套存储（customProviders 与 providers 目录），本轮写范围只在 app.ts。

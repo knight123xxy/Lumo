@@ -225,10 +225,14 @@ export default {
 };
 `;
 
+// 文本内置供应商版本的唯一来源：app.ts 的 seed 同步与 provider 字符串共用这一处。
+// ACT: 之前 app.ts 与本文件各写一份（1.1.0 vs 1.0.0），升级时容易漏改，统一在这里。
+export const ideamineTextSeedVersion = "1.1.0";
+
 export const ideamineTextProviderSource = `export default {
   id: "ideamineText",
   label: "算力汇（文本）",
-  version: "1.0.0",
+  version: "${ideamineTextSeedVersion}",
   readme: "算力汇（api.ideamine.cn）OpenAI 兼容文本模型。 [去注册](https://api.ideamine.cn/register) · [去充值](https://api.ideamine.cn/topup)",
   apiUrl: "https://api.ideamine.cn/v1",
   protocol: "openai-completions",
