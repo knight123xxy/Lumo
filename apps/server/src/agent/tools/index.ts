@@ -209,6 +209,31 @@ async function probeMediaDuration(cwd: string, path: string, signal?: AbortSigna
   });
 }
 
+export function matchMediaModel<T extends { providerId: string; modelId: string; label: string }>(candidates: T[], model?: string): { picked: T | undefined; matched: boolean } {
+  if (!model) return { picked: candidates[0], matched: !!candidates[0] };
+  const exact = candidates.find(item => item.modelId === model || `${item.providerId}/${item.modelId}` === model || item.label === model);
+  if (exact) return { picked: exact, matched: true };
+  const lower = model.trim().toLowerCase();
+  const ci = candidates.find(item => item.modelId.toLowerCase() === lower || `${item.providerId}/${item.modelId}`.toLowerCase() === lower || item.label.toLowerCase() === lower);
+  if (ci) return { picked: ci, matched: true };
+  const normalizeModelKey = (value: string) => value.trim().toLowerCase()
+    .replace(/[（(][^）)]*[）)]/g, "")
+    .replace(/[\s_\-·]+/g, "");
+  const normalized = normalizeModelKey(model);
+  const normMatch = candidates.find(item => normalizeModelKey(item.modelId) === normalized
+    || normalizeModelKey(`${item.providerId}/${item.modelId}`) === normalized
+    || normalizeModelKey(item.label) === normalized);
+  if (normMatch) return { picked: normMatch, matched: true };
+  const contains = candidates.find(item => {
+    const modelIdKey = normalizeModelKey(item.modelId);
+    const labelKey = normalizeModelKey(item.label);
+    return (!!modelIdKey && (normalized.includes(modelIdKey) || modelIdKey.includes(normalized)))
+      || (!!labelKey && (normalized.includes(labelKey) || labelKey.includes(normalized)));
+  });
+  return { picked: contains, matched: !!contains };
+}
+
+
 export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true,
   textTransport?: AgentTextTransport): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
@@ -372,10 +397,21 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       const { type, prompt, model, aspectRatio, size, resolution, duration, count = 1, voice, speed, background, format, sampleRate } = mediaToolInput.parse(input);
       const catalog = await listMediaModels();
       const candidates = catalog.filter(item => item.type === type);
-      const picked = model
-        ? candidates.find(item => item.modelId === model || `${item.providerId}/${item.modelId}` === model || item.label === model)
-        : candidates[0];
-      if (!picked) throw new Error(`当前没有可用的${type === "image" ? "图片" : "视频"}模型，请先在设置里配置模型或渠道`);
+      // 回退：有候选就不要让生成直接失败；记录是否发生了回退，返回给 LLM 便于自纠。
+      const match = matchMediaModel(candidates, model);
+      let picked = match.picked;
+      const matched = match.matched;
+      const requestedModel = model;
+      if (!picked) picked = candidates[0];
+      if (!picked) {
+        const typeLabel = type === "image" ? "图片" : type === "video" ? "视频" : "音频";
+        throw new Error(`当前没有可用的${typeLabel}模型，请先在设置里配置模型或渠道（可用模型：无）`);
+      }
+      const modelFallback = !!requestedModel && !matched;
+      if (modelFallback) {
+        const available = candidates.map(item => `${item.providerId}/${item.modelId}（${item.label}）`).join("、");
+        console.warn(`[generateMediaInPanel] model "${requestedModel}" 未匹配，回退 ${picked.providerId}/${picked.modelId}；可用：${available}`);
+      }
       const outputs: { path: string; absolutePath: string; mimeType: string; mediaType: string }[] = [];
       for (let index = 0; index < count; index += 1) {
         signal?.throwIfAborted();
@@ -408,6 +444,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       const result = {
         status: "generated",
         model: { providerId: picked.providerId, modelId: picked.modelId, label: picked.label },
+        ...(modelFallback ? { modelFallback: true, requestedModel } : {}),
         items: outputs, count: outputs.length,
         hint: "产物已在项目媒体库（assets/）；要放进剪辑台，用 importTimelineClip 指定 path 与 outPoint",
       };

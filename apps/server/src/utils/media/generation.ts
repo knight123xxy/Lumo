@@ -77,7 +77,7 @@ export async function listMediaModels(): Promise<MediaModel[]> {
       supportsPrice: "supportsPrice" in provider && provider.supportsPrice === true,
       rules: model.rules,
       mode: model.mode, durationResolutionMap: model.durationResolutionMap, audio: model.audio,
-      ...(model.type === "audio" ? { voices: model.voices } : {}),
+      ...(model.type === "audio" ? { voices: model.voices, audioFormats: model.audioFormats, audioSampleRates: model.audioSampleRates } : {}),
       ...(model.type === "image" ? {
         imageSizes: imageOptions(model.imageSizes, /^[^\u0000-\u001f\u007f]+$/),
         imageRatios: imageOptions(model.imageRatios, /^[1-9]\d{0,3}:[1-9]\d{0,3}$/),
