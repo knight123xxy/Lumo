@@ -117,6 +117,7 @@
             <icon-movie v-else-if="item.type === 'video'" :size="16" aria-hidden="true" />
             <icon-microphone v-else :size="16" aria-hidden="true" />
             <span class="mediaModelText"><b>{{ item.label }}</b><em>{{ modelSpec(item) }}</em></span>
+            <span v-if="mixedModelSources && item.providerId !== 'multiTenant'" class="mediaModelLocal" :title="translate('本地渠道模型（走你自己的 Key）')">{{ translate('本地') }}</span>
             <span v-if="expensiveModel(item)" class="mediaModelExpensive" :title="translate('高价模型（默认隐藏）')">{{ translate('高价') }}</span>
             <span v-if="item.providerId === 'multiTenant'" class="mediaModelTag">{{ translate('算力汇') }}</span>
           </button>
@@ -242,6 +243,8 @@ import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTyp
 import recipeRail, { type ComposerMode } from "./recipeRail.vue";
 import { getNodeModelIdentity, invalidateNodeModels, subscribeNodeModels, useNodeAi, type NodeMediaModel } from "@lumo/nodes-scaffold/nodeAi";
 import { generalSettings } from "@/stores/settings";
+import { publicWeb } from "@/stores/multiTenant";
+import { desktopAccountUser } from "@/lib/lumoAccountService";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import useVoiceInput from "./useVoiceInput";
 import xSender, { type AnyTagProps } from "x-sender";
@@ -418,6 +421,9 @@ type GenerationModel = {
 const generationType = computed<"image" | "video" | "audio">(() =>
   composerMode.value === "image" ? "image" : composerMode.value === "video" ? "video" : "audio");
 // 订阅模型目录变化：设置里切换「显示我自己的渠道模型」或改 provider 后，列表立即刷新。
+// 登录状态 / 平台模式切换后，服务端目录策略会变（本地 ↔ 平台+本地），立即让缓存失效重读。
+watch([publicWeb, desktopAccountUser], () => { invalidateNodeModels("media"); });
+
 const stopModelSubscription = subscribeNodeModels(type => {
   if (type !== "media") return;
   void (async () => { try { mediaModels.value = await ai.getMediaModels(undefined, true); } catch { /* 保留旧列表 */ } })();
@@ -452,9 +458,11 @@ const expensiveModel = (model: GenerationModel) => isExpensiveModel(model);
 const generationModels = computed<GenerationModel[]>(() => {
   const showExpensive = generalSettings.value.showExpensiveModels;
   return (mediaModels.value.filter(model => model.type === generationType.value) as unknown as GenerationModel[])
-    // 高价模型默认隐藏（音频不参与价格隐藏）
+    // 高价模型默认隐藏（音频不参与价格隐藏）；来源合并由服务端按「平台优先 + 本地补齐」完成
     .filter(model => generationType.value === "audio" || showExpensive || !isExpensiveModel(model));
 });
+// 混合列表（平台 + 本地）时给本地模型一个淡色「本地」标记，来源可辨但不抢眼。
+const mixedModelSources = computed(() => platformModelCount.value > 0 && localModelCount.value > 0);
 // 产品反馈「看不到也改不了图片模型」：这里改成可选状态，默认取同类型第一个。
 const generationModel = ref<GenerationModel>();
 watch([generationModels, generationType], () => {
@@ -474,11 +482,7 @@ const platformModelCount = computed(() => generationModels.value.filter(model =>
 const localModelCount = computed(() => generationModels.value.length - platformModelCount.value);
 const modelListTitle = computed(() => {
   const label = generationType.value === "image" ? translate("图片模型") : generationType.value === "video" ? translate("视频模型") : translate("音频模型");
-  const total = generationModels.value.length;
-  const mixed = generalSettings.value.showLocalMediaProviders && platformModelCount.value > 0 && localModelCount.value > 0;
-  return mixed
-    ? `${label} ${total}（${translate("平台")} ${platformModelCount.value} · ${translate("本地")} ${localModelCount.value}）`
-    : `${label} ${total}`;
+  return `${label} ${generationModels.value.length}`;
 });
 // 生成参数：全部来自模型能力（imageRatios/imageSizes/durationResolutionMap），不支持的不显示。
 const genForm = reactive({ ratio: "", size: "", count: 1, background: "auto", resolution: "", duration: 0, speed: 1, format: "mp3", sampleRate: 24000 });
@@ -1417,6 +1421,14 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   .mediaModelTag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--el-fill-color); color: var(--el-text-color-secondary); }
 }
 .mediaModelEmpty { font-size: 12px; color: var(--el-text-color-secondary); padding: 8px; margin: 0; }
+.mediaModelLocal {
+  flex: 0 0 auto;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color);
+}
 .mediaModelExpensive {
   flex: 0 0 auto;
   font-size: 10px;

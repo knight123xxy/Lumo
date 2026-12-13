@@ -28,11 +28,11 @@
       <span class="vendorHint">{{ activeType === "audio" ? translate('音频默认由豆包语音合成提供') : translate('文本/图片/视频默认由算力汇提供') }}</span>
     </section>
 
-    <!-- 高级开关：默认只显示平台模型（代理计费/带折扣）；开启后追加自己的渠道模型 -->
+    <!-- 高级开关：默认「平台优先 + 本地补齐」（用户第一天就能用全部模型）；开启后只列官方模型 -->
     <section class="vendorRow" aria-label="模型来源">
-      <span class="vendorLabel">{{ translate('显示我自己的渠道模型') }}</span>
-      <el-switch :model-value="showLocalProviders" :aria-label="translate('显示我自己的渠道模型')" @change="toggleLocalProviders" />
-      <span class="vendorHint">{{ translate('关闭时只显示平台模型；开启后追加本地渠道模型（平台优先去重）') }}</span>
+      <span class="vendorLabel">{{ translate('只显示官方模型') }}</span>
+      <el-switch :model-value="officialModelsOnly" :aria-label="translate('只显示官方模型')" @change="toggleOfficialOnly" />
+      <span class="vendorHint">{{ translate('关闭时=平台模型 + 本地渠道补齐（推荐）；开启后只列平台已发布的模型') }}</span>
     </section>
 
     <!-- 高价模型默认隐藏：图片 >¥0.5/张、视频 >¥2/次；开启后显示并标红价格 -->
@@ -106,17 +106,16 @@ type CatalogModel = (NodeAiModel | NodeMediaModel) & { displayName?: string; dis
 const catalog = shallowRef<CatalogModel[]>([]);
 const loading = ref(false);
 const catalogError = ref("");
-const models = computed(() => catalog.value.filter(model => (!publicWeb.value || model.providerId === "multiTenant")
-  && ("type" in model ? model.type : "text") === activeType.value));
+const models = computed(() => catalog.value.filter(model => ("type" in model ? model.type : "text") === activeType.value));
 // 供应商管理只在本地维护模式露出；官方/多租户模式下供应商由算力汇下发。
 const providerSettingsVisible = computed(() => props.maintenance && !publicWeb.value && !multiTenantEnabled.value);
-const showLocalProviders = computed(() => generalSettings.value.showLocalMediaProviders);
+const officialModelsOnly = computed(() => generalSettings.value.officialModelsOnly);
 const showExpensiveModels = computed(() => generalSettings.value.showExpensiveModels);
 function toggleExpensiveModels(value: string | number | boolean) {
   updateGeneralSettings({ showExpensiveModels: value === true });
 }
-function toggleLocalProviders(value: string | number | boolean) {
-  updateGeneralSettings({ showLocalMediaProviders: value === true });
+function toggleOfficialOnly(value: string | number | boolean) {
+  updateGeneralSettings({ officialModelsOnly: value === true });
   // 模型目录按该开关合并：让缓存失效，生成模式与设置页都会重新读取。
   invalidateNodeModels("media");
 }
