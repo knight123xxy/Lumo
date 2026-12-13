@@ -58,6 +58,7 @@
                 </template>
                 <attachmentList v-if="item.attachments?.length" :attachments="item.attachments" :directory="directory" />
                 <div v-if="item.role === 'user'" class="messageText"><mentionContent :content="item.content" :mentions="item.mentions" :directory="directory" /></div>
+                <div v-if="item.role === 'user' && mediaMetaText(item)" class="mediaMetaChip" :title="mediaMetaText(item)">{{ mediaMetaText(item) }}</div>
                 <div v-if="item.error" class="messageError" role="alert">{{ item.error }}</div>
               </div>
             </template>
@@ -107,6 +108,23 @@ import "@tdesign-vue-next/chat/es/style/index.css";
 
 const props = defineProps<{ messages: AgentMessage[]; conversationMode?: "canvas" | "edit"; directory?: string; active: boolean; disabled: boolean; locked: boolean; busy: boolean; remoteRunning: boolean; compacting: boolean; editingId?: string; deletingId?: string; branchingId?: string; voiceActive: boolean }>();
 const emit = defineEmits<{ fillPrompt: [prompt: string]; copy: [content: string]; edit: [message: AgentMessage]; branch: [message: AgentMessage]; delete: [message: AgentMessage]; cancelEdit: [] }>();
+type MediaMeta = { type?: string; label?: string; ratio?: string; size?: string; resolution?: string; duration?: number; count?: number; voice?: string };
+const mediaTypeLabels: Record<string, string> = { image: "图片", video: "视频", audio: "语音" };
+// ACT(task-54): 生成模式的参数摘要 chip。老消息没有 mediaMeta 时返回空串，不渲染也不报错。
+function mediaMetaText(message: AgentMessage) {
+  const meta = (message as AgentMessage & { mediaMeta?: MediaMeta }).mediaMeta;
+  if (!meta || typeof meta !== "object") return "";
+  const parts: string[] = [];
+  if (meta.ratio) parts.push(meta.ratio);
+  if (meta.size) parts.push(String(meta.size).replace(/x/i, "×"));
+  if (meta.resolution) parts.push(meta.resolution);
+  if (typeof meta.duration === "number" && meta.duration > 0) parts.push(`${meta.duration}s`);
+  if (typeof meta.count === "number" && meta.count > 1) parts.push(`${meta.count}张`);
+  if (meta.voice) parts.push(meta.voice);
+  if (meta.label) parts.push(meta.label);
+  return [`[${mediaTypeLabels[meta.type ?? ""] ?? meta.type ?? ""}]`, ...parts].filter(Boolean).join(" ");
+}
+
 const browserMessages = computed(() => {
   const groups = new Map<string, { id: string; tools: AgentToolCall[] }>();
   const taskIds = new Map<string, string>();
@@ -479,7 +497,15 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
         }
       }
 
-      .messageText {
+      .mediaMetaChip {
+  margin-top: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: var(--fs-caption-2);
+  line-height: 1.6;
+  user-select: none;
+}
+
+.messageText {
         white-space: pre-wrap;
         font-size: var(--fs-body-sm);
         line-height: 1.6;

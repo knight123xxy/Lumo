@@ -23,7 +23,7 @@ import { createReportTool } from "@/agent/tools/report";
 import { agentMessageContent, createAgentTeamTools } from "@/agent/tools/agentTeam";
 import { runDelegatedAgent } from "@/agent/runtime/delegation";
 import {
-  agentAttachmentsSchema, getActiveAgentSession, getAgentContext, getAgentQueue, getAgentStats, getAgentUserMessage, getParentSessionFile, getSubAgentInfo,
+  agentAttachmentsSchema, agentUserMessageSchema, getActiveAgentSession, getAgentContext, getAgentQueue, getAgentStats, getAgentUserMessage, getParentSessionFile, getSubAgentInfo,
   getQueuedMessageId, getToolResultText, hasPendingAgentQuestion, registerAgentRun, registerAgentSession, updateSubAgent,
   type ActiveAgentSession,
 } from "@/agent/runtime/sessions";
@@ -37,7 +37,7 @@ type AgentOptions = {
   prompt: string;
   // 生成模式的隐藏指令：只进模型上下文，不进用户消息；显式分离避免回推/历史泄漏给用户。
   mediaHint?: string;
-  mediaMeta?: unknown;
+  mediaMeta?: z.infer<typeof agentUserMessageSchema>["mediaMeta"];
   attachments?: z.infer<typeof agentAttachmentsSchema>;
   mentions?: AgentMention[];
   cwd: string;
@@ -264,6 +264,7 @@ export async function run(
     configureAgentRequests(session, undefined, signal, replyTo => send({ type: "retry", blockPrefix: `${messageIndex}:`, replyTo }), prepareTextContext);
     const delivery = configureAgentDelivery(session, peerMessage ? undefined : {
       content: prompt.trim(), attachments, mentions, delivery: originalMessage?.delivery,
+      ...(mediaMeta ? { mediaMeta } : {}),
     }, peerMessage?.id);
     active.forgetQueuedMessage = delivery.forgetQueuedMessage;
     active.session = session;
@@ -405,7 +406,7 @@ export async function run(
       }
       const original = getAgentUserMessage(history, entry.id);
       const content = entry.type === "message" && entry.message.role === "user" ? entry.message.content : "";
-      send({ type: "userMessage", id: entry.id, queueId: original?.queueId, content: original?.content ?? (typeof content === "string" ? content : getToolResultText(content)), attachments: original?.attachments, mentions: original?.mentions, delivery: original?.delivery });
+      send({ type: "userMessage", id: entry.id, queueId: original?.queueId, content: original?.content ?? (typeof content === "string" ? content : getToolResultText(content)), attachments: original?.attachments, mentions: original?.mentions, mediaMeta: original?.mediaMeta, delivery: original?.delivery });
     }
     session.agent.subscribe(event => {
       if (event.type === "message_end" && event.message.role === "user") sendUserMessage();

@@ -598,7 +598,7 @@ async function sendMessage(source?: AgentMessage) {
           const existing = messages.value.find(message => message.role === "user"
             && (message.entryId === event.id || (event.queueId && message.queueId === event.queueId)));
           const message: AgentMessage = existing ?? (!accepted && !event.queueId ? userMessage : { id: event.id, role: "user", content: event.content ?? "" });
-          Object.assign(message, { entryId: event.id, queueId: event.queueId ?? message.queueId, content: event.content === undefined ? message.content : stripMediaHint(event.content), attachments: event.attachments, mentions: event.mentions, delivery: event.delivery });
+          Object.assign(message, { entryId: event.id, queueId: event.queueId ?? message.queueId, content: event.content === undefined ? message.content : stripMediaHint(event.content), attachments: event.attachments, mentions: event.mentions, mediaMeta: event.mediaMeta ?? (message as { mediaMeta?: unknown }).mediaMeta, delivery: event.delivery });
           if (!existing && message !== userMessage) messages.value.push(message);
           if (message === userMessage) {
             if (!accepted) { reply.replyTo = event.id; reply.delivery = event.delivery; }

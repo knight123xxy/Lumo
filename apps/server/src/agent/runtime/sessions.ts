@@ -28,6 +28,8 @@ export const agentAttachmentsSchema = z
 
 export const agentUserMessageSchema = z.object({
   messageId: z.string(), content: z.string(), attachments: agentAttachmentsSchema, mentions: agentMentionsSchema.optional(),
+  // 生成模式的参数摘要（type/model/ratio/size/count…），只用于展示 chip，不参与模型上下文。
+  mediaMeta: z.record(z.string(), z.json()).optional(),
   queueId: z.uuid().optional(),
   delivery: z.object({ mode: z.enum(["steer", "followUp"]), taskMessageId: z.string().min(1) }).optional(),
 });
