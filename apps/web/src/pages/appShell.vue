@@ -45,8 +45,18 @@
           </button>
           <div id="workspaceHeaderTitle" class="workspaceHeaderTitle" />
         </div>
-        <div class="workspaceHeaderRight" />
+        <div class="workspaceHeaderRight">
+          <el-button v-if="!agentVisible && workspaceStore.project" class="headerAgentButton" text size="small"
+            :aria-label="translate('打开对话框')" :title="translate('打开对话框')" @click="agentVisible = true">
+            <icon-message :size="16" aria-hidden="true" />
+            <span>{{ translate('对话') }}</span>
+          </el-button>
+        </div>
       </header>
+      <button v-else-if="sidebarCollapsed" class="headerToggle headerToggleFloat" type="button" :aria-label="translate('展开侧栏')"
+        :title="translate('展开侧栏')" :aria-expanded="false" aria-controls="workspaceSidebar" @click="sidebarCollapsed = false">
+        <icon-layout-sidebar-left-expand :size="16" aria-hidden="true" />
+      </button>
       <router-view v-slot="{ Component }">
         <component :is="Component" ref="currentPage" />
       </router-view>
@@ -392,6 +402,14 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 
     &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
     &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
+  }
+
+  // 首页等非工作区路由：没有标题行容器，收起态仍需要一个展开入口（与标题行同基线、最左 12px）。
+  .headerToggleFloat {
+    position: absolute;
+    inset-block-start: var(--workspaceHeaderOffset);
+    inset-inline-start: 12px;
+    z-index: 12;
   }
 
   .headerAgentButton {
