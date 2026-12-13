@@ -206,10 +206,19 @@ async function probeMediaDuration(cwd: string, path: string, signal?: AbortSigna
   signal?.throwIfAborted();
   const ffmpeg = await createWorkspaceFfmpeg(cwd, signal);
   return await new Promise<number>((done, fail) => {
-    ffmpeg.ffprobe(path, (error: Error | null, metadata?: { format?: { duration?: number } }) => {
-      const duration = Number(metadata?.format?.duration);
-      if (error || !Number.isFinite(duration) || duration <= 0) { fail(error ?? new Error("无法读取素材时长")); return; }
-      done(duration);
+    type ProbeMetadata = { format?: { duration?: number }; streams?: { codec_type?: string; duration?: number }[] };
+    ffmpeg.ffprobe(path, (error: Error | null, metadata?: ProbeMetadata) => {
+      if (error) { fail(error); return; }
+      // ACT(task-55)：容器 format.duration 常大于实际可裁长度（音频轨比视频轨长、edit list），
+      // 直接当 outPoint 会被 Studio 判越界。取音/视频轨里**最短**的时长，再向下取整到 10ms。
+      const streamDurations = (metadata?.streams ?? [])
+        .filter(stream => stream.codec_type === "video" || stream.codec_type === "audio")
+        .map(stream => Number(stream.duration))
+        .filter(duration => Number.isFinite(duration) && duration > 0);
+      const formatDuration = Number(metadata?.format?.duration);
+      const candidate = streamDurations.length ? Math.min(...streamDurations) : formatDuration;
+      if (!Number.isFinite(candidate) || candidate <= 0) { fail(new Error("无法读取素材时长")); return; }
+      done(Math.floor(candidate * 100) / 100);
     });
   });
 }

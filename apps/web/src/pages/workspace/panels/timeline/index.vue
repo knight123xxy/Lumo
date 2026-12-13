@@ -1159,8 +1159,11 @@ async function probeSourceDuration(source: string): Promise<number> {
         const duration = Number(element.duration);
         element.removeAttribute("src");
         element.load();
-        if (Number.isFinite(duration) && duration > 0) done(duration);
-        else fail(new Error("素材时长无效"));
+        if (!Number.isFinite(duration) || duration <= 0) { fail(new Error("素材时长无效")); return; }
+        // ACT(task-55)：浏览器 duration 常比容器真实时长略大（mp4 edit list / 音轨比视频轨长），
+        // 直接当 outPoint 会被 Studio 的 ffprobe 判越界（5.088 > 5.054）。留 0.08s 余量并向下取整到 10ms。
+        const safe = Math.floor((duration - 0.08) * 100) / 100;
+        done(safe > 0 ? safe : duration);
       };
       element.onerror = () => fail(new Error("无法读取素材时长"));
       element.src = url;
@@ -1246,10 +1249,23 @@ async function importTimelineSource(source: string, options: { at?: number; inPo
   if (![at, inPoint, outPoint, speed, volume].every(Number.isFinite)) {
     throw new Error("起点/入点/出点/倍速/音量必须是数字（秒）");
   }
-  const { clipId } = await callStudioAction<{ clipId: string }>("insertClip", {
-    source: relativeSource, at, inPoint, outPoint, speed, volume,
-  }, 120_000, signal);
-  return { status: "applied", clipId, at, inPoint, outPoint, source: relativeSource, absolutePath: `${root}/${relativeSource}`, ...(copiedFrom ? { copiedFrom } : {}) };
+  // ACT(task-55)：即便带了安全余量，个别容器仍可能被判越界；捕获后自动重试一次（outPoint -0.1s）。
+  const isOutOfRange = (error: unknown) => /ends past the file's length|past the file|out.?of.?range|越界/i.test(error instanceof Error ? error.message : String(error));
+  let usedOutPoint = outPoint;
+  let clipId: string;
+  try {
+    ({ clipId } = await callStudioAction<{ clipId: string }>("insertClip", {
+      source: relativeSource, at, inPoint, outPoint: usedOutPoint, speed, volume,
+    }, 120_000, signal));
+  } catch (error) {
+    if (!isOutOfRange(error)) throw error;
+    usedOutPoint = Math.round(Math.max(inPoint + 0.05, usedOutPoint - 0.1) * 1000) / 1000;
+    console.debug(`[timeline] 导入被判越界，自动重试：outPoint ${outPoint} → ${usedOutPoint}`);
+    ({ clipId } = await callStudioAction<{ clipId: string }>("insertClip", {
+      source: relativeSource, at, inPoint, outPoint: usedOutPoint, speed, volume,
+    }, 120_000, signal));
+  }
+  return { status: "applied", clipId, at, inPoint, outPoint: usedOutPoint, source: relativeSource, absolutePath: `${root}/${relativeSource}`, ...(copiedFrom ? { copiedFrom } : {}) };
 }
 
 /** VTT 时码：00:00:01.234 */
