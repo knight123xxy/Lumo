@@ -38,8 +38,9 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     outDir: "../../build/web",
-    // ACT: 桌面打包在沙箱里会被批量删除守卫拦住，置空开关由打包脚本控制；
-    // 普通构建仍然清空 outDir，旧 chunk 不会长期堆积。
+    // ACT: 桌面打包在沙箱里会被批量删除守卫拦住，置空开关由打包脚本控制。
+    // 打包脚本会在 vite 构建前单独清空 build/web/assets（只保留 cases/covers/favicon 等静态产物），
+    // 所以这里关掉 emptyOutDir 不会让旧 chunk 累积；普通构建仍由 vite 自己清空 outDir。
     emptyOutDir: process.env.LUMO_KEEP_OUTDIR !== "1",
   },
   plugins: [

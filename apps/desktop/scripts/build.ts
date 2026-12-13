@@ -28,8 +28,8 @@ function ensureDiskSpace() {
 const projectDir = resolve(import.meta.dir, "../../..");
 
 const mode = process.argv[2];
-if (process.argv.length !== 3 || !["build", "dev", "typecheck", "package"].includes(mode!)) {
-  throw new Error("用法：bun apps/desktop/scripts/build.ts <build|dev|typecheck|package>");
+if (process.argv.length !== 3 || !["build", "dev", "typecheck", "package", "assets-check"].includes(mode!)) {
+  throw new Error("用法：bun apps/desktop/scripts/build.ts <build|dev|typecheck|package|assets-check>");
 }
 // dev 与 typecheck 不产出安装包，不做空间要求。
 if (mode === "build" || mode === "package") ensureDiskSpace();
@@ -38,6 +38,36 @@ const isWindows = process.platform === "win32";
 // ACT: typecheck 只读取当前源码和已有 SDK 文件，不安装依赖或生成文件。
 if (mode === "typecheck") {
   await $`${process.execPath} run tsc --project apps/desktop/tsconfig.json`.cwd(projectDir);
+  process.exit(0);
+}
+const webAssetsDirectory = resolve(projectDir, "build/web/assets");
+function resetWebAssets() {
+  rmSync(webAssetsDirectory, { recursive: true, force: true });
+}
+// ACT: 同一入口的 hashed chunk 只能有一份；多份说明 assets 没清干净或有并发构建，直接让构建失败。
+function assertSingleWebAssets(directory = webAssetsDirectory, requireExists = true) {
+  if (!existsSync(directory)) {
+    // 构建前预检允许「还没有产物」（干净状态）；构建后必须存在，缺产物本身就是失败。
+    if (!requireExists) return false;
+    throw new Error(`web 构建产物缺失：${directory}`);
+  }
+  const entries = readdirSync(directory);
+  const counts = ["index", "appShell", "home"].map(prefix => ({
+    prefix,
+    count: entries.filter(name => new RegExp(`^${prefix}-[\\w-]+\\.js$`).test(name)).length,
+  }));
+  const offenders = counts.filter(item => item.count !== 1);
+  if (offenders.length) {
+    throw new Error(`web 构建产物不唯一（assets 未清空或有并发构建，死代码会进包）：${offenders.map(item => `${item.prefix}-*.js=${item.count}`).join("，")}；目录 ${directory}`);
+  }
+  return true;
+}
+// ACT: 自检可独立运行（bun apps/desktop/scripts/build.ts assets-check），不触发整包构建；
+// LUMO_ASSETS_RESET=1 时先执行与正式构建相同的清理，便于单独验证清理逻辑。
+if (mode === "assets-check") {
+  if (process.env.LUMO_ASSETS_RESET === "1") resetWebAssets();
+  if (!assertSingleWebAssets(webAssetsDirectory, false)) console.info(`web assets 尚无构建产物（干净状态），跳过自检：${webAssetsDirectory}`);
+  else console.info(`web assets 自检通过：${webAssetsDirectory}`);
   process.exit(0);
 }
 if (!["darwin", "win32", "linux"].includes(process.platform) || !["x64", "arm64"].includes(process.arch)) {
@@ -188,12 +218,10 @@ if (mode === "dev") {
 // ACT: LUMO_KEEP_OUTDIR=1 时 vite 只覆盖不删除，历次构建的 hashed chunk 会永久累积
 // （v6.24 因此混进两套产物、死代码进包）。这里只清会被累积的 assets，保留 cases/covers/favicon 等
 // 非 assets 产物——KEEP_OUTDIR 的原始目的不变。
-const webAssetsDirectory = resolve(projectDir, "build/web/assets");
-function resetWebAssets() {
-  rmSync(webAssetsDirectory, { recursive: true, force: true });
-}
 resetWebAssets();
 await $`${process.execPath} run build`.cwd(resolve(projectDir, "apps/web")).env({ ...process.env, LUMO_KEEP_OUTDIR: "1" });
+// ACT: 打包前先自检单图，早失败早止损。
+assertSingleWebAssets();
 await $`${process.execPath} run build`.cwd(resolve(projectDir, "packages/mcp"));
 const agentDirectory = dirname(realpathSync(Bun.resolveSync("@earendil-works/pi-coding-agent", resolve(projectDir, "apps/server"))));
 const photonDirectory = dirname(Bun.resolveSync("@silvia-odwyer/photon-node", agentDirectory));
