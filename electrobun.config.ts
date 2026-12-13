@@ -73,7 +73,9 @@ export default {
       // "build/agents": "agents",
       "build/nodes": "nodes",
       "build/ext": "ext",
-      "packages/skills": "skills",
+      // ACT(task-73)：4 个 Toonflow 时代内置技能已删除，画布知识迁入系统提示词；
+      // 目录不存在时不能再声明 copy，否则打包阶段报 CopySourceMissing。
+      ...(existsSync("packages/skills") ? { "packages/skills": "skills" } : {}),
       ...(startupTarget ? {
         "packages/startup/assets/startup.json": "startup/startup.json",
         "packages/startup/assets/license.txt": "startup/license.txt",
