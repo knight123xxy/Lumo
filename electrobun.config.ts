@@ -1,6 +1,20 @@
 import type { ElectrobunConfig } from "./.hutch/devkit/api/config/ElectrobunConfig";
 import { fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+
+// ACT(task-65)：版本号规则 2.<交付次版本>.0（如交付 v6.28 → 2.28.0）。
+// 优先 LUMO_APP_VERSION（构建脚本注入），否则读 release-latest/308/BUILD.json 的 deliveryVersion，
+// 都没有才回退 2.0.0（此前一直显示 v2.0.0 就是因为没人注入）。
+export function resolveAppVersion(): string {
+  const explicit = process.env.LUMO_APP_VERSION?.trim();
+  if (explicit) return explicit;
+  try {
+    const buildInfo = JSON.parse(readFileSync(fileURLToPath(new URL("../../release-latest/308/BUILD.json", import.meta.url)), "utf8")) as { deliveryVersion?: string };
+    const match = /^v?\d+\.(\d+)/.exec(String(buildInfo.deliveryVersion ?? ""));
+    if (match) return `2.${match[1]}.0`;
+  } catch { /* 没有 BUILD.json（开发环境）时走回退 */ }
+  return "2.0.0";
+}
 
 const startupTarget = process.platform === "darwin" ? (process.arch === "x64" ? "macX64" : "macArm64")
   : process.platform === "win32" && process.arch === "x64" ? "windowsX64" : undefined;
@@ -12,7 +26,7 @@ export default {
   app: {
     name: "Lumo",
     identifier: "local.lumo.desktop",
-    version: process.env.appVersion ?? "2.0.0",
+    version: resolveAppVersion(),
     urlSchemes: ["lumo"],
   },
   build: {

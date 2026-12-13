@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { statfsSync, statSync } from "node:fs";
+import { readFileSync, statfsSync, statSync } from "node:fs";
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeAtomicSync } from "@lumo/file";
 import { dirname, resolve } from "node:path";
 import copyDocumentPackages from "../../server/scripts/copyDocumentPackages";
@@ -26,6 +26,20 @@ function ensureDiskSpace() {
 }
 
 const projectDir = resolve(import.meta.dir, "../../..");
+// ACT(task-65)：构建时注入版本与构建日期（vite 的 import.meta.env.appVersion / buildDate 由它们派生）。
+function resolveBuildAppVersion() {
+  const explicit = process.env.LUMO_APP_VERSION?.trim();
+  if (explicit) return explicit;
+  try {
+    const buildInfo = JSON.parse(readFileSync(resolve(projectDir, "../../release-latest/308/BUILD.json"), "utf8")) as { deliveryVersion?: string };
+    const match = /^v?\d+\.(\d+)/.exec(String(buildInfo.deliveryVersion ?? ""));
+    if (match) return `2.${match[1]}.0`;
+  } catch { /* 开发环境没有 BUILD.json */ }
+  return "2.0.0";
+}
+process.env.LUMO_APP_VERSION = resolveBuildAppVersion();
+process.env.LUMO_BUILD_DATE = process.env.LUMO_BUILD_DATE?.trim() || new Date().toISOString();
+console.info(`[build] app version=${process.env.LUMO_APP_VERSION} buildDate=${process.env.LUMO_BUILD_DATE}`);
 
 const mode = process.argv[2];
 if (process.argv.length !== 3 || !["build", "dev", "typecheck", "package", "assets-check"].includes(mode!)) {
