@@ -84,7 +84,7 @@
       <nodeMenu
         :key="JSON.stringify(['nodeMenu', project?.directory, canvasId])"
         ref="nodeMenuRef"
-        :remoteNodes="availableNodes"
+        :remoteNodes="menuNodes"
         :disabled="!active || settingsVisible || !project?.directory || !canvasReady"
         :pasteNode="pasteClipboardNode"
         :uploadFiles="canvasId && project?.directory ? selectFiles : undefined"
@@ -220,6 +220,17 @@ const nodeReloads = new Set<string>();
 const handledPluginEvents = new WeakSet<Event>();
 const nodeErrors = ref<Record<string, string>>({});
 const availableNodes = computed(() => nodeOptions.value.filter(node => nodeTypes.value[node.type] && !nodeErrors.value[node.type]));
+// ACT(task-70 B)：产品要求「图片生成/视频生成/音频生成」与「图片/视频/音频」重复 → 菜单只留生成节点，
+// 并把生成节点在菜单里显示为「图片/视频/音频」（存量素材节点仍按 nodeTypes 正常渲染，只是不再从菜单新增）。
+const hiddenMenuNodeTypes = new Set(["remote-imageNode", "remote-videoNode", "remote-audioNode"]);
+const menuNodeLabelOverrides: Record<string, string> = {
+  "remote-imageGenerationNode": translate("图片"),
+  "remote-videoGenerationNode": translate("视频"),
+  "remote-audioGenerationNode": translate("音频"),
+};
+const menuNodes = computed(() => availableNodes.value
+  .filter(node => !hiddenMenuNodeTypes.has(node.type))
+  .map(node => ({ ...node, label: menuNodeLabelOverrides[node.type] ?? node.label })));
 const nodeListLoading = ref(true);
 const remoteNodeTypes = computed(() => [
   ...new Set((flowData.value as { type?: string }[]).map((item) => item.type).filter((type): type is string => !!type?.startsWith("remote-"))),
