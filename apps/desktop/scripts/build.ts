@@ -195,6 +195,46 @@ rmSync(photonOutput, { recursive: true, force: true });
 cpSync(photonDirectory, photonOutput, { recursive: true });
 await copyDocumentPackages(resolve(projectDir, "build/desktop/node_modules"));
 await copySandboxPackages(resolve(projectDir, "build/desktop/node_modules"));
+// ACT: 安全红线——总账号 access_token 绝不能进客户端包（会被逆向提取）。
+// 构建前扫描将要打包的产物：命中真实 token 值、硬编码赋值、或超长 sk- 密钥 → 直接失败。
+const secretChecks: { label: string; pattern: RegExp }[] = [
+  { label: "硬编码 LUMO_ACCESS_TOKEN 赋值", pattern: /LUMO_ACCESS_TOKEN\s*[=:]\s*["'][A-Za-z0-9._-]{16,}/ },
+  { label: "疑似长密钥（sk-*）", pattern: /\bsk-[A-Za-z0-9]{32,}\b/ },
+];
+const runtimeSecret = process.env.LUMO_ACCESS_TOKEN?.trim();
+if (runtimeSecret && runtimeSecret.length >= 16) {
+  secretChecks.push({ label: "当前环境 LUMO_ACCESS_TOKEN 泄露进产物", pattern: new RegExp(runtimeSecret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) });
+}
+const textExtensions = /\.(js|mjs|cjs|ts|tsx|jsx|json|html|css|txt|md|map)$/i;
+async function assertNoSecretInBuild(roots: string[]) {
+  const hits: string[] = [];
+  const walk = async (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = resolve(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === "node_modules" || entry.name === "browsers" || entry.name === "openFilmStudio") continue;
+        await walk(full);
+        continue;
+      }
+      if (!entry.isFile() || !textExtensions.test(entry.name)) continue;
+      const size = statSync(full).size;
+      if (size > 8 * 1024 * 1024) continue;
+      const text = await Bun.file(full).text().catch(() => "");
+      for (const check of secretChecks) {
+        if (!check.pattern.test(text)) continue;
+        hits.push(`${full} ← ${check.label}`);
+        break;
+      }
+    }
+  };
+  for (const root of roots) {
+    if (!existsSync(root)) continue;
+    await walk(root);
+  }
+  if (hits.length) throw new Error(`构建防线：产物中出现疑似密钥（禁止把总账号 token 打进客户端包）：\n${hits.slice(0, 10).join("\n")}`);
+}
+
+await assertNoSecretInBuild([resolve(projectDir, "build/web"), resolve(projectDir, "build/tools"), resolve(projectDir, "build/nodes"), resolve(projectDir, "build/ext")]);
 const cli = resolve(projectDir, "apps/desktop/node_modules/electrobun/bin/electrobun.cjs");
 if (isMac && mode !== "dev") {
   // ACT: 外置 Bun 的 macOS Bundle 身份尚待实机验证，正式构建继续内置；显式开启仅用于验证精简安装包。
@@ -204,6 +244,7 @@ if (isMac && mode !== "dev") {
 const buildEnv = { ...process.env };
 if (isWindows && mode !== "dev") buildEnv.PSModulePath = resolve(process.env.WINDIR!, "System32/WindowsPowerShell/v1.0/Modules");
 await $`${process.execPath} ${cli} ${mode === "dev" ? "dev" : "build"} ${mode === "dev" ? [] : ["--env=stable"]}`.cwd(projectDir).env(buildEnv);
+await assertNoSecretInBuild([resolve(projectDir, "build/desktop/app"), resolve(projectDir, "build/desktop/artifacts")]);
 if (mode === "package") {
   await $`${process.execPath} ${resolve(import.meta.dir, isMac ? "packageMacPkg.ts" : isWindows ? "packageWindows.ts" : "packageLinux.ts")}`.cwd(projectDir).env(buildEnv);
 }
