@@ -471,6 +471,9 @@ defineExpose({
   navigationBusy: switchingProject,
   openSidebarProject,
   createSidebarProject,
+  // task-75：标题行按当前面板切换（画布 / 剪辑 / 文档），appShell 据此渲染标题内容。
+  activePanel,
+  documentName: computed(() => documentPanelRef.value?.currentDocumentName ?? ""),
 });
 
 onBeforeRouteLeave(async () => {

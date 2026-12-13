@@ -1,5 +1,5 @@
 <template>
-  <div class="appShell" :class="{ sidebarCollapsed, nativeTitlebar: actualPlatform.isDesktop && actualPlatform.isMac }" :inert="workspaceStore.projectLoadingVisible">
+  <div class="appShell" :class="{ sidebarCollapsed, headerAtWindowStart: sidebarCollapsed && !agentVisible, timelineMode: activeWorkspacePanel === 'timeline', nativeTitlebar: actualPlatform.isDesktop && actualPlatform.isMac }" :inert="workspaceStore.projectLoadingVisible">
     <appSidebar
       v-show="!sidebarCollapsed"
       :disabled="!currentPage || currentPage.navigationBusy || creatingConversation"
@@ -40,7 +40,11 @@
             :title="translate('展开侧栏')" :aria-expanded="false" aria-controls="workspaceSidebar" @click="sidebarCollapsed = false">
             <icon-layout-sidebar-left-expand :size="16" aria-hidden="true" />
           </button>
-          <div id="workspaceHeaderTitle" class="workspaceHeaderTitle" />
+          <!-- 画布：名称 + 画布切换（canvasMenu 的卡片 teleport 进来）；剪辑/文档：只显示项目名（文档再加文档名）。 -->
+          <div v-show="activeWorkspacePanel === 'canvas'" id="workspaceHeaderTitle" class="workspaceHeaderTitle" />
+          <span v-if="activeWorkspacePanel !== 'canvas' && workspaceStore.project" class="workspaceHeaderPlainTitle">
+            {{ workspaceStore.project.name }}<template v-if="activeWorkspacePanel === 'document' && workspaceDocumentName"> · {{ workspaceDocumentName }}</template>
+          </span>
         </div>
         <div class="workspaceHeaderRight">
           <el-button v-if="!agentVisible && workspaceStore.project" class="headerAgentButton" text size="small"
@@ -86,6 +90,9 @@ import agentColumn from "./workspace/components/agentColumn.vue";
 type WorkspaceAgentPage = {
   agentReady: boolean;
   agentMode: ProjectMode;
+  // task-75：标题行按当前面板切换（workspace/index.vue 暴露）。
+  activePanel?: "canvas" | "document" | "timeline";
+  documentName?: string;
   canvasMenu?: {
     canvasBlocked: boolean;
     hand: boolean;
@@ -151,6 +158,9 @@ const currentPage = shallowRef<Partial<WorkspaceAgentPage> & {
 // ACT: 路由内容切换期间不向上一页派发工作区命令。
 const workspacePage = computed(() => route.path === "/workspace" && currentPage.value?.getCanvasContext ? currentPage.value as WorkspaceAgentPage : undefined);
 const agentVisible = ref(false);
+// task-75：标题行内容随工作区当前面板切换（workspace/index.vue 已 expose）。
+const activeWorkspacePanel = computed<"canvas" | "document" | "timeline">(() => workspacePage.value?.activePanel ?? "canvas");
+const workspaceDocumentName = computed(() => workspacePage.value?.documentName ?? "");
 function annotateFromTimeline(kind: "region" | "range" | "sentence") {
   // 产品缺陷 4：原来 canAnnotate 为 false 时静默什么都不做，用户以为按钮坏了。
   const page = workspacePage.value;
@@ -330,12 +340,14 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 <style scoped lang="scss">
 .appShell {
   --sidebarWidth: clamp(212px, 18vw, 256px);
-  // task-70：标题行与侧栏 logo 行同一基线——OS 标题条（macOS 28px）+ 20 呼吸；行高 28。
-  // 这两个变量同时供 agentColumn 使用（--shellHeaderTop/--shellHeaderHeight），保证 Agent 头与标题行对齐。
-  --workspaceHeaderOffset: calc(var(--titlebarInset, 0px) + 20px);
-  --workspaceHeaderHeight: 28px;
+  // task-75：只有一行标题行，顶到 y=0；红绿灯浮在这一行上，只让开左侧 82px（不做整行下移）。
+  // --shellHeaderTop/Height 同时供 agentColumn 使用，保证 Agent 头与标题行同一行。
+  --workspaceHeaderOffset: 0px;
+  --workspaceHeaderHeight: 32px;
   --shellHeaderTop: var(--workspaceHeaderOffset);
   --shellHeaderHeight: var(--workspaceHeaderHeight);
+  // macOS hiddenInset 红绿灯占位：left 12→78 + 4px 间隙；非 macOS 桌面为 0。
+  --trafficLightInset: 0px;
   position: relative;
   display: flex;
   height: 100dvh;
@@ -350,19 +362,41 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     padding-top: 0;
   }
 
-  // 唯一一层标题行：不占背景、不撑开内容；只有子元素接收指针事件，其余区域照常点画布。
+  // 唯一一层标题行：顶在 y=0，横向通栏；红绿灯浮在它上面，只让开左侧那 82px。
   .workspaceHeader {
     position: absolute;
     inset-block-start: var(--workspaceHeaderOffset);
-    inset-inline: 12px;
+    inset-inline: 0;
     z-index: 12;
     display: flex;
     gap: 8px;
     align-items: center;
     height: var(--workspaceHeaderHeight);
+    padding-inline: 12px;
     pointer-events: none;
 
     > * { pointer-events: auto; }
+  }
+
+  // 侧栏+对话都收起时，内容区就是窗口最左：整行左内边距让开红绿灯（macOS 82px，其它平台 12px）。
+  &.headerAtWindowStart .workspaceHeader {
+    padding-inline-start: max(12px, var(--trafficLightInset));
+  }
+
+  // 剪辑台是固定深色面板：标题行落在深色底上时改用浅色文字。
+  &.timelineMode {
+    .workspaceHeaderPlainTitle { color: #e8e8ea; }
+    .headerAgentButton { color: #c9c9d1; }
+    .headerToggle { color: #a6a6b0; }
+  }
+
+  .workspaceHeaderPlainTitle {
+    overflow: hidden;
+    color: var(--el-text-color-primary);
+    font-size: var(--fs-body);
+    font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   .workspaceHeaderLeft,
@@ -398,11 +432,16 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
   }
 
-  // 首页等非工作区路由：没有标题行容器，收起态仍需要一个展开入口（与标题行同基线、最左 12px）。
+  &.nativeTitlebar { --trafficLightInset: 82px; }
+
+  // 侧栏收起时 Agent 列就是窗口最左，Agent 头同样要让开红绿灯。
+  &.sidebarCollapsed { --agentHeaderStart: max(12px, var(--trafficLightInset)); }
+
+  // 首页等非工作区路由：没有标题行容器，收起态仍需要一个展开入口（同一行、让开红绿灯）。
   .headerToggleFloat {
     position: absolute;
     inset-block-start: var(--workspaceHeaderOffset);
-    inset-inline-start: 12px;
+    inset-inline-start: max(12px, var(--trafficLightInset));
     z-index: 12;
   }
 

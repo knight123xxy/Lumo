@@ -662,7 +662,13 @@ onBeforeUnmount(() => {
   sessionWatchers.forEach(stop => stop());
   disposables.forEach(disposable => disposable.dispose());
 });
-defineExpose({ ready, flushSave, cancelSave, getDocument, openDocument, writeDocument, performFileAction });
+// task-75：工作区标题行在文档面板要显示「项目名 · 文档名」；随活动编辑面板切换更新。
+const currentDocumentName = ref("");
+watch(() => editorApi.value?.activePanel?.id, () => {
+  currentDocumentName.value = currentSession()?.context.resource.label ?? "";
+}, { immediate: true, flush: "post" });
+
+defineExpose({ ready, flushSave, cancelSave, getDocument, openDocument, writeDocument, performFileAction, currentDocumentName });
 </script>
 
 <style lang="scss">
