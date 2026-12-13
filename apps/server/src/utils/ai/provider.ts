@@ -53,6 +53,32 @@ export const accountProviderSchema = providerSchema.extend({
   icon: z.string().optional(), version: z.string().optional(),
 });
 
+/**
+ * ACT(task-74)：旧版文本 seed 曾用 id `ideamine` 写进 settings.customProviders（现为 `ideamineText`），
+ * 同步只 upsert 不清理旧 id，导致设置页文本 tab 顶层出现一条「13 个模型但全无 type」的残留供应商。
+ * 保守归档：仅当 `ideamineText` 存在、且该条模型**全部没有 type 字段**时，移到
+ * settings.customProvidersRetired（保留可回溯），不动用户自建供应商。
+ */
+export function archiveLegacyTextProvider(): boolean {
+  try {
+    const settings = conf.get("settings", {}) as Record<string, unknown> & { customProviders?: unknown[]; customProvidersRetired?: unknown[] };
+    const providers = Array.isArray(settings.customProviders) ? settings.customProviders as { id?: unknown; models?: { type?: unknown }[] }[] : [];
+    const hasCurrent = providers.some(item => item?.id === "ideamineText");
+    const legacy = providers.find(item => item?.id === "ideamine"
+      && Array.isArray(item.models) && item.models.length > 0
+      && item.models.every(model => !model || typeof model.type !== "string" || !model.type));
+    if (!hasCurrent || !legacy) return false;
+    settings.customProviders = providers.filter(item => item !== legacy);
+    settings.customProvidersRetired = [...(Array.isArray(settings.customProvidersRetired) ? settings.customProvidersRetired : []), legacy];
+    conf.set("settings", settings);
+    console.info("[provider] 已归档旧版文本供应商残留 ideamine → settings.customProvidersRetired");
+    return true;
+  } catch (error) {
+    console.warn("[provider] 旧版文本供应商归档失败，保留用户设置", error);
+    return false;
+  }
+}
+
 export function getAccountToken() {
   const account = conf.get("settings", {}).lumoAccount as { token?: unknown } | null | undefined;
   return typeof account?.token === "string" ? account.token.trim() : "";

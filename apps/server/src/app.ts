@@ -11,6 +11,7 @@ import { getRuntimePlatform } from "@/lib/platform";
 import initializePlugins from "@/utils/plugins/initialize";
 import { archiveRetiredNodes } from "@/utils/plugins/nodes";
 import { archiveRetiredSkills } from "@/utils/plugins/skills";
+import { archiveLegacyTextProvider } from "@/utils/ai/provider";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
 import { doubaoAudioProviderSource, ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, ideamineTextSeedVersion, minimaxAudioProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
@@ -152,6 +153,8 @@ export async function createApp({
       conf.set("settings", settings);
       console.info(`[provider] ideamineText ${synced.log}`);
     }
+    // ACT(task-74)：清掉旧版文本供应商 id `ideamine` 的残留（归档到 customProvidersRetired）。
+    archiveLegacyTextProvider();
   } catch (error) {
     console.error("[provider] ideamineText 内置同步失败，保留用户设置：", error);
   }
