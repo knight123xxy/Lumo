@@ -36,14 +36,22 @@
             <table>
               <thead><tr><th scope="col">{{ translate("时间") }}</th><th scope="col">{{ translate("类型") }}</th><th scope="col">{{ translate("金额") }}</th><th scope="col">{{ translate("状态") }}</th><th scope="col">{{ translate("说明") }}</th><th scope="col">Token</th></tr></thead>
               <tbody>
-                <tr v-for="transaction in balance.transactions" :key="transaction.id">
-                  <td class="timeCell">{{ formatTime(transaction.createdAt) }}</td>
-                  <td>{{ transaction.kind === 'credit' ? translate("增加余额") : translate("模型调用") }}</td>
-                  <td class="amountCell">{{ formatAmount(transaction) }}</td>
-                  <td>{{ transaction.status === 'reserved' ? translate("已预占") : transaction.status === 'released' ? translate("已释放") : translate("已结算") }}</td>
-                  <td class="descriptionCell">{{ transaction.label || transaction.note }}</td>
-                  <td>{{ formatBillingTokens(transaction.usage) }}</td>
-                </tr>
+                <template v-for="transaction in balance.transactions" :key="transaction.id">
+                  <tr class="billingRow" :class="{ expanded: expandedIds.has(transaction.id) }"
+                    role="button" tabindex="0" :aria-expanded="expandedIds.has(transaction.id)"
+                    :aria-label="translate(expandedIds.has(transaction.id) ? '收起明细' : '展开明细')"
+                    @click="toggleDetails(transaction.id)" @keydown.enter.prevent="toggleDetails(transaction.id)" @keydown.space.prevent="toggleDetails(transaction.id)">
+                    <td class="timeCell"><span class="rowChevron" aria-hidden="true">{{ expandedIds.has(transaction.id) ? '▾' : '▸' }}</span>{{ formatTime(transaction.createdAt) }}</td>
+                    <td>{{ transaction.kind === 'credit' ? translate("增加余额") : translate("模型调用") }}</td>
+                    <td class="amountCell">{{ formatAmount(transaction) }}</td>
+                    <td>{{ transaction.status === 'reserved' ? translate("已预占") : transaction.status === 'released' ? translate("已释放") : translate("已结算") }}</td>
+                    <td class="descriptionCell">{{ transaction.label || transaction.note }}</td>
+                    <td>{{ formatBillingTokens(transaction.usage) }}</td>
+                  </tr>
+                  <tr v-if="expandedIds.has(transaction.id)" class="detailsRow">
+                    <td colspan="6"><billingDetails :transaction="transaction" /></td>
+                  </tr>
+                </template>
               </tbody>
             </table>
           </div>
@@ -71,6 +79,7 @@ import { locale, translate } from "@lumo/i18n/vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ElAlert, ElButton, ElInput, ElMessage, ElSkeleton } from "element-plus";
 import type { BillingSnapshot, BillingTransaction } from "@lumo/multi-tenant-billing/config";
+import billingDetails from "./billingDetails.vue";
 import { formatBillingTokens } from "@lumo/multi-tenant-billing/config";
 import type { UserRequest } from "./types";
 import "element-plus/es/components/alert/style/css";
@@ -103,6 +112,13 @@ const timeFormat = computed(() => new Intl.DateTimeFormat(locale.value, {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 }));
 const controller = new AbortController();
+// task-62：账单行点击展开明细（再次点击收起）；只保存展开的 id，切换不影响其它行。
+const expandedIds = ref(new Set<string>());
+function toggleDetails(id: string) {
+  const next = new Set(expandedIds.value);
+  if (next.has(id)) next.delete(id); else next.add(id);
+  expandedIds.value = next;
+}
 
 function formatTime(value: number) {
   const date = new Date(value);
@@ -259,7 +275,19 @@ onBeforeUnmount(() => controller.abort());
       }
     }
 
-    .transactions {
+    .billingRow {
+    cursor: pointer;
+
+    &:hover { background: var(--el-fill-color-light, #f5f7fa); }
+    &:focus-visible { outline: 1.5px solid var(--el-color-primary); outline-offset: -2px; }
+    &.expanded { background: var(--el-fill-color-light, #f5f7fa); }
+
+    .rowChevron { display: inline-block; width: 14px; color: var(--el-text-color-secondary); }
+  }
+
+  .detailsRow > td { padding: 0 0 10px; border-bottom: 1px solid var(--el-border-color-lighter); background: var(--el-bg-color, #fff); }
+
+  .transactions {
       min-width: 0;
 
       .emptyText { margin: 12px 0 0; color: var(--el-text-color-regular); font-size: 14px; line-height: 1.7; }
