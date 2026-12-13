@@ -100,8 +100,8 @@ const imagePrices: Record<string, { price: string; discount: string }> = {
 
 export default {
   id: "ideamine",
-  label: "算力汇",
-  version: "1.6.0",
+  label: "算力汇（图片·视频）",
+  version: "1.7.0",
   readme: "算力汇（api.ideamine.cn）OpenAI 兼容服务：Seedance 视频、gpt-image 图片。参考图需使用可公开读取的 URL。 [去注册](https://api.ideamine.cn/register) · [去充值](https://api.ideamine.cn/topup)",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://api.ideamine.cn/v1", props: { placeholder: "https://api.ideamine.cn/v1" } },
@@ -358,7 +358,7 @@ export const ideamineTextModels = [
 
 export const ideamineTextAiProvider = {
   id: "ideamineText",
-  label: "算力汇",
+  label: "算力汇（文本）",
   apiUrl: "https://api.ideamine.cn/v1",
   apiKey: "",
   protocol: "openai-completions" as const,
