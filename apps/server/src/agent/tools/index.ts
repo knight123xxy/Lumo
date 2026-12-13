@@ -548,6 +548,49 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       }
     },
   });
+  // 只读工具：画布全量节点（此前 Agent 只拿到本轮被带上的当前节点，回答不了「画布上有什么」）。
+  const listCanvasNodesInput = z.strictObject({
+    type: z.string().trim().min(1).max(100).optional().describe("只列该类型的节点，例如 image、video、text"),
+    query: z.string().trim().max(200).optional().describe("按节点 ID 或名称过滤"),
+    limit: z.number().int().min(1).max(50).optional().describe("本页最多返回多少条，默认 20"),
+    cursor: z.string().max(4096).optional().describe("续页：把上一次返回的 nextCursor 原样传入"),
+  });
+  tools.push({
+    name: "listCanvasNodes", label: "列出画布节点",
+    description: "只读列出当前画布的全部节点（ID、类型、名称、是否选中），支持按类型/关键词过滤与分页。"
+      + "当用户问「画布上有什么」「有哪些节点」「这个画布里的素材/分镜都有哪些」时先调用它，不要凭记忆或只按本轮带上的节点回答。"
+      + "默认一页 20 条；返回 hasMore=true 时把 nextCursor 原样传回 cursor 继续。不返回节点正文与函数定义，需要细节再用其它画布工具按 ID 读。",
+    parameters: z.toJSONSchema(listCanvasNodesInput), executionMode: "sequential",
+    async execute(_id, input, signal) {
+      const args = listCanvasNodesInput.parse(input);
+      const unknown = (reason: string) => {
+        const payload = { status: "unknown" as const, reason };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
+      };
+      if (!canvas) return unknown("当前对话未连接画布，无法列出节点；请在画布项目里重新发送消息");
+      try {
+        const result = await canvas.call({ name: "findCanvasNodes", args: {
+          limit: args.limit ?? 20,
+          ...(args.type ? { types: [args.type] } : {}),
+          ...(args.query ? { query: args.query } : {}),
+          ...(args.cursor ? { cursor: args.cursor } : {}),
+        } }, signal) as { canvasId?: string; nodes?: { id: string; type?: string; label?: string; selected?: boolean }[]; hasMore?: boolean; nextCursor?: string | null; totalNodes?: number } | undefined;
+        const payload = {
+          status: "ok" as const,
+          canvasId: result?.canvasId,
+          totalNodes: result?.totalNodes,
+          count: result?.nodes?.length ?? 0,
+          nodes: (result?.nodes ?? []).map(node => ({ id: node.id, type: node.type, title: node.label, ...(node.selected ? { selected: true } : {}) })),
+          hasMore: !!result?.hasMore,
+          ...(result?.nextCursor ? { nextCursor: result.nextCursor } : {}),
+          hint: "totalNodes 是画布节点总数而非命中数；hasMore 为 true 时用 nextCursor 续页。",
+        };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
+      } catch (error) {
+        return unknown(`读取画布节点失败：${error instanceof Error ? error.message : String(error)}`);
+      }
+    },
+  });
   const names = new Set(tools.map(tool => tool.name));
   const context = createAgentToolContext(cwd, {}, canvas, question);
   function appendTools(definitions: ToolDefinition[], prompt: string, label: string) {
