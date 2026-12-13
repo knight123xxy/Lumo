@@ -45,14 +45,43 @@ export async function inspectModelProvider(req: Request, kind: ModelProvider["ki
   return modelGateway.inspectProvider(kind, source, config, models);
 }
 
+// ACT: 上游子账号额度与钱包同口径（1 元 = quotaPerCny quota）。读不到上游不影响后台操作，只标注原因。
+async function upstreamQuota(userId: string) {
+  try {
+    const key = await hosting.getUserSubAccountKey(userId);
+    return { available: true as const, remainingQuota: await hosting.getBalance(key) };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { available: false as const, reason };
+  }
+}
+
 export async function getUserBilling(req: Request, userId: string, page?: number) {
   await authorize(req);
-  return modelGateway.readBalance(userId, page);
+  const snapshot = await modelGateway.readBalance(userId, page);
+  // 管理员要判断「够不够用」：同时给上游子账号剩余额度（只读）。
+  return { ...snapshot, upstream: await upstreamQuota(userId) };
 }
 
 export async function creditUserBalance(req: Request, input: BillingCredit) {
   await authorize(req);
-  return modelGateway.credit(input);
+  const before = await modelGateway.readBalance(input.userId);
+  const snapshot = await modelGateway.credit(input);
+  const available = (balance: typeof before) => Number(balance.wallets.find(wallet => wallet.currency === "CNY")?.available ?? 0);
+  const credited = Math.round((available(snapshot) - available(before)) * 1e6) / 1e6;
+  // 重复 requestId 不会新增余额：不重复对齐上游，避免把额度加两次。
+  if (credited <= 0) return { ...snapshot, credited: 0, upstreamAligned: false, upstreamError: "本次请求没有新增可用余额（可能已处理过）" };
+  // ACT: 与卡密路径一致——钱包入账后按同一比例对齐上游子账号额度；
+  // 上游失败不回滚钱包，但把结果标出来交给管理员对账。
+  const quota = Math.floor(credited * quotaPerCny);
+  try {
+    await hosting.addSubAccountQuota(input.userId, quota);
+    return { ...snapshot, credited, upstreamAligned: true, upstreamQuota: quota };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error("Lumo 上游额度对齐失败（钱包已入账，需对账）", reason);
+    return { ...snapshot, credited, upstreamAligned: false, upstreamError: reason };
+  }
 }
 
 export async function releaseUserReservation(req: Request, userId: string, requestId: string, reason: string) {
