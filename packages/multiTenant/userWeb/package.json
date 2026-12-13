@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./index.vue", "./types": "./types.ts", "./account": "./account.vue" },
+  "exports": { ".": "./index.vue", "./types": "./types.ts", "./account": "./account.vue", "./billingDetails": "./billingDetails.vue" },
   "scripts": { "typecheck": "vue-tsc --noEmit" },
   "dependencies": { "@lumo/i18n": "workspace:*", "@lumo/multi-tenant-billing": "workspace:*" },
   "peerDependencies": { "element-plus": "^2.14.5", "vue": "^3.5.42" },

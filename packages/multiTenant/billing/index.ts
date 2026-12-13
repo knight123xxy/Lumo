@@ -6,7 +6,7 @@ import { calculateModelPrice } from "@lumo/multi-tenant-models";
 import { modelPriceSchema, modelRouteSchema } from "@lumo/multi-tenant-models/config";
 import type { ModelRoute } from "@lumo/multi-tenant-models/config";
 import { billingCreditSchema, billingCurrencySchema, billingTokenUsageSchema, billingUsageSchema } from "./config";
-import type { BillingChargeReceipt, BillingCredit, BillingReleaseMetadata, BillingSettlement, BillingSnapshot, BillingUsage } from "./config";
+import type { BillingChargeReceipt, BillingCredit, BillingReleaseMetadata, BillingSettlement, BillingSnapshot, BillingTransactionDetails, BillingTransactionUsage, BillingUsage } from "./config";
 
 export { billingCreditSchema, billingCurrencySchema, billingUsageSchema } from "./config";
 export type { BillingChargeReceipt, BillingCredit, BillingCurrency, BillingReleaseMetadata, BillingSettlement, BillingSnapshot, BillingTransaction, BillingUsage, BillingWallet } from "./config";
@@ -121,17 +121,41 @@ export function createBilling(dataDirectory: string) {
       }),
       ...(page === undefined ? {} : { hasMore: records.length > pageSize }),
       transactions: records.slice(0, pageSize).map(record => {
-        const tokens = page !== undefined && record.kind === "model" && record.status === "settled"
-          ? billingTokenUsageSchema.safeParse(record.usage) : undefined;
-        const usage = tokens?.success && Object.keys(tokens.data).length ? tokens.data : undefined;
+        // task-62：账单展开明细只读取已有记录，白名单透出详情/用量（不透出 costPrice 等平台侧字段）。
+        const rawDetails = record.details && typeof record.details === "object" ? record.details as Record<string, unknown> : {};
+        const rawUsage = record.usage && typeof record.usage === "object" ? record.usage as Record<string, unknown> : {};
+        const numberField = (source: Record<string, unknown>, key: string) => typeof source[key] === "number" ? source[key] as number : undefined;
+        const salePrice = rawDetails.salePrice && typeof rawDetails.salePrice === "object" && !Array.isArray(rawDetails.salePrice)
+          ? rawDetails.salePrice as Record<string, unknown> : undefined;
+        const usage: Record<string, unknown> = {
+          ...(numberField(rawUsage, "input") !== undefined ? { input: numberField(rawUsage, "input") } : {}),
+          ...(numberField(rawUsage, "output") !== undefined ? { output: numberField(rawUsage, "output") } : {}),
+          ...(numberField(rawUsage, "cacheRead") !== undefined ? { cacheRead: numberField(rawUsage, "cacheRead") } : {}),
+          ...(numberField(rawUsage, "cacheWrite") !== undefined ? { cacheWrite: numberField(rawUsage, "cacheWrite") } : {}),
+          ...(numberField(rawUsage, "requests") !== undefined ? { requests: numberField(rawUsage, "requests") } : {}),
+          ...(numberField(rawUsage, "seconds") !== undefined ? { seconds: numberField(rawUsage, "seconds") } : {}),
+          ...(typeof rawUsage.capped === "boolean" ? { capped: rawUsage.capped } : {}),
+          ...(typeof rawUsage.calculatedAmount === "string" ? { calculatedAmount: rawUsage.calculatedAmount } : {}),
+        };
+        const details: Record<string, unknown> = {
+          ...(typeof rawDetails.routeId === "string" ? { routeId: rawDetails.routeId } : {}),
+          ...(typeof rawDetails.label === "string" ? { label: rawDetails.label.slice(0, 128) } : {}),
+          ...(typeof rawDetails.type === "string" ? { type: rawDetails.type } : {}),
+          ...(typeof rawDetails.revision === "number" ? { revision: rawDetails.revision } : {}),
+          ...(salePrice ? { salePrice } : {}),
+          ...(typeof rawUsage.resolution === "string" ? { resolution: rawUsage.resolution.slice(0, 32) } : {}),
+          ...(typeof rawUsage.ratio === "string" ? { ratio: rawUsage.ratio.slice(0, 32) } : {}),
+          ...(numberField(rawUsage, "imageCount") !== undefined ? { imageCount: numberField(rawUsage, "imageCount") } : {}),
+        };
         return {
           id: record.requestId, kind: record.kind, status: record.status,
           amount: amount(record.status === "reserved" ? record.reservedMicros : record.amountMicros),
           currency: record.currency, createdAt: record.createdAt,
-          label: typeof record.details.label === "string" ? record.details.label.slice(0, 128) : "",
-          note: typeof record.details.note === "string" ? record.details.note.slice(0, 256)
-            : typeof record.usage?.releaseReason === "string" ? record.usage.releaseReason.slice(0, 256) : "",
-          ...(usage ? { usage } : {}),
+          label: typeof rawDetails.label === "string" ? rawDetails.label.slice(0, 128) : "",
+          note: typeof rawDetails.note === "string" ? rawDetails.note.slice(0, 256)
+            : typeof rawUsage.releaseReason === "string" ? rawUsage.releaseReason.slice(0, 256) : "",
+          ...(Object.keys(usage).length ? { usage: usage as BillingTransactionUsage } : {}),
+          ...(Object.keys(details).length ? { details: details as unknown as BillingTransactionDetails } : {}),
         };
       }),
     };

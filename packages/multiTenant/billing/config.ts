@@ -34,7 +34,35 @@ export type BillingTransaction = {
   createdAt: number;
   label: string;
   note: string;
-  usage?: z.infer<typeof billingTokenUsageSchema>;
+  usage?: BillingTransactionUsage;
+  /** 计费记录明细（服务端 details 的白名单字段，task-62：账单展开明细用）。 */
+  details?: BillingTransactionDetails;
+};
+
+/** 计费用量：token 四元组之外，媒体类还会带次数/秒数/封顶标记。 */
+export type BillingTransactionUsage = z.infer<typeof billingTokenUsageSchema> & {
+  requests?: number;
+  seconds?: number;
+  capped?: boolean;
+  calculatedAmount?: string;
+};
+
+/** 单价：与 modelPriceSchema 的三种计费模式保持一致（服务端只回传白名单字段）。 */
+export type BillingTransactionPrice =
+  | { mode: "perMillionTokens"; currency: "CNY" | "USD"; input: string; output: string; cacheRead: string; cacheWrite: string }
+  | { mode: "perRequest"; currency: "CNY" | "USD"; amount: string }
+  | { mode: "perSecond"; currency: "CNY" | "USD"; amount: string };
+
+/** 账单明细字段（旧账单可能缺任意字段，前端逐项显示「—」）。 */
+export type BillingTransactionDetails = {
+  routeId?: string;
+  label?: string;
+  type?: "text" | "image" | "video" | "audio";
+  revision?: number;
+  salePrice?: BillingTransactionPrice;
+  resolution?: string;
+  ratio?: string;
+  imageCount?: number;
 };
 export type BillingSnapshot = { wallets: BillingWallet[]; transactions: BillingTransaction[]; hasMore?: boolean };
 
