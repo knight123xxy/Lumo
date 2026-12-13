@@ -185,7 +185,14 @@ if (mode === "dev") {
     }
   }
 }
-// 沙箱的批量删除守卫会拦 vite 置空 outDir，打包时改为只覆盖不删除。
+// ACT: LUMO_KEEP_OUTDIR=1 时 vite 只覆盖不删除，历次构建的 hashed chunk 会永久累积
+// （v6.24 因此混进两套产物、死代码进包）。这里只清会被累积的 assets，保留 cases/covers/favicon 等
+// 非 assets 产物——KEEP_OUTDIR 的原始目的不变。
+const webAssetsDirectory = resolve(projectDir, "build/web/assets");
+function resetWebAssets() {
+  rmSync(webAssetsDirectory, { recursive: true, force: true });
+}
+resetWebAssets();
 await $`${process.execPath} run build`.cwd(resolve(projectDir, "apps/web")).env({ ...process.env, LUMO_KEEP_OUTDIR: "1" });
 await $`${process.execPath} run build`.cwd(resolve(projectDir, "packages/mcp"));
 const agentDirectory = dirname(realpathSync(Bun.resolveSync("@earendil-works/pi-coding-agent", resolve(projectDir, "apps/server"))));
