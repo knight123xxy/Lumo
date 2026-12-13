@@ -3,10 +3,12 @@ import { z } from "zod";
 // Lumo 账号托管（算力汇 new-api）：Lumo 服务端持总账号 access_token（id=78）静默管理子账号。
 // 总账号 token 只从环境变量读取，绝不落代码或明文仓库；子账号明文 key 只用于请求，不写日志。
 const hostingBaseUrl = "https://api.ideamine.cn";
-const lumoMasterUserId = "78";
+// ACT: 实测 lumo 分组覆盖全部 11 个渠道组并享 9 折；default 分组会缺模型（视频回 503 no available channel）。
+const hostedGroup = process.env.LUMO_HOSTED_GROUP?.trim() || "lumo";
+// 总账号 id：默认 78（username=lumo），可用环境变量覆盖（自建/测试环境）。
+const lumoMasterUserId = process.env.LUMO_MASTER_USER_ID?.trim() || "78";
 const trialRemainQuota = 142857;
 const requestTimeoutMs = 20000;
-const hostedGroup = "default";
 const hostedKeyLifetime = 5 * 60 * 1000;
 const hostedKeyCache = new Map<string, { key: string; expiresAt: number }>();
 
