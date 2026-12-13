@@ -410,6 +410,13 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     parameters: z.toJSONSchema(mediaToolInput), executionMode: "sequential",
     async execute(_id, input, signal) {
       const { type, prompt, model, aspectRatio, size, resolution, duration, count = 1, voice, speed, background, format, sampleRate } = mediaToolInput.parse(input);
+      // ACT(task-68 P0)：五时间点日志（tool 开始 / 上游返回 / 落盘 / 时长探测 / 回传），
+      // 用于定位「上游已扣费但客户端没拿到产物」到底断在哪一步；每条都带累计耗时。
+      const startedAt = performance.now();
+      const mark = (stage: string, extra: Record<string, unknown> = {}) => console.info("[generateMedia]", stage, {
+        type, count, model: model ?? "(auto)", ...extra, elapsedMs: Math.round(performance.now() - startedAt),
+      });
+      mark("start", { aspectRatio, size, resolution, duration });
       const catalog = await listMediaModels();
       const candidates = catalog.filter(item => item.type === type);
       // 回退：有候选就不要让生成直接失败；记录是否发生了回退，返回给 LLM 便于自纠。
@@ -422,6 +429,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
         const typeLabel = type === "image" ? "图片" : type === "video" ? "视频" : "音频";
         throw new Error(`当前没有可用的${typeLabel}模型，请先在设置里配置模型或渠道（可用模型：无）`);
       }
+      mark("model.resolved", { picked: `${picked.providerId}/${picked.modelId}`, matched });
       const modelFallback = !!requestedModel && !matched;
       if (modelFallback) {
         const available = candidates.map(item => `${item.providerId}/${item.modelId}（${item.label}）`).join("、");
@@ -451,16 +459,19 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
               return mediaTasks.wait(cwd, taskId, actor, signal);
             })()
           : await generateMedia(cwd, type, request, signal);
+        mark("upstream.return", { index, files: generated.length });
         for (const item of generated) {
           const absolute = isAbsolute(item.path) ? item.path : resolve(cwd, item.path);
           // B：生成时就探测好时长，调用方（聊天卡片）可直接带 outPoint，省一次探测。
           const durationSeconds = item.mediaType === "image"
             ? undefined
             : await probeMediaDuration(cwd, absolute, signal).catch(() => undefined);
+          const bytes = await stat(absolute).then(info => info.size).catch(() => undefined);
           outputs.push({
             path: relative(cwd, absolute).replaceAll("\\", "/"), absolutePath: absolute, mimeType: item.mimeType, mediaType: item.mediaType,
             ...(durationSeconds !== undefined ? { durationSeconds: Math.round(durationSeconds * 1000) / 1000 } : {}),
           });
+          mark("saved", { index, path: relative(cwd, absolute).replaceAll("\\", "/"), bytes: bytes ?? null, durationSeconds: durationSeconds ?? null });
         }
       }
       const result = {
@@ -470,6 +481,7 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
         items: outputs, count: outputs.length,
         hint: "产物已在项目媒体库（assets/）；要放进剪辑台，用 importTimelineClip 指定 path 与 outPoint",
       };
+      mark("result", { items: outputs.length });
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });
