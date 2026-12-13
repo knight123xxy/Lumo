@@ -22,6 +22,10 @@
           </div>
         </el-popover>
       </div>
+      <!-- 拖拽投放区：跨源 iframe 会吞掉 dragover/drop，拖动媒体卡片时用透明盾接住落点 -->
+      <div v-if="mediaDragActive" class="studioDropShield" :class="{ over: mediaDropInside }" @dragover.prevent="onMediaDragOver" @dragleave="onMediaDragLeave" @drop.prevent="onMediaDrop">
+        <span class="studioDropHint">{{ mediaDropInside ? dropHintText : translate('拖到剪辑台即可插入时间线') }}</span>
+      </div>
       <!-- 加载状态：居中浮层，不占一条高度，加载完自动消失 -->
       <div v-if="!studioEditorReady" class="studioLoading" role="status" aria-live="polite">
         <span class="studioLoadingText">{{ translate(studioEditorSlow ? '剪辑编辑器加载时间较长' : '正在加载剪辑时间线…') }}</span>
@@ -47,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onActivated, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, onScopeDispose, reactive, ref, shallowRef, watch } from "vue";
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTooltip } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { resolvedThemeMode } from "@/lib/appearance";
@@ -1174,6 +1178,92 @@ async function probeSourceDuration(source: string): Promise<number> {
   }
 }
 
+// ── 媒体卡片拖拽投放（task-56）──────────────────────────────────────────────
+// 卡片在对话区（父页面）里拖出，Studio 是跨源 iframe：指针进入 iframe 后父页面收不到 dragover，
+// 所以在 dragstart 时立刻铺一层透明盾盖住 iframe，落点一律由父页面接住。
+const MEDIA_DRAG_TYPE = "application/x-lumo-media";
+const mediaDragActive = ref(false);
+const mediaDropInside = ref(false);
+const mediaDropAt = ref<number | undefined>(undefined);
+// 时间线总长：跨源只能通过 readClips 拿；拖拽时懒刷新一次，落点换算 at 用。
+const studioTimelineSeconds = ref(0);
+let timelineSecondsRefreshing = false;
+async function refreshStudioTimelineSeconds() {
+  if (timelineSecondsRefreshing || !studioProjectId()) return;
+  timelineSecondsRefreshing = true;
+  try {
+    const { clips } = await callStudioAction<{ clips: StudioClipInfoLite[] }>("readClips", {}, 30_000);
+    const total = clips.reduce((end, clip) => Math.max(end, Number(clip?.at) + (Number(clip?.outPoint) - Number(clip?.inPoint)) / Math.max(0.1, Number(clip?.speed) || 1)), 0);
+    if (Number.isFinite(total) && total >= 0) studioTimelineSeconds.value = total;
+  } catch { /* Studio 未就绪时保持 0，落点退化为追加到末尾 */ }
+  finally { timelineSecondsRefreshing = false; }
+}
+const dropHintText = computed(() => mediaDropAt.value === undefined
+  ? translate("松手追加到时间线末尾")
+  : `${translate("松手插入到")} ${mediaDropAt.value.toFixed(2)} s`);
+let mediaDragPayload: { path?: string; absolutePath?: string; mediaType?: string; durationSeconds?: number } | undefined;
+
+function onDocumentDragStart(event: DragEvent) {
+  const types = event.dataTransfer?.types ?? [];
+  if (!Array.from(types).includes(MEDIA_DRAG_TYPE)) return;
+  mediaDragActive.value = true;
+  mediaDropInside.value = false;
+}
+function onDocumentDragEnd() {
+  mediaDragActive.value = false;
+  mediaDropInside.value = false;
+}
+// 落点 x → 时间：优先用已读到的时间线总长；未知时按末尾插入（at 交给 importTimelineSource 默认尾部）。
+function dropTimeFromEvent(event: DragEvent): number | undefined {
+  const frame = studioFrame.value;
+  const rect = frame?.getBoundingClientRect();
+  if (!rect || rect.width <= 0) return undefined;
+  const total = studioTimelineSeconds.value;
+  if (!Number.isFinite(total) || total <= 0) return undefined;
+  const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+  return Math.round(ratio * total * 1000) / 1000;
+}
+function onMediaDragOver(event: DragEvent) {
+  if (!event.dataTransfer) return;
+  event.dataTransfer.dropEffect = "copy";
+  mediaDropInside.value = true;
+  if (!studioTimelineSeconds.value) void refreshStudioTimelineSeconds();
+  mediaDropAt.value = dropTimeFromEvent(event);
+}
+function onMediaDragLeave(event: DragEvent) {
+  const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+  if (!rect) return;
+  const { clientX, clientY } = event;
+  if (clientX <= rect.left || clientX >= rect.right || clientY <= rect.top || clientY >= rect.bottom) mediaDropInside.value = false;
+}
+async function onMediaDrop(event: DragEvent) {
+  const raw = event.dataTransfer?.getData(MEDIA_DRAG_TYPE);
+  mediaDropInside.value = false;
+  if (!raw) return;
+  try { mediaDragPayload = JSON.parse(raw) as typeof mediaDragPayload; } catch { mediaDragPayload = undefined; }
+  const payload = mediaDragPayload;
+  mediaDragActive.value = false;
+  if (!payload) return;
+  await refreshStudioTimelineSeconds();
+  const at = dropTimeFromEvent(event);
+  const source = payload.absolutePath || payload.path;
+  if (!source) return;
+  try {
+    await importTimelineSource(source, { ...(at === undefined ? {} : { at }), ...(payload.durationSeconds ? { outPoint: payload.durationSeconds } : {}) });
+    ElMessage.success(translate("已插入剪辑台"));
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : translate("插入剪辑台失败"));
+  }
+}
+onMounted(() => {
+  document.addEventListener("dragstart", onDocumentDragStart);
+  document.addEventListener("dragend", onDocumentDragEnd);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("dragstart", onDocumentDragStart);
+  document.removeEventListener("dragend", onDocumentDragEnd);
+});
+
 async function importTimelineSource(source: string, options: { at?: number; inPoint?: number; outPoint?: number; speed?: number; volume?: number } = {}, signal?: AbortSignal) {
   // 聊天按钮进来时工程可能还没打开，先打开 Studio 再等工程 id。
   if (!openFilmUrl.value) {
@@ -1648,6 +1738,28 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
       margin: 0;
       padding: 0;
       border: 0;
+    }
+
+    // 拖拽投放盾（仅拖动媒体卡片时出现；盖住跨源 iframe 以接住落点）
+    .studioDropShield {
+      position: absolute;
+      inset: 0;
+      z-index: 9;
+      display: grid;
+      place-items: center;
+      background: rgba(20, 18, 26, 0.28);
+      border: 2px dashed #2b5bff;
+      border-radius: 6px;
+      pointer-events: auto;
+    }
+    .studioDropShield.over { background: rgba(43, 91, 255, 0.12); border-color: #6f8dff; }
+    .studioDropHint {
+      padding: 8px 14px;
+      font-size: 13px;
+      color: #e8e8ea;
+      background: rgba(20, 18, 26, 0.86);
+      border: 1px solid #2a2a34;
+      border-radius: 999px;
     }
 
     // 浮动操作组：贴在 Studio 工具图标同一水平线的右侧，不占布局高度

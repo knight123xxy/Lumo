@@ -8,7 +8,8 @@
   <!-- 媒体产物：DSH 式文件卡片（缩略图 + 文件名 + 剪辑台/打开方式） -->
   <p v-if="canvasNote" class="mediaCanvasNote">{{ canvasNote }}</p>
   <div v-if="mediaCards.length" class="mediaCards">
-    <div v-for="(item, index) in mediaCards" :key="item.path" class="mediaCard">
+    <div v-for="(item, index) in mediaCards" :key="item.path" class="mediaCard" draggable="true"
+      :title="translate('可拖到剪辑台预览区/时间线')" @dragstart="startMediaDrag($event, item)">
       <button class="mediaCardThumb" type="button" :class="{ audio: cardKind(item) === 'audio' }" :title="translate('点击预览')" :aria-label="translate('预览')" @click="openMediaViewer(index)">
         <video v-if="cardKind(item) === 'video' && cardUrls[index]" :src="cardUrls[index]" preload="metadata" muted playsinline />
         <img v-else-if="cardKind(item) === 'image' && cardUrls[index]" :src="cardUrls[index]" alt="" />
@@ -209,6 +210,22 @@ const viewerUrl = computed(() => viewerIndex.value === null ? "" : cardUrls.valu
 function openMediaViewer(index: number) {
   viewerIndex.value = index;
 }
+// 拖拽到剪辑台：把产物信息塞进 dataTransfer（path/mediaType/durationSeconds）。
+// Studio 是跨源 iframe，落点由剪辑台面板在外层容器接管（见 panels/timeline/index.vue 的投放盾）。
+function startMediaDrag(event: DragEvent, item: MediaCardItem) {
+  if (!event.dataTransfer || !directory) return;
+  const payload = {
+    path: item.path,
+    absolutePath: cardAbsolute(item),
+    mediaType: cardKind(item),
+    ...(item.durationSeconds ? { durationSeconds: item.durationSeconds } : {}),
+    directory,
+  };
+  event.dataTransfer.setData("application/x-lumo-media", JSON.stringify(payload));
+  event.dataTransfer.setData("text/plain", cardAbsolute(item));
+  event.dataTransfer.effectAllowed = "copy";
+}
+
 async function insertCard(item: MediaCardItem) {
   if (!sendToTimeline || !directory) return;
   try {
