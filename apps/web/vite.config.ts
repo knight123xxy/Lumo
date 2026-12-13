@@ -14,6 +14,8 @@ export default defineConfig(({ command }) => ({
   css: { postcss: postcssConfig },
   define: {
     "import.meta.env.appVersion": JSON.stringify(desktopConfig.app.version),
+    // ACT(task-65)：构建日期给启动弹窗展示「发布日期」。
+    "import.meta.env.buildDate": JSON.stringify(process.env.LUMO_BUILD_DATE ?? ""),
   },
   server: {
     proxy: {

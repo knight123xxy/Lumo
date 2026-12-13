@@ -14,7 +14,9 @@
       <div class="updateHeader">
         <div class="versionInfo">
           <h2 :id="titleId" class="updateTitle">Lumo <span class="versionNumber">v{{ version }}</span></h2>
-          <div class="buildInfo"><span class="buildLabel">构建代码</span><code>{{ buildCode }}</code></div>
+          <div class="buildInfo"><span class="buildLabel">构建代码</span><code>{{ buildCode }}</code>
+            <span v-if="releaseDateText" class="buildLabel releaseDate">发布日期 {{ releaseDateText }}</span>
+          </div>
         </div>
         <button class="closeButton" type="button" aria-label="关闭更新说明" @click="close">
           <icon-x :size="20" aria-hidden="true" />
@@ -96,7 +98,15 @@ import updateNotes from "./updateBox.md?raw";
 
 const visible = defineModel<boolean>({ default: false });
 const emit = defineEmits<{ opened: []; close: [] }>();
-const { version, buildCode, markdown = updateNotes } = defineProps<{ version: string; buildCode: string; markdown?: string }>();
+const { version, buildCode, markdown = updateNotes, releaseDate } = defineProps<{ version: string; buildCode: string; markdown?: string; releaseDate?: string }>();
+// ACT(task-65)：构建日期由构建脚本注入（import.meta.env.buildDate），本地开发没有则为空、不显示。
+const releaseDateText = computed(() => {
+  const raw = (releaseDate ?? (import.meta.env as { buildDate?: string }).buildDate ?? "").trim();
+  if (!raw) return "";
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
+});
 const messageMarkdown = defineAsyncComponent(() => import("./messageMarkdown.vue"));
 
 // task-66：封面「抽象光感」。构建码只驱动两个极轻微参数（光晕水平位置、光带角度），
