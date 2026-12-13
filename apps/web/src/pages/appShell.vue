@@ -68,6 +68,8 @@ import { waitForControlValue } from "@/lib/mcpControl";
 import http from "@/lib/http";
 import { actualPlatform } from "@/lib/platform";
 import { currentUser } from "@/stores/multiTenant";
+import { saveSettings, settings } from "@/stores/settings";
+import { invalidateNodeModels } from "@lumo/nodes-scaffold/nodeAi";
 import { useWorkspaceStore, type Project, type ProjectMode } from "@/stores/workspace";
 import settingsDialog from "@/components/settings/index.vue";
 import appSidebar from "./home/components/appSidebar.vue";
@@ -102,6 +104,18 @@ const route = useRoute();
 const workspaceStore = useWorkspaceStore();
 const lifetime = new AbortController();
 onScopeDispose(() => lifetime.abort());
+
+// ACT(task-45)：用户显式关掉官方模型（officialModels=false）后，设置加载时的账号供应商自动刷新
+// 会把账号供应商再装回来；这里在应用启动后收敛一次，保证「用自己的渠道 Key」重启后仍是关闭态。
+let officialModelsNormalized = false;
+watch([() => settings.value.officialModels, () => settings.value.lumoProvider], ([flag, provider]) => {
+  if (officialModelsNormalized || flag !== false || !provider) return;
+  officialModelsNormalized = true;
+  void saveSettings(() => ({ lumoProvider: null })).then(() => {
+    invalidateNodeModels("media");
+    invalidateNodeModels("language");
+  }).catch(() => { officialModelsNormalized = false; });
+}, { immediate: true });
 
 const sidebarCollapsed = ref(false);
 // ACT: 窄窗口自动收起侧栏，避免内容区被挤到不可用；窗口变宽时若由自动收起则恢复。

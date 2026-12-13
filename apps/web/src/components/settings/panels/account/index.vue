@@ -13,6 +13,26 @@
         </div>
       </section>
 
+      <!-- 平台模式：官方模型（免 Key）开关；关闭则改用自己的渠道 Key。 -->
+      <section class="officialCard" aria-label="官方模型">
+        <div class="officialHead">
+          <div class="officialInfo">
+            <h3>{{ translate('使用 Lumo 官方模型（按积分计费）') }}</h3>
+            <p>{{ translate('开启后不用填写任何渠道 Key，直接使用平台已发布的模型，按实际用量从积分/余额扣费；关闭则使用你自己配置的渠道 Key。') }}</p>
+          </div>
+          <el-switch
+            :model-value="officialEnabled"
+            :loading="officialBusy"
+            :disabled="officialBusy || loggingOut"
+            class="officialSwitch"
+            aria-label="使用 Lumo 官方模型" @change="toggleOfficialModels" />
+        </div>
+        <p v-if="officialError" class="officialError" role="alert">{{ officialError }}</p>
+        <p v-else class="officialHint">
+          {{ officialEnabled ? translate('当前使用官方模型。') : translate('当前使用自己的渠道 Key。') }}
+        </p>
+      </section>
+
       <div class="accountTabs">
         <el-segmented v-model="accountTab" class="tabSwitch" :options="accountOptions" ariaLabel="账号页面" />
         <div v-show="accountTab === 'overview'" class="overviewContent">
@@ -164,6 +184,7 @@ import lumoLogo from "@/components/lumoLogo.vue";
 import type { Captcha, Login, PreviewData, UsageStatistics } from "@lumo/server/channel";
 import http from "@/lib/http";
 import { refreshLumoProvider, saveSettings, settings, lumoProviderError, lumoProviderLoading, multiTenantEnabled } from "@/stores/settings";
+import { disableOfficialModels, enableOfficialModels, readOfficialModelsState } from "./officialModels";
 import smsCodeButton from "./smsCodeButton.vue";
 import forgotPasswordDialog from "./forgotPasswordDialog.vue";
 import accountChart from "./accountChart.vue";
@@ -190,6 +211,24 @@ const accountToken = computed(() => {
   const saved = settings.value.lumoAccount as Partial<Login> | null | undefined;
   return account.value && typeof saved?.token === "string" ? saved.token.trim() : "";
 });
+// 官方模型（免 Key）开关：状态取自设置里的账号供应商是否已装好，切换后立刻刷新模型目录。
+const officialEnabled = computed(() => readOfficialModelsState().enabled);
+const officialBusy = ref(false);
+const officialError = ref("");
+async function toggleOfficialModels(value: boolean | string | number) {
+  if (typeof value !== "boolean" || officialBusy.value) return;
+  officialBusy.value = true;
+  officialError.value = "";
+  try {
+    if (value) await enableOfficialModels();
+    else await disableOfficialModels();
+  } catch (error) {
+    officialError.value = error instanceof Error ? error.message : "切换官方模型失败，请稍后重试";
+  } finally {
+    officialBusy.value = false;
+  }
+}
+
 const accountTab = ref<"overview" | "wallet" | "taskRecords" | "subAccounts" | "models">(props.initialTab);
 watch(() => props.initialTab, tab => { if (tab) accountTab.value = tab; });
 const catalog = ref<InstanceType<typeof modelCatalog>>();
@@ -443,6 +482,42 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
+.officialCard {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--el-bg-color-overlay);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--ui-radius-large);
+
+  .officialHead {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .officialInfo {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+
+    h3 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; }
+    p { margin: 0; color: var(--el-text-color-regular); font-size: var(--fs-body-sm); line-height: 1.7; }
+  }
+
+  .officialSwitch { flex: 0 0 auto; margin-top: 2px; }
+  .officialHint { margin: 0; color: var(--el-text-color-secondary); font-size: var(--fs-label); }
+  .officialError { margin: 0; color: var(--el-color-danger); font-size: var(--fs-label); overflow-wrap: anywhere; }
+}
+
+.authOfficialHint {
+  margin: 2px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: var(--fs-label);
+  line-height: 1.7;
+}
+
 .localSection {
   display: grid;
   gap: 10px;
