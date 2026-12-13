@@ -27,10 +27,7 @@
           <el-dropdown-item command="help">{{ translate('帮助与反馈') }}</el-dropdown-item>
         </template>
         <template v-if="workspaceStore.project">
-          <el-dropdown-item divided command="wf-drama">{{ translate('开始短剧工作流') }}</el-dropdown-item>
-          <el-dropdown-item command="wf-template">{{ translate('开始整集模板') }}</el-dropdown-item>
-          <el-dropdown-item command="wf-marketing">{{ translate('开始营销脚本') }}</el-dropdown-item>
-          <el-dropdown-item command="wf-film">{{ translate('开始一键成片') }}</el-dropdown-item>
+          <el-dropdown-item divided command="wf-film">{{ translate('开始一键成片') }}</el-dropdown-item>
         </template>
       </template>
     </agentColumn>
@@ -243,9 +240,6 @@ function runAgentCommand(command: string) {
 
 // 快捷创作：把画布上原来的表单入口收进对话，点击后把任务写进输入框，由 Agent 继续追问与执行。
 const agentChips = [
-  { id: "drama", label: "短剧工作流", prompt: "用短剧工作流做一条短剧：先按「剧本 → 分镜 → 关键画面 → 分镜视频」拆解，先给方案再逐镜生成。\n主题与要求：" },
-  { id: "template", label: "整集模板", prompt: "用整集模板做一条成片。先和我确认模板结构、主题、文案与素材，再开始渲染。\n内容主题：" },
-  { id: "marketing", label: "营销脚本", prompt: "写一条营销脚本。先问清产品、目标人群、卖点和投放平台，再输出脚本与分镜。\n产品与卖点：" },
   { id: "film", label: "一键成片", prompt: "用一键成片做一条 15–30 秒的短视频。先确认主题、素材与成片风格，再开始生成草稿。\n主题：" },
   { id: "previs", label: "白模预演", prompt: "把下面这段剧本做成白模预演：先拆分场景、机位和镜头时长，再生成预演。\n剧本：" },
 ] as const;
