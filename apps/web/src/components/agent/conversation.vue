@@ -510,9 +510,19 @@ async function sendMessage(source?: AgentMessage) {
   const prompt = (source && !editing ? source.content : (draft?.prompt ?? "")).trim();
   // 生成模式：用户消息保持原文进对话，另外给 Agent 一条隐藏的媒体意图说明，
   // 由它调用 generateMediaInPanel 生成（保留思考链路与多轮追问）。
-  const mediaIntent = source ? undefined : input.value?.getMediaIntent();
+  const mediaIntent = source ? undefined : input.value?.getMediaIntent() as MediaIntent | undefined;
   const mediaHint = mediaIntent ? buildMediaHint(mediaIntent) : "";
-  const sendPrompt = mediaHint ? `${prompt}\n\n${mediaHint}` : prompt;
+  // ACT: 隐藏指令单独传输（服务端只存用户原文，组装模型输入时再拼），避免回推时把指令显示给用户。
+  const mediaMeta = mediaIntent ? {
+    type: mediaIntent.type,
+    label: mediaIntent.model?.label,
+    ratio: mediaIntent.ratio,
+    size: mediaIntent.size,
+    resolution: mediaIntent.resolution,
+    duration: mediaIntent.duration,
+    count: mediaIntent.count ?? 1,
+    voice: mediaIntent.voice,
+  } : undefined;
   const attachments = reactive((source && !editing ? source.attachments ?? [] : draft?.attachments ?? []).map(item => ({ ...item })));
   const mentionedIds = source && !editing ? (source.mentions ?? []).filter(mention => prompt.includes(`{{mention:${mention.id}}}`)).map(mention => mention.id)
     : draft?.mentionedIds ?? [];
@@ -540,7 +550,7 @@ async function sendMessage(source?: AgentMessage) {
   busy.value = true;
   compacting.value = false;
   const reply = reactive<AgentMessage>({ id: crypto.randomUUID(), role: "assistant", content: "", parts: [], streaming: true });
-  const userMessage = reactive<AgentMessage>({ id: crypto.randomUUID(), role: "user", content: prompt, attachments, mentions });
+  const userMessage = reactive<AgentMessage & { mediaMeta?: typeof mediaMeta }>({ id: crypto.randomUUID(), role: "user", content: prompt, attachments, mentions, ...(mediaMeta ? { mediaMeta } : {}) });
   let ownsStream = !remoteRunning.value;
   let forwarded = false;
   if (!source) {
@@ -573,7 +583,7 @@ async function sendMessage(source?: AgentMessage) {
     const response = await fetch("/api/agent", {
       method: "POST",
       headers: { "Accept-Language": locale.value, "Content-Type": "application/json", "x-lumo-workspace": "1" },
-      body: JSON.stringify({ prompt: sendPrompt, mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, conversationMode: props.conversationMode, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection, embeddedTimeline: canvasContext.embeddedTimeline, automaticFilm: canvasContext.automaticFilm } : undefined }),
+      body: JSON.stringify({ prompt, ...(mediaHint ? { mediaHint } : {}), ...(mediaMeta ? { mediaMeta } : {}), mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, conversationMode: props.conversationMode, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection, embeddedTimeline: canvasContext.embeddedTimeline, automaticFilm: canvasContext.automaticFilm } : undefined }),
       signal: requestController.signal,
     });
     connected = response.ok;

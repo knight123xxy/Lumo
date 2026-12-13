@@ -35,6 +35,9 @@ import type { ThinkingLevel } from "@/lib/modelReasoning";
 
 type AgentOptions = {
   prompt: string;
+  // 生成模式的隐藏指令：只进模型上下文，不进用户消息；显式分离避免回推/历史泄漏给用户。
+  mediaHint?: string;
+  mediaMeta?: unknown;
   attachments?: z.infer<typeof agentAttachmentsSchema>;
   mentions?: AgentMention[];
   cwd: string;
@@ -58,6 +61,8 @@ type AgentOptions = {
 export async function run(
   {
     prompt,
+    mediaHint,
+    mediaMeta,
     attachments = [],
     mentions = [],
     cwd,
@@ -81,6 +86,14 @@ export async function run(
   peerMessage?: AgentPeerMessage,
   onFinish?: (entries: SessionEntry[]) => void,
 ) {
+  // ACT: 旧客户端把隐藏指令拼在 prompt 里；这里拆出来，落库/回推只保留用户原文。
+  if (typeof mediaHint !== "string" || !mediaHint.trim()) {
+    const split = prompt.split("\n\n【生成模式】");
+    if (split.length > 1) {
+      mediaHint = `【生成模式】${split.slice(1).join("\n\n【生成模式】")}`;
+      prompt = split[0]!;
+    }
+  }
   attachments = agentAttachmentsSchema.parse(attachments);
   mentions = agentMentionsSchema.parse(mentions);
   validateMentionTokens(prompt, mentions);
@@ -535,6 +548,11 @@ export async function run(
         send({ type: "agentMessage", ...peerMessage });
         await pending;
       } else {
+        // ACT: 隐藏指令以 display:false 的 custom message 进上下文，用户消息（SDK 与 sidecar）都只存原文；
+        // 空闲时 sendCustomMessage(triggerTurn:false) 会同步 append，随后 prompt 的上下文已包含它。
+        if (typeof mediaHint === "string" && mediaHint.trim()) {
+          await session.sendCustomMessage({ customType: "mediaHint", content: mediaHint, display: false, details: mediaMeta ?? {} }, { triggerTurn: false });
+        }
         await session.prompt(content.replace(/^(\/skill:\S+)\s+/, "$1 "));
       }
       signal?.throwIfAborted();
