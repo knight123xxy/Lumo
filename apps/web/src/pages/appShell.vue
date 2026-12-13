@@ -360,14 +360,15 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     --agentHeaderStart: 48px;
   }
 
-  // ACT: macOS hiddenInset 下顶部 var(--titlebarInset)（28px）是一条只放红绿灯的空行：
-  // 页面内容（shellContent）与 Agent 头部都从这条行下方开始，行内除收起态展开按钮外不落任何可点元素，
-  // 这条行也继续承担原生窗口拖动区。红绿灯本身在 left 12→78、纵向 28px 内。
+  // ACT(task-67)：macOS hiddenInset 下不再保留横贯整窗的 28px 空行——内容直接顶到 y=0，
+  // 只对「红绿灯所在的左上 78×28 小方块」做局部避让（内容标题/工具按钮在该小方块右侧，可顶满）。
+  // 原生窗口拖动由 hiddenInset 标题条本身承担（不需要整块空行）。
   &.nativeTitlebar {
-    --shellHeaderTop: var(--titlebarInset);
+    --shellHeaderTop: 0px;
     --shellHeaderHeight: var(--titlebarInset);
 
-    .shellContent { padding-top: var(--titlebarInset); }
+    // 整块内容顶满（改前这里 padding-top: 28px，即产品说的「最上面没顶满」的来源）
+    .shellContent { padding-top: 0; }
 
     // 收起态展开按钮与内容标题同一行（内容从 titlebarInset 之下开始，不会压到红绿灯）。
     &.sidebarCollapsed { --agentHeaderStart: 48px; }
