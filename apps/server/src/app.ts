@@ -9,6 +9,7 @@ import { errorFromCause } from "@/lib/responseFormat";
 import desktopRequest from "@/lib/desktop";
 import { getRuntimePlatform } from "@/lib/platform";
 import initializePlugins from "@/utils/plugins/initialize";
+import { archiveRetiredNodes } from "@/utils/plugins/nodes";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
 import { doubaoAudioProviderSource, ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, ideamineTextSeedVersion, minimaxAudioProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
@@ -136,6 +137,8 @@ export async function createApp({
     { fileName: "minimaxAudio.ts", source: minimaxAudioProviderSource },
     { fileName: "doubaoAudio.ts", source: doubaoAudioProviderSource },
   ]);
+  // ACT(task-70)：退役节点（知识讲解/歌词 MV）旧安装残留清理（移到 nodes/retired-backup/，不删）。
+  try { await archiveRetiredNodes(); } catch (error) { console.warn("[nodes] 退役节点归档失败", error); }
   // ACT: AI 文本系统（对话/Agent）读 settings.customProviders，不读 media providers 目录；预置算力汇文本供应商让文本模型开箱可用。
   // ACT: 与媒体 seed 同一套版本感知同步：缺失追加、版本低或内置模型有缺就合并升级（保留 apiKey/apiUrl
   // 与用户自加模型），版本不低于内置且模型齐全时不动。失败只记日志，不阻塞启动。

@@ -9,12 +9,14 @@ const router = Router();
 export default router.get("/", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const canConfigure = u.workspace.isLocalWorkspaceRequest(req);
+  // ACT(task-70)：补一次归档（启动时已做过，这里兜底旧进程/手工放回的情况）。
+  await u.nodePlugins.archiveRetiredNodes().catch((error: unknown) => console.warn("[nodes] 退役节点归档失败", error));
   const files = await readdir(u.nodePlugins.nodesDirectory, { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
     if (err.code === "ENOENT") return [];
     throw err;
   });
   const nodes = await Promise.all(files
-    .filter((file) => file.isFile() && /^[a-z][a-zA-Z0-9]*\.umd\.js$/.test(file.name))
+    .filter((file) => file.isFile() && /^[a-z][a-zA-Z0-9]*\.umd\.js$/.test(file.name) && !u.nodePlugins.isRetiredNode(file.name.slice(0, -7)))
     .sort((left, right) => left.name.localeCompare(right.name))
     .map(async (file) => {
       const name = file.name.slice(0, -7);

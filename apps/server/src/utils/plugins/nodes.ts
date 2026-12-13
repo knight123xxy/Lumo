@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readFile, readdir, writeAtomic } from "@lumo/file";
+import { lstat, mkdir, readFile, readdir, rename, writeAtomic } from "@lumo/file";
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
 import conf from "@/utils/conf";
@@ -8,6 +8,31 @@ import { loadToolModule, parseTool, validateToolConfig } from "./tools";
 
 export const nodeNameSchema = z.string().max(96).regex(/^[a-z][a-zA-Z0-9]*$/);
 export const nodesDirectory = resolve(dirname(conf.path), "nodes");
+
+// ACT(task-70)：知识讲解（explainer）/ 歌词 MV（lyricMv）两个专项已在 336 §四 退役，内置包也已删除；
+// 但旧安装会在 data/nodes 留下 umd 包 → 节点列表仍会列出、用户还能添加（加了跑不通）。
+// 处理：启动/列表时把它们连同 .disabled 一起移到 nodes/retired-backup/（不直接删，可回溯），并记日志。
+export const retiredNodeNames = ["knowledgeExplainerNode", "lyricMvNode"] as const;
+const retiredNodeNameSet = new Set<string>(retiredNodeNames);
+export function isRetiredNode(name: string) {
+  return retiredNodeNameSet.has(name);
+}
+export async function archiveRetiredNodes(): Promise<string[]> {
+  const backupDirectory = resolve(nodesDirectory, "retired-backup");
+  const moved: string[] = [];
+  for (const name of retiredNodeNames) {
+    for (const fileName of [`${name}.umd.js`, `${name}.disabled`]) {
+      const source = resolve(nodesDirectory, fileName);
+      const info = await lstat(source).catch((error: NodeJS.ErrnoException) => (error.code === "ENOENT" ? null : Promise.reject(error)));
+      if (!info?.isFile()) continue;
+      await mkdir(backupDirectory, { recursive: true, mode: 0o700 }).catch(() => undefined);
+      await rename(source, resolve(backupDirectory, fileName));
+      moved.push(fileName);
+    }
+  }
+  if (moved.length) console.info(`[nodes] 已归档退役节点到 nodes/retired-backup/：${moved.join("、")}`);
+  return moved;
+}
 export const configRulesSchema = z.array(z.record(z.string(), z.json())).max(100);
 type ConfigRule = z.infer<typeof configRulesSchema>[number];
 
