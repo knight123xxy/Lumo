@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { statfsSync } from "node:fs";
+import { statfsSync, statSync } from "node:fs";
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeAtomicSync } from "@lumo/file";
 import { dirname, resolve } from "node:path";
 import copyDocumentPackages from "../../server/scripts/copyDocumentPackages";
