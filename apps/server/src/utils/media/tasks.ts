@@ -300,8 +300,14 @@ async function settleCharge(task: MediaTask, files: GeneratedMedia[], signal = t
     }
   } finally { release(); }
   signal?.throwIfAborted();
-  // ACT: 媒体仅证明交付与实际用量，缺失时长是否阻止结算由统一网关按价格快照决定。
-  const charge = await finalizeCharge(task, { kind: "usage", usage: { requests: 1, ...(durationKnown ? { seconds } : {}) } });
+  // ACT: 视频按秒计价；测不到实际时长时退回请求时长（再退回 5s 默认档），不能因缺用量让结算 400 ——
+  // 那会把 charge 永久卡在 reserved，既不算钱也不退款。
+  const requestedDuration = (record.request as { duration?: unknown } | undefined)?.duration;
+  const requestedSeconds = typeof requestedDuration === "number" && Number.isFinite(requestedDuration) && requestedDuration > 0
+    ? requestedDuration : 5;
+  const videoSeconds = durationKnown ? seconds : requestedSeconds * Math.max(1, files.length);
+  const charge = await finalizeCharge(task, { kind: "usage", usage: record.mediaType === "video"
+    ? { requests: 1, seconds: videoSeconds } : { requests: 1 } });
   if (!charge || charge.status === "held") invalid("媒体任务扣费记录无效", 503);
 }
 
@@ -334,10 +340,28 @@ async function releaseCharge(task: MediaTask, notSubmitted = false) {
     : { kind: record.state === "cancelled" ? "cancelled" : "failed", delivered: false });
 }
 
+// ACT: 任务中断（断流、结算超时、进程重启）时不能把预占留在 reserved：
+// 已有交付文件就先按已交付结算（用户拿到了产物就该付费），否则释放预占（用户没拿到就不该占额度）。
+async function settleOrRelease(task: MediaTask) {
+  const files = task.record.checkpoint.files;
+  if (files?.length) {
+    try {
+      await settleCharge(task, files.map(({ path, mimeType, mediaType }) => ({ path, mimeType, mediaType })));
+      task.record.state = "succeeded";
+      task.record.result = success(files.map(({ path, mimeType, mediaType }) => ({ path, mimeType, mediaType })));
+      return;
+    } catch (error) {
+      console.error("中断任务结算失败，改为释放预占", error instanceof Error ? error.message : String(error));
+    }
+  }
+  await releaseCharge(task);
+}
+
 async function reconcileCharge(task: MediaTask) {
   const previous = task.record.chargeStatus;
   if (task.record.state === "succeeded") await settleCharge(task, task.record.result?.data ?? []);
   else if (["failed", "cancelled"].includes(task.record.state)) await releaseCharge(task);
+  else if (task.record.state === "interrupted") await settleOrRelease(task);
   if (task.record.chargeStatus !== previous) await persist(task);
 }
 
@@ -393,6 +417,7 @@ async function execute(task: MediaTask, resume: boolean) {
         record.result = { ...result, code: result.code === 200 ? 500 : result.code, data: null };
         await persist(task);
         if (record.state === "failed") await releaseCharge(task, notSubmitted);
+        else if (record.state === "interrupted") await settleOrRelease(task);
       });
     } catch (failure) { task.persistenceError = failure; console.error("保存媒体任务失败", failure); }
   } finally {
