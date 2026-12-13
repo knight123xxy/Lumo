@@ -435,50 +435,95 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
         const available = candidates.map(item => `${item.providerId}/${item.modelId}（${item.label}）`).join("、");
         console.warn(`[generateMediaInPanel] model "${requestedModel}" 未匹配，回退 ${picked.providerId}/${picked.modelId}；可用：${available}`);
       }
+      // ACT(task-68 P0)：产物不丢 + 三态可辨。
+      // 1) 每条独立 try/catch：count>1 时单条失败不拖垮整批；
+      // 2) 用户取消/超时时，**已生成并落盘的产物照旧返回**（上游可能已扣费，不能白扣）；
+      // 3) 失败/取消/超时都带回可读原因与 upstreamSubmitted 标记，供前端三态文案 + 计费透明提示。
       const outputs: { path: string; absolutePath: string; mimeType: string; mediaType: string; durationSeconds?: number }[] = [];
-      for (let index = 0; index < count; index += 1) {
-        signal?.throwIfAborted();
-        const request = {
-          providerId: picked.providerId, modelId: picked.modelId, prompt,
-          ...(aspectRatio ? { ratio: aspectRatio } : {}),
-          ...(size ? { size } : {}),
-          ...(resolution ? { resolution } : {}),
-          ...(duration ? { duration } : {}),
-          ...(voice ? { voice } : {}),
-          ...(speed && speed !== 1 ? { speed } : {}),
-          ...(background === "transparent" ? { other: { background: "transparent" } } : {}),
-          ...(format ? { format } : {}),
-          ...(sampleRate ? { sampleRate } : {}),
-        };
-        const generated = modelGateway.enabled() && picked.providerId === "multiTenant"
-          ? await (async () => {
-              const actor = currentIdentity();
-              if (!actor) throw Object.assign(new Error("请先登录 算力汇"), { status: 401 });
-              const taskId = crypto.randomUUID();
-              await mediaTasks.start(cwd, taskId, type, request, {}, actor);
-              return mediaTasks.wait(cwd, taskId, actor, signal);
-            })()
-          : await generateMedia(cwd, type, request, signal);
-        mark("upstream.return", { index, files: generated.length });
-        for (const item of generated) {
-          const absolute = isAbsolute(item.path) ? item.path : resolve(cwd, item.path);
-          // B：生成时就探测好时长，调用方（聊天卡片）可直接带 outPoint，省一次探测。
-          const durationSeconds = item.mediaType === "image"
-            ? undefined
-            : await probeMediaDuration(cwd, absolute, signal).catch(() => undefined);
-          const bytes = await stat(absolute).then(info => info.size).catch(() => undefined);
-          outputs.push({
-            path: relative(cwd, absolute).replaceAll("\\", "/"), absolutePath: absolute, mimeType: item.mimeType, mediaType: item.mediaType,
-            ...(durationSeconds !== undefined ? { durationSeconds: Math.round(durationSeconds * 1000) / 1000 } : {}),
-          });
-          mark("saved", { index, path: relative(cwd, absolute).replaceAll("\\", "/"), bytes: bytes ?? null, durationSeconds: durationSeconds ?? null });
+      type MediaFailureKind = "cancelled" | "timeout" | "failed";
+      const failures: { index: number; kind: MediaFailureKind; reason: string; upstreamSubmitted: boolean }[] = [];
+      // 超时阈值：图片 ≥180s、视频 ≥30min、音频 ≥5min（产品要求，避免上游还在跑就被判中断）。
+      const timeoutMs = type === "image" ? 180_000 : type === "video" ? 30 * 60_000 : 5 * 60_000;
+      const timeoutController = new AbortController();
+      const timeoutTimer = setTimeout(() => timeoutController.abort(new Error("生成超时")), timeoutMs);
+      const combinedSignal = signal ? AbortSignal.any([signal, timeoutController.signal]) : timeoutController.signal;
+      try {
+        for (let index = 0; index < count; index += 1) {
+          if (signal?.aborted) {
+            failures.push({ index, kind: "cancelled", reason: "已取消（你点的停止）", upstreamSubmitted: false });
+            break;
+          }
+          const request = {
+            providerId: picked.providerId, modelId: picked.modelId, prompt,
+            ...(aspectRatio ? { ratio: aspectRatio } : {}),
+            ...(size ? { size } : {}),
+            ...(resolution ? { resolution } : {}),
+            ...(duration ? { duration } : {}),
+            ...(voice ? { voice } : {}),
+            ...(speed && speed !== 1 ? { speed } : {}),
+            ...(background === "transparent" ? { other: { background: "transparent" } } : {}),
+            ...(format ? { format } : {}),
+            ...(sampleRate ? { sampleRate } : {}),
+          };
+          // 进入生成即视为「可能已提交上游」：失败时用于计费透明提示（宁可提示也不让用户以为免费）。
+          try {
+            const generated = modelGateway.enabled() && picked.providerId === "multiTenant"
+              ? await (async () => {
+                  const actor = currentIdentity();
+                  if (!actor) throw Object.assign(new Error("请先登录 算力汇"), { status: 401 });
+                  const taskId = crypto.randomUUID();
+                  await mediaTasks.start(cwd, taskId, type, request, {}, actor);
+                  return mediaTasks.wait(cwd, taskId, actor, combinedSignal);
+                })()
+              : await generateMedia(cwd, type, request, combinedSignal);
+            mark("upstream.return", { index, files: generated.length });
+            for (const item of generated) {
+              const absolute = isAbsolute(item.path) ? item.path : resolve(cwd, item.path);
+              // B：生成时就探测好时长，调用方（聊天卡片）可直接带 outPoint，省一次探测。
+              const durationSeconds = item.mediaType === "image"
+                ? undefined
+                : await probeMediaDuration(cwd, absolute, combinedSignal).catch(() => undefined);
+              const bytes = await stat(absolute).then(info => info.size).catch(() => undefined);
+              outputs.push({
+                path: relative(cwd, absolute).replaceAll("\\", "/"), absolutePath: absolute, mimeType: item.mimeType, mediaType: item.mediaType,
+                ...(durationSeconds !== undefined ? { durationSeconds: Math.round(durationSeconds * 1000) / 1000 } : {}),
+              });
+              mark("saved", { index, path: relative(cwd, absolute).replaceAll("\\", "/"), bytes: bytes ?? null, durationSeconds: durationSeconds ?? null });
+            }
+          } catch (error) {
+            const cancelled = Boolean(signal?.aborted);
+            const timedOut = timeoutController.signal.aborted;
+            const reason = error instanceof Error ? error.message : String(error);
+            const kind: MediaFailureKind = cancelled ? "cancelled" : timedOut ? "timeout" : "failed";
+            failures.push({ index, kind, reason, upstreamSubmitted: true });
+            mark("item.failed", { index, kind, reason: reason.slice(0, 160) });
+            // 用户取消：不再继续生成剩余条数（避免继续扣费）；单条失败则继续尝试其它条。
+            if (cancelled) break;
+          }
         }
+      } finally {
+        clearTimeout(timeoutTimer);
       }
+      if (!outputs.length) {
+        const first = failures[0];
+        const kindLabel = first?.kind === "cancelled" ? "已取消（你点的停止）" : first?.kind === "timeout" ? "生成超时" : "生成失败";
+        const billingNote = failures.some(item => item.upstreamSubmitted) ? "；上游可能已产生费用" : "";
+        throw new Error(`${kindLabel}：${first?.reason ?? "没有返回任何产物"}${billingNote}`);
+      }
+      const cancelled = failures.some(item => item.kind === "cancelled");
+      const partial = failures.length > 0;
       const result = {
-        status: "generated",
+        status: cancelled ? "cancelled" : partial ? "partial" : "generated",
         model: { providerId: picked.providerId, modelId: picked.modelId, label: picked.label },
         ...(modelFallback ? { modelFallback: true, requestedModel } : {}),
         items: outputs, count: outputs.length,
+        ...(partial ? {
+          failures,
+          billing: { upstreamSubmitted: failures.some(item => item.upstreamSubmitted) },
+          note: cancelled
+            ? "已取消：本次已生成并保存的产物仍可用（上游可能已产生费用）；可重试未完成的部分"
+            : "部分失败：已成功的产物仍可用（上游可能已产生费用）；可重试失败的部分",
+        } : {}),
         hint: "产物已在项目媒体库（assets/）；要放进剪辑台，用 importTimelineClip 指定 path 与 outPoint",
       };
       mark("result", { items: outputs.length });
