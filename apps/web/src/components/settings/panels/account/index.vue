@@ -111,12 +111,6 @@
       </div>
     </div>
 
-    <section v-else-if="!multiTenantEnabled" class="localSection" aria-label="本地模式">
-      <h3>{{ translate('本地模式') }}</h3>
-      <p>{{ translate('本地项目使用此设备配置的模型。Lumo 账号、积分及消费记录由正式创作服务管理。') }}</p>
-      <p class="localHint">{{ translate('当前客户端尚未配置 Lumo 账号服务。') }}</p>
-    </section>
-
     <section v-else class="authSection" aria-label="登录与注册">
       <div class="authContent">
         <header class="authHeader">
@@ -171,19 +165,22 @@
         </el-form>
       </div>
     </section>
+    <p v-if="!account" class="authOfficialHint">
+      {{ translate('登录后可直接使用 Lumo 官方模型（免填 Key，按积分计费）。不想登录也可以在「设置 → 模型」里填写自己的渠道 Key。') }}
+    </p>
     <forgotPasswordDialog v-if="!account" v-model="forgotPasswordVisible" :phone="loginForm.account" @reset="onPasswordReset" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { IconChartBar, IconCreditCard, IconExternalLink, IconGift, IconLogout, IconRefresh, IconWallet } from "@tabler/icons-vue";
 import lumoLogo from "@/components/lumoLogo.vue";
 import type { Captcha, Login, PreviewData, UsageStatistics } from "@lumo/server/channel";
 import http from "@/lib/http";
-import { refreshLumoProvider, saveSettings, settings, lumoProviderError, lumoProviderLoading, multiTenantEnabled } from "@/stores/settings";
+import { refreshLumoProvider, saveSettings, settings, lumoProviderError, lumoProviderLoading } from "@/stores/settings";
 import { disableOfficialModels, enableOfficialModels, readOfficialModelsState } from "./officialModels";
 import smsCodeButton from "./smsCodeButton.vue";
 import forgotPasswordDialog from "./forgotPasswordDialog.vue";
@@ -226,6 +223,28 @@ async function toggleOfficialModels(value: boolean | string | number) {
     officialError.value = error instanceof Error ? error.message : "切换官方模型失败，请稍后重试";
   } finally {
     officialBusy.value = false;
+  }
+}
+
+// task-45 B：首次登录且未开启官方模型时弹一次说明，确认后开启；只提示一次，跳过也不打扰。
+async function guideOfficialModels() {
+  if (readOfficialModelsState().enabled || settings.value.officialModelsPrompted === true) return;
+  let confirmed = false;
+  try {
+    await ElMessageBox.confirm(
+      "登录成功。现在开启「Lumo 官方模型」吗？开启后不用填写任何渠道 Key，直接使用平台已发布的模型，按实际用量从积分/余额扣费。",
+      "使用 Lumo 官方模型",
+      { confirmButtonText: "开启", cancelButtonText: "稍后", closeOnClickModal: false, distinguishCancelAndClose: true },
+    );
+    confirmed = true;
+  } catch { confirmed = false; }
+  await saveSettings(() => ({ officialModelsPrompted: true }));
+  if (!confirmed) return;
+  try {
+    await enableOfficialModels();
+    ElMessage.success("已开启 Lumo 官方模型");
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "开启官方模型失败");
   }
 }
 
@@ -384,6 +403,7 @@ async function submitLogin() {
     if (saved && !request.signal.aborted) {
       ElMessage.success("登录成功");
       emit("loggedIn");
+      await guideOfficialModels();
     }
   } catch (error) {
     if (!request.signal.aborted) {
@@ -458,9 +478,9 @@ watch([() => props.visible, account], ([visible, currentAccount]) => {
   }
 });
 
-// ACT: 本地模式没有云端账号，别发概览请求，否则会一直弹「请求失败」。
+// ACT(task-45)：只要有账号 token 就加载余额/用量（本地模式登录后也要能看）；未登录不发请求，避免弹「请求失败」。
 watch([() => props.visible, accountToken], ([visible, token]) => {
-  if (!multiTenantEnabled.value || !token) return;
+  if (!token) return;
   if (!visible && !token) return;
   refreshOverview();
 }, { immediate: true, flush: "sync" });
@@ -516,17 +536,6 @@ onBeforeUnmount(() => {
   color: var(--el-text-color-secondary);
   font-size: var(--fs-label);
   line-height: 1.7;
-}
-
-.localSection {
-  display: grid;
-  gap: 10px;
-  max-width: 520px;
-  padding: 20px 0 4px;
-
-  h3 { margin: 0; font-size: var(--fs-title-sm); font-weight: 600; }
-  p { margin: 0; color: var(--el-text-color-regular); font-size: var(--fs-body-sm); line-height: 1.75; }
-  .localHint { color: var(--el-text-color-secondary); font-size: var(--fs-label); }
 }
 
 .accountPanel {
