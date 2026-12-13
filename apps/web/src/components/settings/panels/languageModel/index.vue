@@ -23,7 +23,8 @@
             <el-popconfirm v-if="upgradeVersion(item)" title="升级会用新版替换此供应商的地址、请求头和模型列表，API Key 保留。确定升级？" width="280" confirmButtonText="升级" cancelButtonText="取消" @confirm="upgradeProvider(item)">
               <template #reference><el-button text type="warning" :icon="IconArrowUp" :loading="upgradingId === item.id" :disabled="busy">升级</el-button></template>
             </el-popconfirm>
-            <el-button text :icon="IconEdit" :disabled="busy" @click="openProvider(item)">编辑</el-button>
+            <el-button text :icon="IconEdit" :disabled="busy" @click="openProvider(item)">{{ translate('编辑模型') }}</el-button>
+            <el-button text :icon="IconCode" :disabled="busy" @click="openProviderCode(item)">{{ translate('编辑代码') }}</el-button>
             <el-popconfirm title="确定删除此供应商及其模型？" confirmButtonText="删除" cancelButtonText="取消" @confirm="deleteProvider(item.id)">
               <template #reference><el-button text type="danger" :icon="IconTrash" :loading="deletingId === item.id" :disabled="busy">删除</el-button></template>
             </el-popconfirm>
@@ -35,6 +36,7 @@
       <el-button class="addButton" :icon="IconPlus" @click="openProvider()">添加供应商</el-button>
     </div>
     <component :is="addCustomProviderDialog" v-model="providerDialogVisible" :provider="editingProvider" />
+    <component :is="editProviderCodeDialog" v-model="codeDialogVisible" :provider="editingProvider" />
   </div>
 </template>
 
@@ -42,13 +44,21 @@
 import { computed, defineAsyncComponent, ref, shallowRef, type Component } from "vue";
 import { ElMessage } from "element-plus";
 import { customProviders, saveSettings, type CustomProvider } from "@/stores/settings";
-import { IconPlus, IconEdit, IconTrash, IconArrowUp } from "@tabler/icons-vue";
+import { IconCode, IconPlus, IconEdit, IconTrash, IconArrowUp } from "@tabler/icons-vue";
+import { translate } from "@lumo/i18n/vue";
 import { getBuiltinSource, useBuiltinUpgrades, type BuiltinLanguageProvider } from "@/lib/builtinProviders";
 import { isBuiltinSeedProvider } from "../builtinProviderSeeds";
 
 const props = withDefaults(defineProps<{ visible?: boolean; hideBuiltin?: boolean }>(), { visible: true, hideBuiltin: false });
 const upgradeVersion = useBuiltinUpgrades("language");
 const addCustomProviderDialog = shallowRef<Component>();
+const editProviderCodeDialog = shallowRef<Component>();
+const codeDialogVisible = ref(false);
+function openProviderCode(provider: CustomProvider) {
+  editingProvider.value = provider;
+  codeDialogVisible.value = true;
+  editProviderCodeDialog.value ??= defineAsyncComponent(() => import("./editProviderCodeDialog.vue"));
+}
 const providerDialogVisible = ref(false);
 const editingProvider = ref<CustomProvider>();
 const deletingId = ref("");
