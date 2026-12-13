@@ -186,6 +186,7 @@ import { generalSettings, settingsStorage } from "@/stores/settings";
 import { readDefaultModel } from "@/components/settings/panels/model/defaultModels";
 import { getShortcutBindings, shortcutLabel, shortcutMatches, shortcutPressed } from "@/lib/canvasShortcuts";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
+import { registerCanvasMediaSink } from "@/lib/canvasMediaBridge";
 import anonymousData from "@/lib/anonymousData";
 import { createClipboardMediaFile, dropCanvasFiles, getCanvasFileType, getClipboardMediaFiles, importCanvasFiles, isCanvasFileDrag } from "./canvasDrop";
 import "@vue-flow/core/dist/style.css";
@@ -518,6 +519,52 @@ async function addTemplateVideo(directory: string, canvasPath: string, video: { 
   });
   await flushCanvasSave();
 }
+
+// ACT(task-58)：把生成产物落成画布节点（图片/视频），多产物横向排开不重叠。
+async function addGeneratedMedia(payloads: { path: string; name: string; mimeType: string; kind: "image" | "video" }[]) {
+  const directory = project.value?.directory;
+  if (!directory) throw new Error(translate("请先选择工作目录"));
+  if (!canvasReady.value) throw new Error(translate("画布尚未就绪"));
+  const canvasPath = canvasId.value;
+  const origin = pastePosition();
+  if (!origin) throw new Error(translate("画布尚未就绪"));
+  const skipped: string[] = [];
+  const addedIds: string[] = [];
+  await canvasHistory.batch(async () => {
+    for (const [index, payload] of payloads.entries()) {
+      const image = payload.kind === "image";
+      const type = image ? "remote-imageNode" : "remote-videoNode";
+      if (!availableNodes.value.some(item => item.type === type)) {
+        skipped.push(`${payload.name}：${translate(image ? "未启用图片节点" : "未启用视频节点")}`);
+        continue;
+      }
+      const id = crypto.randomUUID();
+      addNodes({
+        id, type, position: { x: origin.x + index * 440, y: origin.y },
+        data: { label: payload.name, outputs: { [image ? "image" : "video"]: { dataType: image ? "IMAGE" : "VIDEO", value: { url: payload.path, mimeType: payload.mimeType } } } },
+      });
+      addedIds.push(id);
+    }
+    await nextTick();
+    if (canvasId.value === canvasPath) {
+      const nodes = addedIds.map(id => flow.findNode(id)).filter(Boolean);
+      if (nodes.length) flow.addSelectedNodes(nodes);
+    }
+  });
+  if (canvasId.value === canvasPath) await flushCanvasSave();
+  return { added: addedIds.length, skipped };
+}
+
+onMounted(() => {
+  registerCanvasMediaSink({
+    isActive: () => props.active === true,
+    isReady: () => canvasReady.value,
+    addMedia: addGeneratedMedia,
+  });
+});
+onBeforeUnmount(() => {
+  registerCanvasMediaSink(undefined);
+});
 
 defineExpose({ canvasId, canvasReady, getCanvasContext, addNodeAtPointer, addGenerationNode, addShotVideoNode, addTemplateVideo, readDocumentNode, saveDocumentNode, mountDocumentNode, observeDocumentNode, prepareCanvasDelete, flushSave: flushCanvasSave, cancelSave: cancelCanvasSave,
   openNodeSearch: () => nodeSearchRef.value?.open(),

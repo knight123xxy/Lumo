@@ -6,6 +6,7 @@
   <el-button v-if="exportedPath && sendToTimeline && directory"
     text size="small" @click="sendToTimeline(directory, exportedPath)">{{ translate('发送到剪辑台') }}</el-button>
   <!-- 媒体产物：DSH 式文件卡片（缩略图 + 文件名 + 剪辑台/打开方式） -->
+  <p v-if="canvasNote" class="mediaCanvasNote">{{ canvasNote }}</p>
   <div v-if="mediaCards.length" class="mediaCards">
     <div v-for="(item, index) in mediaCards" :key="item.path" class="mediaCard">
       <button class="mediaCardThumb" type="button" :class="{ audio: cardKind(item) === 'audio' }" :title="translate('点击预览')" :aria-label="translate('预览')" @click="openMediaViewer(index)">
@@ -89,6 +90,7 @@ import messageMarkdown from "@/components/messageMarkdown.vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { actualPlatform } from "@/lib/platform";
 import marketInstallApproval from "./marketInstallApproval.vue";
+import { canvasMediaSink } from "@/lib/canvasMediaBridge";
 import { templateCatalog } from "@lumo/server/templateCatalog";
 
 const { tool, directory, toolSessionId } = defineProps<{ tool: AgentToolCall; directory?: string; toolSessionId?: string }>();
@@ -146,6 +148,39 @@ watch([mediaCards, () => directory], async ([items, dir], _old, onCleanup) => {
     } catch { /* 缩略图失败仍保留卡片与动作 */ }
   }
 }, { immediate: true });
+// ACT(task-58)：在画布项目里生成图片/视频 → 直接落成画布节点（对话卡片保留）。
+// 不在画布面板时不打扰；画布未就绪/节点未启用 → 卡片区给一行可读说明，不静默。
+const canvasNote = ref("");
+let canvasAppliedFor = "";
+watch(mediaCards, items => {
+  if (!items.length) return;
+  const sink = canvasMediaSink();
+  if (!sink || !sink.isActive()) return;
+  const key = items.map(item => item.path).join("|");
+  if (canvasAppliedFor === key) return;
+  canvasAppliedFor = key;
+  if (!sink.isReady()) { canvasNote.value = translate("已生成（未加入画布：画布尚未就绪）"); return; }
+  const root = cardRoot();
+  const payloads: { path: string; name: string; mimeType: string; kind: "image" | "video" }[] = [];
+  const skippedAudio: string[] = [];
+  for (const item of items) {
+    const kind = cardKind(item);
+    if (kind === "audio") { skippedAudio.push(cardName(item)); continue; }
+    const absolute = cardAbsolute(item).replace(/\\/g, "/");
+    const relative = root && absolute.startsWith(`${root}/`) ? absolute.slice(root.length + 1) : (/^(?:\/|[a-z]:\/)/i.test(item.path) ? "" : item.path);
+    if (!relative) { skippedAudio.push(cardName(item)); continue; }
+    payloads.push({ path: relative, name: cardName(item), mimeType: item.mimeType ?? (kind === "video" ? "video/mp4" : "image/png"), kind });
+  }
+  if (!payloads.length) { canvasNote.value = translate("已生成（未加入画布：没有可放入画布的产物）"); return; }
+  void sink.addMedia(payloads).then(result => {
+    const parts = [result.added ? `${translate("已加入画布")} ${result.added} ${translate("个节点")}` : translate("已生成（未加入画布）")];
+    if (result.skipped.length) parts.push(`${translate("跳过")} ${result.skipped.length}：${result.skipped.slice(0, 2).join("；")}`);
+    canvasNote.value = parts.join(" · ");
+  }).catch(error => {
+    canvasNote.value = `${translate("已生成（未加入画布：")}${error instanceof Error ? error.message : String(error)}）`;
+  });
+}, { immediate: true });
+
 function cardRoot() {
   return (directory ?? "").replace(/\\/g, "/").replace(/\/$/, "");
 }
@@ -315,6 +350,7 @@ function formatToolData(value: unknown) {
 
 <style scoped lang="scss">
 // 媒体产物卡片（DSH 式一个交互框：缩略图 + 文件名 + 剪辑台/打开方式）
+.mediaCanvasNote { margin: 4px 0 2px; font-size: 12px; color: var(--el-text-color-secondary); }
 .mediaCards {
   display: flex;
   flex-direction: column;
