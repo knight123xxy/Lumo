@@ -51,6 +51,11 @@
       <button class="genToolButton" type="button" :aria-label="translate('预设提示词')" @click="openPresetDialog">
         <icon-sparkles :size="15" aria-hidden="true" /><span>{{ translate('预设提示词') }}</span>
       </button>
+      <!-- 常驻计费模式：一眼看出这次扣谁的钱；点击去设置切换 -->
+      <button class="billingModeChip" :class="{ official: officialBilling }" type="button"
+        :title="billingSourceDetail" :aria-label="`${translate('计费来源')}：${billingSourceLabel}`" @click="settingsPanelOpener?.('model')">
+        <span class="billingModeDot" aria-hidden="true" />{{ billingSourceLabel }}
+      </button>
     </div>
     <!-- 预设提示词弹窗：官方 / 我的 / 最近 + 搜索 + 卡片网格（点卡片填入并关闭） -->
     <el-dialog v-model="presetDialogOpen" :title="translate('预设提示词')" width="760px" align-center append-to-body class="presetDialog" @closed="presetQuery = ''">
@@ -1280,6 +1285,33 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   gap: 6px;
   margin: 0 12px 6px;
 }
+.billingModeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0 9px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  background: transparent;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+
+  &:hover { color: var(--el-text-color-primary); border-color: var(--el-border-color); }
+  &.official { color: var(--el-color-primary); border-color: color-mix(in srgb, var(--el-color-primary) 45%, transparent); }
+}
+.billingModeDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-text-color-placeholder);
+
+  .billingModeChip.official & { background: var(--el-color-primary); }
+}
+
 .genToolButton {
   display: inline-flex;
   align-items: center;
