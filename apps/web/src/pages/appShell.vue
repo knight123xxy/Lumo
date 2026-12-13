@@ -1,17 +1,5 @@
 <template>
   <div class="appShell" :class="{ sidebarCollapsed, nativeTitlebar: actualPlatform.isDesktop && actualPlatform.isMac }" :inert="workspaceStore.projectLoadingVisible">
-    <!-- tfoadm47：展开态收起按钮在 logo 行最右侧（appSidebar 内）；折叠后只保留这一个展开入口，位置不跳动。 -->
-    <button
-      v-if="sidebarCollapsed && !canvasOwnsSidebarToggle"
-      class="sidebarToggle"
-      type="button"
-      :aria-label="translate('展开侧栏')"
-      :title="translate('展开侧栏')"
-      :aria-expanded="false"
-      aria-controls="workspaceSidebar"
-      @click="sidebarCollapsed = false">
-      <icon-layout-sidebar-left-expand :size="16" aria-hidden="true" />
-    </button>
     <appSidebar
       v-show="!sidebarCollapsed"
       :disabled="!currentPage || currentPage.navigationBusy || creatingConversation"
@@ -47,6 +35,18 @@
       </template>
     </agentColumn>
     <div class="shellContent">
+      <!-- task-70：唯一一层工作区标题行。左组 [⧉] + 标题（canvasMenu 的「项目名+画布切换」teleport 到这里），
+           右组 = Agent 收起时的「打开对话」。行内用 flex 排，不再绝对定位 + 手算 px。 -->
+      <header v-if="route.path === '/workspace'" class="workspaceHeader" aria-label="工作区标题行">
+        <div class="workspaceHeaderLeft">
+          <button v-if="sidebarCollapsed" class="headerToggle" type="button" :aria-label="translate('展开侧栏')"
+            :title="translate('展开侧栏')" :aria-expanded="false" aria-controls="workspaceSidebar" @click="sidebarCollapsed = false">
+            <icon-layout-sidebar-left-expand :size="16" aria-hidden="true" />
+          </button>
+          <div id="workspaceHeaderTitle" class="workspaceHeaderTitle" />
+        </div>
+        <div class="workspaceHeaderRight" />
+      </header>
       <router-view v-slot="{ Component }">
         <component :is="Component" ref="currentPage" />
       </router-view>
@@ -182,13 +182,6 @@ provide("agentAnnotate", {
   get sentence() { return workspacePage.value?.canAnnotate("sentence") ? () => annotateFromTimeline("sentence") : undefined; },
 });
 provide("mentionCanvas", () => workspacePage.value?.getMentionSource());
-// ACT(task-69)：侧栏收起时，展开按钮由「画布 toolbar 行」接管（与项目名同一行、最左 12px）。
-// 这里把状态与动作 provide 下去；画布面板激活时把 canvasOwnsSidebarToggle 置 true，隐藏本组件原来的浮动按钮。
-const canvasOwnsSidebarToggle = ref(false);
-provide("canvasOwnsSidebarToggle", canvasOwnsSidebarToggle);
-provide("sidebarCollapsedState", computed(() => sidebarCollapsed.value));
-provide("expandSidebar", () => { sidebarCollapsed.value = false; });
-
 provide("canDispatchPendingAgentMessage", () => workspacePage.value?.agentReady === true);
 const settingsVisible = ref(false);
 const settingsPanel = ref<InstanceType<typeof settingsDialog>>();
@@ -333,21 +326,60 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 <style scoped lang="scss">
 .appShell {
   --sidebarWidth: clamp(212px, 18vw, 256px);
-  --shellHeaderTop: 21px;
-  --shellHeaderHeight: 28px;
+  // task-70：标题行与侧栏 logo 行同一基线——OS 标题条（macOS 28px）+ 20 呼吸；行高 28。
+  // 这两个变量同时供 agentColumn 使用（--shellHeaderTop/--shellHeaderHeight），保证 Agent 头与标题行对齐。
+  --workspaceHeaderOffset: calc(var(--titlebarInset, 0px) + 20px);
+  --workspaceHeaderHeight: 28px;
+  --shellHeaderTop: var(--workspaceHeaderOffset);
+  --shellHeaderHeight: var(--workspaceHeaderHeight);
   position: relative;
   display: flex;
   height: 100dvh;
   overflow: hidden;
 
-  .sidebarToggle {
+  .shellContent {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    // 内容/背景仍从 y=0 出血（保住「顶满」），标题行浮在其上。
+    padding-top: 0;
+  }
+
+  // 唯一一层标题行：不占背景、不撑开内容；只有子元素接收指针事件，其余区域照常点画布。
+  .workspaceHeader {
     position: absolute;
-    /* TapNow 做法：展开按钮与内容区标题同一行（不再浮在顶部空行），
-       纵向与展开态侧栏 header 里的收起按钮同一带，两态切换位置不跳。 */
-    inset-block-start: calc(var(--shellHeaderTop) + 20px + 3px);
-    inset-inline-start: 12px;
-    z-index: 20;
+    inset-block-start: var(--workspaceHeaderOffset);
+    inset-inline: 12px;
+    z-index: 12;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    height: var(--workspaceHeaderHeight);
+    pointer-events: none;
+
+    > * { pointer-events: auto; }
+  }
+
+  .workspaceHeaderLeft,
+  .workspaceHeaderTitle {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .workspaceHeaderRight {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-inline-start: auto;
+  }
+
+  // 收起态展开按钮：标题行左组第一个子元素 → 天然最左（x=12），不再手算 82/44。
+  .headerToggle {
     display: grid;
+    flex-shrink: 0;
     place-items: center;
     width: 24px;
     height: 24px;
@@ -362,36 +394,10 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
   }
 
-  &.sidebarCollapsed {
-    /* 收起态：侧栏不渲染，内容标题让出按钮宽度（48px），标题与按钮同行不重叠。 */
-    --agentHeaderStart: 48px;
-  }
-
-  // ACT(task-67)：macOS hiddenInset 下不再保留横贯整窗的 28px 空行——内容直接顶到 y=0，
-  // 只对「红绿灯所在的左上 78×28 小方块」做局部避让（内容标题/工具按钮在该小方块右侧，可顶满）。
-  // 原生窗口拖动由 hiddenInset 标题条本身承担（不需要整块空行）。
-  &.nativeTitlebar {
-    --shellHeaderTop: 0px;
-    --shellHeaderHeight: var(--titlebarInset);
-
-    // 整块内容顶满（改前这里 padding-top: 28px，即产品说的「最上面没顶满」的来源）
-    .shellContent { padding-top: 0; }
-
-    // 收起态：展开按钮与内容标题同一行，位置让开红绿灯（12→78）后再放按钮
-    .sidebarToggle {
-      inset-block-start: 2px;
-      inset-inline-start: 82px;
-    }
-    // 内容标题让出 78（红绿灯）+ 4（间隙）+ 24（按钮）+ 8（间距）= 114px，零重叠
-    &.sidebarCollapsed { --agentHeaderStart: 114px; }
-  }
-
-  .shellContent {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-
+  .headerAgentButton {
+    flex-shrink: 0;
+    gap: 4px;
+    color: var(--el-text-color-regular);
   }
 }
 </style>
