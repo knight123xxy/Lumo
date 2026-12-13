@@ -242,6 +242,7 @@ import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTyp
 import recipeRail, { type ComposerMode } from "./recipeRail.vue";
 import { getNodeModelIdentity, invalidateNodeModels, subscribeNodeModels, useNodeAi, type NodeMediaModel } from "@lumo/nodes-scaffold/nodeAi";
 import { generalSettings } from "@/stores/settings";
+import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
 import useVoiceInput from "./useVoiceInput";
 import xSender, { type AnyTagProps } from "x-sender";
 import "x-sender/lib/XSender.css";
@@ -459,9 +460,11 @@ const generationModel = ref<GenerationModel>();
 watch([generationModels, generationType], () => {
   const list = generationModels.value;
   const current = generationModel.value;
-  if (!current || current.type !== generationType.value || !list.some(item => item.providerId === current.providerId && item.modelId === current.modelId)) {
-    generationModel.value = list[0];
-  }
+  if (current && current.type === generationType.value && list.some(item => item.providerId === current.providerId && item.modelId === current.modelId)) return;
+  // 默认按产品清单（本地/官方各一套，前缀/包含软匹配），命中不了才回退列表首个。
+  const preferredKey = getDefaultModelKey(generationType.value, list as never);
+  const preferred = preferredKey ? list.find(item => `${item.providerId}/${item.modelId}` === JSON.parse(preferredKey).join("/")) : undefined;
+  generationModel.value = preferred ?? list[0];
 }, { immediate: true });
 const mediaModelPopover = ref<InstanceType<typeof ElPopover>>();
 // 列表标题带类型与总数（产品反馈「只有两个 seedance」多半是没意识到还有更多）。

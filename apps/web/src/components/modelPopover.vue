@@ -106,7 +106,7 @@ const reasoningColumns = computed(() => Math.min(4, reasoningOptions.value.lengt
 const reasoningLabel = computed(() => reasoningOptions.value.find(item => item.value === reasoningEffort.value)?.label ?? "默认");
 
 watch(modelChoices, items => {
-  if (!selectedModel.value || (desktopAccountUser.value && !selectedModelChoice.value)) selectedModel.value = getDefaultModelKey("text", items);
+  if (!selectedModel.value || !selectedModelChoice.value) selectedModel.value = getDefaultModelKey("text", items);
 }, { immediate: true });
 watch([() => selectedModelChoice.value?.reasoningLevels, reasoningEffort], ([levels, effort]) => {
   if (levels && effort && !levels.includes(effort as ThinkingLevel)) reasoningEffort.value = "";

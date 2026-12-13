@@ -5,7 +5,7 @@
     <!-- 当前默认模型卡（产品要求：模型名 + 供应商 + 官方折扣/价格 + 更改） -->
     <section class="defaultCard" aria-labelledby="defaultModelTitle">
       <header class="defaultHead">
-        <h3 id="defaultModelTitle">{{ translate('当前默认模型') }}</h3>
+        <h3 id="defaultModelTitle">{{ translate('当前默认模型') }} <em class="defaultMode">{{ defaultModeLabel }}</em></h3>
         <el-button size="small" :disabled="loading || !models.length" @click="openPicker">{{ translate('更改') }}</el-button>
       </header>
       <div v-if="defaultModel" class="defaultBody">
@@ -16,6 +16,9 @@
         </span>
       </div>
       <p v-else class="emptyText">{{ loading ? translate('正在读取模型…') : translate('暂无可用模型') }}</p>
+      <p v-if="defaultResolution.source === 'fallback' && defaultModel" class="defaultFallbackHint">
+        {{ translate('默认清单未命中当前目录，已回退列表首个；可在「更改」里指定。') }}
+      </p>
     </section>
 
     <!-- 默认供应商：文本/图片/视频 = 算力汇；音频 = 豆包 -->
@@ -83,7 +86,7 @@ import { findNodeModel, getNodeModelKey, readNodeModels, subscribeNodeModels, ty
 import { publicWeb } from "@/stores/multiTenant";
 import { generalSettings, multiTenantEnabled, updateGeneralSettings } from "@/stores/settings";
 import { invalidateNodeModels } from "@lumo/nodes-scaffold/nodeAi";
-import { readDefaultModel, saveDefaultModel, type DefaultModelType } from "./defaultModels";
+import { resolveDefaultModel, saveDefaultModel, type DefaultModelType } from "./defaultModels";
 
 const props = withDefaults(defineProps<{ visible?: boolean; official?: boolean; maintenance?: boolean }>(), {
   visible: true, official: undefined, maintenance: false,
@@ -134,10 +137,10 @@ function priceText(model: CatalogModel) {
   if (model.discountPercent === 100) return translate("原价");
   return `${Number((model.discountPercent / 100).toFixed(2))}x`;
 }
-const defaultModel = computed(() => {
-  const model = findNodeModel(models.value, readDefaultModel(activeType.value, official.value));
-  return (model ?? models.value[0]) as CatalogModel | undefined;
-});
+// 默认模型解析：已保存默认 → 产品清单软匹配 → 回退首个（并提示未命中）
+const defaultResolution = computed(() => resolveDefaultModel(activeType.value, models.value as never, official.value));
+const defaultModel = computed(() => defaultResolution.value.model as CatalogModel | undefined);
+const defaultModeLabel = computed(() => official.value ? translate("官方默认") : translate("本地默认"));
 const defaultProviderLabel = computed(() => defaultModel.value ? providerLabelOf(defaultModel.value) : "");
 const defaultPriceText = computed(() => defaultModel.value ? priceText(defaultModel.value) : "");
 // 默认供应商：文本/图片/视频 = 算力汇；音频 = 豆包（与产品口径一致）。
@@ -160,6 +163,8 @@ function pickModel(model: CatalogModel) {
     return;
   }
   saveDefaultModel(activeType.value, getNodeModelKey(model), official.value);
+  // 让生成器/对话的模型目录缓存失效，立即按新默认重选（无需重启）。
+  invalidateNodeModels(activeType.value === "text" ? "language" : "media");
   pickerVisible.value = false;
 }
 

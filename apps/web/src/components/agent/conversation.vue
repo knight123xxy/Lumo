@@ -263,7 +263,7 @@ async function sendQueuedMessage(streamingBehavior: "steer" | "followUp") {
   let accepted = false;
   try {
     await refreshModelChoices(true, requestController.signal);
-    if (desktopAccountUser.value && !selectedModelChoice.value) selectedModel.value = getDefaultModelKey("text", modelChoices.value);
+    if (!selectedModelChoice.value) selectedModel.value = getDefaultModelKey("text", modelChoices.value);
     const currentModel = selectedModelChoice.value;
     if (!currentModel) throw new Error(desktopAccountUser.value ? "平台尚未发布文本模型，请联系管理员" : "请先选择模型");
     const response = await fetch("/api/agent", {
@@ -565,7 +565,7 @@ async function sendMessage(source?: AgentMessage) {
     requestController.signal.throwIfAborted();
     await uploadAttachments(attachments, directory, requestController.signal);
     await refreshModelChoices(true, requestController.signal);
-    if (desktopAccountUser.value && !selectedModelChoice.value) selectedModel.value = getDefaultModelKey("text", modelChoices.value);
+    if (!selectedModelChoice.value) selectedModel.value = getDefaultModelKey("text", modelChoices.value);
     const currentModel = selectedModelChoice.value;
     if (!currentModel) throw new Error(desktopAccountUser.value ? "平台尚未发布文本模型，请联系管理员" : "请先选择模型");
     if (!isSuperseded()) remoteRunning.value = true;
