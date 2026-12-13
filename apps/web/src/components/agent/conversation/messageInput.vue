@@ -117,6 +117,7 @@
             <icon-movie v-else-if="item.type === 'video'" :size="16" aria-hidden="true" />
             <icon-microphone v-else :size="16" aria-hidden="true" />
             <span class="mediaModelText"><b>{{ item.label }}</b><em>{{ modelSpec(item) }}</em></span>
+            <span v-if="expensiveModel(item)" class="mediaModelExpensive" :title="translate('高价模型（默认隐藏）')">{{ translate('高价') }}</span>
             <span v-if="item.providerId === 'multiTenant'" class="mediaModelTag">{{ translate('算力汇') }}</span>
           </button>
           <p v-if="!generationModels.length" class="mediaModelEmpty">{{ translate('没有可用的生成模型：请到设置 → 媒体模型配置') }}</p>
@@ -422,8 +423,37 @@ const stopModelSubscription = subscribeNodeModels(type => {
 });
 onScopeDispose(stopModelSubscription);
 
-const generationModels = computed<GenerationModel[]>(() =>
-  mediaModels.value.filter(model => model.type === generationType.value) as unknown as GenerationModel[]);
+// 高价模型阈值（产品拍板）：图片 >¥0.5/张、视频 >¥2/次 默认隐藏。
+const expensiveThresholds = { image: 0.5, video: 2 } as const;
+// 从平台模型 label（形如「Seedream 4.5 · 2.2 CNY/张」）解析单价与单位。
+function modelPrice(model: GenerationModel): { amount: number; unit: string } | undefined {
+  const match = /([\d.]+)\s*(?:CNY|¥|RMB)?\s*\/\s*([^\s，,·）)]+)/i.exec(model.label);
+  if (!match) return undefined;
+  const amount = Number(match[1]);
+  return Number.isFinite(amount) ? { amount, unit: match[2] } : undefined;
+}
+// 归一成「每次请求」的价格：按秒计费的视频按默认 5 秒估算。
+function requestPrice(model: GenerationModel): number | undefined {
+  const price = modelPrice(model);
+  if (!price) return undefined;
+  if (/秒|s/i.test(price.unit)) return price.amount * 5;
+  return price.amount;
+}
+function isExpensiveModel(model: GenerationModel): boolean {
+  if (model.providerId !== "multiTenant") return false;
+  const type = model.type === "image" ? "image" : "video";
+  const threshold = expensiveThresholds[type];
+  const price = requestPrice(model);
+  return price !== undefined && price > threshold;
+}
+const expensiveModel = (model: GenerationModel) => isExpensiveModel(model);
+
+const generationModels = computed<GenerationModel[]>(() => {
+  const showExpensive = generalSettings.value.showExpensiveModels;
+  return (mediaModels.value.filter(model => model.type === generationType.value) as unknown as GenerationModel[])
+    // 高价模型默认隐藏（音频不参与价格隐藏）
+    .filter(model => generationType.value === "audio" || showExpensive || !isExpensiveModel(model));
+});
 // 产品反馈「看不到也改不了图片模型」：这里改成可选状态，默认取同类型第一个。
 const generationModel = ref<GenerationModel>();
 watch([generationModels, generationType], () => {
@@ -1384,6 +1414,14 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   .mediaModelTag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--el-fill-color); color: var(--el-text-color-secondary); }
 }
 .mediaModelEmpty { font-size: 12px; color: var(--el-text-color-secondary); padding: 8px; margin: 0; }
+.mediaModelExpensive {
+  flex: 0 0 auto;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+}
 .referenceList {
   display: flex;
   flex-wrap: wrap;

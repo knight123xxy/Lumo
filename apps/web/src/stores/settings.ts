@@ -82,6 +82,8 @@ export const generalSettings = computed(() => {
     nodeMenu: normalizeNodeMenu(general.nodeMenu),
     // 高级开关：模型列表是否追加「我自己的渠道」本地模型（默认关，平台优先）。
     showLocalMediaProviders: general.showLocalMediaProviders === true,
+    // 高级开关：是否显示高价模型（图片 >¥0.5/张、视频 >¥2/次，默认隐藏）。
+    showExpensiveModels: general.showExpensiveModels === true,
     agentNotificationsEnabled: general.agentNotificationsEnabled !== false,
     assetFoldersExpanded: general.assetFoldersExpanded === true,
     canvasCompositingEnabled: general.canvasCompositingEnabled === true,

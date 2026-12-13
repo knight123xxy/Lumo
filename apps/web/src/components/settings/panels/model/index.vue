@@ -32,6 +32,13 @@
       <span class="vendorHint">{{ translate('关闭时只显示平台模型；开启后追加本地渠道模型（平台优先去重）') }}</span>
     </section>
 
+    <!-- 高价模型默认隐藏：图片 >¥0.5/张、视频 >¥2/次；开启后显示并标红价格 -->
+    <section class="vendorRow" aria-label="高价模型">
+      <span class="vendorLabel">{{ translate('显示高价模型') }}</span>
+      <el-switch :model-value="showExpensiveModels" :aria-label="translate('显示高价模型')" @change="toggleExpensiveModels" />
+      <span class="vendorHint">{{ translate('默认隐藏图片 >¥0.5/张、视频 >¥2/次的高价模型') }}</span>
+    </section>
+
     <el-alert v-if="catalogError" :title="catalogError" type="error" :closable="false" showIcon>
       <el-button size="small" @click="refresh(true)">{{ translate('重试') }}</el-button>
     </el-alert>
@@ -101,6 +108,10 @@ const models = computed(() => catalog.value.filter(model => (!publicWeb.value ||
 // 供应商管理只在本地维护模式露出；官方/多租户模式下供应商由算力汇下发。
 const providerSettingsVisible = computed(() => props.maintenance && !publicWeb.value && !multiTenantEnabled.value);
 const showLocalProviders = computed(() => generalSettings.value.showLocalMediaProviders);
+const showExpensiveModels = computed(() => generalSettings.value.showExpensiveModels);
+function toggleExpensiveModels(value: string | number | boolean) {
+  updateGeneralSettings({ showExpensiveModels: value === true });
+}
 function toggleLocalProviders(value: string | number | boolean) {
   updateGeneralSettings({ showLocalMediaProviders: value === true });
   // 模型目录按该开关合并：让缓存失效，生成模式与设置页都会重新读取。
