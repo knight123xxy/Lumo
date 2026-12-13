@@ -55,13 +55,21 @@
                 <th scope="col">{{ translate('说明') }}</th>
               </tr></thead>
               <tbody>
-                <tr v-for="item in transactions" :key="item.id">
-                  <td class="timeCell">{{ formatTime(item.createdAt) }}</td>
-                  <td>{{ item.kind === "credit" ? translate("增加余额") : translate("模型调用") }}</td>
-                  <td class="amountCell">{{ formatAmount(item) }}</td>
-                  <td>{{ statusLabel(item.status) }}</td>
-                  <td class="noteCell">{{ item.label || item.note }}</td>
-                </tr>
+                <template v-for="item in transactions" :key="item.id">
+                  <tr class="billingRow" :class="{ expanded: expandedIds.has(item.id) }"
+                    role="button" tabindex="0" :aria-expanded="expandedIds.has(item.id)"
+                    :aria-label="translate(expandedIds.has(item.id) ? '收起明细' : '展开明细')"
+                    @click="toggleDetails(item.id)" @keydown.enter.prevent="toggleDetails(item.id)" @keydown.space.prevent="toggleDetails(item.id)">
+                    <td class="timeCell"><span class="rowChevron" aria-hidden="true">{{ expandedIds.has(item.id) ? "▾" : "▸" }}</span>{{ formatTime(item.createdAt) }}</td>
+                    <td>{{ item.kind === "credit" ? translate("增加余额") : translate("模型调用") }}</td>
+                    <td class="amountCell">{{ formatAmount(item) }}</td>
+                    <td>{{ statusLabel(item.status) }}</td>
+                    <td class="noteCell">{{ item.label || item.note }}</td>
+                  </tr>
+                  <tr v-if="expandedIds.has(item.id)" class="detailsRow">
+                    <td colspan="5"><billingDetails :transaction="item" /></td>
+                  </tr>
+                </template>
               </tbody>
             </table>
           </div>
@@ -120,12 +128,20 @@ import { locale, translate } from "@lumo/i18n/vue";
 import { desktopAccountUser } from "@/lib/lumoAccountService";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { userAccount as accountState } from "@/stores/userAccount";
+import billingDetails from "@lumo/multi-tenant-user-web/billingDetails";
 
 type SectionId = "profile" | "usage" | "billing" | "redeem";
 const props = withDefaults(defineProps<{ section: SectionId; visible?: boolean; official?: boolean }>(), { visible: true, official: false });
 
 const localAccountView = defineAsyncComponent(() => import("../account/index.vue"));
 const identity = computed(() => desktopAccountUser.value ?? currentUser.value);
+// task-62：账单行点击展开明细（再点收起）；只记录展开的 id，展开一行不影响其它行。
+const expandedIds = ref(new Set<string>());
+function toggleDetails(id: string) {
+  const next = new Set(expandedIds.value);
+  if (next.has(id)) next.delete(id); else next.add(id);
+  expandedIds.value = next;
+}
 const isConsumer = computed(() => identity.value?.role === "user");
 const official = computed(() => props.official || Boolean(publicWeb.value) || Boolean(desktopAccountUser.value));
 // 本地面板没有独立用量/账单 tab 的区分，按语义映射到最接近的标签。
@@ -273,6 +289,14 @@ function barHeight(amount: number) {
   }
 
   th { color: var(--color-text-3); font-size: var(--fs-caption); font-weight: 500; }
+  .billingRow {
+    cursor: pointer;
+
+    &:hover, &.expanded { background: var(--color-bg-hover); }
+    &:focus-visible { outline: 1.5px solid var(--el-color-primary); outline-offset: -2px; }
+    .rowChevron { display: inline-block; width: 14px; color: var(--color-text-3); }
+  }
+  .detailsRow > td { padding: 0 0 10px; background: var(--color-bg-panel); }
   td { color: var(--color-text-1); }
   .timeCell, .amountCell { font-variant-numeric: tabular-nums; }
   .amountCell { text-align: end; }
