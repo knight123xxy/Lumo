@@ -64,8 +64,8 @@ const emit = defineEmits<{
   width: var(--sidebarWidth);
   min-width: 0;
   height: 100dvh;
-  // task-75：侧栏顶行与工作区标题行同一行（y=0），不再为标题条整段下移。
-  padding: 0 12px 16px;
+  // task-75：侧栏顶行与工作区标题行同一基线（红绿灯行之后），背景仍从 y=0 铺满。
+  padding: var(--workspaceHeaderOffset, 0px) 12px 16px;
   // task-48：整栏不滚（原来 overflow-y:auto 会把底部账号块顶出视口）；
   // 顶部/底部固定，只有中间工作区列表滚动。
   overflow: hidden;
@@ -80,9 +80,8 @@ const emit = defineEmits<{
     align-items: center;
     height: 32px;
     margin-bottom: 20px;
-    // 侧栏展开时它就是窗口最左：整行让开 macOS 红绿灯（12→78 + 4），其它平台维持 8px。
+    // 顶行已在红绿灯行下方，横向不再让位，维持 8px 呼吸。
     padding: 0 8px;
-    padding-inline-start: max(8px, var(--trafficLightInset, 0px));
 
     .sidebarBrand {
       display: flex;

@@ -340,7 +340,7 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
 <style scoped lang="scss">
 .appShell {
   --sidebarWidth: clamp(212px, 18vw, 256px);
-  // task-75：只有一行标题行，顶到 y=0；红绿灯浮在这一行上，只让开左侧 82px（不做整行下移）。
+  // task-75：只有一行标题行；红绿灯行（macOS y 0–28）只留背景，标题行从红绿灯行之后开始（y=30）。
   // --shellHeaderTop/Height 同时供 agentColumn 使用，保证 Agent 头与标题行同一行。
   --workspaceHeaderOffset: 0px;
   --workspaceHeaderHeight: 32px;
@@ -432,16 +432,17 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
   }
 
-  &.nativeTitlebar { --trafficLightInset: 82px; }
-
-  // 侧栏收起时 Agent 列就是窗口最左，Agent 头同样要让开红绿灯。
-  &.sidebarCollapsed { --agentHeaderStart: max(12px, var(--trafficLightInset)); }
+  &.nativeTitlebar {
+    --trafficLightInset: 82px;
+    /* 红绿灯占 y 0–28；标题行从 30 开始，让窗口顶部那根边界/红绿灯露出来。 */
+    --workspaceHeaderOffset: 30px;
+  }
 
   // 首页等非工作区路由：没有标题行容器，收起态仍需要一个展开入口（同一行、让开红绿灯）。
   .headerToggleFloat {
     position: absolute;
     inset-block-start: var(--workspaceHeaderOffset);
-    inset-inline-start: max(12px, var(--trafficLightInset));
+    inset-inline-start: 12px;
     z-index: 12;
   }
 

@@ -1701,8 +1701,8 @@ defineExpose({ flushSave: timeline.flushSave, ready: timeline.ready, appendCanva
   overflow: hidden;
   container: timelineWorkspace / inline-size;
   margin: 0;
-  /* task-75：工作区标题行只占一行 32px；剪辑台内容从标题行下方开始，深色底仍从 y=0 铺满。 */
-  padding: var(--workspaceHeaderHeight, 32px) 0 0;
+  /* task-75：标题行在红绿灯行之后（offset 30 + 高 32）；剪辑台内容从标题行下沿开始，深色底仍从 y=0 铺满。 */
+  padding: calc(var(--workspaceHeaderOffset, 0px) + var(--workspaceHeaderHeight, 32px)) 0 0;
   background: #14121a;
   color: #e8e8ea;
 
