@@ -79,6 +79,37 @@ export function mergeMediaCatalog(gateway: MediaModel[], local: MediaModel[]): M
   return [...gateway, ...local.filter(model => !seen.has(`${model.providerId}/${model.modelId}`))];
 }
 
+/**
+ * ACT(task-60)：平台（lumoCloud）目录只下发 id/label/type，**不带能力元数据**（imageRatios / imageSizes /
+ * durationResolutionMap），导致平台模式参数面板显示 1/8，而本地模式同模型是 3/8。
+ * 这里用本地 provider 的实测声明按 modelId 补全平台模型的缺失能力（只补空字段，不覆盖云端已有声明）。
+ */
+export function enrichGatewayCapabilities(gateway: MediaModel[], local: MediaModel[]): MediaModel[] {
+  const byModelId = new Map<string, MediaModel>();
+  for (const model of local) {
+    if (!byModelId.has(model.modelId)) byModelId.set(model.modelId, model);
+  }
+  return gateway.map(model => {
+    const localMatch = byModelId.get(model.modelId);
+    if (!localMatch) return model;
+    if (model.type === "image") {
+      const hasRatios = !!model.imageRatios?.length;
+      const hasSizes = !!model.imageSizes?.length;
+      if (hasRatios && hasSizes) return model;
+      return {
+        ...model,
+        ...(hasRatios ? {} : localMatch.imageRatios?.length ? { imageRatios: localMatch.imageRatios } : {}),
+        ...(hasSizes ? {} : localMatch.imageSizes?.length ? { imageSizes: localMatch.imageSizes } : {}),
+      };
+    }
+    if (model.type === "video") {
+      if (model.durationResolutionMap?.length || !localMatch.durationResolutionMap?.length) return model;
+      return { ...model, durationResolutionMap: localMatch.durationResolutionMap };
+    }
+    return model;
+  });
+}
+
 const mediaTypes = ["image", "video", "audio"] as const;
 
 /** 按类型应用「平台优先 / 本地回退 / 开关追加」。 */
@@ -154,6 +185,8 @@ export async function listMediaModels(): Promise<MediaModel[]> {
     });
   }
   const local = await readLocalMediaModels();
+  // 平台目录缺少能力元数据时，用本地实测声明补全（否则平台模式参数面板只剩 1/8）。
+  if (enabled) gateway = enrichGatewayCapabilities(gateway, local);
   const officialOnly = enabled ? await officialModelsOnly() : false;
   const merged = enabled ? mergeByTypePolicy(gateway, local, officialOnly) : local;
   // 证据埋点：登录态排查「模型列表只剩平台几个」时，这行能直接看出各分支命中情况。
