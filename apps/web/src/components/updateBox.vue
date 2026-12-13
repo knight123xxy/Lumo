@@ -24,16 +24,55 @@
 
     <div class="updateBody">
       <div class="artworkSection">
-        <svg class="buildArtwork" viewBox="0 0 600 200" role="img" :aria-label="`构建 ${buildCode} 的色块图`">
-          <g v-for="(tile, index) in buildTiles" :key="index" :transform="`translate(${index % 6 * 100} ${Math.floor(index / 6) * 100})`">
-            <rect width="100" height="100" :fill="tile.background" />
-            <g :transform="`rotate(${tile.rotation} 50 50)`" :fill="tile.foreground">
-              <path v-if="tile.shape === 0" d="M0 0H100A100 100 0 0 1 0 100Z" />
-              <circle v-else-if="tile.shape === 1" cx="50" cy="50" r="38" />
-              <path v-else-if="tile.shape === 2" d="M0 0H50V50H100V100H50V50H0Z" />
-              <path v-else d="M0 0H100V50H0Z" />
-            </g>
+        <!-- task-66：封面改为「抽象光感」——深色底 + 品牌橙的柔和光晕与一束光带（纯 SVG，无位图）。 -->
+        <svg class="buildArtwork" viewBox="0 0 600 200" role="img" :aria-label="`Lumo 更新封面，构建 ${buildCode}`">
+          <defs>
+            <linearGradient id="coverBase" x1="0" y1="0" x2="1" y2="1">
+              <stop class="coverBaseFrom" offset="0" />
+              <stop class="coverBaseTo" offset="1" />
+            </linearGradient>
+            <radialGradient id="coverGlow" :cx="coverDesign.glowX" cy="78" r="235" gradientUnits="userSpaceOnUse">
+              <stop class="coverGlowCore" offset="0" />
+              <stop class="coverGlowMid" offset="0.52" />
+              <stop class="coverGlowEdge" offset="1" />
+            </radialGradient>
+            <radialGradient id="coverGlowSoft" cx="150" cy="150" r="180" gradientUnits="userSpaceOnUse">
+              <stop class="coverGlowMid" offset="0" />
+              <stop class="coverGlowEdge" offset="1" />
+            </radialGradient>
+            <linearGradient id="coverBeam" x1="0" y1="0" x2="1" y2="0">
+              <stop class="coverBeamEdge" offset="0" />
+              <stop class="coverBeamCore" offset="0.5" />
+              <stop class="coverBeamEdge" offset="1" />
+            </linearGradient>
+            <radialGradient id="coverVignette" cx="0.52" cy="0.46" r="0.72">
+              <stop class="coverVignetteInner" offset="0" />
+              <stop class="coverVignetteOuter" offset="1" />
+            </radialGradient>
+            <filter id="coverBlur" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="26" />
+            </filter>
+            <filter id="coverBeamBlur" x="-30%" y="-60%" width="160%" height="220%">
+              <feGaussianBlur stdDeviation="11" />
+            </filter>
+            <filter id="coverGrain" x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" result="noise" />
+              <feColorMatrix in="noise" type="saturate" values="0" />
+              <feComponentTransfer><feFuncA type="linear" slope="0.16" /></feComponentTransfer>
+            </filter>
+          </defs>
+          <rect width="600" height="200" fill="url(#coverBase)" />
+          <rect width="600" height="200" fill="url(#coverGlowSoft)" />
+          <!-- 主光晕：位置按 buildCode 轻微偏移，构图稳定 -->
+          <ellipse :cx="coverDesign.glowX" cy="82" rx="250" ry="150" fill="url(#coverGlow)" filter="url(#coverBlur)" />
+          <!-- 一束斜向光带，角度按 buildCode 在 -9°~-3° 间微调 -->
+          <g :transform="`rotate(${coverDesign.beamAngle} 300 100)`">
+            <rect x="-80" y="84" width="760" height="30" rx="15" fill="url(#coverBeam)" filter="url(#coverBeamBlur)" />
           </g>
+          <circle class="coverSpark" :cx="coverDesign.glowX + 64" cy="60" r="2.8" />
+          <circle class="coverSparkDim" :cx="coverDesign.glowX - 92" cy="116" r="1.5" />
+          <rect width="600" height="200" fill="url(#coverVignette)" />
+          <rect class="coverGrain" width="600" height="200" filter="url(#coverGrain)" />
         </svg>
       </div>
 
@@ -60,28 +99,16 @@ const emit = defineEmits<{ opened: []; close: [] }>();
 const { version, buildCode, markdown = updateNotes } = defineProps<{ version: string; buildCode: string; markdown?: string }>();
 const messageMarkdown = defineAsyncComponent(() => import("./messageMarkdown.vue"));
 
-const buildTiles = computed(() => {
-  // ACT: 构建码仅用于生成稳定的装饰图案，不作为完整性校验。
+// task-66：封面「抽象光感」。构建码只驱动两个极轻微参数（光晕水平位置、光带角度），
+// 同一构建稳定、不同构建略有差异，但不改变构图（ACT: 不作为完整性校验）。
+const coverDesign = computed(() => {
   let seed = 2166136261;
   for (const character of buildCode) seed = Math.imul(seed ^ character.codePointAt(0)!, 16777619) >>> 0;
-  // 品牌橙系四组，由浅到深：浅色作底、深色作形，深色主题下同样有对比。
-  const palettes = [
-    ["#fff4e5", "#ffe3bf", "#ffa630", "#e88a0d", "#c46f00", "#231303"],
-    ["#faf9f7", "#ffd8a8", "#ffa630", "#e8941f", "#8a4e00", "#1c1917"],
-    ["#fff0dc", "#f7c276", "#ffa630", "#d97706", "#92400e", "#2b0f05"],
-    ["#faf6f0", "#f3d8b0", "#efa94a", "#c77e3a", "#7a4a1e", "#241a12"],
-  ];
-  const palette = palettes[seed % palettes.length]!;
-  return Array.from({ length: 12 }, () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const colorIndex = (seed >>> 16) % palette.length;
-    return {
-      background: palette[colorIndex],
-      foreground: palette[(colorIndex + 1 + (seed >>> 24) % (palette.length - 1)) % palette.length],
-      shape: (seed >>> 8) % 4,
-      rotation: (seed >>> 12) % 4 * 90,
-    };
-  });
+  const phase = (seed % 1000) / 1000;
+  return {
+    glowX: Math.round(210 + phase * 180),
+    beamAngle: Math.round(-9 + ((seed >>> 13) % 7)),
+  };
 });
 </script>
 
@@ -172,7 +199,38 @@ const buildTiles = computed(() => {
           width: 100%;
           height: auto;
           overflow: hidden;
-          border-radius: var(--ui-radius);
+          // 与弹窗外框同一套圆角（需求：圆角与弹窗一致）
+          border-radius: var(--ui-radius-large);
+          // 浅色主题里作为一块「深色艺术画」与白色弹窗形成对比，细边框收边。
+          border: 1px solid color-mix(in srgb, var(--el-border-color) 65%, transparent);
+          background: #1b1510;
+
+          .coverBaseFrom { stop-color: #241a12; }
+          .coverBaseTo { stop-color: #4a2c11; }
+          .coverGlowCore { stop-color: #ffa630; stop-opacity: .46; }
+          .coverGlowMid { stop-color: #e88a0d; stop-opacity: .17; }
+          .coverGlowEdge { stop-color: #ffa630; stop-opacity: 0; }
+          .coverBeamEdge { stop-color: #ffa630; stop-opacity: 0; }
+          .coverBeamCore { stop-color: #ffe0b0; stop-opacity: .4; }
+          .coverSpark { fill: #fff4e2; opacity: .9; }
+          .coverSparkDim { fill: #ffd39a; opacity: .65; }
+          .coverVignetteInner { stop-color: #120e0a; stop-opacity: 0; }
+          .coverVignetteOuter { stop-color: #120e0a; stop-opacity: .5; }
+          .coverGrain { opacity: .3; }
+
+          // 深色主题：底更深、光更亮，避免在深色弹窗里糊成一块。
+          html.dark & {
+            background: #0d0b09;
+            border-color: color-mix(in srgb, var(--el-border-color) 90%, transparent);
+
+            .coverBaseFrom { stop-color: #0c0a08; }
+            .coverBaseTo { stop-color: #2a1a0c; }
+            .coverGlowCore { stop-color: #ffa630; stop-opacity: .6; }
+            .coverGlowMid { stop-color: #e88a0d; stop-opacity: .24; }
+            .coverBeamCore { stop-color: #ffdca6; stop-opacity: .46; }
+            .coverVignetteOuter { stop-color: #070605; stop-opacity: .62; }
+            .coverGrain { opacity: .42; }
+          }
         }
       }
 
