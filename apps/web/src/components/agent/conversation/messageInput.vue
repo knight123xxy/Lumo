@@ -518,12 +518,34 @@ const supportedRatios = computed<string[]>(() => {
   // 视频模型的目录通常不声明比例：按常见 16:9/9:16 视为支持，其余置灰。
   return model.imageRatios?.length ? model.imageRatios : ["16:9", "9:16"];
 });
+// 图片目录里的尺寸是像素串（1024x1024 / 1536x864），面板固定 4 档 K 标签；
+// 这里按最长边把像素尺寸归档（<=1024→1K、<=1536→1.5K、<=2048→2K、其余 4K）。
+function sizeBucket(size: string): string {
+  const match = /^(\d+)x(\d+)$/i.exec(size.trim());
+  if (!match) return /^[\d.]+K$/i.test(size.trim()) ? size.trim().toUpperCase() : "";
+  const longest = Math.max(Number(match[1]), Number(match[2]));
+  if (!Number.isFinite(longest) || longest <= 0) return "";
+  if (longest <= 1024) return "1K";
+  if (longest <= 1536) return "1.5K";
+  if (longest <= 2048) return "2K";
+  return "4K";
+}
 const supportedSizes = computed<string[]>(() => {
   const model = generationModel.value;
   if (!model) return [];
   if (model.type !== "image") return [];
-  return model.imageSizes?.length ? model.imageSizes : ["1K"];
+  const declared = model.imageSizes ?? [];
+  const buckets = [...new Set(declared.map(sizeBucket).filter(Boolean))] as string[];
+  return buckets.length ? buckets : ["1K"];
 });
+// 选中某档 K 后，实际传给供应商的像素尺寸（取该档里目录声明的第一个）。
+function resolveImageSize(): string | undefined {
+  const model = generationModel.value;
+  const declared = model?.imageSizes ?? [];
+  const picked = declared.find(size => sizeBucket(size) === genForm.size);
+  if (picked) return picked;
+  return declared[0];
+}
 const supportedResolutions = computed<string[]>(() => {
   const model = generationModel.value;
   if (!model || model.type !== "video") return [];
@@ -778,7 +800,7 @@ function buildGenerationRequest(prompt: string, model: GenerationModel) {
   const directory = props.directory;
   const type = generationType.value;
   const base = { ...identity, directory, outputDirectory: "assets/composer", prompt, mediaType: type } as Record<string, unknown>;
-  if (type === "image") return { ...base, ratio: genForm.ratio || undefined, size: genForm.size || undefined, ...(genForm.background === "transparent" ? { background: "transparent" } : {}) };
+  if (type === "image") return { ...base, ratio: genForm.ratio || undefined, size: resolveImageSize(), ...(genForm.background === "transparent" ? { background: "transparent" } : {}) };
   if (type === "audio") return { ...base, ...(audioVoice.value ? { voice: audioVoice.value } : {}), ...(genForm.speed !== 1 ? { speed: genForm.speed } : {}), ...(audioRuleSupport.value.format ? { format: genForm.format } : {}), ...(audioRuleSupport.value.sampleRate ? { sampleRate: genForm.sampleRate } : {}) };
   return { ...base, ratio: genForm.ratio || undefined, resolution: genForm.resolution || undefined, duration: genForm.duration || undefined };
 }
