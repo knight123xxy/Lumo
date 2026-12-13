@@ -95,7 +95,8 @@ const usageText = computed(() => {
 });
 const durationText = computed(() => typeof usage.value.seconds === "number" ? `${usage.value.seconds}s` : "—");
 const imageCountText = computed(() => {
-  const count = typeof usage.value.requests === "number" ? usage.value.requests : details.value.imageCount;
+  // 只认真实张数（usage.imageCount 回传进 details）；requests 是 API 调用次数，不能当张数用。
+  const count = details.value.imageCount;
   return typeof count === "number" ? `${count} ${translate("张")}` : "—";
 });
 
