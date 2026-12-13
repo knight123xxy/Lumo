@@ -7,6 +7,11 @@
     text size="small" @click="sendToTimeline(directory, exportedPath)">{{ translate('发送到剪辑台') }}</el-button>
   <!-- 媒体产物：DSH 式文件卡片（缩略图 + 文件名 + 剪辑台/打开方式） -->
   <p v-if="canvasNote" class="mediaCanvasNote">{{ canvasNote }}</p>
+  <!-- 生成三态提示（取消/失败/超时/部分失败）+ 计费透明 + 一键重试（task-68） -->
+  <div v-if="mediaNotice" class="mediaNotice" :class="{ danger: mediaNoticeDanger }" role="status">
+    <span class="mediaNoticeText">{{ mediaNotice }}</span>
+    <el-button v-if="mediaRetryPrompt" text size="small" class="mediaRetry" @click="retryMediaGeneration">{{ translate('重试') }}</el-button>
+  </div>
   <div v-if="mediaCards.length" class="mediaCards">
     <div v-for="(item, index) in mediaCards" :key="item.path" class="mediaCard" draggable="true"
       :title="translate('可拖到剪辑台预览区/时间线')" @dragstart="startMediaDrag($event, item)">
@@ -341,6 +346,40 @@ onErrorCaptured(error => {
   return false;
 });
 const collapsed = defineModel<boolean>("collapsed", { default: true });
+// ACT(task-68)：生成结果三态（已取消 / 失败 / 超时 / 部分失败）+ 计费透明 + 重试。
+const mediaToolData = computed<{ status?: string; failures?: { kind?: string; reason?: string }[]; billing?: { upstreamSubmitted?: boolean }; note?: string } | undefined>(() => {
+  if (tool.name !== "generateMediaInPanel" || tool.status !== "success") return undefined;
+  try {
+    const value = typeof tool.result === "string" ? JSON.parse(tool.result) : tool.result;
+    return value && typeof value === "object" ? value : undefined;
+  } catch { return undefined; }
+});
+const mediaRetryPrompt = computed(() => {
+  if (tool.name !== "generateMediaInPanel") return "";
+  const input = (typeof tool.args === "string" ? (() => { try { return JSON.parse(tool.args); } catch { return undefined; } })() : tool.args) as { prompt?: unknown } | undefined;
+  return typeof input?.prompt === "string" ? input.prompt : "";
+});
+const mediaNotice = computed(() => {
+  if (tool.name !== "generateMediaInPanel") return "";
+  if (tool.status === "interrupted") {
+    return translate("已中断：已生成的产物仍可用；上游可能已产生费用。可点「重试」把提示词填回输入框后再发送。");
+  }
+  if (tool.status === "error") {
+    const reason = typeof tool.result === "string" && tool.result.trim() ? tool.result.trim() : translate("未知原因");
+    return `${translate("生成失败")}：${reason}`;
+  }
+  const data = mediaToolData.value;
+  if (data?.status === "cancelled") return data.note ?? translate("已取消（你点的停止）：已生成的产物仍可用；上游可能已产生费用。");
+  if (data?.status === "partial") return `${translate("部分失败")}（${data.failures?.length ?? 0} ${translate("条")}）：${data.note ?? translate("已成功的产物仍可用")}`;
+  return "";
+});
+const mediaNoticeDanger = computed(() => tool.status === "error" || mediaToolData.value?.status === "partial");
+function retryMediaGeneration() {
+  if (!mediaRetryPrompt.value) return;
+  window.dispatchEvent(new CustomEvent("lumo:agent-retry", { detail: { prompt: mediaRetryPrompt.value } }));
+  ElMessage.info(translate("已把提示词填回输入框，确认后发送"));
+}
+
 const toolStatusLabels = { running: "调用中…", success: "已完成", error: "调用失败", interrupted: "已中断" };
 const toolCodeOptions = { maxHeight: 240, lineNumbers: false };
 const args = computed(() => formatToolData(tool.args));
@@ -368,6 +407,21 @@ function formatToolData(value: unknown) {
 
 <style scoped lang="scss">
 // 媒体产物卡片（DSH 式一个交互框：缩略图 + 文件名 + 剪辑台/打开方式）
+.mediaNotice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 2px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-light);
+  border-radius: var(--ui-radius-small);
+}
+.mediaNotice.danger { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
+.mediaNoticeText { flex: 1; min-width: 0; }
+.mediaRetry { flex: 0 0 auto; }
 .mediaCanvasNote { margin: 4px 0 2px; font-size: 12px; color: var(--el-text-color-secondary); }
 .mediaCards {
   display: flex;

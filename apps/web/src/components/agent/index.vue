@@ -90,6 +90,15 @@ const initialized = ref(false);
 let requestId = 0;
 let nextConversationKey = 0;
 const conversationRefs = new Map<number, InstanceType<typeof conversation>>();
+// ACT(task-68)：工具卡片的「重试」把原始提示词回填到当前会话输入框（一键重发，不重新手打）。
+function handleAgentRetry(event: Event) {
+  const prompt = (event as CustomEvent<{ prompt?: string }>).detail?.prompt;
+  if (typeof prompt !== "string" || !prompt.trim()) return;
+  const target = conversationRefs.get(conversationKey.value);
+  target?.appendPrompt(prompt.trim());
+}
+if (typeof window !== "undefined") window.addEventListener("lumo:agent-retry", handleAgentRetry);
+onBeforeUnmount(() => { window.removeEventListener("lumo:agent-retry", handleAgentRetry); });
 const pendingEvents = new Map<number, AgentEvent[]>();
 
 function showConversation(session: AgentConversation | null, activate = true) {
