@@ -1,12 +1,10 @@
 <template>
   <panel class="canvasMenuPanel" position="top-left">
+    <!-- task-70：项目名 + 画布切换不再是画布里的浮动卡，teleport 进 appShell 的统一标题行；
+         目标不存在时（异常场景）留在画布面板内兜底。 -->
+    <teleport to="#workspaceHeaderTitle" :disabled="!headerTargetReady">
     <el-card class="canvasMenu" shadow="never" :bodyStyle="{ padding: '2px 4px' }">
       <div class="menuContent">
-        <!-- 侧栏收起时的展开入口：与项目名同一行、最左 x=12；展开态用同宽占位保证标题不跳位 -->
-        <button v-if="sidebarCollapsed" class="sidebarExpandButton" type="button" :aria-label="translate('展开侧栏')" :title="translate('展开侧栏')" :aria-expanded="false" @click="expandSidebar">
-          <icon-layout-sidebar-left-expand :size="16" aria-hidden="true" />
-        </button>
-        <span v-else class="sidebarExpandSpacer" aria-hidden="true"></span>
         <el-input v-model="projectNameDraft" class="workspaceNameInput" :style="{ '--workspaceName': JSON.stringify(projectNameDraft || ' ') }" size="small" :title="directory" :disabled="!workspaceStore.project" aria-label="项目名称"
           @keydown.stop @keydown.enter="saveProjectName" @keydown.esc.prevent="projectNameDraft = workspaceName" @blur="saveProjectName" />
         <el-divider direction="vertical" />
@@ -42,7 +40,8 @@
         </el-popover>
       </div>
     </el-card>
-    <div class="menuExtension"><slot /></div>
+    </teleport>
+    <div v-if="$slots.default" class="menuExtension"><slot /></div>
   </panel>
   <panel v-if="showLumoBalance" class="balanceMenuPanel" position="top-right">
     <div class="balanceList" tabindex="0" aria-label="账户余额">
@@ -73,7 +72,7 @@
 <script setup lang="ts">
 import axios from "axios";
 import { locale, translate } from "@lumo/i18n/vue";
-import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type ShallowRef } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type ShallowRef } from "vue";
 import { Panel, useVueFlow, type FlowExportObject } from "@vue-flow/core";
 import { ElMessage, ElMessageBox, type DropdownInstance, type FilterNodeMethodFunction, type InputInstance, type LoadFunction, type TreeInstance } from "element-plus";
 import { IconVector, IconCheck, IconChevronDown, IconChevronUp, IconChevronRight, IconDots, IconFolder, IconFolderOpen, IconFolderPlus, IconPlus, IconSearch } from "@tabler/icons-vue";
@@ -116,15 +115,9 @@ watch(canvases, () => {
   if (boundCanvas.value) activeCanvasId.value = canvases.value.includes(boundCanvas.value) ? boundCanvas.value.id : "";
 }, { flush: "sync" });
 const canvasListVisible = ref(false);
-// task-69：侧栏状态与展开动作由 appShell provide；画布激活时接管 ⧉（appShell 浮动按钮让位）。
-const sidebarCollapsed = inject<import("vue").Ref<boolean>>("sidebarCollapsedState", ref(false));
-const expandSidebar = inject<() => void>("expandSidebar", () => {});
-const canvasOwnsSidebarToggle = inject<import("vue").Ref<boolean>>("canvasOwnsSidebarToggle");
-const canvasPanelActive = inject<import("vue").ComputedRef<boolean>>("canvasPanelActive", computed(() => true));
-watch([canvasPanelActive, sidebarCollapsed], ([active]) => {
-  if (canvasOwnsSidebarToggle) canvasOwnsSidebarToggle.value = active === true;
-}, { immediate: true });
-onBeforeUnmount(() => { if (canvasOwnsSidebarToggle) canvasOwnsSidebarToggle.value = false; });
+// task-70：标题卡 teleport 到 appShell 的统一标题行；挂载时确认目标存在，不存在则留在本面板兜底。
+const headerTargetReady = ref(false);
+onMounted(() => { headerTargetReady.value = Boolean(document.getElementById("workspaceHeaderTitle")); });
 
 const activeCanvasName = computed(() => canvases.value.find(canvas => canvas.id === activeCanvasId.value)?.name || translate("选择画布"));
 const busy = ref(false);
@@ -824,10 +817,10 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
 
 <style lang="scss" scoped>
 .canvasMenuPanel.vue-flow__panel {
-  left: 0;
-  /* task-69：整行下移到红绿灯带下方（--titlebarInset 28px；非桌面为 0），
-     背景仍由画布铺满到 y=0，视觉上没有空行。 */
-  top: var(--titlebarInset, 0px);
+  /* task-70：标题卡已 teleport 进 appShell 标题行；本面板只承载素材库扩展，挪到标题行下方。 */
+  top: calc(var(--workspaceHeaderOffset, 20px) + var(--workspaceHeaderHeight, 28px) + 8px);
+  left: 12px;
+  margin: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -835,6 +828,10 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
 }
 
 .balanceMenuPanel.vue-flow__panel {
+  /* 余额卡同样让到标题行下方，避免与标题行/Agent 头同一行抢位。 */
+  top: calc(var(--workspaceHeaderOffset, 20px) + var(--workspaceHeaderHeight, 28px) + 8px);
+  right: 12px;
+  margin: 0;
   max-width: calc(50% - 90px);
 
   .balanceList {
@@ -931,41 +928,21 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
 }
 
 .menuExtension {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
+  position: static;
 }
 
 .canvasMenu {
-  // 与下方 .menuExtension 的素材库按钮左对齐（原先 76px 偏移会让画布名右移一截）。
+  // task-70：标题卡现在位于 appShell 的统一标题行里，作为左组内容参与 flex；
+  // 给一个上限，避免把右侧按钮挤掉（窄窗时项目名自己截断）。
   margin-left: 0;
   min-width: 0;
+  max-width: min(560px, 52vw);
 
   .menuContent {
     display: flex;
     align-items: center;
     gap: 2px;
-    /* 卡片内左内边距 8px（卡片自身 body padding 4px）→ ⧉ 左边距 12px */
-    padding-inline-start: 8px;
-
-    .sidebarExpandButton {
-      display: grid;
-      place-items: center;
-      width: 24px;
-      height: 24px;
-      padding: 0;
-      color: var(--el-text-color-secondary);
-      background: transparent;
-      border: 0;
-      border-radius: var(--ui-radius-small);
-      cursor: pointer;
-
-      &:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
-    }
-    /* 展开态同宽占位：⧉ 出现/消失时项目名不跳位 */
-    .sidebarExpandSpacer { display: block; width: 24px; height: 24px; }
-    .sidebarExpandButton + .workspaceNameInput,
-    .sidebarExpandSpacer + .workspaceNameInput { margin-inline-start: 8px; }
+    padding-inline-start: 4px;
 
     .el-divider { margin: 0 3px; }
 
