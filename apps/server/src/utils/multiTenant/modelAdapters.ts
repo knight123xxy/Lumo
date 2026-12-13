@@ -299,7 +299,13 @@ const mediaAdapter: ModelAdapter<MediaUpstream, MediaCapabilities, Cloud> = {
   maximumUsage(execution, request) {
     validateMedia(execution, request);
     const { duration } = requestSchema.parse(request);
-    return { requests: 1, ...(execution.route.type === "video" && duration ? { seconds: duration } : {}) };
+    if (execution.route.type !== "video") return { requests: 1 };
+    // ACT: 平台视频按秒计价。提交时调用方没给时长（供应商会用默认档位）时，取该模型的最大时长档预占，
+    // 否则 reserve 会因缺用量直接 400，整条任务连账本行都建不出来；结算仍按实测时长多退少补。
+    const tiers = (execution.upstream.model.durationResolutionMap ?? [])
+      .flatMap(rule => rule.duration).filter(value => Number.isFinite(value) && value > 0);
+    const seconds = duration && duration > 0 ? duration : Math.max(5, ...tiers);
+    return { requests: 1, seconds };
   },
 };
 
