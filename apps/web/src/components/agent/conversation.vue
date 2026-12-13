@@ -218,6 +218,11 @@ type MediaIntent = {
 };
 
 /** 生成模式的隐藏指令：告诉文本模型用 generateMediaInPanel 按用户选的模型与参数生成。 */
+// ACT: 老会话里用户消息混过隐藏指令，展示前剥掉（只影响展示，不改历史文件）。
+function stripMediaHint(content: string) {
+  return content.includes("【生成模式】") ? content.split(/\n\n【生成模式】/)[0] ?? content : content;
+}
+
 function buildMediaHint(intent: MediaIntent) {
   const lines = [
     "【生成模式】用户在界面里选择了生成模式，请调用 generateMediaInPanel 工具生成，不要直接回复文字。",
@@ -298,7 +303,7 @@ async function sendQueuedMessage(streamingBehavior: "steer" | "followUp") {
           if (!requestController.signal.aborted && !controller && !busy.value && runId === expectedRunId && props.sessionFile === sessionFile
             && input.value === instance && (!session.running || session.runId !== expectedRunId)) {
             stream.finish();
-            messages.value = session.messages.map(message => ({ ...message }));
+            messages.value = session.messages.map(message => (message.role === "user" ? { ...message, content: stripMediaHint(message.content) } : { ...message }));
             stats.value = session.stats;
             contextUsage.value = session.contextUsage;
             remoteRunning.value = session.running ?? false;
@@ -593,7 +598,7 @@ async function sendMessage(source?: AgentMessage) {
           const existing = messages.value.find(message => message.role === "user"
             && (message.entryId === event.id || (event.queueId && message.queueId === event.queueId)));
           const message: AgentMessage = existing ?? (!accepted && !event.queueId ? userMessage : { id: event.id, role: "user", content: event.content ?? "" });
-          Object.assign(message, { entryId: event.id, queueId: event.queueId ?? message.queueId, content: event.content ?? message.content, attachments: event.attachments, mentions: event.mentions, delivery: event.delivery });
+          Object.assign(message, { entryId: event.id, queueId: event.queueId ?? message.queueId, content: event.content === undefined ? message.content : stripMediaHint(event.content), attachments: event.attachments, mentions: event.mentions, delivery: event.delivery });
           if (!existing && message !== userMessage) messages.value.push(message);
           if (message === userMessage) {
             if (!accepted) { reply.replyTo = event.id; reply.delivery = event.delivery; }

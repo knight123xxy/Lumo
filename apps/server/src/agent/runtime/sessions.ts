@@ -37,7 +37,8 @@ export function getAgentUserMessage(history: SessionManager, messageId: string) 
     && ["lumoAttachments", "lumoUserMessage"].includes(entry.customType)
     && (entry.data as { messageId?: string } | null)?.messageId === messageId);
   const parsed = agentUserMessageSchema.safeParse(entry?.type === "custom" ? entry.data : undefined);
-  return parsed.success ? parsed.data : undefined;
+  // ACT: 旧数据把生成模式的隐藏指令拼进了用户消息，读取时剥掉，避免历史/回推把它显示给用户。
+  return parsed.success ? { ...parsed.data, content: parsed.data.content.split("\n\n【生成模式】")[0] ?? parsed.data.content } : undefined;
 }
 
 export function getAgentTaskId(entry?: SessionEntry) {
