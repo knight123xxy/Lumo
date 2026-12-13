@@ -65,8 +65,9 @@ const emit = defineEmits<{
   min-width: 0;
   height: 100dvh;
   padding: calc(20px + var(--titlebarInset, 0px)) 12px 16px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  // task-48：整栏不滚（原来 overflow-y:auto 会把底部账号块顶出视口）；
+  // 顶部/底部固定，只有中间工作区列表滚动。
+  overflow: hidden;
   background: color-mix(in srgb, var(--el-fill-color) 55%, var(--el-bg-color));
   border-inline-end: 1px solid var(--el-border-color-lighter);
 
@@ -160,9 +161,19 @@ const emit = defineEmits<{
     }
   }
 
-  .sidebarTree { margin-top: 16px; padding-bottom: 8px; }
+  // 中间唯一滚动区：flex 子项必须 min-height:0，否则按内容高度撑开、滚动失效。
+  .sidebarTree {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 16px;
+    padding-bottom: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 
+  // 底部账号信息永远钉底，不参与收缩。
   .sidebarFooter {
+    flex-shrink: 0;
     margin-top: auto;
     padding-top: 16px;
   }
