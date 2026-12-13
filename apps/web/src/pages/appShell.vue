@@ -370,8 +370,13 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     // 整块内容顶满（改前这里 padding-top: 28px，即产品说的「最上面没顶满」的来源）
     .shellContent { padding-top: 0; }
 
-    // 收起态展开按钮与内容标题同一行（内容从 titlebarInset 之下开始，不会压到红绿灯）。
-    &.sidebarCollapsed { --agentHeaderStart: 48px; }
+    // 收起态：展开按钮与内容标题同一行，位置让开红绿灯（12→78）后再放按钮
+    .sidebarToggle {
+      inset-block-start: 2px;
+      inset-inline-start: 82px;
+    }
+    // 内容标题让出 78（红绿灯）+ 4（间隙）+ 24（按钮）+ 8（间距）= 114px，零重叠
+    &.sidebarCollapsed { --agentHeaderStart: 114px; }
   }
 
   .shellContent {
