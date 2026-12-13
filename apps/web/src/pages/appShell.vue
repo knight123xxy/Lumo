@@ -2,7 +2,7 @@
   <div class="appShell" :class="{ sidebarCollapsed, nativeTitlebar: actualPlatform.isDesktop && actualPlatform.isMac }" :inert="workspaceStore.projectLoadingVisible">
     <!-- tfoadm47：展开态收起按钮在 logo 行最右侧（appSidebar 内）；折叠后只保留这一个展开入口，位置不跳动。 -->
     <button
-      v-if="sidebarCollapsed"
+      v-if="sidebarCollapsed && !canvasOwnsSidebarToggle"
       class="sidebarToggle"
       type="button"
       :aria-label="translate('展开侧栏')"
@@ -182,6 +182,13 @@ provide("agentAnnotate", {
   get sentence() { return workspacePage.value?.canAnnotate("sentence") ? () => annotateFromTimeline("sentence") : undefined; },
 });
 provide("mentionCanvas", () => workspacePage.value?.getMentionSource());
+// ACT(task-69)：侧栏收起时，展开按钮由「画布 toolbar 行」接管（与项目名同一行、最左 12px）。
+// 这里把状态与动作 provide 下去；画布面板激活时把 canvasOwnsSidebarToggle 置 true，隐藏本组件原来的浮动按钮。
+const canvasOwnsSidebarToggle = ref(false);
+provide("canvasOwnsSidebarToggle", canvasOwnsSidebarToggle);
+provide("sidebarCollapsedState", computed(() => sidebarCollapsed.value));
+provide("expandSidebar", () => { sidebarCollapsed.value = false; });
+
 provide("canDispatchPendingAgentMessage", () => workspacePage.value?.agentReady === true);
 const settingsVisible = ref(false);
 const settingsPanel = ref<InstanceType<typeof settingsDialog>>();

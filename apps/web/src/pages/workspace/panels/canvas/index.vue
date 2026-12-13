@@ -1402,6 +1402,9 @@ provide("nodeModelMemory", {
     if (memory[type] !== key) settingsStorage.setItem("lumo.nodeModels", JSON.stringify({ ...memory, [type]: key }));
   },
 });
+// ACT(task-69)：画布面板是否处于激活态（用于让画布 toolbar 接管侧栏展开按钮）。
+provide("canvasPanelActive", computed(() => props.active === true));
+
 provide("workspaceFiles", () => {
   const directory = project.value?.directory;
   if (!directory) throw new Error("请先选择工作目录");
