@@ -117,6 +117,11 @@
             </div>
           </dl>
         </div>
+        <p v-if="balanceSnapshot?.upstream" class="upstreamQuota" role="status">
+          <span>{{ translate("上游剩余额度") }}</span>
+          <strong v-if="balanceSnapshot.upstream.available">{{ formatUpstreamQuota(balanceSnapshot.upstream.remainingQuota) }}</strong>
+          <strong v-else class="upstreamUnavailable">{{ translate("不可用") }}：{{ balanceSnapshot.upstream.reason }}</strong>
+        </p>
         <section class="creditSection" aria-labelledby="adminCreditTitle">
           <h3 id="adminCreditTitle">{{ translate("增加余额") }}</h3>
           <el-form id="adminUserCreditForm" class="creditForm" labelPosition="top" :disabled="balanceLoading || balanceSaving || !!pendingCredit" @submit.prevent="saveCredit">
@@ -131,6 +136,10 @@
             </el-form-item>
           </el-form>
           <el-alert v-if="creditError" :title="creditError" type="error" :closable="false" showIcon />
+          <div v-if="creditResult" class="creditResult" role="status">
+            <p :class="{ aligned: creditResult.upstream.includes(translate('已对齐')) }">{{ creditResult.wallet }}</p>
+            <p>{{ creditResult.upstream }}</p>
+          </div>
         </section>
         <section v-if="balanceSnapshot" class="transactionsSection" aria-labelledby="adminTransactionsTitle">
           <h3 id="adminTransactionsTitle">{{ translate("账单记录") }}</h3>
@@ -216,7 +225,16 @@ const stateTargetId = ref<string | null>(null);
 const balanceVisible = ref(false);
 const balanceTarget = shallowRef<Pick<UserItem, "id" | "userName"> | null>(null);
 const balancePage = ref(1);
-const balanceSnapshot = shallowRef<BillingSnapshot | null>(null);
+type UpstreamQuota = { available: boolean; remainingQuota?: number; reason?: string };
+type BalanceSnapshot = BillingSnapshot & { upstream?: UpstreamQuota };
+type CreditResult = BillingSnapshot & { credited?: number; upstreamAligned?: boolean; upstreamQuota?: number; upstreamError?: string };
+const balanceSnapshot = shallowRef<BalanceSnapshot | null>(null);
+const creditResult = ref<{ wallet: string; upstream: string } | null>(null);
+// 与 server 的 quotaPerCny 一致，用于把上游 quota 显示成人民币。
+const quotaPerCny = 71429;
+function formatUpstreamQuota(quota?: number) {
+  return typeof quota === "number" && Number.isFinite(quota) ? `${(quota / quotaPerCny).toFixed(2)} CNY（quota ${quota}）` : translate("未知");
+}
 const balanceLoading = ref(false);
 const balanceError = ref("");
 const creditSaving = ref(false);
@@ -326,6 +344,7 @@ function transactionStatus(value: BillingTransaction["status"]) {
 }
 
 function clearBalance() {
+  creditResult.value = null;
   balanceRequest?.abort();
   balanceRequest = undefined;
   balanceTarget.value = null;
@@ -362,7 +381,7 @@ async function loadBalance(page = balancePage.value) {
   balanceLoading.value = true;
   balanceError.value = "";
   try {
-    const result = await props.request<BillingSnapshot>({
+    const result = await props.request<BalanceSnapshot>({
       method: "GET", url: "/api/multiTenant/billing/user", params: { userId: targetId, page }, signal: request.signal,
     });
     if (!disposed && !request.signal.aborted && balanceRequest === request && balanceTarget.value?.id === targetId) {
@@ -393,7 +412,7 @@ async function saveCredit() {
   creditError.value = "";
   let refresh = false;
   try {
-    const result = await props.request<BillingSnapshot>({
+    const result = await props.request<CreditResult>({
       method: "POST", url: "/api/multiTenant/billing/credit", data: parsed.data, signal: request.signal,
     });
     if (disposed || request.signal.aborted) return;
@@ -401,10 +420,18 @@ async function saveCredit() {
     balancePage.value = 1;
     refresh = true;
     pendingCredit.value = null;
+    // 两行结果：钱包入账 + 上游额度是否对齐，管理员一眼看清是否需要手工对账。
+    creditResult.value = {
+      wallet: `${translate("钱包")} +${result.credited ?? parsed.data.amount} ${parsed.data.currency}`,
+      upstream: result.upstreamAligned
+        ? `${translate("上游额度")} +${((result.upstreamQuota ?? 0) / quotaPerCny).toFixed(2)} ${parsed.data.currency}（${translate("已对齐")}）`
+        : `${translate("上游额度")} ${translate("未对齐")}：${result.upstreamError || translate("原因未知")}（${translate("钱包已入账，请手工补上游额度")}）`,
+    };
     creditAmount.value = "";
     creditNote.value = "";
     creditRequestId.value = crypto.randomUUID();
-    ElMessage.success(translate("余额已增加"));
+    if (result.upstreamAligned) ElMessage.success(translate("余额已增加，上游额度已对齐"));
+    else ElMessage.warning(translate("余额已增加，但上游额度未对齐，请手工补额度"));
   } catch (cause) {
     if (!disposed && !request.signal.aborted) creditError.value = errorMessage(cause, translate("增加余额失败，请重试"));
   } finally {
@@ -770,8 +797,35 @@ onBeforeUnmount(() => {
       }
     }
   }
+  .upstreamQuota {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+    background: var(--el-fill-color-light);
+    border-radius: 8px;
+
+    span { color: var(--el-text-color-secondary); }
+    strong { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .upstreamUnavailable { color: var(--el-color-warning); font-weight: 500; }
+  }
   .creditSection {
     h3 { margin: 0 0 16px; font-size: 15px; font-weight: 600; }
+    .creditResult {
+      display: grid;
+      gap: 4px;
+      margin-top: 12px;
+      padding: 10px 12px;
+      font-size: 13px;
+      background: var(--el-fill-color-light);
+      border-radius: 8px;
+
+      p { margin: 0; font-variant-numeric: tabular-nums; }
+      p.aligned { color: var(--el-color-success); }
+    }
     .creditForm {
       display: grid;
       grid-template-columns: 140px minmax(0, 1fr);
