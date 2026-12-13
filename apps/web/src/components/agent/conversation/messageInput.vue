@@ -122,7 +122,7 @@
             <icon-movie v-else-if="item.type === 'video'" :size="16" aria-hidden="true" />
             <icon-microphone v-else :size="16" aria-hidden="true" />
             <span class="mediaModelText"><b>{{ item.label }}</b><em>{{ modelSpec(item) }}</em></span>
-            <span v-if="mixedModelSources && item.providerId !== 'multiTenant'" class="mediaModelLocal" :title="translate('本地渠道模型（走你自己的 Key）')">{{ translate('本地') }}</span>
+            <span v-if="item.providerId !== 'multiTenant'" class="mediaModelLocal" :title="translate('本地模型使用你自己的算力汇 Key，不扣 Lumo 积分')">{{ translate('本地') }}</span>
             <span v-if="expensiveModel(item)" class="mediaModelExpensive" :title="translate('高价模型（默认隐藏）')">{{ translate('高价') }}</span>
             <span v-if="item.providerId === 'multiTenant'" class="mediaModelTag">{{ translate('算力汇') }}</span>
           </button>

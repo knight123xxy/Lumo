@@ -45,6 +45,7 @@
         <section class="sectionCard" aria-labelledby="billingListTitle">
           <h3 id="billingListTitle">{{ translate('交易流水') }}</h3>
           <p v-if="!transactions.length" class="emptyText">{{ translate('暂无账单数据') }}</p>
+          <p v-if="!transactions.length" class="emptyHint">{{ translate('你在本地模式下使用自己的算力汇 Key 生成，这些不会计入 Lumo 账单；切换到官方模型后，消费会显示在这里。') }}</p>
           <div v-else class="tableScroll">
             <table>
               <thead><tr>
@@ -329,6 +330,12 @@ function barHeight(amount: number) {
   .el-input { flex: 1 1 200px; min-width: 0; }
 }
 
+.emptyHint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--el-text-color-secondary);
+}
 .emptyText { margin: 0; color: var(--color-text-3); font-size: var(--fs-body-sm); }
 .hintText { margin: 4px 0 0; color: var(--color-text-3); font-size: var(--fs-caption); line-height: 1.6; }
 
