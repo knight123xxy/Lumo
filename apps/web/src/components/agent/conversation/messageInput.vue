@@ -195,7 +195,7 @@
             <span>{{ translate('引用素材或画布') }}</span>
             <em>@</em>
           </button>
-          <button class="addMenuItem" type="button" role="menuitem" @mousedown.prevent @click="openResourceMenu('skill')">
+          <button v-if="skillsAvailable !== false" class="addMenuItem" type="button" role="menuitem" @mousedown.prevent @click="openResourceMenu('skill')">
             <icon-sparkles :size="16" aria-hidden="true" />
             <span>{{ translate('使用技能') }}</span>
             <em>/</em>
@@ -314,6 +314,17 @@ const senderMaxHeight = ref(Math.max(44, window.innerHeight / 2));
 let senderResize: { pointerId: number; y: number; height: number } | undefined;
 const contextMenuVisible = ref(false);
 const plusOpen = ref(false);
+// task-73：技能全部移除后，「+」菜单不再显示「使用技能」；打开菜单时懒查一次技能列表。
+const skillsAvailable = ref<boolean | null>(null);
+watch(plusOpen, async open => {
+  if (!open || skillsAvailable.value !== null) return;
+  try {
+    // 用 fetch（该组件不引 axios），失败时保持显示，避免误藏入口。
+    const response = await fetch("/api/agent/skills?scope=user");
+    const payload = await response.json() as { data?: unknown[] };
+    skillsAvailable.value = Array.isArray(payload?.data) ? payload.data.length > 0 : true;
+  } catch { skillsAvailable.value = true; }
+});
 const workflows = inject<{ id: string; label: string; run: () => void }[] | undefined>("agentWorkflows", undefined);
 function runWorkflow(workflow: { run: () => void }) {
   plusOpen.value = false;

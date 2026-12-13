@@ -10,6 +10,7 @@ import desktopRequest from "@/lib/desktop";
 import { getRuntimePlatform } from "@/lib/platform";
 import initializePlugins from "@/utils/plugins/initialize";
 import { archiveRetiredNodes } from "@/utils/plugins/nodes";
+import { archiveRetiredSkills } from "@/utils/plugins/skills";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
 import { doubaoAudioProviderSource, ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, ideamineTextSeedVersion, minimaxAudioProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
@@ -167,6 +168,8 @@ export async function createApp({
   }
   // ACT: 技能和团队只补首次安装，保留用户修改。
   if (dataDirectory && skillsRoot) await initializePlugins(resolve(dataDirectory, "skills"), skillsRoot);
+  // ACT(task-73)：清掉老安装 data/skills 里的 4 个退役技能（移到 skills/retired-backup/，不删）。
+  try { await archiveRetiredSkills(); } catch (error) { console.warn("[skills] 退役技能归档失败", error); }
   if (dataDirectory && agentsRoot) await initializePlugins(resolve(dataDirectory, "agents"), agentsRoot);
   const app = express();
   app.locals.appVersion = appVersion;
