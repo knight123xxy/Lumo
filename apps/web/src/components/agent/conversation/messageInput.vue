@@ -487,6 +487,25 @@ const mediaModelPopover = ref<InstanceType<typeof ElPopover>>();
 // 只有开了「显示我自己的渠道模型」且两类同时存在时，才附来源提示。
 const platformModelCount = computed(() => generationModels.value.filter(model => model.providerId === "multiTenant").length);
 const localModelCount = computed(() => generationModels.value.length - platformModelCount.value);
+// ── 计费来源（task-64）─────────────────────────────────────────────���────────
+// 平台模型（providerId=multiTenant）走 Lumo 官方积分；其余走用户自己的算力汇 Key（不扣积分、不进账单）。
+// 产品真实困惑：「本地模式生成视频，账单里找不到」——因为本来就不扣 Lumo 积分，界面必须提前说清。
+const officialBilling = computed(() => generationModel.value?.providerId === "multiTenant");
+const billingSourceLabel = computed(() => officialBilling.value ? translate("官方积分") : translate("本地 Key"));
+const billingSourceDetail = computed(() => officialBilling.value
+  ? translate("使用 Lumo 官方积分结算，消费会出现在账单记录里")
+  : translate("使用你自己的算力汇 Key，不扣 Lumo 积分；本地模式生成不会出现在 Lumo 账单记录里"));
+function billingQuoteLine(model: GenerationModel, count: number, unitPrice?: string) {
+  if (officialBilling.value) {
+    const estimated = requestPrice(model);
+    const amount = unitPrice ? `${unitPrice} × ${count}` : (estimated !== undefined ? `≈ ¥${(estimated * count).toFixed(2)}` : "");
+    return `\n${translate("计费来源")}：${translate("Lumo 官方积分")}${amount ? `（${translate("本次约扣")} ${amount}）` : ""}`;
+  }
+  const channel = requestPrice(model);
+  const channelText = channel !== undefined ? `；${translate("渠道价约")} ¥${(channel * count).toFixed(2)}` : "";
+  return `\n${translate("计费来源")}：${translate("你自己的算力汇 Key（不扣 Lumo 积分，本条不会出现在 Lumo 账单记录里）")}${channelText}`;
+}
+
 const modelListTitle = computed(() => {
   const label = generationType.value === "image" ? translate("图片模型") : generationType.value === "video" ? translate("视频模型") : translate("音频模型");
   return `${label} ${generationModels.value.length}`;
@@ -782,14 +801,15 @@ async function confirmGenerationQuote() {
     sampleRate: generationType.value === "audio" ? genForm.sampleRate : undefined,
   });
   const count = genForm.count;
+  const billingLine = billingQuoteLine(model, count);
   if (!model.supportsPrice) {
-    return await ElMessageBox.confirm(`${model.label} · ${count} ${translate("次请求")}`, translate("确认生成用量"), {
+    return await ElMessageBox.confirm(`${model.label} · ${count} ${translate("次请求")}${billingLine}`, translate("确认生成用量"), {
       confirmButtonText: translate("确认生成"), cancelButtonText: translate("取消"), closeOnClickModal: false,
     }).then(() => true, () => false);
   }
   const unit = await ai.getMediaPrice(buildGenerationRequest("", model) as never).catch(() => undefined);
   const quote = unit ? `\n${translate("预计扣费")} ${unit.price} × ${count}` : "";
-  return await ElMessageBox.confirm(`${model.label} · ${count} ${translate("次请求")}${quote}`, translate("确认生成用量与报价"), {
+  return await ElMessageBox.confirm(`${model.label} · ${count} ${translate("次请求")}${quote}${billingLine}`, translate("确认生成用量与报价"), {
     confirmButtonText: translate("确认生成"), cancelButtonText: translate("取消"), closeOnClickModal: false,
   }).then(() => true, () => false);
 }
