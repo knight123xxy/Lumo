@@ -122,7 +122,7 @@ const mediaCards = computed<MediaCardItem[]>(() => {
   } catch { return []; }
 });
 const cardUrls = ref<Record<number, string>>({});
-function cardKind(item: MediaCardItem): string {
+function cardKind(item: MediaCardItem): "image" | "video" | "audio" {
   if (item.mediaType === "audio" || item.mediaType === "video" || item.mediaType === "image") return item.mediaType;
   if (/\.(mp4|mov|webm|m4v)$/i.test(item.path)) return "video";
   if (/\.(mp3|wav|m4a|aac|flac)$/i.test(item.path)) return "audio";
@@ -165,8 +165,9 @@ watch(mediaCards, items => {
   const payloads: { path: string; name: string; mimeType: string; kind: "image" | "video" }[] = [];
   const skippedAudio: string[] = [];
   for (const item of items) {
-    const kind = cardKind(item);
-    if (kind === "audio") { skippedAudio.push(cardName(item)); continue; }
+    const cardKindValue = cardKind(item);
+    if (cardKindValue === "audio") { skippedAudio.push(cardName(item)); continue; }
+    const kind: "image" | "video" = cardKindValue;
     const absolute = cardAbsolute(item).replace(/\\/g, "/");
     const relative = root && absolute.startsWith(`${root}/`) ? absolute.slice(root.length + 1) : (/^(?:\/|[a-z]:\/)/i.test(item.path) ? "" : item.path);
     if (!relative) { skippedAudio.push(cardName(item)); continue; }

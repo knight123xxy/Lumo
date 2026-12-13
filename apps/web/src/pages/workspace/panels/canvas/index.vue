@@ -547,7 +547,9 @@ async function addGeneratedMedia(payloads: { path: string; name: string; mimeTyp
     }
     await nextTick();
     if (canvasId.value === canvasPath) {
-      const nodes = addedIds.map(id => flow.findNode(id)).filter(Boolean);
+      const nodes = addedIds
+        .map(id => flow.findNode(id))
+        .filter((node): node is NonNullable<typeof node> => Boolean(node));
       if (nodes.length) flow.addSelectedNodes(nodes);
     }
   });
