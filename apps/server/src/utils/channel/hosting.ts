@@ -1,10 +1,12 @@
 import { z } from "zod";
 
-// Lumo 账号托管（算力汇 new-api）：Lumo 服务端持总账号 access_token（id=78）静默管理子账号。
+// Lumo 账号托管（算力汇 new-api）：Lumo 服务端持总账号 access_token 静默管理子账号（归属 user 1，见下）。
 // 总账号 token 只从环境变量读取，绝不落代码或明文仓库；子账号明文 key 只用于请求，不写日志。
 const hostingBaseUrl = "https://api.ideamine.cn";
-// ACT: 实测 lumo 分组覆盖全部 11 个渠道组并享 9 折；default 分组会缺模型（视频回 503 no available channel）。
-const hostedGroup = process.env.LUMO_HOSTED_GROUP?.trim() || "lumo";
+// ACT: 2026-12-14 复测：算力汇已撤掉 lumo 分组的渠道（`/api/user/self/groups` 中 lumo 仍存在，但按 group
+// 过滤渠道数 = 0，令牌设成 lumo 会直接 `no route matches the key's groups for this model`）。
+// default 分组渠道齐全，且 ratio 0.9 与 lumo 同为 9 折，所以子账号分组默认用 default，可用 LUMO_HOSTED_GROUP 覆盖。
+const hostedGroup = process.env.LUMO_HOSTED_GROUP?.trim() || "default";
 // ACT: New-Api-User 是「算力汇管理员（总账号）的 user_id」，不是固定值：子账号归属哪个管理员
 // 由建号时决定，写死会在归属别的管理员时回 `record not found`（表现为「凭据暂不可用」）。
 // 解析顺序：LUMO_MASTER_USER_ID 环境变量 → 自动探测（用候选 id 列 lumo-* 令牌，回读其 user_id）→ 1。
@@ -131,7 +133,7 @@ async function masterUserId(): Promise<number> {
 }
 
 export const hosting = {
-  // 建子账号并取明文 key（name=lumo-<uid> 即映射；不传 group，自动跟随 lumo 分组享 9 折）。
+  // 建子账号并取明文 key（name=lumo-<uid> 即映射；分组用 hostedGroup=default，渠道齐全且 9 折）。
   async createSubAccount(userId: string, remainQuota = trialRemainQuota, signal?: AbortSignal): Promise<HostedSubAccount> {
     if (typeof userId !== "string" || !userId.trim() || userId.trim().length > 64) fail("用户 ID 无效", 400);
     if (!Number.isFinite(remainQuota) || remainQuota < 0) fail("体验额度无效", 400);
@@ -197,7 +199,7 @@ export const hosting = {
     return remainingQuota;
   },
 
-  // 把已存在的子账号分组对齐到 hostedGroup（历史令牌可能建成 default，缺 9 折且部分渠道不可用）。
+  // 把已存在的子账号分组对齐到 hostedGroup（default）：历史上可能建成 lumo 或空，前者已无渠道。
   async alignSubAccountGroup(userId: string, signal?: AbortSignal): Promise<{ id: number; group: string; changed: boolean }> {
     if (typeof userId !== "string" || !userId.trim() || userId.trim().length > 64) fail("用户 ID 无效", 400);
     const name = `lumo-${userId.trim()}`;
