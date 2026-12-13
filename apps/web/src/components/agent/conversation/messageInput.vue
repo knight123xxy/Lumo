@@ -1444,7 +1444,8 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   padding: 6px 10px;
   font-size: 12px;
   cursor: pointer;
-  &:hover { background: var(--el-fill-color-light); }
+  // task-53：置灰项（unsupported）不参与 hover 高亮，避免看起来还能点。
+  &:not(:disabled):hover { background: var(--el-fill-color-light); }
   &.on {
     border-color: var(--el-color-primary);
     color: var(--el-color-primary);
