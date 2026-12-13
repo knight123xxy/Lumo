@@ -64,8 +64,6 @@ const modelContextLimits: { id: string | RegExp; contextWindow: number; maxToken
   { id: "claude-sonnet-4-6", contextWindow: 1000000, maxTokens: 128000 },
   { id: "claude-sonnet-4-5", contextWindow: 200000, maxTokens: 64000 },
   { id: "claude-sonnet-4-5-20250929", contextWindow: 200000, maxTokens: 64000 },
-  { id: "claude-haiku-4-5", contextWindow: 200000, maxTokens: 64000 },
-  { id: "claude-haiku-4-5-20251001", contextWindow: 200000, maxTokens: 64000 },
   // https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-1.html
   // https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude/sonnet-4
   { id: "claude-opus-4-1", contextWindow: 200000, maxTokens: 32000 },
