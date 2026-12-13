@@ -40,10 +40,6 @@
       </div>
     </el-popover>
 
-    <button v-if="part !== 'start'" class="railButton annotate" type="button" :disabled="!canRegion" :aria-label="translate('标注')"
-      :title="translate(canRegion ? '标注选区' : '当前场景不支持标注：先在画布选中区域，或切到有画面的预览')" @click="emit('annotate', 'region')">
-      <icon-crop :size="15" aria-hidden="true" /><span>{{ translate('标注') }}</span>
-    </button>
   </div>
 </template>
 
@@ -52,7 +48,7 @@ import { computed, ref, watch } from "vue";
 import axios from "axios";
 import { ElPopover } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
-import { IconBook, IconChevronDown, IconCrop, IconMicrophone, IconMovie, IconPhoto, IconSearch, IconSparkles } from "@tabler/icons-vue";
+import { IconBook, IconChevronDown, IconMicrophone, IconMovie, IconPhoto, IconSearch, IconSparkles } from "@tabler/icons-vue";
 import railStylePicker from "./railStylePicker.vue";
 import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTypes";
 
@@ -144,7 +140,6 @@ function onSkill(name: string) {
 
     &:hover:not(:disabled) { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
     &:disabled { opacity: .38; cursor: not-allowed; }
-    &.annotate { color: var(--color-accent); }
   }
 
   .modeLabel { white-space: nowrap; }
