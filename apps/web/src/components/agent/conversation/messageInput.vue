@@ -131,37 +131,44 @@
           </button>
         </template>
         <div class="paramsPanel" role="group" :aria-label="translate('生成参数')" @click.stop>
-          <div v-if="modeParams.includes('size')" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ genSizeOptions.length }}</em></span>
-            <div class="paramChips"><button v-for="size in genSizeOptions" :key="size" class="paramChip" :class="{ on: genForm.size === size }" type="button" @click="genForm.size = size">{{ size }}</button></div>
+          <div v-if="modeParams.includes('size')" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ supportedSizes.length }}/{{ genSizeOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="size in genSizeOptions" :key="size" class="paramChip" :class="{ on: genForm.size === size, off: chipDisabled(size, supportedSizes) }"
+              :disabled="chipDisabled(size, supportedSizes)" :title="chipDisabled(size, supportedSizes) ? translate('当前模型不支持该选项') : undefined" type="button" @click="genForm.size = size">{{ size }}</button></div>
           </div>
-          <div v-if="modeParams.includes('resolution')" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ genResolutionOptions.length }}</em></span>
-            <div class="paramChips"><button v-for="resolution in genResolutionOptions" :key="resolution" class="paramChip" :class="{ on: genForm.resolution === resolution }" type="button" @click="genForm.resolution = resolution">{{ resolution }}</button></div>
+          <div v-if="modeParams.includes('resolution')" class="paramGroup"><span class="paramTitle">{{ translate('分辨率') }}<em class="paramCount">{{ supportedResolutions.length }}/{{ genResolutionOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="resolution in genResolutionOptions" :key="resolution" class="paramChip" :class="{ on: genForm.resolution === resolution, off: chipDisabled(resolution, supportedResolutions) }"
+              :disabled="chipDisabled(resolution, supportedResolutions)" :title="chipDisabled(resolution, supportedResolutions) ? translate('当前模型不支持该选项') : undefined" type="button" @click="genForm.resolution = resolution">{{ resolution }}</button></div>
           </div>
-          <div v-if="modeParams.includes('ratio')" class="paramGroup"><span class="paramTitle">{{ translate('比例') }}<em class="paramCount">{{ genRatioOptions.length }}</em></span>
-            <div class="paramChips"><button v-for="ratio in genRatioOptions" :key="ratio" class="paramChip ratio" :class="{ on: genForm.ratio === ratio }" type="button" @click="genForm.ratio = ratio">
+          <div v-if="modeParams.includes('ratio')" class="paramGroup"><span class="paramTitle">{{ translate('比例') }}<em class="paramCount">{{ supportedRatios.length }}/{{ genRatioOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="ratio in genRatioOptions" :key="ratio" class="paramChip ratio" :class="{ on: genForm.ratio === ratio, off: chipDisabled(ratio, supportedRatios) }"
+              :disabled="chipDisabled(ratio, supportedRatios)" :title="chipDisabled(ratio, supportedRatios) ? translate('当前模型不支持该选项') : undefined" type="button" @click="genForm.ratio = ratio">
               <span class="ratioShape" :style="ratioShapeStyle(ratio)" aria-hidden="true" />{{ ratio }}
             </button></div>
           </div>
-          <div v-if="modeParams.includes('duration')" class="paramGroup"><span class="paramTitle">{{ translate('时长') }}<em class="paramCount">{{ genDurationOptions.length }}</em></span>
-            <div class="paramChips"><button v-for="duration in genDurationOptions" :key="duration" class="paramChip" :class="{ on: genForm.duration === duration }" type="button" @click="genForm.duration = duration">{{ duration }}s</button></div>
+          <div v-if="modeParams.includes('duration')" class="paramGroup"><span class="paramTitle">{{ translate('时长') }}<em class="paramCount">{{ supportedDurations.length }}/{{ genDurationOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="duration in genDurationOptions" :key="duration" class="paramChip" :class="{ on: genForm.duration === duration, off: chipDisabled(duration, supportedDurations) }"
+              :disabled="chipDisabled(duration, supportedDurations)" :title="chipDisabled(duration, supportedDurations) ? translate('当前模型不支持该选项') : undefined" type="button" @click="genForm.duration = duration">{{ duration }}s</button></div>
           </div>
-          <div v-if="modeParams.includes('background')" class="paramGroup"><span class="paramTitle">{{ translate('背景') }}<em class="paramCount">{{ backgroundOptions.length }}</em></span>
-            <div class="paramChips"><button v-for="option in backgroundOptions" :key="option.value" class="paramChip" :class="{ on: genForm.background === option.value }" type="button" @click="genForm.background = option.value">{{ option.label }}</button></div>
+          <div v-if="modeParams.includes('background')" class="paramGroup"><span class="paramTitle">{{ translate('背景') }}<em class="paramCount">{{ supportedBackgrounds.length }}/{{ backgroundOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="option in backgroundOptions" :key="option.value" class="paramChip" :class="{ on: genForm.background === option.value, off: !supportedBackgrounds.includes(option.value) }"
+              :disabled="!supportedBackgrounds.includes(option.value)" :title="supportedBackgrounds.includes(option.value) ? undefined : translate('当前模型不支持该选项')" type="button" @click="genForm.background = option.value">{{ option.label }}</button></div>
           </div>
           <div v-if="modeParams.includes('voice') && (generationModel?.voices?.length ?? 0) > 0" class="paramGroup"><span class="paramTitle">{{ translate('音色') }}<em class="paramCount">{{ generationModel?.voices?.length ?? 0 }}</em></span>
             <div class="paramChips"><button v-for="voice in generationModel?.voices ?? []" :key="voice.voice" class="paramChip" :class="{ on: audioVoice === voice.voice }" type="button" @click="audioVoice = voice.voice">{{ voice.title }}</button></div>
           </div>
-          <div v-if="modeParams.includes('speed')" class="paramGroup"><span class="paramTitle">{{ translate('语速') }}<em class="paramCount">{{ speechSpeeds.length }}</em></span>
+          <div v-if="modeParams.includes('speed')" class="paramGroup"><span class="paramTitle">{{ translate('语速') }}<em class="paramCount">{{ speechSpeeds.length }}/{{ speechSpeeds.length }}</em></span>
             <div class="paramChips"><button v-for="speed in speechSpeeds" :key="speed" class="paramChip" :class="{ on: genForm.speed === speed }" type="button" @click="genForm.speed = speed">{{ speed.toFixed(1) }}x</button></div>
           </div>
-          <div v-if="modeParams.includes('format') && audioRuleSupport.format" class="paramGroup"><span class="paramTitle">{{ translate('格式') }}<em class="paramCount">{{ audioFormatOptions.length }}</em></span>
-            <div class="paramChips"><button v-for="item in audioFormatOptions" :key="item" class="paramChip" :class="{ on: genForm.format === item }" type="button" @click="genForm.format = item">{{ item }}</button></div>
+          <div v-if="modeParams.includes('format')" class="paramGroup"><span class="paramTitle">{{ translate('格式') }}<em class="paramCount">{{ supportedAudioFormats.length }}/{{ audioFormatOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="item in audioFormatOptions" :key="item" class="paramChip" :class="{ on: genForm.format === item, off: chipDisabled(item, supportedAudioFormats) }"
+              :disabled="chipDisabled(item, supportedAudioFormats)" :title="chipDisabled(item, supportedAudioFormats) ? translate('当前模型不支持该选项') : undefined" type="button" @click="genForm.format = item">{{ item }}</button></div>
           </div>
-          <div v-if="modeParams.includes('sampleRate') && audioRuleSupport.sampleRate" class="paramGroup"><span class="paramTitle">{{ translate('采样率') }}<em class="paramCount">{{ audioSampleRateOptions.length }}</em></span>
-            <div class="paramChips"><button v-for="item in audioSampleRateOptions" :key="item" class="paramChip" :class="{ on: genForm.sampleRate === item }" type="button" @click="genForm.sampleRate = item">{{ item }}</button></div>
+          <div v-if="modeParams.includes('sampleRate')" class="paramGroup"><span class="paramTitle">{{ translate('采样率') }}<em class="paramCount">{{ supportedSampleRates.length }}/{{ audioSampleRateOptions.length }}</em></span>
+            <div class="paramChips"><button v-for="item in audioSampleRateOptions" :key="item" class="paramChip" :class="{ on: genForm.sampleRate === item, off: chipDisabled(item, supportedSampleRates) }"
+              :disabled="chipDisabled(item, supportedSampleRates)" :title="chipDisabled(item, supportedSampleRates) ? translate('当前模型不支持该选项') : undefined" type="button" @click="genForm.sampleRate = item">{{ item }}</button></div>
           </div>
-          <div v-if="modeParams.includes('count')" class="paramGroup"><span class="paramTitle">{{ translate('生成数量') }}<em class="paramCount">3</em></span>
-            <div class="paramChips"><button v-for="count in [1, 2, 4]" :key="count" class="paramChip" :class="{ on: genForm.count === count }" type="button" @click="genForm.count = count">{{ count }}{{ countUnit }}</button></div>
+          <div v-if="modeParams.includes('count')" class="paramGroup"><span class="paramTitle">{{ translate('生成数量') }}<em class="paramCount">{{ COUNT_OPTIONS.length }}/{{ COUNT_OPTIONS.length }}</em></span>
+            <div class="paramChips"><button v-for="count in COUNT_OPTIONS" :key="count" class="paramChip" :class="{ on: genForm.count === count }" type="button" @click="genForm.count = count">{{ count }}{{ countUnit }}</button></div>
           </div>
         </div>
       </el-popover>
@@ -486,20 +493,60 @@ const modelListTitle = computed(() => {
 });
 // 生成参数：全部来自模型能力（imageRatios/imageSizes/durationResolutionMap），不支持的不显示。
 const genForm = reactive({ ratio: "", size: "", count: 1, background: "auto", resolution: "", duration: 0, speed: 1, format: "mp3", sampleRate: 24000 });
-const genRatioOptions = computed(() => {
+// 参数固定全集（产品口径）：每类参数永远渲染这些选项，模型不支持的置灰而不是消失，
+// 这样换模型时面板项数不变，用户能分清「模型不支持」与「软件没这功能」。
+const RATIO_OPTIONS = ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"] as const;
+const IMAGE_SIZE_OPTIONS = ["1K", "1.5K", "2K", "4K"] as const;
+const VIDEO_RESOLUTION_OPTIONS = ["480p", "720p", "1080p"] as const;
+const VIDEO_DURATION_OPTIONS = [5, 10] as const;
+const COUNT_OPTIONS = [1, 2, 4] as const;
+const AUDIO_FORMAT_OPTIONS = ["mp3", "wav", "pcm", "ogg_opus"] as const;
+const AUDIO_SAMPLE_RATE_OPTIONS = [8000, 16000, 24000, 48000] as const;
+
+const genRatioOptions = computed(() => [...RATIO_OPTIONS]);
+const genSizeOptions = computed(() => [...IMAGE_SIZE_OPTIONS]);
+const genResolutionOptions = computed(() => [...VIDEO_RESOLUTION_OPTIONS]);
+const genDurationOptions = computed(() => [...VIDEO_DURATION_OPTIONS]);
+const audioFormatOptions = computed(() => [...AUDIO_FORMAT_OPTIONS]);
+const audioSampleRateOptions = computed(() => [...AUDIO_SAMPLE_RATE_OPTIONS]);
+
+// 当前模型支持的集合（只用于置灰判断与回退，不改变渲染项数）。
+const supportedRatios = computed<string[]>(() => {
   const model = generationModel.value;
-  if (model?.type === "image" && model.imageRatios?.length) return model.imageRatios;
-  return ["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3", "21:9"];
+  if (!model) return [];
+  if (model.type === "image") return model.imageRatios?.length ? model.imageRatios : ["1:1"];
+  // 视频模型的目录通常不声明比例：按常见 16:9/9:16 视为支持，其余置灰。
+  return model.imageRatios?.length ? model.imageRatios : ["16:9", "9:16"];
 });
-const genSizeOptions = computed(() => generationModel.value?.imageSizes?.length ? generationModel.value.imageSizes : ["1K"]);
-const genResolutionOptions = computed(() => [...new Set((generationModel.value?.durationResolutionMap ?? []).flatMap(item => item.resolution))]);
-const genDurationOptions = computed<number[]>(() => {
-  const map: { duration: number[]; resolution: string[] }[] = generationModel.value?.durationResolutionMap ?? [];
-  const durations: number[] = map
-    .filter(entry => !genForm.resolution || entry.resolution.includes(genForm.resolution))
-    .flatMap(entry => entry.duration);
-  return [...new Set(durations.length ? durations : map.flatMap(entry => entry.duration))];
+const supportedSizes = computed<string[]>(() => {
+  const model = generationModel.value;
+  if (!model) return [];
+  if (model.type !== "image") return [];
+  return model.imageSizes?.length ? model.imageSizes : ["1K"];
 });
+const supportedResolutions = computed<string[]>(() => {
+  const model = generationModel.value;
+  if (!model || model.type !== "video") return [];
+  const resolutions = [...new Set((model.durationResolutionMap ?? []).flatMap(item => item.resolution))];
+  return resolutions.length ? resolutions : ["720p"];
+});
+const supportedDurations = computed<number[]>(() => {
+  const model = generationModel.value;
+  if (!model || model.type !== "video") return [];
+  const map = model.durationResolutionMap ?? [];
+  const durations = [...new Set(map.filter(item => item.resolution.includes(genForm.resolution)).flatMap(item => item.duration))];
+  if (durations.length) return durations;
+  const all = [...new Set(map.flatMap(item => item.duration))];
+  return all.length ? all : [5];
+});
+const supportedBackgrounds = computed<string[]>(() => genBackgroundSupported.value ? ["auto", "transparent"] : ["auto"]);
+const supportedAudioFormats = computed<string[]>(() => generationModel.value?.audioFormats ?? []);
+const supportedSampleRates = computed<number[]>(() => generationModel.value?.audioSampleRates ?? []);
+
+function isSupported<T>(value: T, supported: readonly T[]) { return supported.includes(value); }
+function chipDisabled(value: string | number, supported: readonly (string | number)[]) {
+  return !supported.includes(value);
+}
 // 音频格式/采样率按模型声明的能力字段显示（适配器支持才给选项，避免死选项）。
 // 模式 → 参数分组的硬编码映射（模型能力只决定组内选项多少，不决定出现哪些组）。
 const PARAMS_BY_MODE: Record<"image" | "video" | "audio", readonly string[]> = {
@@ -508,12 +555,11 @@ const PARAMS_BY_MODE: Record<"image" | "video" | "audio", readonly string[]> = {
   audio: ["voice", "speed", "format", "sampleRate", "count"],
 };
 const modeParams = computed(() => PARAMS_BY_MODE[generationType.value]);
+// 音频格式/采样率：固定全集 + 模型不支持则置灰（不再把整组藏起来）。
 const audioRuleSupport = computed(() => ({
-  format: (generationModel.value?.audioFormats?.length ?? 0) > 0,
-  sampleRate: (generationModel.value?.audioSampleRates?.length ?? 0) > 0,
+  format: (supportedAudioFormats.value.length ?? 0) > 0,
+  sampleRate: (supportedSampleRates.value.length ?? 0) > 0,
 }));
-const audioFormatOptions = computed(() => generationModel.value?.audioFormats ?? []);
-const audioSampleRateOptions = computed(() => generationModel.value?.audioSampleRates ?? []);
 // 工具条与参数浮层的展开状态（参数不常驻，点摘要才展开）
 const uploadMenuOpen = ref(false);
 const paramsOpen = ref(false);
@@ -562,17 +608,28 @@ function applyPreset(prompt: string) {
 }
 // ACT: 供应商能力表暂未声明透明背景，按模型族判断；provider 增加字段后替换这里。
 const genBackgroundSupported = computed(() => /gpt-image|seedream|kling/i.test(`${generationModel.value?.modelId ?? ""} ${generationModel.value?.label ?? ""}`));
-watch([generationModel, generationType], () => {
+watch([generationModel, generationType, supportedDurations, supportedResolutions], () => {
   const model = generationModel.value;
   if (!model) return;
-  if (model.audioFormats?.length && !model.audioFormats.includes(genForm.format)) genForm.format = model.audioFormats[0];
-  if (model.audioSampleRates?.length && !model.audioSampleRates.includes(genForm.sampleRate)) genForm.sampleRate = model.audioSampleRates[0];
-  if (!genRatioOptions.value.includes(genForm.ratio)) genForm.ratio = genRatioOptions.value.includes("16:9") ? "16:9" : genRatioOptions.value[0] ?? "";
-  if (model.type === "image" && !genSizeOptions.value.includes(genForm.size)) genForm.size = genSizeOptions.value[0] ?? "";
+  // 切模型后：当前选中的值若不被支持 → 自动回落到该组第一个支持项（用户合法的选择不动）。
+  const fallback = (current: string | number, supported: readonly (string | number)[], field: string) => {
+    if (!supported.length || supported.includes(current)) return current;
+    const next = supported[0];
+    console.debug(`[generate] 参数回退：${field} ${String(current)} → ${String(next)}（模型 ${model.providerId}/${model.modelId} 不支持原值）`);
+    return next;
+  };
+  genForm.ratio = String(fallback(genForm.ratio, supportedRatios.value, "ratio"));
+  if (model.type === "image") genForm.size = String(fallback(genForm.size, supportedSizes.value, "size"));
   if (model.type === "video") {
-    if (!genResolutionOptions.value.includes(genForm.resolution)) genForm.resolution = genResolutionOptions.value[0] ?? "";
-    if (!genDurationOptions.value.includes(genForm.duration)) genForm.duration = genDurationOptions.value[0] ?? 5;
+    genForm.resolution = String(fallback(genForm.resolution, supportedResolutions.value, "resolution"));
+    genForm.duration = Number(fallback(genForm.duration, supportedDurations.value, "duration"));
   }
+  if (model.type === "image") genForm.background = String(fallback(genForm.background, supportedBackgrounds.value, "background"));
+  if (model.type === "audio") {
+    genForm.format = String(fallback(genForm.format, supportedAudioFormats.value.length ? supportedAudioFormats.value : AUDIO_FORMAT_OPTIONS, "format"));
+    genForm.sampleRate = Number(fallback(genForm.sampleRate, supportedSampleRates.value.length ? supportedSampleRates.value : AUDIO_SAMPLE_RATE_OPTIONS, "sampleRate"));
+  }
+  if (!COUNT_OPTIONS.includes(genForm.count as never)) genForm.count = 1;
 }, { immediate: true });
 
 function pickGenerationModel(model: GenerationModel) {
@@ -687,6 +744,21 @@ async function confirmGenerationQuote() {
     ElMessage.error(translate("参考图暂时不可用（下版生效），请先移除参考图再重试"));
     return false;
   }
+  // 发送时记录实际生效参数（含切模型时的自动回退结果），便于排查「报价/生成与界面不一致」。
+  console.debug("[generate] 生效参数", {
+    type: generationType.value,
+    model: `${model.providerId}/${model.modelId}`,
+    ratio: genForm.ratio,
+    size: generationType.value === "image" ? genForm.size : undefined,
+    resolution: generationType.value === "video" ? genForm.resolution : undefined,
+    duration: generationType.value === "video" ? genForm.duration : undefined,
+    background: generationType.value === "image" ? genForm.background : undefined,
+    count: genForm.count,
+    voice: generationType.value === "audio" ? audioVoice.value : undefined,
+    speed: generationType.value === "audio" ? genForm.speed : undefined,
+    format: generationType.value === "audio" ? genForm.format : undefined,
+    sampleRate: generationType.value === "audio" ? genForm.sampleRate : undefined,
+  });
   const count = genForm.count;
   if (!model.supportsPrice) {
     return await ElMessageBox.confirm(`${model.label} · ${count} ${translate("次请求")}`, translate("确认生成用量"), {
@@ -1331,6 +1403,11 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.paramChip.off,
+.paramChip:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
 }
 .paramChip {
   display: inline-flex;
