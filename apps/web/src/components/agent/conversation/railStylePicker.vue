@@ -1,44 +1,57 @@
 <template>
-  <el-popover ref="popover" trigger="click" placement="top-start" :width="296" popperClass="railPopper" @show="loadMine" @hide="expanded = false; creating = false">
-    <template #reference>
-      <button class="railButton" type="button" :aria-label="translate('设计风格')" :title="activeStyle?.name || translate('设计风格')">
-        <icon-palette :size="17" aria-hidden="true" />
-      </button>
-    </template>
-    <div class="railMenu styleMenu">
-      <template v-if="!creating">
-        <div class="menuHead">{{ translate('精选') }}</div>
-        <div class="featuredList">
-          <button v-for="style in expanded ? catalog : featured" :key="style.slug" type="button" class="railRow" :aria-pressed="style.slug === styleId" :class="{ on: style.slug === styleId }" @click="select(style)">
-            <span class="stylePreview" aria-hidden="true"><i v-for="hex in palettes[style.slug]" :key="hex" :style="{ background: hex }" /><icon-palette v-if="!palettes[style.slug]?.length" :size="17" /></span>
-            <span class="railText"><b>{{ style.name }}</b><em>{{ style.summary }}</em></span>
-          </button>
-        </div>
-        <button class="menuAction" type="button" @click="expanded = !expanded">{{ translate(expanded ? '收起' : '浏览全部风格') }}</button>
-        <template v-if="directory">
-          <div class="menuHead mineHead"><span>{{ translate('我的风格') }}</span><button class="menuAction" type="button" @click="creating = true">{{ translate('新建') }}</button></div>
-          <p v-if="mineError" class="railEmpty" role="alert">{{ mineError }}</p>
-          <p v-else-if="!mine.length" class="railEmpty" role="status">{{ translate(loading ? '正在加载…' : '当前工作区暂无风格') }}</p>
-          <button v-for="style in mine" :key="style.slug" class="railRow" type="button" :class="{ on: style.slug === styleId }" @click="select(style)">
-            <icon-palette :size="17" aria-hidden="true" /><span class="railText"><b>{{ style.name }}</b><em>{{ style.summary }}</em></span>
-          </button>
-        </template>
-      </template>
-      <form v-else class="styleForm" @submit.prevent="save">
-        <b>{{ translate('新建风格') }}</b>
-        <label>{{ translate('名称') }}<input v-model="name" required maxlength="80" /></label>
-        <label>{{ translate('风格描述') }}<textarea v-model="summary" required maxlength="2000" rows="3" /></label>
-        <p v-if="saveError" role="alert">{{ saveError }}</p>
-        <div><button type="button" class="menuAction" @click="creating = false">{{ translate('取消') }}</button><button class="menuAction" :disabled="saving || !name.trim() || !summary.trim()">{{ translate('保存') }}</button></div>
-      </form>
+  <button class="railButton" type="button" :aria-label="translate('设计风格')" :title="activeStyle?.name || translate('设计风格')" @click="openDialog">
+    <icon-palette :size="17" aria-hidden="true" />
+  </button>
+  <el-dialog v-model="open" :title="translate('设计风格')" width="min(880px, calc(100vw - 48px))" align-center append-to-body class="styleDialog">
+    <div class="styleDialogHead">
+      <el-input v-model="query" class="styleSearch" :prefix-icon="IconSearch" clearable :placeholder="translate('搜索风格名称或描述')" :aria-label="translate('搜索风格')" />
+      <div v-if="directory" class="styleScopeTabs" role="tablist" :aria-label="translate('风格来源')">
+        <button v-for="tab in scopeTabs" :key="tab.id" class="styleScopeTab" :class="{ on: scope === tab.id }" type="button" role="tab"
+          :aria-selected="scope === tab.id" @click="scope = tab.id">{{ translate(tab.label) }}<em v-if="tab.id === 'mine'">{{ mine.length }}</em></button>
+      </div>
     </div>
-  </el-popover>
+
+    <!-- 新建我的风格（保留原能力，放进弹窗内） -->
+    <form v-if="creating" class="styleForm" @submit.prevent="save">
+      <b>{{ translate('新建风格') }}</b>
+      <label>{{ translate('名称') }}<el-input v-model="name" maxlength="80" :aria-label="translate('风格名称')" /></label>
+      <label>{{ translate('风格描述') }}<el-input v-model="summary" type="textarea" :rows="3" maxlength="2000" :aria-label="translate('风格描述')" /></label>
+      <p v-if="saveError" class="styleError" role="alert">{{ saveError }}</p>
+      <div class="styleFormActions">
+        <el-button @click="creating = false">{{ translate('取消') }}</el-button>
+        <el-button type="primary" native-type="submit" :loading="saving" :disabled="!name.trim() || !summary.trim()">{{ translate('保存') }}</el-button>
+      </div>
+    </form>
+
+    <template v-else>
+      <p v-if="scope === 'mine' && mineError" class="styleError" role="alert">{{ mineError }}</p>
+      <p v-else-if="scope === 'mine' && loading" class="styleEmpty" role="status">{{ translate('正在加载…') }}</p>
+      <p v-else-if="!filtered.length" class="styleEmpty" role="status">{{ query.trim() ? translate('没有匹配的风格') : translate('当前工作区暂无风格') }}</p>
+      <div v-else class="styleGrid">
+        <button v-for="style in filtered" :key="style.slug" class="styleCard" :class="{ on: style.slug === styleId }" type="button"
+          :aria-pressed="style.slug === styleId" @click="select(style)">
+          <span class="styleSwatch" :style="swatchStyle(style)" aria-hidden="true">
+            <span v-if="style.slug === styleId" class="styleCheck"><icon-check :size="14" /></span>
+          </span>
+          <b class="styleName">{{ style.name }}</b>
+          <em class="styleSummary">{{ style.summary }}</em>
+        </button>
+      </div>
+    </template>
+
+    <template #footer>
+      <div class="styleDialogFooter">
+        <span class="styleDialogHint">{{ translate('选中后会把风格约束拼进提示词') }}</span>
+        <el-button v-if="directory && scope === 'mine' && !creating" @click="startCreate">{{ translate('新建风格') }}</el-button>
+        <el-button @click="open = false">{{ translate('关闭') }}</el-button>
+      </div>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { ElPopover } from "element-plus";
-import { IconPalette } from "@tabler/icons-vue";
+import { IconCheck, IconPalette, IconSearch } from "@tabler/icons-vue";
 import { translate } from "@lumo/i18n/vue";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { styleGroups, styleSections } from "@/pages/workspace/panels/timeline/videoStyles";
@@ -46,25 +59,56 @@ import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTyp
 
 const props = defineProps<{ directory?: string; styleId?: string }>();
 const emit = defineEmits<{ select: [style: ProjectStyle] }>();
+
 const catalog = styleGroups.flatMap(group => group.styles.map(style => ({ ...style, group: group.name, ...styleSections[style.slug] })));
-const featured = styleGroups.flatMap(group => catalog.filter(style => style.group === group.name).slice(0, 1));
-const palettes = Object.fromEntries(catalog.map(style => [style.slug, [...new Set(style.colors?.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi))].slice(0, 4)]));
-const popover = ref<InstanceType<typeof ElPopover>>();
-const expanded = ref(false);
-const creating = ref(false);
+const palettes = Object.fromEntries(catalog.map(style => [style.slug, [...new Set(style.colors?.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi) ?? [])].slice(0, 4)]));
+
+const open = ref(false);
+const query = ref("");
+const scope = ref<"featured" | "mine">("featured");
+const scopeTabs = [{ id: "featured", label: "精选风格" }, { id: "mine", label: "我的风格" }] as const;
 const mine = ref<ProjectStyle[]>([]);
-const activeStyle = computed(() => [...mine.value, ...catalog].find(style => style.slug === props.styleId));
 const loading = ref(false);
 const mineError = ref("");
+const creating = ref(false);
 const name = ref("");
 const summary = ref("");
 const saving = ref(false);
 const saveError = ref("");
 let revision = 0;
 
+const activeStyle = computed(() => [...mine.value, ...catalog].find(style => style.slug === props.styleId));
+const filtered = computed(() => {
+  const keyword = query.value.trim().toLowerCase();
+  const source = scope.value === "mine" ? mine.value : catalog;
+  if (!keyword) return source;
+  return source.filter(style => `${style.name} ${style.summary}`.toLowerCase().includes(keyword));
+});
+
+function swatchStyle(style: ProjectStyle) {
+  const colors = palettes[style.slug] ?? [];
+  if (colors.length >= 2) return { background: `linear-gradient(135deg, ${colors[0]}, ${colors[1]} 55%, ${colors[2] ?? colors[0]})` };
+  if (colors.length === 1) return { background: `radial-gradient(circle at 30% 25%, ${colors[0]}, color-mix(in srgb, ${colors[0]} 35%, #14121a))` };
+  return { background: "linear-gradient(135deg, var(--el-color-primary-light-7), var(--el-fill-color-light))" };
+}
+
+function openDialog() {
+  query.value = "";
+  creating.value = false;
+  scope.value = "featured";
+  open.value = true;
+  if (props.directory && !mine.value.length) void loadMine();
+}
+
 function select(style: ProjectStyle) {
-  popover.value?.hide();
   emit("select", style);
+  open.value = false;
+}
+
+function startCreate() {
+  creating.value = true;
+  name.value = summary.value = "";
+  saveError.value = "";
 }
 
 function isStyle(value: unknown): value is ProjectStyle {
@@ -108,7 +152,6 @@ async function save() {
     await useWorkspaceFiles(directory).writeJson(`${style.slug}.style.json`, style, true);
     if (directory !== props.directory) return;
     ++revision;
-    loading.value = false;
     mine.value = [...mine.value, style];
     creating.value = false;
     name.value = summary.value = "";
@@ -120,22 +163,37 @@ async function save() {
 
 watch(() => props.directory, () => {
   ++revision;
-  popover.value?.hide();
+  open.value = false;
   mine.value = [];
   mineError.value = saveError.value = name.value = summary.value = "";
 });
 </script>
 
 <style scoped lang="scss">
-.styleMenu {
-  .featuredList { flex: 0 0 auto; max-height: min(220px, 30dvh); overflow-y: auto; }
-  .mineHead { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--el-border-color-lighter); }
-  .stylePreview { display: flex; align-items: stretch; justify-content: center; flex: 0 0 38px; height: 26px; align-self: center; overflow: hidden; border-radius: var(--ui-radius-small); background: var(--el-fill-color-light); }
-  .stylePreview i { flex: 1; }
-  .stylePreview svg { align-self: center; }
-  .styleForm { display: grid; gap: 10px; padding: 8px; font-size: var(--fs-caption); }
-  .styleForm label { display: grid; gap: 4px; }
-  .styleForm input, .styleForm textarea { font: inherit; color: inherit; background: var(--el-fill-color-blank); border: 1px solid var(--el-border-color); border-radius: var(--ui-radius-small); padding: 6px; }
-  .styleForm div { text-align: end; }
+.styleDialogHead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.styleSearch { flex: 1 1 220px; min-width: 180px; }
+.styleScopeTabs { display: flex; gap: 4px; padding: 2px; background: var(--el-fill-color-light); border-radius: 999px; }
+.styleScopeTab {
+  padding: 5px 12px; font-size: var(--fs-caption); color: var(--el-text-color-secondary); background: transparent; border: 0; border-radius: 999px; cursor: pointer;
+  em { margin-left: 4px; font-style: normal; opacity: 0.7; }
+  &.on { color: var(--el-text-color-primary); background: var(--el-bg-color); box-shadow: var(--el-box-shadow-lighter); }
 }
+.styleGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 12px; max-height: min(52dvh, 520px); overflow-y: auto; padding: 2px; }
+.styleCard {
+  display: grid; gap: 6px; padding: 10px; text-align: start; background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter); border-radius: var(--ui-radius); cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  &:hover { transform: translateY(-1px); box-shadow: var(--el-box-shadow-light); }
+  &.on { border-color: var(--el-color-primary); box-shadow: 0 0 0 1px var(--el-color-primary) inset; }
+}
+.styleSwatch { position: relative; display: block; height: 84px; border-radius: calc(var(--ui-radius) - 2px); }
+.styleCheck { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; display: grid; place-items: center; width: 20px; height: 20px; color: #fff; background: var(--el-color-primary); border-radius: 50%; }
+.styleName { font-size: var(--fs-body-sm); color: var(--el-text-color-primary); }
+.styleSummary { font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.styleEmpty { margin: 16px 0; font-size: var(--fs-caption); color: var(--el-text-color-secondary); text-align: center; }
+.styleError { margin: 8px 0; font-size: var(--fs-caption); color: var(--el-color-danger); }
+.styleForm { display: grid; gap: 12px; }
+.styleForm label { display: grid; gap: 6px; font-size: var(--fs-caption); color: var(--el-text-color-regular); }
+.styleFormActions { display: flex; justify-content: flex-end; gap: 8px; }
+.styleDialogFooter { display: flex; align-items: center; gap: 8px; }
+.styleDialogHint { flex: 1; font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); text-align: start; }
 </style>
