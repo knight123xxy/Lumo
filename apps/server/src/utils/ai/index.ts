@@ -36,9 +36,18 @@ export async function getConfiguredModel(providerId: string, modelId: string) {
   if (execution && actor?.role === "user" && execution.route.providerId === hostedTextProviderId) {
     try {
       provider.apiKey = await hosting.getUserSubAccountKey(actor.id);
-    } catch {
+    } catch (error) {
       // ACT: 托管凭据不可用时允许管理员配置的平台 Key 兜底；两者都没有才拒绝。
-      if (!provider.apiKey.trim()) throw Object.assign(new Error("Lumo 上游算力凭据暂不可用，请联系管理员"), { status: 503 });
+      // 错误按原因分开说，用户能判断该找谁；上游原始信息只进日志，不暴露给用户。
+      if (!provider.apiKey.trim()) {
+        const status = (error as { status?: number } | null)?.status;
+        console.error("Lumo 上游算力凭据获取失败：", error instanceof Error ? error.message : String(error));
+        throw Object.assign(new Error(status === 404
+          ? "你的算力汇子账号未创建，请联系管理员开通"
+          : status === 401 || status === 403
+            ? "平台凭据配置异常（管理员权限不匹配），请联系管理员"
+            : "Lumo 上游算力凭据暂不可用，请稍后重试"), { status: 503 });
+      }
     }
   }
   const model = resolved?.model ?? provider.models.find(item => item.id === modelId);

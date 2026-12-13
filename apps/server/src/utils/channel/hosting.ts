@@ -5,8 +5,14 @@ import { z } from "zod";
 const hostingBaseUrl = "https://api.ideamine.cn";
 // ACT: 实测 lumo 分组覆盖全部 11 个渠道组并享 9 折；default 分组会缺模型（视频回 503 no available channel）。
 const hostedGroup = process.env.LUMO_HOSTED_GROUP?.trim() || "lumo";
-// 总账号 id：默认 78（username=lumo），可用环境变量覆盖（自建/测试环境）。
-const lumoMasterUserId = process.env.LUMO_MASTER_USER_ID?.trim() || "78";
+// ACT: New-Api-User 是「算力汇管理员（总账号）的 user_id」，不是固定值：子账号归属哪个管理员
+// 由建号时决定，写死会在归属别的管理员时回 `record not found`（表现为「凭据暂不可用」）。
+// 解析顺序：LUMO_MASTER_USER_ID 环境变量 → 自动探测（用候选 id 列 lumo-* 令牌，回读其 user_id）→ 1。
+const configuredMasterUserId = (() => {
+  const parsed = Number.parseInt(process.env.LUMO_MASTER_USER_ID?.trim() ?? "", 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+})();
+let resolvedMasterUserId: number | undefined;
 const trialRemainQuota = 142857;
 const requestTimeoutMs = 20000;
 const hostedKeyLifetime = 5 * 60 * 1000;
@@ -46,9 +52,12 @@ async function request(params: {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   data?: unknown;
   token?: string;
-  newApiUser?: boolean;
+  // true=用解析出的管理员身份；数字=探测时显式指定候选 id。
+  newApiUser?: boolean | number;
   signal?: AbortSignal;
 }): Promise<{ body: unknown; ok: boolean; status: number }> {
+  const newApiUserHeader = params.newApiUser === undefined || params.newApiUser === false
+    ? undefined : typeof params.newApiUser === "number" ? params.newApiUser : await masterUserId();
   const timeout = AbortSignal.timeout(requestTimeoutMs);
   const signal = params.signal ? AbortSignal.any([params.signal, timeout]) : timeout;
   const token = params.token ?? masterToken();
@@ -62,7 +71,7 @@ async function request(params: {
       headers: {
         Accept: "application/json",
         Authorization: "Bearer " + token,
-        ...(params.newApiUser ? { "New-Api-User": lumoMasterUserId } : {}),
+        ...(newApiUserHeader !== undefined ? { "New-Api-User": String(newApiUserHeader) } : {}),
         ...(params.data !== undefined ? { "Content-Type": "application/json" } : {}),
       },
       ...(params.data !== undefined ? { body: JSON.stringify(params.data) } : {}),
@@ -81,6 +90,44 @@ function sanitizeMessage(value: unknown): string {
   let message = typeof value === "string" && value.trim() ? value : "算力汇 请求失败";
   message = message.replace(/(Bearer\s+)[^\s"'<>]+/gi, "$1••••••").slice(0, 1000);
   return message;
+}
+
+// 用候选管理员身份列 lumo-* 令牌，命中后回读该令牌的 user_id 作为权威归属。
+async function probeMasterUserId(candidate: number): Promise<number | undefined> {
+  try {
+    const result = await request({ path: "/api/token/search?keyword=lumo-", newApiUser: candidate });
+    if (!result.ok) return undefined;
+    const data = unwrap(result.body);
+    const list = Array.isArray(data) ? data : (data as { items?: unknown } | null)?.items;
+    if (!Array.isArray(list)) return undefined;
+    const account = list.find(item => typeof (item as { name?: unknown } | null)?.name === "string"
+      && ((item as { name: string }).name.startsWith("lumo-")));
+    const id = (account as { id?: unknown } | null)?.id;
+    if (!hostedTokenId.safeParse(id).success) return undefined;
+    const detail = await request({ path: `/api/token/${id}`, newApiUser: candidate });
+    if (!detail.ok) return undefined;
+    const owner = (unwrap(detail.body) as { user_id?: unknown } | null)?.user_id;
+    return typeof owner === "number" && Number.isSafeInteger(owner) && owner > 0 ? owner : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function masterUserId(): Promise<number> {
+  if (configuredMasterUserId) return configuredMasterUserId;
+  if (resolvedMasterUserId) return resolvedMasterUserId;
+  for (const candidate of [1, 78]) {
+    const owner = await probeMasterUserId(candidate);
+    if (owner) {
+      resolvedMasterUserId = owner;
+      console.info(`[hosting] 已自动识别算力汇管理员 user_id=${owner}（New-Api-User）`);
+      return owner;
+    }
+  }
+  // ACT: 探测失败（令牌无效/网络问题）时不再猜 78：留 1 并把原因写日志，等环境变量显式指定。
+  console.warn("[hosting] 未能自动识别算力汇管理员 user_id，暂用 1；请设置 LUMO_MASTER_USER_ID");
+  resolvedMasterUserId = 1;
+  return resolvedMasterUserId;
 }
 
 export const hosting = {
@@ -150,6 +197,38 @@ export const hosting = {
     return remainingQuota;
   },
 
+  // 把已存在的子账号分组对齐到 hostedGroup（历史令牌可能建成 default，缺 9 折且部分渠道不可用）。
+  async alignSubAccountGroup(userId: string, signal?: AbortSignal): Promise<{ id: number; group: string; changed: boolean }> {
+    if (typeof userId !== "string" || !userId.trim() || userId.trim().length > 64) fail("用户 ID 无效", 400);
+    const name = `lumo-${userId.trim()}`;
+    const matches = await this.searchSubAccounts(name, signal);
+    const account = matches.find(item => item.name === name);
+    if (!account) fail("你的算力汇子账号未创建，请联系管理员开通", 404);
+    const current = await request({ path: `/api/token/${account.id}`, newApiUser: true, signal });
+    const data = unwrap(current.body, signal) as { group?: unknown } | null;
+    const group = typeof data?.group === "string" ? data.group : "";
+    if (group === hostedGroup) return { id: account.id, group, changed: false };
+    await this.updateSubAccount(account.id, { group: hostedGroup }, signal);
+    console.info(`[hosting] 子账号 ${account.id} 分组 ${group || "空"} → ${hostedGroup}`);
+    return { id: account.id, group: hostedGroup, changed: true };
+  },
+
+  // 批量对齐（运维用）：列出 lumo-* 令牌，逐个把 group 修正到 hostedGroup，失败不中断。
+  async alignSubAccountGroups(signal?: AbortSignal): Promise<{ scanned: number; changed: number; failed: number }> {
+    const matches = await this.searchSubAccounts("lumo-", signal);
+    let changed = 0, failed = 0;
+    for (const account of matches) {
+      if (!account.name.startsWith("lumo-")) continue;
+      const userId = account.name.slice("lumo-".length);
+      try { if ((await this.alignSubAccountGroup(userId, signal)).changed) changed += 1; }
+      catch (error) {
+        failed += 1;
+        console.error(`[hosting] 子账号 ${account.id} 分组对齐失败：`, error instanceof Error ? error.message : String(error));
+      }
+    }
+    return { scanned: matches.length, changed, failed };
+  },
+
   // 反查映射：keyword=lumo-<uid>。返回 token 摘要，供对账/补齐子账号用。
   async searchSubAccounts(keyword: string, signal?: AbortSignal): Promise<HostedTokenSummary[]> {
     if (typeof keyword !== "string" || !keyword.trim() || keyword.trim().length > 200) fail("反查关键词无效", 400);
@@ -177,7 +256,7 @@ export const hosting = {
       const name = `lumo-${id}`;
       const matches = await service.searchSubAccounts(name, signal);
       const account = matches.find((item: HostedTokenSummary) => item.name === name);
-      if (!account) fail("未找到算力汇子账号，请重新注册或联系客服", 404);
+      if (!account) fail("你的算力汇子账号未创建，请联系管理员开通", 404);
       return service.getSubAccountKey(account.id, signal);
     }
     let key: string;
@@ -197,7 +276,7 @@ export const hosting = {
     const name = `lumo-${userId.trim()}`;
     const matches = await this.searchSubAccounts(name, signal);
     const account = matches.find(item => item.name === name);
-    if (!account) fail("未找到算力汇子账号，请重新注册或联系客服", 404);
+    if (!account) fail("你的算力汇子账号未创建，请联系管理员开通", 404);
     const key = await this.getSubAccountKey(account.id, signal);
     const remainingQuota = await this.getBalance(key, signal);
     return { id: account.id, key, remainingQuota };
@@ -209,7 +288,7 @@ export const hosting = {
     const name = `lumo-${userId.trim()}`;
     const matches = await this.searchSubAccounts(name, signal);
     const account = matches.find(item => item.name === name);
-    if (!account) fail("未找到算力汇子账号，请重新注册或联系客服", 404);
+    if (!account) fail("你的算力汇子账号未创建，请联系管理员开通", 404);
     const current = await request({ path: `/api/token/${account.id}`, newApiUser: true, signal });
     const data = unwrap(current.body, signal) as { remain_quota?: unknown } | null;
     const remain = typeof data?.remain_quota === "number" ? data.remain_quota : 0;
