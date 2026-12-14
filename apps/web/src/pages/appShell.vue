@@ -1,5 +1,5 @@
 <template>
-  <div class="appShell" :class="{ sidebarCollapsed, headerAtWindowStart: sidebarCollapsed && !agentVisible, timelineMode: activeWorkspacePanel === 'timeline', nativeTitlebar: actualPlatform.isDesktop && actualPlatform.isMac }" :inert="workspaceStore.projectLoadingVisible">
+  <div class="appShell" :class="{ sidebarCollapsed, headerAtWindowStart: sidebarCollapsed && !agentVisible, timelineMode: activeWorkspacePanel === 'timeline', nativeTitlebar: actualPlatform.isDesktop && actualPlatform.isMac, fullscreenWindow }" :inert="workspaceStore.projectLoadingVisible">
     <appSidebar
       v-show="!sidebarCollapsed"
       :disabled="!currentPage || currentPage.navigationBusy || creatingConversation"
@@ -69,7 +69,7 @@
 
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
-import { computed, onScopeDispose, provide, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, onScopeDispose, provide, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { IconLayoutSidebarLeftExpand } from "@tabler/icons-vue";
@@ -158,6 +158,22 @@ const currentPage = shallowRef<Partial<WorkspaceAgentPage> & {
 // ACT: 路由内容切换期间不向上一页派发工作区命令。
 const workspacePage = computed(() => route.path === "/workspace" && currentPage.value?.getCanvasContext ? currentPage.value as WorkspaceAgentPage : undefined);
 const agentVisible = ref(false);
+// task-80：macOS 原生全屏时红绿灯不存在——标题行不要 30px 空行、控件不要 82px 左偏移。
+// ACT: 没有原生窗口 API，用「webview 是否铺满整块屏幕」判定（全屏会隐藏菜单栏/标题栏，窗口与缩放模式恒小于 screen）。
+const fullscreenWindow = ref(false);
+function syncFullscreenWindow() {
+  fullscreenWindow.value = actualPlatform.isDesktop && actualPlatform.isMac
+    && window.innerWidth >= window.screen.width - 1 && window.innerHeight >= window.screen.height - 1;
+}
+onMounted(() => {
+  syncFullscreenWindow();
+  window.addEventListener("resize", syncFullscreenWindow);
+  document.addEventListener("fullscreenchange", syncFullscreenWindow);
+});
+onScopeDispose(() => {
+  window.removeEventListener("resize", syncFullscreenWindow);
+  document.removeEventListener("fullscreenchange", syncFullscreenWindow);
+});
 // task-75：标题行内容随工作区当前面板切换（workspace/index.vue 已 expose）。
 const activeWorkspacePanel = computed<"canvas" | "document" | "timeline">(() => workspacePage.value?.activePanel ?? "canvas");
 const workspaceDocumentName = computed(() => workspacePage.value?.documentName ?? "");
@@ -436,6 +452,12 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
     --trafficLightInset: 82px;
     /* 红绿灯占 y 0–28；标题行从 30 开始，让窗口顶部那根边界/红绿灯露出来。 */
     --workspaceHeaderOffset: 30px;
+  }
+
+  // 全屏（无红绿灯）：顶部不留空行、控件贴左 x=12。
+  &.nativeTitlebar.fullscreenWindow {
+    --trafficLightInset: 0px;
+    --workspaceHeaderOffset: 0px;
   }
 
   // 首页等非工作区路由：没有标题行容器，收起态仍需要一个展开入口（同一行、让开红绿灯）。
