@@ -48,7 +48,7 @@
     <el-empty v-if="!loading && !catalogError && !models.length" :description="translate('暂无模型')" :imageSize="56" />
 
     <!-- 内置供应商连接配置：内置 seed 不能删除/改代码，但必须能填 App ID / Access Token / Key（否则本地模式无法配置） -->
-    <section v-if="providerSettingsVisible" class="builtinProviderSettings" aria-labelledby="builtinProviderTitle">
+    <section v-if="builtinSettingsVisible" class="builtinProviderSettings" aria-labelledby="builtinProviderTitle">
       <header class="providerHead">
         <h3 id="builtinProviderTitle">{{ translate('内置供应商') }}</h3>
         <span class="vendorHint">{{ translate('内置供应商只可填写连接配置（App ID、Key、音色等），不能删除或改代码；升级会保留配置') }}</span>
@@ -119,6 +119,9 @@ const catalogError = ref("");
 const models = computed(() => catalog.value.filter(model => ("type" in model ? model.type : "text") === activeType.value));
 // 供应商管理只在本地维护模式露出；官方/多租户模式下供应商由算力汇下发。
 const providerSettingsVisible = computed(() => props.maintenance && !publicWeb.value && !multiTenantEnabled.value);
+// ACT(task-89)：内置供应商配置在平台模式也要露出——豆包 TTS 等本地供应商仍需用户填 Key；
+// 算力汇文本在平台模式走账号代理，卡片里会用提示说明「无需填写本地 Key」。
+const builtinSettingsVisible = computed(() => props.maintenance && !publicWeb.value);
 const officialModelsOnly = computed(() => generalSettings.value.officialModelsOnly);
 const showExpensiveModels = computed(() => generalSettings.value.showExpensiveModels);
 function toggleExpensiveModels(value: string | number | boolean) {

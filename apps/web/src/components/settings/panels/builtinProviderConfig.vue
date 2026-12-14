@@ -22,6 +22,10 @@
             {{ translate('连接配置') }}：{{ item.configuredCount ? translate('已填写') : translate('未填写') }}
           </el-tag>
         </div>
+        <!-- 平台模式走账号代理（算力汇子账号 Key），本地 Key 无需填写；避免管理员看到「未配置」误判 -->
+        <el-text v-if="multiTenantEnabled && item.id === 'ideamineText'" class="platformHint" type="info" size="small">
+          {{ translate('平台模式下该供应商由账号代理（算力汇子账号 Key），这里无需填写本地 Key') }}
+        </el-text>
         <form-create v-if="item.rules.length" v-model="item.values" v-model:api="item.api" :rule="item.rules" :option="formOptions" />
         <p v-else class="builtinEmpty">{{ translate('该供应商没有可填写的连接配置') }}</p>
         <div class="cardActions">
@@ -42,7 +46,7 @@ import { ElMessage } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import formCreate, { copyProviderRules, type Api, type Options } from "@lumo/provider-web/formCreate";
 import http from "@/lib/http";
-import { saveSettings, settings } from "@/stores/settings";
+import { multiTenantEnabled, saveSettings, settings } from "@/stores/settings";
 import { isBuiltinSeedProvider } from "./builtinProviderSeeds";
 
 type ProviderType = "text" | "image" | "video" | "audio";
@@ -209,6 +213,7 @@ onBeforeUnmount(() => controller?.abort());
   .cardHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
   .cardName { color: var(--el-text-color-primary); font-size: var(--fs-body-sm); }
   .configStatus { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .platformHint { display: block; margin-bottom: 8px; line-height: 1.6; }
   .cardActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
   .cardHint { flex: 1; color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); }
 }
