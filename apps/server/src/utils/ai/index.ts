@@ -15,6 +15,7 @@ import { modelGateway, requireDirectModelAccess } from "@/utils/multiTenant/gate
 import { createBillingUsageTracker } from "@/utils/ai/billingUsage";
 import { hosting } from "@/utils/channel";
 import { currentIdentity } from "@/utils/multiTenant/context";
+import { readOfficialTextModels } from "@/utils/remoteHost";
 
 // ACT: 平台文本线路复用用户托管子账号额度，用户侧仍只扣 Lumo 钱包。
 const hostedTextProviderId = "ideamineText";
@@ -84,6 +85,9 @@ export async function listAiModels() {
   // 现在网关优先 + 本地补齐（本地模型 id 与平台路由 id 不冲突）。
   const gateway = modelGateway.enabled() ? await modelGateway.catalog(["text"]).catch(() => []) : [];
   const local = readLocalAiModels();
+  // ACT(task-90 A′)：桌面端登录 Lumo 后，官方文本模型从平台主机拉取；本地内置「算力汇（文本）」不再展示。
+  const official = gateway.length ? [] : await readOfficialTextModels().catch(() => []);
+  if (official.length) return [...official, ...local.filter(model => !["ideamineText", "lumo", "multiTenant"].includes(model.providerId))];
   if (!gateway.length) return local;
   const seen = new Set(gateway.map(model => `${model.providerId}/${model.modelId}`));
   return [...gateway, ...local.filter(model => !seen.has(`${model.providerId}/${model.modelId}`))];

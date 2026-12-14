@@ -7,6 +7,7 @@
     "./ffmpeg": "./src/utils/ffmpeg/index.ts",
     "./multiTenant": "./src/utils/multiTenant/index.ts",
     "./remoteConnection": "./src/remoteConnection.ts",
+    "./remoteHost": "./src/utils/remoteHost/index.ts",
     "./desktop": "./src/types/desktop.ts",
     "./pluginDevelopment": "./src/lib/pluginDevelopment.ts",
     "./platform": "./src/lib/platform.ts",

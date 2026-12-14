@@ -13,6 +13,7 @@ import { beginGeneration, getProviderPrice } from "@/utils/media/billing";
 import { detectMimeType, readPriceReference } from "@/utils/media/priceReference";
 import { hosting } from "@/utils/channel";
 import { modelGateway } from "@/utils/multiTenant/gateway";
+import { generateMediaOnRemoteHost, readOfficialMediaModels, remoteHostSession } from "@/utils/remoteHost";
 
 const maxMediaSize = 100 * 1024 * 1024;
 export type MediaGenerationCheckpoint = {
@@ -126,7 +127,9 @@ export function mergeByTypePolicy(gateway: MediaModel[], local: MediaModel[]): M
     const localOfType = local.filter(model => model.type === type);
     // 平台该类型为 0（如音频：算力汇没有 TTS）→ 自动全用本地。
     if (!platform.length) { result.push(...localOfType); continue; }
-    result.push(...platform, ...localOfType);
+    // ACT(product 2026-12-14)：官方目录存在时不再列出本地内置「算力汇」（ideamine/lumo），
+    // 只保留用户自己添加的渠道；本地模式（无平台模型）仍完整返回本地目录。
+    result.push(...platform, ...localOfType.filter(model => !["ideamine", "lumo", "multiTenant"].includes(model.providerId)));
   }
   // 未知类型（防御）：平台优先保留，避免新类型被静默丢弃。
   const known = new Set<string>(mediaTypes);
@@ -178,10 +181,16 @@ export async function listMediaModels(): Promise<MediaModel[]> {
   const local = await readLocalMediaModels();
   // 平台目录缺少能力元数据时，用本地实测声明补全（否则平台模式参数面板只剩 1/8）。
   if (enabled) gateway = enrichGatewayCapabilities(gateway, local);
-  const merged = enabled ? mergeByTypePolicy(gateway, local) : local;
+  // ACT(task-90 A′)：桌面端登录 Lumo 后，官方模型从平台主机拉取（本地网关未启用时也可见/可用）。
+  // 官方模型在前、source=official；不再展示本地内置「算力汇」（产品决定：Lumo 已内置算力汇）。
+  const official = enabled ? [] : await readOfficialMediaModels().catch(() => []);
+  const merged = enabled ? mergeByTypePolicy(gateway, local)
+    : official.length ? [...official, ...local.filter(model => !["ideamine", "lumo", "multiTenant"].includes(model.providerId))]
+      : local;
   // 证据埋点：登录态排查「模型列表只剩平台几个」时，这行能直接看出各分支命中情况。
   console.info("[models] media", {
     gatewayEnabled: enabled,
+    official: official.length,
     gateway: gateway.length,
     local: local.length,
     total: merged.length,
@@ -372,6 +381,11 @@ export async function generateMedia(
   task?: MediaGenerationTask,
 ): Promise<GeneratedMedia[]> {
   requireGenerationMode(task);
+  // ACT(task-90 A′)：官方模型（providerId=multiTenant）在桌面 A′ 模式下转发到平台主机生成并取回本地；
+  // 本地 provider（用户自己的 Key）完全不受影响，也不产生 Lumo 账本。
+  if (!task && !modelGateway.enabled() && request.providerId === "multiTenant" && remoteHostSession()) {
+    return generateMediaOnRemoteHost({ cwd, mediaType, request, signal });
+  }
   const checkpoint = task?.checkpoint;
   let submitted = task?.resume === true || !!checkpoint?.providerData || checkpoint?.assetCount !== undefined || !!checkpoint?.files?.length;
   try {
