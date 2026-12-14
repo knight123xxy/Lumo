@@ -167,8 +167,13 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
       body: JSON.stringify(body),
     });
     officialTextRouter.get("/api/ai/media/models", requireSession, media.models, (_req, res, next) => {
-      const models = res.locals.officialMediaModels as { providerLabel?: string; source?: string }[] | undefined;
-      if (Array.isArray(models)) res.locals.officialMediaModels = models.map(model => ({ ...model, providerLabel: "Lumo", source: "official" }));
+      // ACT(task-90 A′)：主机目录可能混着自己的本地 provider（ideamine 等），客户端只认 multiTenant 为
+      // Lumo 官方模型——否则同一批模型会被标成 official，来源和默认挑选都会错。
+      const models = res.locals.officialMediaModels as { providerId?: string; providerLabel?: string; source?: string }[] | undefined;
+      if (Array.isArray(models)) {
+        res.locals.officialMediaModels = models.filter(model => model.providerId === "multiTenant")
+          .map(model => ({ ...model, providerLabel: "Lumo", source: "official" }));
+      }
       next();
     });
     officialTextRouter.post("/api/ai/media/price", requireSession, json, media.price);
