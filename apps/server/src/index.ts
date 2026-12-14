@@ -14,6 +14,9 @@ const appDirectory = resolve(import.meta.dirname, fromSource ? "../../.." : "../
 const dataDirectory = process.env.LUMO_DATA_DIR ?? (fromSource ? resolve(appDirectory, "data") : undefined);
 if (!dataDirectory) throw new Error("[data] LUMO_DATA_DIR 未注入：主进程与服务端必须使用同一数据目录（打包版不允许回退到 appDirectory/data）");
 if (fromSource && !process.env.LUMO_DATA_DIR) console.warn(`[data] 开发模式未设置 LUMO_DATA_DIR，回退到 ${dataDirectory}`);
+// ACT(task-90)：ASR 的 whisper-cli 位置（源码在 packages/asr/whisper/bin/<plat>-<arch>，打包后 copy 到 build/asr）。
+const { setAsrRoot } = await import("./utils/asr/paths");
+setAsrRoot(resolve(appDirectory, fromSource ? `packages/asr/whisper/bin/${process.platform}-${process.arch}` : "asr"));
 const app = await createApp({
   webRoot: resolve(appDirectory, "build/web"),
   appVersion: config.app.version,

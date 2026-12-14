@@ -2,6 +2,7 @@
 // 新增功能只需在 catalog/ 下新建模块文件（导出 toolModule），然后运行：
 //   bun scripts/syncToolCatalog.ts   （build.ts 会在打包前自动执行）
 import { toolModule as account } from "./account";
+import { toolModule as asr } from "./asr";
 import { toolModule as canvasInsight } from "./canvasInsight";
 import { toolModule as canvasTimeline } from "./canvasTimeline";
 import { toolModule as mediaGeneration } from "./mediaGeneration";
@@ -11,4 +12,4 @@ import { toolModule as templateMarket } from "./templateMarket";
 
 import type { ToolModule } from "../types";
 
-export const toolModules: readonly ToolModule[] = [account, canvasInsight, canvasTimeline, mediaGeneration, mediaImport, project, templateMarket];
+export const toolModules: readonly ToolModule[] = [account, asr, canvasInsight, canvasTimeline, mediaGeneration, mediaImport, project, templateMarket];

@@ -72,6 +72,7 @@ export default {
       // ACT: 团队暂不打包，恢复时取消注释。
       // "build/agents": "agents",
       "build/nodes": "nodes",
+      ...(existsSync("build/asr") ? { "build/asr": "asr" } : {}),
       "build/ext": "ext",
       // ACT(task-73)：4 个 Toonflow 时代内置技能已删除，画布知识迁入系统提示词；
       // 目录不存在时不能再声明 copy，否则打包阶段报 CopySourceMissing。

@@ -11,6 +11,14 @@ const projectDir = resolve(import.meta.dirname, "../../..");
 // ACT(task-83)：打包前同步 catalog registry（新增工具模块自动进产物）。
 await $`${process.execPath} ${resolve(import.meta.dirname, "syncToolCatalog.ts")}`;
 const outputDirectory = resolve(projectDir, "build/server");
+// ACT(task-90)：把当前平台内置的 whisper-cli 复制进构建产物（ASR 用；模型仍按需下载）。
+const whisperSource = resolve(projectDir, `packages/asr/whisper/bin/${process.platform}-${process.arch}/whisper-cli`);
+if (existsSync(whisperSource)) {
+  await mkdir(resolve(projectDir, "build/asr"), { recursive: true });
+  await cp(whisperSource, resolve(projectDir, "build/asr/whisper-cli"), { recursive: false });
+  await $`chmod +x ${resolve(projectDir, "build/asr/whisper-cli")}`.quiet().catch(() => undefined);
+}
+
 const agentDirectory = dirname(await realpath(Bun.resolveSync("@earendil-works/pi-coding-agent", resolve(projectDir, "apps/server"))));
 const photonDirectory = dirname(Bun.resolveSync("@silvia-odwyer/photon-node", agentDirectory));
 // ACT: 团队暂不打包，恢复时取消注释。
