@@ -43,21 +43,35 @@ const defaultMediaModelPresets: Record<"image" | "video" | "audio", { match?: st
   audio: [{ providerId: "doubaoAudio" }, { match: "doubao-seed-tts" }, { match: "豆包" }],
 };
 
-/** 按产品默认清单挑模型；一个都没命中才退回目录第一个。 */
-export function pickDefaultMediaModel<T extends { providerId: string; modelId: string; label: string }>(
+/** 这条模型走谁的账：official（平台/账号，扣 Lumo 余额）/ local（用户自己的渠道 Key）。 */
+export function mediaModelSource(model: { providerId: string; source?: "official" | "local" }): "official" | "local" {
+  if (model.source) return model.source;
+  const providerId = model.providerId.toLowerCase();
+  return providerId === "multitenant" || providerId === "lumo" ? "official" : "local";
+}
+
+/**
+ * 按产品默认清单挑模型。
+ * ACT(product 2026-12-14)：只要有官方（平台/账号）模型，默认就必须选官方——绝不能默认落到本地，
+ * 否则用户「登录+有余额」却收到「需要配置自己的 API Key」。只有没有官方模型时才用本地模型。
+ * 一个都没命中才退回池内第一项。
+ */
+export function pickDefaultMediaModel<T extends { providerId: string; modelId: string; label: string; source?: "official" | "local" }>(
   candidates: T[], type: "image" | "video" | "audio",
 ): T | undefined {
+  const official = candidates.filter(item => mediaModelSource(item) === "official");
+  const pool = official.length ? official : candidates;
   for (const preset of defaultMediaModelPresets[type]) {
     if (preset.providerId) {
-      const hit = candidates.find(item => item.providerId === preset.providerId);
+      const hit = pool.find(item => item.providerId === preset.providerId);
       if (hit) return hit;
       continue;
     }
     if (!preset.match) continue;
-    const matched = matchMediaModel(candidates, preset.match);
+    const matched = matchMediaModel(pool, preset.match);
     if (matched.matched && matched.picked) return matched.picked;
   }
-  return candidates[0];
+  return pool[0];
 }
 
   // N7: 在当前面板直接出图/出片。不依赖画布——剪辑台、设置页都能用；产物写进项目 assets（媒体库）。
@@ -197,7 +211,10 @@ export const toolModule: ToolModule = {
       const partial = failures.length > 0;
       const result = {
         status: cancelled ? "cancelled" : partial ? "partial" : "generated",
-        model: { providerId: picked.providerId, modelId: picked.modelId, label: picked.label },
+        model: {
+          providerId: picked.providerId, modelId: picked.modelId, label: picked.label,
+          source: mediaModelSource(picked), billing: mediaModelSource(picked) === "official" ? "lumo-balance" : "own-key",
+        },
         ...(defaultApplied ? { modelAutoSelected: true } : {}),
         ...(modelFallback ? { modelFallback: true, requestedModel } : {}),
         items: outputs, count: outputs.length,

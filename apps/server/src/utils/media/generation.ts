@@ -112,24 +112,25 @@ export function enrichGatewayCapabilities(gateway: MediaModel[], local: MediaMod
 
 const mediaTypes = ["image", "video", "audio"] as const;
 
-/** 按类型应用「平台优先 / 本地回退 / 开关追加」。 */
-export function mergeByTypePolicy(gateway: MediaModel[], local: MediaModel[], officialOnly: boolean): MediaModel[] {
+/**
+ * 按类型合并平台（official）与本地（local）目录。
+ * ACT(product 2026-12-14)：不再提供「只显示官方模型」开关，也**不再按 modelId 去重**——
+ * 同名模型两条都保留（用 providerId/source 区分），由用户按来源选择；账随所选模型的 provider 走。
+ * 平台模型排在前面，本地模型全部追加（含同名），避免「本地模型的入口被藏掉」。
+ */
+export function mergeByTypePolicy(gateway: MediaModel[], local: MediaModel[]): MediaModel[] {
   if (!gateway.length) return local;
   const result: MediaModel[] = [];
   for (const type of mediaTypes) {
-    const platform = gateway.filter(model => model.type === type);
+    const platform = gateway.filter(model => model.type === type).map(model => ({ ...model, source: "official" as const }));
     const localOfType = local.filter(model => model.type === type);
-    // 平台该类型为 0（如音频：算力汇没有 TTS）→ 自动全用本地，不受开关影响。
+    // 平台该类型为 0（如音频：算力汇没有 TTS）→ 自动全用本地。
     if (!platform.length) { result.push(...localOfType); continue; }
-    result.push(...platform);
-    if (officialOnly) continue;
-    // 平台优先 + 本地补齐：同 modelId 去重（平台保留计价/折扣），本地只补缺失的部分。
-    const seen = new Set(platform.map(model => model.modelId));
-    result.push(...localOfType.filter(model => !seen.has(model.modelId)));
+    result.push(...platform, ...localOfType);
   }
   // 未知类型（防御）：平台优先保留，避免新类型被静默丢弃。
   const known = new Set<string>(mediaTypes);
-  result.push(...gateway.filter(model => !known.has(model.type)));
+  result.push(...gateway.filter(model => !known.has(model.type)).map(model => ({ ...model, source: "official" as const })));
   return result;
 }
 
@@ -141,6 +142,7 @@ export async function readLocalMediaModels(): Promise<MediaModel[]> {
     if (model.type !== "image" && model.type !== "video" && model.type !== "audio") return [];
     return [{
       providerId: provider.id, providerLabel: provider.label, modelId: model.id, label: model.label, type: model.type,
+      source: provider.id === "lumo" ? "official" as const : "local" as const,
       supportsPrice: "supportsPrice" in provider && provider.supportsPrice === true,
       rules: model.rules,
       mode: model.mode, durationResolutionMap: model.durationResolutionMap, audio: model.audio,
@@ -151,17 +153,6 @@ export async function readLocalMediaModels(): Promise<MediaModel[]> {
       } : {}),
     } as MediaModel];
   }));
-}
-
-/** 高级开关：设置 → 模型 → 「只显示官方模型」（默认关）。 */
-async function officialModelsOnly(): Promise<boolean> {
-  try {
-    const { default: conf } = await import("@/utils/conf");
-    const settings = conf.get("settings", {}) as { general?: { officialModelsOnly?: unknown } };
-    return settings?.general?.officialModelsOnly === true;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -187,12 +178,10 @@ export async function listMediaModels(): Promise<MediaModel[]> {
   const local = await readLocalMediaModels();
   // 平台目录缺少能力元数据时，用本地实测声明补全（否则平台模式参数面板只剩 1/8）。
   if (enabled) gateway = enrichGatewayCapabilities(gateway, local);
-  const officialOnly = enabled ? await officialModelsOnly() : false;
-  const merged = enabled ? mergeByTypePolicy(gateway, local, officialOnly) : local;
+  const merged = enabled ? mergeByTypePolicy(gateway, local) : local;
   // 证据埋点：登录态排查「模型列表只剩平台几个」时，这行能直接看出各分支命中情况。
   console.info("[models] media", {
     gatewayEnabled: enabled,
-    officialOnly,
     gateway: gateway.length,
     local: local.length,
     total: merged.length,
@@ -451,7 +440,11 @@ async function executeMedia(
       if (typeof generate !== "function") invalid(t`此供应商不支持${translateMessage({ image: "图片", video: "视频", audio: "音频" }[mediaType])}生成`);
       const rules = Array.isArray(provider.rules) ? provider.rules : [];
       if (provider.id !== "lumo" && rules.some(rule => rule.field === "apiKey")
-        && (typeof provider.config.apiKey !== "string" || !provider.config.apiKey.trim())) invalid(`请先在媒体模型设置中为「${provider.label}」配置 API Key`);
+        && (typeof provider.config.apiKey !== "string" || !provider.config.apiKey.trim())) {
+        // ACT(product 2026-12-14)：账随模型来源走——选的是本地模型就必须用用户自己的 Key，
+        // 文案要说清「自己的 Key」并给出切官方模型的出路，不能只说「请配置 API Key」。
+        invalid(`当前使用的是你自己的渠道模型（${provider.label}），需要你自己的 API Key：请到 设置 → 模型 → ${provider.label} 填写；或改用官方模型（消耗 Lumo 余额）。`);
+      }
       if (mediaType === "video" && usesBuiltinIdeamine && (upstreamRequest.images?.length || upstreamRequest.videos?.length
         || upstreamRequest.audios?.length || upstreamRequest.firstFrame || upstreamRequest.lastFrame)) {
         invalid("当前算力汇视频适配器尚未接通本地参考素材，请选择支持参考素材的模型");

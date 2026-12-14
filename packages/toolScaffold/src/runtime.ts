@@ -100,6 +100,11 @@ export interface MediaModel {
   audioFormats?: string[];
   /** 音频供应商支持的采样率；缺省表示不支持按次指定。 */
   audioSampleRates?: number[];
+  /**
+   * ACT(product 2026-12-14)：这条模型走谁的账 —— official（平台/账号，扣 Lumo 余额）
+   * 还是 local（用户自己的渠道 Key）。同名模型会以两条出现，前端据此加来源标签。
+   */
+  source?: "official" | "local";
 }
 
 export interface MediaReference {
