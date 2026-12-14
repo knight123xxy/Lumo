@@ -230,11 +230,12 @@ async function runJob(job: LemoJob) {
   const reviewRounds: { score: number; gaps: string[]; at: string }[] = [];
 
   /** 渲染一轮（骨架/工程）→ mux，返回本轮耗时。 */
+  const renderSize = `${project.width}x${project.height}`;
   const renderAndMux = async () => {
     job.status.state = "rendering"; job.status.phase = "渲染中…"; job.status.progress = 0; update(job);
     const started = Date.now();
     const signal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(timeoutMs)]);
-    const child = Bun.spawn(["sh", "-c", `exec node core/render/video.mjs ${JSON.stringify(projectDir)} --fps 24 --workers 2 --out ${JSON.stringify(videoPath)}`], {
+    const child = Bun.spawn(["sh", "-c", `exec node core/render/video.mjs ${JSON.stringify(projectDir)} --fps 24 --workers 2 --size ${renderSize} --out ${JSON.stringify(videoPath)}`], {
       cwd: payload, env, signal, detached: true, stdout: "pipe", stderr: "pipe",
     });
     const decoder = new TextDecoder();
@@ -370,7 +371,7 @@ async function pump() {
 export function enqueueLemoJob(input: { style: string; script?: string; durationSeconds: number; aspectRatio: string; outputName: string; cwd: string; projectFiles?: Record<string, string> }): LemoJobStatus {
   const taskId = crypto.randomUUID();
   const status: LemoJobStatus = {
-    taskId, style: input.style, state: "queued", position: queue.length, progress: 0, phase: "排队中",
+    taskId, style: input.style, state: "queued", position: queue.length + (running ? 1 : 0), progress: 0, phase: "排队中",
     startedAt: now(), updatedAt: now(), durationSeconds: input.durationSeconds,
   };
   const job: LemoJob = {
@@ -379,7 +380,7 @@ export function enqueueLemoJob(input: { style: string; script?: string; duration
   };
   jobs.set(taskId, job);
   queue.push(taskId);
-  for (const [id, other] of jobs) if (other.status.state === "queued") other.status.position = Math.max(0, queue.indexOf(id));
+  for (const [id, other] of jobs) if (other.status.state === "queued") other.status.position = Math.max(0, queue.indexOf(id)) + (running ? 1 : 0);
   void pump();
   return { ...status };
 }

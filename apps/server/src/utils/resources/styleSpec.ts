@@ -167,8 +167,9 @@ export function mapGapsToOptions(gaps: string[], spec: StyleSpec): SkeletonOptio
 /** 由令牌生成骨架工程：结构固定，只随令牌改变视觉构件；Agent 只需提供文案。 */
 export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRatio: string, durationSeconds: number, options: SkeletonOptions = {}) {
   const [w, h] = /^\d+:\d+$/.test(aspectRatio) ? aspectRatio.split(":").map(Number) : [16, 9];
-  const width = w >= h ? 1920 : Math.round(1080 * w / h);
-  const height = w >= h ? Math.round(1920 * h / w) : 1080;
+  // 横版以 1920 为长边、竖版以 1080 为短边（9:16 → 1080×1920）
+  const width = w >= h ? 1920 : 1080;
+  const height = w >= h ? Math.round(1920 * h / w) : Math.round(1080 * h / w);
   const lines = script.split(/\n+/).map(line => line.trim()).filter(Boolean);
   const cards = (lines.length ? lines : [spec.name]).slice(0, 8);
   const geometry = spec.geometry.join(" ").toLowerCase();

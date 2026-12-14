@@ -15,7 +15,8 @@ for (let i = 2; i < process.argv.length; i += 2) if (process.argv[i]?.startsWith
 const dataDir = process.env.LUMO_DATA_DIR ?? join(process.env.HOME ?? "", "Library/Application Support/lumo/data");
 const engine = resolve(args.get("--engine") ?? join(dataDir, "resources/lemo-engine@2.0.0/payload"));
 const stylesRoot = resolve(args.get("--styles") ?? join(dataDir, "resources/lemo-styles@2.0.0/payload"));
-const outDir = resolve(args.get("--out") ?? join(projectDir, "packages/lemo-engine/dist/stylePreviews"));
+const subdir = args.get("--subdir") ?? "lemo";
+const outDir = resolve(args.get("--out") ?? join(projectDir, "packages/lemo-engine/dist/stylePreviews", subdir));
 const width = Number(args.get("--width") ?? 1280);
 const height = Number(args.get("--height") ?? 720);
 const concurrency = Math.max(1, Math.min(2, Number(args.get("--concurrency") ?? 1)));
@@ -56,14 +57,20 @@ function fontPath() {
   for (const candidate of ["/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/PingFang.ttc", "C:/Windows/Fonts/arial.ttf"]) if (existsSync(candidate)) return candidate;
   return undefined;
 }
-async function placeholder(slug, name, target) {
+function hslToHex(h, saturation, lightness) {
+  const s = saturation / 100, l = lightness / 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [f(0), f(8), f(4)].map(value => Math.round(value * 255).toString(16).padStart(2, "0")).join("");
+}
+async function placeholder(slug, _name, target) {
   let hash = 0; for (const char of slug) hash = (hash * 31 + char.codePointAt(0)) % 360;
-  const font = fontPath();
-  const label = name.replace(/[:'\\]/g, "").slice(0, 24);
-  const drawtext = font ? `,drawtext=fontfile='${font}':text='${label}':fontcolor=white@0.92:fontsize=${Math.round(height * 0.11)}:x=(w-text_w)/2:y=(h-text_h)/2` : "";
+  // 本机 ffmpeg 无 drawtext（无 freetype），这里只产出「色块」；名称由前端用 previews.json 的 name 叠加。
+  const color = hslToHex(hash, 45, 22);
   const png = `${target}.png`;
-  const result = await run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", `color=c=hsl(${hash},45%,22%):s=${width}x${height}${drawtext}`, "-frames:v", "1", png]);
-  if (result.code !== 0 || !existsSync(png)) return false;
+  const plain = await run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", `color=c=0x${color}:s=${width}x${height}`, "-frames:v", "1", png]);
+  if (plain.code !== 0 || !existsSync(png)) return false;
   const ok = await toWebp(png, target);
   await rm(png, { force: true }).catch(() => undefined);
   return ok;

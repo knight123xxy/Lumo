@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { activeResource } from "@/utils/resources/registry";
 import { findResource } from "@/utils/resources/manifest";
-import { cancelLemoJob, enqueueLemoJob, estimateLemoSeconds, getLemoJob, lemoQueueLength, validateLemoProjectFiles } from "@/utils/resources/lemoJobs";
+import { cancelLemoJob, enqueueLemoJob, estimateLemoSeconds, getLemoJob, validateLemoProjectFiles } from "@/utils/resources/lemoJobs";
 import type { ToolModule } from "../types";
 
 // ACT(task-91 M3)：lemo 渲染工具。异步：立即返回 taskId/排队位置/ETA；进度用 lemoRenderStatus 查询；
@@ -100,7 +100,7 @@ export const toolModule: ToolModule = {
         const outputName = (input.outputName?.trim() || `lemo-${Date.now()}`).replace(/\.[a-z0-9]+$/i, "");
         const eta = await estimateLemoSeconds(matched.slug, duration);
         const status = enqueueLemoJob({ style: matched.slug, script: input.script ?? "", durationSeconds: duration, aspectRatio, outputName, cwd, projectFiles });
-        const ahead = await lemoQueueLength();
+        const ahead = status.position;
         const payload = {
           status: "queued" as const, mode: projectFiles ? "project" as const : "template" as const,
           taskId: status.taskId, style: matched.slug, styleName: matched.cn || matched.name,
