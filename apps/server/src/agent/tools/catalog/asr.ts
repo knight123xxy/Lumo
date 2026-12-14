@@ -96,8 +96,18 @@ export const toolModule: ToolModule = {
           };
           return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
         }
+        // 优先级：env → 随包内置 → 按需下载安装的 asr-whisper-cli 资源
         const cli = bundledWhisperCli() ?? (await activeResource("asr-whisper-cli"))?.payloadPath;
         if (!cli) {
+          const cliManifest = findResource("asr-whisper-cli");
+          if (cliManifest) {
+            const payload = {
+              status: "resource_missing" as const,
+              resources: [{ id: cliManifest.id, name: cliManifest.name, size: cliManifest.size, license: cliManifest.license, sourceHost: "", optional: true }],
+              hint: "当前平台没有随包的内置 whisper-cli，需要下载转写引擎后重试。",
+            };
+            return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
+          }
           const payload = { status: "unsupported" as const, reason: "本机缺少 whisper-cli（当前平台尚未提供 ASR 二进制），请升级到包含该平台二进制的版本。" };
           return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
         }

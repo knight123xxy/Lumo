@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { readFileSync, statfsSync, statSync } from "node:fs";
+import { chmodSync, copyFileSync, readFileSync, statfsSync, statSync } from "node:fs";
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeAtomicSync } from "@lumo/file";
 import { dirname, resolve } from "node:path";
 import copyDocumentPackages from "../../server/scripts/copyDocumentPackages";
@@ -284,6 +284,18 @@ async function assertNoSecretInBuild(roots: string[]) {
 }
 
 await assertNoSecretInBuild([resolve(projectDir, "build/web"), resolve(projectDir, "build/tools"), resolve(projectDir, "build/nodes"), resolve(projectDir, "build/ext")]);
+// ACT(task-90)：ASR 的 whisper-cli 必须进包（Resources/app/asr/whisper-cli，保留 +x）。
+// 从仓库内置的按平台目录复制，覆盖旧产物；目录不存在时不声明（electrobun.config 的 copy 同步条件化）。
+const asrSource = resolve(projectDir, `packages/asr/whisper/bin/${process.platform}-${process.arch}/whisper-cli`);
+rmSync(resolve(projectDir, "build/asr"), { recursive: true, force: true });
+if (existsSync(asrSource)) {
+  mkdirSync(resolve(projectDir, "build/asr"), { recursive: true });
+  copyFileSync(asrSource, resolve(projectDir, "build/asr/whisper-cli"));
+  chmodSync(resolve(projectDir, "build/asr/whisper-cli"), 0o755);
+  console.info("[build] ASR 二进制已就绪：build/asr/whisper-cli");
+} else {
+  console.info(`[build] 当前平台无内置 ASR 二进制（${process.platform}-${process.arch}），跳过 build/asr`);
+}
 const cli = resolve(projectDir, "apps/desktop/node_modules/electrobun/bin/electrobun.cjs");
 if (isMac && mode !== "dev") {
   // ACT: 外置 Bun 的 macOS Bundle 身份尚待实机验证，正式构建继续内置；显式开启仅用于验证精简安装包。

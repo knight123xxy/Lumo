@@ -48,6 +48,23 @@ export const builtinResources: readonly ResourceManifest[] = [
     description: "Small 模型的 5-bit 量化版，约 181 MB；中文识别明显好于 Tiny，是默认转写质量档。",
   },
   {
+    id: "asr-whisper-cli",
+    name: "Whisper 转写引擎（whisper-cli）",
+    kind: "binary",
+    version: "2.0.0",
+    fileName: "whisper-cli",
+    size: 1905280,
+    sha256: "f96930fb7a2ad72256a5700ba2de9c08fff53ae4ce5fa0fd1acb7046d983d463",
+    // 主机托管后启用；未托管的平台会返回「本平台尚未提供 ASR 二进制」
+    urls: [
+      "https://app.lumoai.pro/resources/asr-whisper-cli/2.0.0/whisper-cli-darwin-x64.tar.zst",
+    ],
+    license: "MIT（whisper.cpp）",
+    homepage: "https://github.com/ggml-org/whisper.cpp",
+    description: "whisper.cpp 的最小 CLI（CPU 后端），用于本地语音转写；目前提供 darwin-x64 构建。",
+    optional: true,
+  },
+  {
     id: "asr-whisper-model-tiny",
     name: "Whisper 语音模型 · Tiny（低配）",
     kind: "model",
