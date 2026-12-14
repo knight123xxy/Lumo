@@ -83,6 +83,14 @@
         <el-button @click="presetDialogOpen = false">{{ translate('关闭') }}</el-button>
       </template>
     </el-dialog>
+    <!-- task-80：选中风格只在输入区留一个名称标签；完整约束走隐藏 hint（并入 mediaHint），不再拼进 prompt。 -->
+    <div v-if="composerStyle && !editingId" class="styleChipRow">
+      <span class="styleChip" :title="translate('已应用设计风格：约束会作为隐藏提示传给模型')">
+        <icon-palette :size="13" aria-hidden="true" />
+        <span class="styleChipName">{{ composerStyleName || composerStyle }}</span>
+        <button type="button" :aria-label="translate('移除设计风格')" :title="translate('移除设计风格')" @click="clearComposerStyle">×</button>
+      </span>
+    </div>
     <div class="senderInput" @pointerdown.capture="armVoiceInput" @contextmenu="voiceActive && $event.preventDefault()" @dragstart="voiceActive && $event.preventDefault()">
       <div ref="senderElement" class="senderEditor" @keydown.capture="handleSenderKeydown" @keyup="refreshDraftState" @input="refreshDraftState" @paste="refreshDraftState"></div>
       <div v-if="voiceActive" class="voiceOverlay" role="status" aria-live="polite">
@@ -993,9 +1001,19 @@ async function fillPrompt(prompt: string, attachments?: AgentAttachment[]) {
   return true;
 }
 
+// task-80：风格选中只记名称标签；完整约束（buildStyleConstraint）走隐藏 hint，由 conversation 并入 mediaHint。
+const composerStyleName = ref("");
+const composerStyleConstraint = ref("");
 function applyComposerStyle(styleId: string, style?: ProjectStyle) {
   composerStyle.value = styleId;
-  void appendPrompt(style ? buildStyleConstraint(style) : `【设计风格】${styleId}`);
+  composerStyleName.value = style?.name || styleId;
+  composerStyleConstraint.value = style ? buildStyleConstraint(style) : `【设计风格】${styleId}`;
+}
+function getStyleHint() { return composerStyleConstraint.value; }
+function clearComposerStyle() {
+  composerStyle.value = "";
+  composerStyleName.value = "";
+  composerStyleConstraint.value = "";
 }
 function startAnnotate(kind: "region" | "range" | "sentence") {
   const action = annotate?.[kind];
@@ -1285,7 +1303,7 @@ async function clearDraft() {
   await sender?.reset();
 }
 
-defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft, getMediaIntent });
+defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft, getMediaIntent, getStyleHint });
 </script>
 
 <style lang="scss">
@@ -1537,6 +1555,43 @@ defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage
   border-radius: 999px;
   background: var(--el-fill-color-light);
   button { border: 0; background: transparent; cursor: pointer; color: var(--el-text-color-secondary); }
+}
+// task-80：设计风格名称标签（只显示名字，完整约束不进输入框）
+.styleChipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 12px 6px;
+}
+.styleChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  color: var(--el-color-primary);
+  font-size: 12px;
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-7);
+  border-radius: 999px;
+
+  .styleChipName { max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  button {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    color: inherit;
+    font-size: 13px;
+    line-height: 1;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:hover { background: var(--el-color-primary-light-8); }
+  }
 }
 // 生成模式的媒体模型选择器（产品：不该是文本模型）
 

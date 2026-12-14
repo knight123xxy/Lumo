@@ -517,6 +517,9 @@ async function sendMessage(source?: AgentMessage) {
   // 由它调用 generateMediaInPanel 生成（保留思考链路与多轮追问）。
   const mediaIntent = source ? undefined : input.value?.getMediaIntent() as MediaIntent | undefined;
   const mediaHint = mediaIntent ? buildMediaHint(mediaIntent) : "";
+  // task-80：设计风格在输入区只留名称标签，完整约束作为隐藏 hint 与生成模式 hint 合并发送（display:false）。
+  const styleHint = source ? "" : (input.value?.getStyleHint?.() as string | undefined) ?? "";
+  const hiddenHint = [styleHint, mediaHint].filter(Boolean).join("\n\n");
   // ACT: 隐藏指令单独传输（服务端只存用户原文，组装模型输入时再拼），避免回推时把指令显示给用户。
   const mediaMeta = mediaIntent ? {
     type: mediaIntent.type,
@@ -588,7 +591,7 @@ async function sendMessage(source?: AgentMessage) {
     const response = await fetch("/api/agent", {
       method: "POST",
       headers: { "Accept-Language": locale.value, "Content-Type": "application/json", "x-lumo-workspace": "1" },
-      body: JSON.stringify({ prompt, ...(mediaHint ? { mediaHint } : {}), ...(mediaMeta ? { mediaMeta } : {}), mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, conversationMode: props.conversationMode, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection, embeddedTimeline: canvasContext.embeddedTimeline, automaticFilm: canvasContext.automaticFilm } : undefined }),
+      body: JSON.stringify({ prompt, ...(hiddenHint ? { mediaHint: hiddenHint } : {}), ...(mediaMeta ? { mediaMeta } : {}), mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, conversationMode: props.conversationMode, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, sessionFile: props.sessionFile, resendFrom, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools, studioSelection: canvasContext.studioSelection, embeddedTimeline: canvasContext.embeddedTimeline, automaticFilm: canvasContext.automaticFilm } : undefined }),
       signal: requestController.signal,
     });
     connected = response.ok;
