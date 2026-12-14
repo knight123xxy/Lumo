@@ -1,0 +1,20 @@
+{
+  "status": "resource_missing",
+  "resources": [
+    {
+      "id": "lemo-engine",
+      "name": "lemo 渲染引擎（代码 + 依赖清单）",
+      "size": 12078720,
+      "license": "MIT（lemo-opuscar 引擎代码）",
+      "installSize": 272629760
+    },
+    {
+      "id": "lemo-styles",
+      "name": "lemo 风格文档（99 种）",
+      "size": 834071,
+      "license": "CC BY-NC 4.0",
+      "licenseNote": "仅限个人/非商业使用；商业产品内置或再分发需向 lemo 作者取得商业许可。Lumo 不分发这些文档，由你的电脑从官方来源获取。"
+    }
+  ],
+  "hint": "lemo 渲染需要引擎与风格包；界面会弹确认框（含大小/许可），确认后自动下载安装。"
+}

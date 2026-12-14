@@ -1,0 +1,5 @@
+{
+  "status": "project_invalid",
+  "reason": "工程不符合契约：缺少 window.DUR",
+  "hint": "修好 index.html/main.js（必须含 window.DUR / window.render(t) / window.READY）后重试。"
+}

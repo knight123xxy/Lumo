@@ -1,0 +1,20 @@
+{
+  "enqueueResponses": {
+    "first": {
+      "taskId": "65897c8d-43bb-41f0-ad57-4ccbb5e97673",
+      "position": 0,
+      "ahead": 0
+    },
+    "second": {
+      "taskId": "7b68393b-1bf5-4653-b913-fe52f38aa080",
+      "position": 1,
+      "ahead": 1
+    }
+  },
+  "finalStates": {
+    "first": "done",
+    "second": "done",
+    "firstOutput": "assets/lemo/evidence-q1.mp4",
+    "secondOutput": "assets/lemo/evidence-q2.mp4"
+  }
+}

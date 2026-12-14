@@ -1,0 +1,51 @@
+{
+  "style": "art-deco",
+  "script": "QUEUE ONE",
+  "durationSeconds": 3,
+  "aspectRatio": "16:9",
+  "engineVersion": "2.0.0",
+  "renderSeconds": 25.6,
+  "createdAt": "2026-12-14T19:28:09.915Z",
+  "width": 1920,
+  "height": 1080,
+  "reviewRounds": [],
+  "mode": "template",
+  "styleSpec": {
+    "palette": [
+      "#c9a24b",
+      "#c8ccd2",
+      "#0b0b0e",
+      "#f3ead7",
+      "#c0392b"
+    ],
+    "colors": {
+      "background": "#0b0b0e",
+      "accent": "#c9a24b",
+      "text": "#f3ead7"
+    },
+    "geometry": [
+      "sunburst",
+      "stepped arch",
+      "ziggurat",
+      "arch"
+    ],
+    "composition": [
+      "Motifs** (sunburst, stepped arch / ziggurat, fish-scale, chevrons, fan, four-point sparkle…",
+      "Everything unfolds from the centre**",
+      "What never moves",
+      "| Symmetric split (two door leaves hinged at the edges"
+    ],
+    "motion": [
+      "Black lacquer, engraved gold line and airbrushed geometry",
+      "Motifs** (sunburst, stepped arch / ziggurat, fish-scale, chevrons, fan, four-point sparkle…",
+      "The one-colour exception**",
+      "Titles are architecture**"
+    ],
+    "invariants": [
+      "Ground**",
+      "Always expand hex to six digits in code (three-digit hex breaks colour mixing).",
+      "What never moves",
+      "Door leaves over a flat \"interior\" read as a blank frame → draw only the leaves, closing o…"
+    ]
+  }
+}

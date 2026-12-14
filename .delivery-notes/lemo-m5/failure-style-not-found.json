@@ -1,0 +1,66 @@
+{
+  "status": "style_not_found",
+  "style": "不存在的风格xyz",
+  "samples": [
+    {
+      "slug": "paper-popup",
+      "name": "纸片立体书",
+      "group": "立体微缩"
+    },
+    {
+      "slug": "circuit-board",
+      "name": "电路板",
+      "group": "发光线条"
+    },
+    {
+      "slug": "tilt-shift",
+      "name": "移轴微缩",
+      "group": "立体微缩"
+    },
+    {
+      "slug": "crayon-book",
+      "name": "蜡笔儿童绘本",
+      "group": "绘画插画"
+    },
+    {
+      "slug": "pen-plotter",
+      "name": "笔式绘图仪",
+      "group": "线稿图解"
+    },
+    {
+      "slug": "hologram-hud",
+      "name": "科幻全息界面",
+      "group": "屏幕界面"
+    },
+    {
+      "slug": "dataviz",
+      "name": "数据叙事",
+      "group": "数据地图"
+    },
+    {
+      "slug": "security-xray",
+      "name": "安检 X 光",
+      "group": "仪器实证"
+    },
+    {
+      "slug": "satellite-briefing",
+      "name": "卫星简报",
+      "group": "仪器实证"
+    },
+    {
+      "slug": "papercut-red",
+      "name": "红色窗花剪纸",
+      "group": "传统工艺"
+    },
+    {
+      "slug": "assembly-line-diagram",
+      "name": "流水线图解",
+      "group": "线稿图解"
+    },
+    {
+      "slug": "neon-tubes",
+      "name": "霓虹灯管",
+      "group": "发光线条"
+    }
+  ]
+}
