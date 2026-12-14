@@ -265,9 +265,22 @@ async function pump() {
       try { await runJob(job); }
       catch (error) {
         const aborted = job.controller.signal.aborted;
+        const message = error instanceof Error ? error.message : String(error);
         job.status.state = aborted ? "cancelled" : "failed";
         job.status.phase = aborted ? "已取消" : "失败";
-        job.status.error = aborted ? "已取消" : (error instanceof Error ? error.message : String(error));
+        job.status.error = aborted ? "已取消" : message;
+        // A 方案兜底：Agent 工程渲染失败 → 自动用占位生成器再跑一次；原任务保留失败原因并标 degraded。
+        if (!aborted && job.projectFiles) {
+          try {
+            const fallback = enqueueLemoJob({
+              style: job.status.style, script: job.script || job.status.style, durationSeconds: job.status.durationSeconds,
+              aspectRatio: job.aspectRatio, outputName: `${job.outputName}-degraded`, cwd: job.cwd,
+            });
+            job.status.fallbackTaskId = fallback.taskId;
+            job.status.degraded = true;
+            job.status.phase = "失败（已自动降级为简化版，见 fallbackTaskId）";
+          } catch { /* 降级失败不覆盖原始错误 */ }
+        }
         update(job);
       }
     }
