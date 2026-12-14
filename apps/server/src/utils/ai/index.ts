@@ -22,6 +22,21 @@ const hostedTextProviderId = "ideamineText";
 export { fetchProviderModels } from "@/utils/ai/models";
 export { accountProviderSchema, getAccountProvider, getAccountToken, getConfiguredProviders, getModelLimits, getModelReasoning, providerSchema, reasoningEffortsSchema } from "@/utils/ai/provider";
 
+// task-85：内置算力汇文本供应商里支持图片输入的模型（2026-12-14 用用户自己的 key 实测 200）。
+// 平台模式（multiTenant 子账号 default 组）上游没有这些模型的路由，暂不接入；详见 task-85 说明。
+const ideamineVisionModelIds = new Set(["gemini-3.8-flash", "claude-fable-5-2"]);
+
+/**
+ * 解析模型的输入能力：优先用模型自带 input 声明；内置算力汇文本供应商按 id 白名单兜底
+ * （老安装的 settings.customProviders 里模型对象没有 input，合并时 existing 会覆盖 seed 字段）。
+ * 其它自定义供应商未声明时保持历史行为 ["text","image"]。
+ */
+export function resolveModelInput(model: { id: string; input?: ("text" | "image")[] }, providerId: string): ("text" | "image")[] {
+  if (model.input?.length) return model.input;
+  if (providerId === "ideamineText") return ideamineVisionModelIds.has(model.id) ? ["text", "image"] : ["text"];
+  return ["text", "image"];
+}
+
 export async function getConfiguredModel(providerId: string, modelId: string) {
   // 只有网关模型（multiTenant）才解析平台路由；本地 provider 仍读本地配置。
   const execution = modelGateway.enabled() && providerId === "multiTenant" ? await modelGateway.resolve("text", providerId, modelId) : undefined;
@@ -226,7 +241,8 @@ export function streamAi(
   const { provider, model: configuredModel, baseUrl } = configured;
   const model: Model<typeof provider.protocol> = {
     id: configuredModel.id, name: configuredModel.label, provider: "lumo", api: provider.protocol, baseUrl,
-    reasoning: false, input: ["text", "image"],
+    // 平台模式暂无视觉路由（task-85），统一按文本声明；本地模式按模型真实能力。
+    reasoning: false, input: configured.execution ? ["text"] : resolveModelInput(configuredModel, configured.publicProviderId),
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: configuredModel.contextWindow,
     maxTokens: configuredModel.maxOutputTokens,

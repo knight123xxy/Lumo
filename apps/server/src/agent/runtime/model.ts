@@ -1,7 +1,7 @@
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "@/lib/modelReasoning";
-import { getConfiguredModel } from "@/utils/ai";
+import { getConfiguredModel, resolveModelInput } from "@/utils/ai";
 import { currentIdentity } from "@/utils/multiTenant/context";
 import { t } from "@/lib/i18n";
 import type { AgentTextTransport } from "@/agent/runtime/types";
@@ -76,8 +76,9 @@ export async function createAgentModel(providerId: string, modelId: string, thin
       // ACT: 默认不传推理参数，避免 SDK 把内部 off 升到模型支持的首档。
       id: model.id, name: model.label, reasoning: configured.thinkingLevel === undefined ? false : model.reasoning, thinkingLevelMap: model.thinkingLevelMap,
       compat: configured.thinkingLevel === undefined ? { ...model.compat, supportsMidConvoEffort: false } : model.compat,
-      // ACT: 保留图片输入，由实际供应方判断该模型是否支持。
-      input: ["text", "image"],
+      // task-85：本地模式按模型真实输入能力声明；平台模式（官方积分/子账号 default 组）当前没有视觉模型路由，
+      // 统一按文本声明 → SDK 返回「模型不支持图片」的明确提示（不把图片发给上游），由 visualReview 分片提示用户切本地 Key。
+      input: configured.execution ? ["text"] : resolveModelInput(model, providerId),
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: model.contextWindow, maxTokens: model.maxOutputTokens,
     }],
