@@ -16,8 +16,8 @@ const dataDir = process.env.LUMO_DATA_DIR ?? join(process.env.HOME ?? "", "Libra
 const engine = resolve(args.get("--engine") ?? join(dataDir, "resources/lemo-engine@2.0.0/payload"));
 const stylesRoot = resolve(args.get("--styles") ?? join(dataDir, "resources/lemo-styles@2.0.0/payload"));
 const outDir = resolve(args.get("--out") ?? join(projectDir, "packages/lemo-engine/dist/stylePreviews"));
-const width = Number(args.get("--width") ?? 640);
-const height = Number(args.get("--height") ?? 360);
+const width = Number(args.get("--width") ?? 1280);
+const height = Number(args.get("--height") ?? 720);
 const concurrency = Math.max(1, Math.min(2, Number(args.get("--concurrency") ?? 1)));
 const only = args.get("--only")?.split(",").map(item => item.trim()).filter(Boolean);
 const stamp = Date.now();
@@ -34,14 +34,14 @@ const cwebp = Bun.which("cwebp");
 const sips = Bun.which("sips");
 async function toWebp(source, target) {
   if (cwebp) {
-    const result = await run([cwebp, "-quiet", "-q", "80", source, "-o", target]);
+    const result = await run([cwebp, "-quiet", "-q", "82", source, "-o", target]);
     if (result.code === 0 && existsSync(target)) return true;
   }
   if (sips) {
     const result = await run([sips, "-s", "format", "webp", source, "--out", target]);
     if (result.code === 0 && existsSync(target)) return true;
   }
-  const result = await run([ffmpeg, "-v", "error", "-y", "-i", source, "-c:v", "libwebp", "-quality", "80", target]);
+  const result = await run([ffmpeg, "-v", "error", "-y", "-i", source, "-c:v", "libwebp", "-quality", "82", target]);
   return result.code === 0 && existsSync(target);
 }
 
