@@ -1010,6 +1010,11 @@ function applyComposerStyle(styleId: string, style?: ProjectStyle) {
   composerStyleConstraint.value = style ? buildStyleConstraint(style) : `【设计风格】${styleId}`;
 }
 function getStyleHint() { return composerStyleConstraint.value; }
+// task-90：只选了风格、没输入文字时，发送要能组成一条可读的用户消息（否则会被「空 prompt」拦截而不推送）。
+function getStyleSelection() {
+  if (!composerStyle.value) return undefined;
+  return { name: composerStyleName.value || composerStyle.value, constraint: composerStyleConstraint.value };
+}
 function clearComposerStyle() {
   composerStyle.value = "";
   composerStyleName.value = "";
@@ -1303,7 +1308,7 @@ async function clearDraft() {
   await sender?.reset();
 }
 
-defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft, getMediaIntent, getStyleHint });
+defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft, getMediaIntent, getStyleHint, getStyleSelection });
 </script>
 
 <style lang="scss">

@@ -512,13 +512,16 @@ async function sendMessage(source?: AgentMessage) {
   const instance = input.value;
   const draft = instance?.getDraft();
   const editing = source && editingId.value === source.id;
-  const prompt = (source && !editing ? source.content : (draft?.prompt ?? "")).trim();
+  let prompt = (source && !editing ? source.content : (draft?.prompt ?? "")).trim();
   // 生成模式：用户消息保持原文进对话，另外给 Agent 一条隐藏的媒体意图说明，
   // 由它调用 generateMediaInPanel 生成（保留思考链路与多轮追问）。
   const mediaIntent = source ? undefined : input.value?.getMediaIntent() as MediaIntent | undefined;
   const mediaHint = mediaIntent ? buildMediaHint(mediaIntent) : "";
   // task-80：设计风格在输入区只留名称标签，完整约束作为隐藏 hint 与生成模式 hint 合并发送（display:false）。
-  const styleHint = source ? "" : (input.value?.getStyleHint?.() as string | undefined) ?? "";
+  // task-90/bug3：只选了风格、没输入文字时也要能发送——用风格名组成可读的用户消息，约束仍走隐藏 hint。
+  const styleSelection = source ? undefined : input.value?.getStyleSelection?.();
+  const styleHint = styleSelection?.constraint ?? "";
+  if (!prompt && !(draft?.attachments ?? []).length && styleSelection) prompt = `使用设计风格：${styleSelection.name}`;
   const hiddenHint = [styleHint, mediaHint].filter(Boolean).join("\n\n");
   // ACT: 隐藏指令单独传输（服务端只存用户原文，组装模型输入时再拼），避免回推时把指令显示给用户。
   const mediaMeta = mediaIntent ? {
