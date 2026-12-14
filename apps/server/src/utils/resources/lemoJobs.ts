@@ -58,7 +58,7 @@ export type LemoJobStatus = {
   /** 模板模式：用的风格令牌（不硬编码，来自 STYLE.md 提取） */
   spec?: StyleSpec;
   /** 渲染自检结果（视觉模型打分 + 缺口） */
-  review?: FrameReview & { rounds: number };
+  review?: FrameReview & { rounds: number; keptRound?: number };
   fidelity?: "high" | "medium" | "low";
 };
 
@@ -227,7 +227,7 @@ async function runJob(job: LemoJob) {
   const timeoutMs = Math.max(180_000, job.status.durationSeconds * 30_000);
   const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
   let renderSeconds = 0;
-  const reviewRounds: { score: number; gaps: string[]; at: string }[] = [];
+  const reviewRounds: { score: number; gaps: string[]; at: string; kept?: boolean }[] = [];
 
   /** 渲染一轮（骨架/工程）→ mux，返回本轮耗时。 */
   const renderSize = `${project.width}x${project.height}`;
@@ -273,6 +273,18 @@ async function runJob(job: LemoJob) {
 
   // A 方案自检循环：渲染 → 评审（失败重试 1 次）→ 按 gaps 自动修正再渲染，最多 2 轮修正。
   let ffmpegPath = await renderAndMux();
+  // 回退保护：记住「最佳一轮」的成片；后续轮次更差时恢复它，避免自动修改变差。
+  const bestCopy = join(projectDir, "best.mp4");
+  let bestScore = -1;
+  let bestRound = 0;
+  const keepBest = async (round: number, score: number) => {
+    if (score <= bestScore) return false;
+    await Bun.write(bestCopy, Bun.file(finalPath));
+    bestScore = score;
+    bestRound = round;
+    return true;
+  };
+  let lastRound = 1;
   if (spec && template) {
     for (let round = 1; round <= 2; round += 1) {
       job.status.phase = round === 1 ? "自检：视觉模型评审中…" : `自检第 ${round} 轮：评审中…`; update(job);
@@ -281,8 +293,10 @@ async function runJob(job: LemoJob) {
       let review = frames.length ? await reviewStyleFrames({ images: frames, checklist, styleName: spec.name }).catch(() => undefined) : undefined;
       if (!review) { await sleep(1200); review = frames.length ? await reviewStyleFrames({ images: frames, checklist, styleName: spec.name }).catch(() => undefined) : undefined; }
       if (!review) { job.status.phase = "自检不可用（视觉模型未配置或调用失败），已跳过"; update(job); break; }
-      reviewRounds.push({ score: review.score, gaps: review.gaps, at: now() });
-      job.status.review = { ...review, rounds: round };
+      const kept = await keepBest(round, review.score);
+      reviewRounds.push({ score: review.score, gaps: review.gaps, at: now(), kept });
+      lastRound = round;
+      job.status.review = { ...review, rounds: round, keptRound: bestRound };
       job.status.fidelity = review.score >= 75 ? "high" : review.score >= 55 ? "medium" : "low";
       update(job);
       if (review.score >= 70 || round === 2) break;
@@ -297,8 +311,17 @@ async function runJob(job: LemoJob) {
       await rm(finalPath, { force: true }).catch(() => undefined);
       ffmpegPath = await renderAndMux();
     }
-    if (job.status.fidelity === "low") job.status.phase = `还原度一般（评分 ${reviewRounds.at(-1)?.score ?? "?"}/100）`;
+    if (bestRound && bestRound !== lastRound) {
+      // 第 2 轮比第 1 轮差 → 恢复第 1 轮成片（回退保护）
+      await Bun.write(finalPath, Bun.file(bestCopy));
+      job.status.review = { ...(job.status.review as NonNullable<typeof job.status.review>), keptRound: bestRound };
+      job.status.phase = `自动修正后评分下降，已保留第 ${bestRound} 轮成片（评分 ${bestScore}/100）`;
+    }
+    if (job.status.fidelity === "low") job.status.phase = job.status.review?.keptRound
+      ? `还原度一般（评分 ${bestScore}/100，保留第 ${bestRound} 轮）`
+      : `还原度一般（评分 ${reviewRounds.at(-1)?.score ?? "?"}/100）`;
     else if (!reviewRounds.length) job.status.phase = "完成（自检不可用：视觉模型未配置或调用失败，未评分）";
+    await rm(bestCopy, { force: true }).catch(() => undefined);
   }
   const renderSecondsValue = renderSeconds;
 
@@ -313,6 +336,7 @@ async function runJob(job: LemoJob) {
     style: job.status.style, script: job.script, durationSeconds: job.status.durationSeconds, aspectRatio: job.aspectRatio,
     engineVersion: engine.version, renderSeconds: Math.round(renderSecondsValue * 10) / 10, createdAt: now(), width: project.width, height: project.height,
     reviewRounds,
+    keptRound: job.status.review?.keptRound,
     mode: job.projectFiles ? "project" : (spec ? "template" : "placeholder"),
     ...(spec ? { styleSpec: { palette: spec.palette, colors: spec.colors, geometry: spec.geometry.slice(0, 4), composition: spec.composition.slice(0, 4), motion: spec.motion.slice(0, 4), invariants: spec.invariants.slice(0, 4) } } : {}),
     ...(job.status.review ? { review: { score: job.status.review.score, gaps: job.status.review.gaps, model: job.status.review.model, rounds: job.status.review.rounds } } : {}),
