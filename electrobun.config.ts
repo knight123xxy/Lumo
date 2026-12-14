@@ -72,7 +72,10 @@ export default {
       // ACT: 团队暂不打包，恢复时取消注释。
       // "build/agents": "agents",
       "build/nodes": "nodes",
-      ...(existsSync("build/asr") ? { "build/asr": "asr" } : {}),
+      // ACT：按**仓库内的源文件**判断（config 在 import 时就求值，那时 build/asr 还没被 desktop build 创建）；
+      // build/asr 由 apps/desktop/scripts/build.ts 在打包前从同一源路径复制并 chmod +x。
+      ...(existsSync(`packages/asr/whisper/bin/${process.platform}-${process.arch}/whisper-cli`)
+        ? { "build/asr": "asr" } : {}),
       "build/ext": "ext",
       // ACT(task-73)：4 个 Toonflow 时代内置技能已删除，画布知识迁入系统提示词；
       // 目录不存在时不能再声明 copy，否则打包阶段报 CopySourceMissing。

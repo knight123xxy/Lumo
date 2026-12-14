@@ -305,6 +305,12 @@ if (isMac && mode !== "dev") {
 const buildEnv = { ...process.env };
 if (isWindows && mode !== "dev") buildEnv.PSModulePath = resolve(process.env.WINDIR!, "System32/WindowsPowerShell/v1.0/Modules");
 await $`${process.execPath} ${cli} ${mode === "dev" ? "dev" : "build"} ${mode === "dev" ? [] : ["--env=stable"]}`.cwd(projectDir).env(buildEnv);
+// ACT(task-90)：electrobun 复制资源后兜底恢复 whisper-cli 可执行位（QA C29 会校验包内 mode）。
+const stagedAsrCli = resolve(projectDir, "build/desktop/app/asr/whisper-cli");
+if (existsSync(stagedAsrCli)) {
+  chmodSync(stagedAsrCli, 0o755);
+  console.info("[build] 已确认包内 ASR 二进制可执行位：build/desktop/app/asr/whisper-cli");
+}
 await assertNoSecretInBuild([resolve(projectDir, "build/desktop/app"), resolve(projectDir, "build/desktop/artifacts")]);
 if (mode === "package") {
   await $`${process.execPath} ${resolve(import.meta.dir, isMac ? "packageMacPkg.ts" : isWindows ? "packageWindows.ts" : "packageLinux.ts")}`.cwd(projectDir).env(buildEnv);
