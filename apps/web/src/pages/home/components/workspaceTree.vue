@@ -18,6 +18,8 @@
       </div>
     </header>
     <el-input v-if="searchOpen" v-model="query" class="searchInput" size="small" clearable :placeholder="translate('搜索对话名称')" :aria-label="translate('搜索对话名称')" />
+    <!-- task-90/bug1：「工作区」标题行与搜索框固定，只有下面这块列表滚动。 -->
+    <div class="treeScroll">
     <div v-if="searchOpen || !grouped" class="chatResults">
       <p v-if="loading.size" class="workspaceEmpty" role="status">{{ translate('正在读取对话…') }}</p>
       <p v-else-if="!results.length" class="workspaceEmpty">{{ translate('没有匹配的对话') }}</p>
@@ -66,6 +68,7 @@
       </div>
     </div>
     </template>
+    </div>
   </section>
 </template>
 
@@ -218,11 +221,26 @@ watch(() => store.agentHistoryChange, change => {
 
 <style scoped lang="scss">
 .workspaceTree {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   font-size: var(--fs-body-sm);
   color: var(--el-text-color-regular);
 
-  .workspaceTreeHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; font-weight: 600; color: var(--el-text-color-secondary); }
+  // 标题行固定不滚（产品：工作区那一行不能上下移动）
+  .workspaceTreeHeading { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; font-weight: 600; color: var(--el-text-color-secondary); }
+  .searchInput { flex-shrink: 0; }
+
+  // 只有项目/对话列表滚动；滚动条出现在这一层而不是整栏
+  .treeScroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 4px;
+  }
   .treeActions { display: flex; gap: 2px; }
   .treeIcon { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: inherit; cursor: pointer; }
   .treeIcon:hover, .treeIcon:focus-visible { background: var(--el-fill-color-light); }

@@ -169,8 +169,8 @@ const emit = defineEmits<{
     min-height: 0;
     margin-top: 16px;
     padding-bottom: 8px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    // bug1：滚动交给 workspaceTree 内部的列表；侧栏本身和「工作区」标题固定。
+    overflow: hidden;
   }
 
   // 底部账号信息永远钉底，不参与收缩。
