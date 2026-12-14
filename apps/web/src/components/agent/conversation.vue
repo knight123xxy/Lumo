@@ -786,6 +786,8 @@ watch(() => props.active && !locked.value && !remoteRunning.value && !editingId.
   const filled = await instance.fillPrompt(payload.prompt);
   if (!filled || input.value !== instance || !props.active || workspaceStore.pendingAgentStyle !== payload) return;
   instance.applyLibraryStyle(payload.style);
+  // task-97：预填后光标落在输入框，用户直接改文案；仍不自动发送。
+  instance.focusInput();
   workspaceStore.pendingAgentStyle = null;
 }, { flush: "post" });
 

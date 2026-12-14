@@ -1013,6 +1013,9 @@ function applyComposerStyle(styleId: string, style?: ProjectStyle) {
 }
 function getStyleHint() { return composerStyleConstraint.value; }
 // task-96：首页风格库「使用风格」——选中 chip + 完整约束走隐藏 hint（与 railStylePicker 选中行为一致）。
+function focusInput() {
+  sender?.focus("last");
+}
 function applyLibraryStyle(selection: { name: string; constraint: string }) {
   composerStyle.value = `library:${selection.name}`;
   composerStyleName.value = selection.name;
@@ -1321,7 +1324,7 @@ async function clearDraft() {
   await sender?.reset();
 }
 
-defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft, getMediaIntent, getStyleHint, getStyleSelection, applyLibraryStyle, clearLibraryStyle });
+defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft, getMediaIntent, getStyleHint, getStyleSelection, applyLibraryStyle, clearLibraryStyle, focusInput });
 </script>
 
 <style lang="scss">
