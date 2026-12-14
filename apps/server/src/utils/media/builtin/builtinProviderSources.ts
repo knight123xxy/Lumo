@@ -511,10 +511,10 @@ function toBase64(bytes: Uint8Array) {
 // 原始错误只写服务端日志（console.error），不丢失排查信息。
 function readableError(detail: string) {
   if (/language_?code/i.test(detail) && /(unsupport|invalid|not support)/i.test(detail)) {
-    return "豆包语音合成不支持当前语种：请在 设置 → 模型 → 媒体模型 → 豆包语音合成 把「语种」改为 auto 或留空后重试";
+    return "豆包语音合成不支持当前语种：请在 设置 → 模型（音频分类）的「豆包语音合成」里把「语种」改为 auto 或留空后重试";
   }
   if (/(invalid x-api-key|unauthorized|app.?id.*(invalid|not match|mismatch)|grant.*mismatch|grant.*not found|saas storage|access.?token)/i.test(detail)) {
-    return "豆包语音合成的 App ID / Access Token 不正确或已失效：请在设置里核对火山语音控制台的两件套（旧版单 API Key 请把 App ID 留空）";
+    return "豆包语音合成的 App ID / Access Token 不正确或已失效：请在 设置 → 模型（音频分类）的「豆包语音合成」里核对火山语音控制台的两件套（旧版单 API Key 请把 App ID 留空）";
   }
   if (/(voice|speaker).*(not|invalid|unsupported|no)/i.test(detail) || /resource.*not granted/i.test(detail) || /no permission/i.test(detail)) {
     return "当前账号没有该音色的权限：请换一个音色，或先在火山语音控制台开通/购买该音色";
@@ -528,7 +528,7 @@ function readableError(detail: string) {
 export default {
   id: "doubaoAudio",
   label: "豆包语音合成",
-  version: "2.4.0",
+  version: "2.5.0",
   readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 App ID + Access Token（两件套，见 rules；老版单 API Key 仍兼容）与 3.0 音色 ID（voice_id）。单句超时 30 秒。按字数计费：每千字 0.2 元（每万字 2 元）。",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://voice.cn-beijing.volces.com", props: { placeholder: "https://voice.cn-beijing.volces.com" } },
