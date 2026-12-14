@@ -18,6 +18,10 @@ export type ResourceManifest = {
   /** 按顺序尝试：第一个失败自动切备用 */
   urls: readonly string[];
   license: string;
+  /** 许可补充说明（确认框展示，如「仅个人/非商业使用」） */
+  licenseNote?: string;
+  /** 归档资源的安装器（下载后执行的动作） */
+  installer?: "lemo-engine";
   homepage: string;
   description: string;
   /** true 表示同能力可能有更大/更小的可选版本 */
@@ -46,6 +50,35 @@ export const builtinResources: readonly ResourceManifest[] = [
     license: WHISPER_LICENSE,
     homepage: WHISPER_HOMEPAGE,
     description: "Small 模型的 5-bit 量化版，约 181 MB；中文识别明显好于 Tiny，是默认转写质量档。",
+  },
+
+  {
+    id: "lemo-engine",
+    name: "lemo 渲染引擎（代码 + 依赖清单）",
+    kind: "archive",
+    version: "2.0.0",
+    fileName: "lemo-engine-2.0.0.tar.zst",
+    size: 12_078_720,
+    sha256: "8daa3cecda9ddfbb703e7705291095ab145b5839883bf1312689249e67cc1ea6",
+    urls: ["https://app.lumoai.pro/resources/lemo-engine/2.0.0/lemo-engine-2.0.0.tar.zst"],
+    license: "MIT（lemo-opuscar 引擎代码）",
+    installer: "lemo-engine",
+    homepage: "https://github.com/lemomo-ai/lemo-opuscar",
+    description: "lemo-opuscar 的渲染引擎（Node + 无头 Chromium + Python）。下载后会自动安装约 300MB 依赖（仅第一次），之后渲染无需联网。",
+  },
+  {
+    id: "lemo-styles",
+    name: "lemo 风格文档（99 种）",
+    kind: "archive",
+    version: "2.0.0",
+    fileName: "lemo-styles-2.0.0.tar.zst",
+    size: 834_071,
+    sha256: "95636cd674a021e18bacda6a61a8a3efdbf25fb109611e0ca26773207400c074",
+    urls: ["https://app.lumoai.pro/resources/lemo-styles/2.0.0/lemo-styles-2.0.0.tar.zst"],
+    license: "CC BY-NC 4.0",
+    licenseNote: "仅限个人/非商业使用；商业产品内置或再分发需向 lemo 作者取得商业许可。Lumo 不分发这些文档，由你的电脑从官方来源获取。",
+    homepage: "https://github.com/lemomo-ai/lemo-opuscar",
+    description: "99 种 lemo 风格的说明文档与元数据（STYLE.md/DEMO.md/style.json）。不含 demo 成片与海报。",
   },
   {
     id: "asr-whisper-cli",

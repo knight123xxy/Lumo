@@ -20,6 +20,7 @@
           <span>{{ item.license }}</span>
           <span v-if="item.versions.length">{{ translate('已装版本') }}：{{ item.versions.map(v => v.version).join("、") }}</span>
         </div>
+        <p v-if="item.licenseNote" class="resourceLicenseNote">{{ item.licenseNote }}</p>
         <p class="resourceDesc">{{ item.description }}</p>
         <div v-if="statuses[item.id]" class="resourceProgress">
           <el-progress :percentage="percent(statuses[item.id]!)" :stroke-width="6" :show-text="false" />
@@ -139,6 +140,7 @@ onBeforeUnmount(() => { if (poller) clearInterval(poller); });
 .resourceMain { min-width: 0; display: grid; gap: 6px; }
 .resourceHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--fs-body-sm); }
 .resourceMeta { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); }
+.resourceLicenseNote { margin: 0; padding: 6px 8px; font-size: var(--fs-caption-2); color: var(--el-color-warning-dark-2); background: var(--el-color-warning-light-9); border-radius: var(--ui-radius-small); }
 .resourceDesc { margin: 0; font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); }
 .resourceProgress { display: grid; gap: 4px; }
 .progressText { font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); }

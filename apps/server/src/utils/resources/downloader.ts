@@ -4,6 +4,8 @@ import { open, rename, rm, stat, statfs } from "node:fs/promises";
 import { mkdir, writeAtomic } from "@lumo/file";
 import { dirname } from "node:path";
 import { fetchFollowingRedirects } from "@/utils/net/safeFetch";
+import { extractTarZst } from "./archive";
+import { installLemoEngine } from "./lemo";
 import { findResource, resourceHosts, type ResourceManifest } from "./manifest";
 import {
   registerInstalled, resourcePartMetaPath, resourcePartPath, resourcePayloadPath, resourcesRoot, resourcesTempDirectory,
@@ -32,6 +34,8 @@ export type ResourceTaskStatus = {
   startedAt: string;
   updatedAt: string;
   error?: string;
+  /** 安装阶段提示（归档解包 / 依赖安装进度行） */
+  phase?: string;
   installed?: InstalledResource;
   sourceUrl?: string;
 };
@@ -200,10 +204,28 @@ async function runDownload(taskTaskId: string, manifest: ResourceManifest) {
     task.status.state = "installing";
     update(task);
     const payloadPath = resourcePayloadPath(manifest);
-    await mkdir(dirname(payloadPath), { recursive: true, mode: 0o700 });
-    await rename(partPath, payloadPath);
-    // 二进制资源需要可执行位（下载落盘默认 644）。
-    if (manifest.kind === "binary") chmodSync(payloadPath, 0o755);
+    if (manifest.kind === "archive") {
+      // 归档：解包到 payload/ 目录；lemo-engine 还要装依赖（npm/chromium/venv，全部缓存重定向）。
+      await mkdir(payloadPath, { recursive: true, mode: 0o700 });
+      task.status.phase = "解包中…";
+      update(task);
+      const files = await extractTarZst(partPath, payloadPath);
+      await rm(partPath, { force: true });
+      task.status.phase = `已解包 ${files} 个文件`;
+      update(task);
+      if (manifest.installer === "lemo-engine") {
+        await installLemoEngine(payloadPath, task.controller.signal, phase => {
+          task.status.phase = phase;
+          update(task);
+        });
+      }
+    } else {
+      await mkdir(dirname(payloadPath), { recursive: true, mode: 0o700 });
+      await rename(partPath, payloadPath);
+      // 二进制资源需要可执行位（下载落盘默认 644）。
+      if (manifest.kind === "binary") chmodSync(payloadPath, 0o755);
+    }
+    task.status.phase = manifest.kind === "archive" ? "安装完成" : undefined;
     task.status.installed = await registerInstalled(manifest, manifest.urls[0], actualSize);
     await rm(resourcePartMetaPath(manifest.id, manifest.version), { force: true }).catch(() => undefined);
     task.status.state = "installed";

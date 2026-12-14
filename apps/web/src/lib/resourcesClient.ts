@@ -8,6 +8,7 @@ export type ResourceListEntry = {
   version: string;
   size: number;
   license: string;
+  licenseNote?: string;
   homepage: string;
   description: string;
   optional: boolean;
@@ -30,6 +31,7 @@ export type ResourceDownloadStatus = {
   resumed: boolean;
   attemptedUrls: string[];
   error?: string;
+  phase?: string;
   sourceUrl?: string;
 };
 

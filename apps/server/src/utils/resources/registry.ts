@@ -31,7 +31,9 @@ export const resourcesTempDirectory = resolve(resourcesRoot, ".tmp");
 export function resourceVersionDirectory(id: string, version: string) {
   return resolve(resourcesRoot, `${id}@${version}`);
 }
-export function resourcePayloadPath(manifest: Pick<ResourceManifest, "id" | "version" | "fileName">) {
+export function resourcePayloadPath(manifest: Pick<ResourceManifest, "id" | "version" | "fileName" | "kind">) {
+  // 归档资源解包到 payload/ 目录；普通文件直接是 payload/<fileName>
+  if (manifest.kind === "archive") return resolve(resourceVersionDirectory(manifest.id, manifest.version), "payload");
   return resolve(resourceVersionDirectory(manifest.id, manifest.version), "payload", manifest.fileName);
 }
 export function resourcePartPath(id: string, version: string) {
@@ -68,6 +70,7 @@ export type ResourceListEntry = {
   version: string;
   size: number;
   license: string;
+  licenseNote?: string;
   homepage: string;
   description: string;
   optional: boolean;
@@ -104,6 +107,7 @@ export async function listResourceStates(): Promise<ResourceListEntry[]> {
       version: manifest.version,
       size: manifest.size,
       license: manifest.license,
+      ...(manifest.licenseNote ? { licenseNote: manifest.licenseNote } : {}),
       homepage: manifest.homepage,
       description: manifest.description,
       optional: manifest.optional === true,

@@ -11,8 +11,9 @@
       <dl class="resourceMeta">
         <div><dt>{{ translate('大小') }}</dt><dd>{{ formatBytes(item.size) }}</dd></div>
         <div><dt>{{ translate('来源') }}</dt><dd>{{ item.sourceHost || "—" }}</dd></div>
-        <div><dt>{{ translate('许可') }}</dt><dd>{{ item.license }}</dd></div>
+        <div><dt>{{ translate('许可') }}</dt><dd :class="{ licenseWarn: item.licenseNote }">{{ item.license }}</dd></div>
       </dl>
+      <p v-if="item.licenseNote" class="resourceLicenseNote">{{ item.licenseNote }}</p>
       <p class="resourceDesc">{{ item.description }}</p>
       <div v-if="progress[item.id]" class="resourceProgress">
         <el-progress :percentage="percent(progress[item.id]!)" :stroke-width="8" :show-text="false" />
@@ -20,6 +21,7 @@
           {{ formatBytes(progress[item.id]!.receivedBytes) }} / {{ formatBytes(progress[item.id]!.totalBytes) }}
           <template v-if="formatSpeed(progress[item.id]!.speedBps)"> · {{ formatSpeed(progress[item.id]!.speedBps) }}</template>
           <template v-if="progress[item.id]!.resumed"> · {{ translate('已续传') }}</template>
+          <template v-if="progress[item.id]!.phase"> · {{ progress[item.id]!.phase }}</template>
         </span>
       </div>
     </div>
@@ -131,6 +133,8 @@ watch(() => props.modelValue, async open => {
 .resourceMeta div { display: flex; gap: 4px; }
 .resourceMeta dt { color: var(--el-text-color-secondary); font-size: var(--fs-caption-2); }
 .resourceMeta dd { margin: 0; font-size: var(--fs-caption-2); color: var(--el-text-color-regular); }
+.resourceLicenseNote { margin: 8px 0 0; padding: 6px 8px; font-size: var(--fs-caption-2); color: var(--el-color-warning-dark-2); background: var(--el-color-warning-light-9); border-radius: var(--ui-radius-small); }
+.licenseWarn { color: var(--el-color-warning-dark-2); font-weight: 600; }
 .resourceDesc { margin: 8px 0 0; font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); }
 .resourceProgress { margin-top: 10px; display: grid; gap: 4px; }
 .resourceProgressText { font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); }
