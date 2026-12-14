@@ -7,6 +7,16 @@
     text size="small" @click="sendToTimeline(directory, exportedPath)">{{ translate('发送到剪辑台') }}</el-button>
   <!-- 媒体产物：DSH 式文件卡片（缩略图 + 文件名 + 剪辑台/打开方式） -->
   <p v-if="canvasNote" class="mediaCanvasNote">{{ canvasNote }}</p>
+  <!-- ACT(task-87 D2)：工具发现依赖资源未安装 → 直接给下载入口，不用用户自己找设置 -->
+  <div v-if="resourceMissing.length" class="resourceMissing" role="status">
+    <span class="resourceMissingText">
+      {{ translate('需要先下载本地资源才能继续') }}：{{ resourceMissing.map(item => item.name || item.id).join('、') }}
+    </span>
+    <el-button text size="small" type="primary" @click="resourceDialogVisible = true">{{ translate('下载并继续') }}</el-button>
+  </div>
+  <component :is="resourceDialog" v-if="resourceDialog" v-model="resourceDialogVisible" :resourceIds="resourceMissing.map(item => item.id).filter(Boolean)" @installed="onResourceInstalled" />
+  <p v-if="resourceInstalled" class="resourceInstalledHint">{{ translate('资源已就绪，请重新发起刚才的操作。') }}</p>
+
   <!-- 生成三态提示（取消/失败/超时/部分失败）+ 计费透明 + 一键重试（task-68） -->
   <div v-if="mediaNotice" class="mediaNotice" :class="{ danger: mediaNoticeDanger }" role="status">
     <span class="mediaNoticeText">{{ mediaNotice }}</span>
@@ -86,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onErrorCaptured, ref, shallowRef, watch, type Component } from "vue";
+import { computed, defineAsyncComponent, inject, onErrorCaptured, ref, shallowRef, watch, type Component } from "vue";
 import { ElMessage } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { getCachedToolComponent, loadToolComponent } from "@lumo/tools-scaffold/client";
@@ -348,7 +358,7 @@ onErrorCaptured(error => {
 });
 const collapsed = defineModel<boolean>("collapsed", { default: true });
 // ACT(task-68)：生成结果三态（已取消 / 失败 / 超时 / 部分失败）+ 计费透明 + 重试。
-const mediaToolData = computed<{ status?: string; model?: { providerId?: string; label?: string }; failures?: { kind?: string; reason?: string }[]; billing?: { upstreamSubmitted?: boolean }; note?: string } | undefined>(() => {
+const mediaToolData = computed<{ status?: string; model?: { providerId?: string; label?: string }; resources?: { id?: string; name?: string; size?: number; license?: string }[]; failures?: { kind?: string; reason?: string }[]; billing?: { upstreamSubmitted?: boolean }; note?: string } | undefined>(() => {
   if (tool.name !== "generateMediaInPanel" || tool.status !== "success") return undefined;
   try {
     const value = typeof tool.result === "string" ? JSON.parse(tool.result) : tool.result;
@@ -356,6 +366,17 @@ const mediaToolData = computed<{ status?: string; model?: { providerId?: string;
   } catch { return undefined; }
 });
 // ACT(task-82)：生成结果卡片标注「扣谁的钱」——本地模式不产生 Lumo 账单，官方模式才计入。
+// ACT(task-87 D2)：资源未安装 → 卡片内直接拉起下载确认框；装完提示重试原操作。
+const resourceMissing = computed(() => (mediaToolData.value?.status === "resource_missing" ? mediaToolData.value.resources ?? [] : []));
+const resourceDialogVisible = ref(false);
+const resourceDialog = shallowRef<Component>();
+const resourceInstalled = ref(false);
+function onResourceInstalled() {
+  resourceInstalled.value = true;
+}
+watch(resourceDialogVisible, value => {
+  if (value) resourceDialog.value ??= defineAsyncComponent(() => import("@/components/settings/panels/resources/resourceConfirmDialog.vue"));
+});
 const mediaBilling = computed(() => {
   const providerId = mediaToolData.value?.model?.providerId;
   if (!providerId) return "";
@@ -439,6 +460,10 @@ function formatToolData(value: unknown) {
 .mediaNoticeText { flex: 1; min-width: 0; }
 .mediaRetry { flex: 0 0 auto; }
 .mediaCanvasNote { margin: 4px 0 2px; font-size: 12px; color: var(--el-text-color-secondary); }
+.resourceMissing { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 0; padding: 8px 10px;
+  font-size: var(--fs-caption); color: var(--el-text-color-regular); background: var(--el-fill-color-lighter); border-radius: var(--ui-radius); }
+.resourceMissingText { flex: 1 1 220px; }
+.resourceInstalledHint { margin: 4px 0 0; font-size: var(--fs-caption-2); color: var(--el-color-success); }
 .mediaCardBilling {
   display: block;
   margin-top: 2px;

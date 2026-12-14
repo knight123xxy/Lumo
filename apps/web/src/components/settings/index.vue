@@ -63,7 +63,7 @@
 import { translate } from "@lumo/i18n/vue";
 import { computed, defineAsyncComponent, shallowRef, ref, watch, type Component } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { IconSettings, IconPhotoVideo, IconBuildingStore, IconInfoCircle, IconCode, IconPlugConnected, IconUserCog, IconDevices, IconNetwork, IconUserCircle, IconSunMoon, IconChartBar, IconReceipt, IconWallet } from "@tabler/icons-vue";
+import { IconSettings, IconPhotoVideo, IconBuildingStore, IconInfoCircle, IconCode, IconPlugConnected, IconUserCog, IconDevices, IconNetwork, IconUserCircle, IconSunMoon, IconChartBar, IconReceipt, IconWallet, IconDownload } from "@tabler/icons-vue";
 import { hasDesktopUpdate, runDesktopUpdate, desktopUpdateSnapshot } from "@/stores/desktopUpdate";
 import { multiTenantEnabled } from "@/stores/settings";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
@@ -106,6 +106,13 @@ const allSettingsPanels: SettingsPanel[] = [
     icon: IconBuildingStore,
     component: defineAsyncComponent(() => import("./panels/pluginMarket/index.vue")),
   },
+  {
+    id: "resources",
+    label: "外部资源",
+    description: "按需下载语音模型等大体积资源，查看大小、来源与许可。",
+    icon: IconDownload,
+    component: defineAsyncComponent(() => import("./panels/resources/index.vue")),
+  },
   { id: "personalization", label: "Agent 偏好", description: "告诉 Agent 你的习惯，它会一直记着。", icon: IconUserCog, component: defineAsyncComponent(() => import("./panels/personalization/index.vue")) },
   { id: "mcp", label: "MCP", description: "把外部工具接到 Lumo，按需开给 Agent。", icon: IconPlugConnected, component: defineAsyncComponent(() => import("./panels/mcp/index.vue")) },
   { id: "deviceLink", label: "设备互联", description: "用手机或另一台设备连接这台电脑。", icon: IconDevices, component: defineAsyncComponent(() => import("./panels/deviceLink/index.vue")) },
@@ -122,7 +129,7 @@ const settingsPanels = computed(() => allSettingsPanels.filter(item => {
   if (item.id === "developer") return import.meta.env.DEV && !publicWeb.value && !multiTenantEnabled.value;
   if (item.id === "deviceLink" && isMobile) return false;
   if (publicWeb.value && currentUser.value?.role === "user") return ["account", "usage", "billing", "redeem", "appearance", "general", "model", "about"].includes(item.id);
-  if (publicWeb.value && ["deviceLink", "network", "mcp", "pluginMarket"].includes(item.id)) return false;
+  if (publicWeb.value && ["deviceLink", "network", "mcp", "pluginMarket", "resources"].includes(item.id)) return false;
   return true;
 }));
 // 341 §三：账号 / 创作 / Agent / 扩展 / 本机 五组；组标题常驻，便于十项也能扫得动。
@@ -134,7 +141,7 @@ const settingsGroups = computed(() => [
   { label: "账号", ids: accountGroupIds.value },
   { label: "创作", ids: ["general", "model"] },
   { label: "Agent", ids: ["personalization", "mcp"] },
-  { label: "扩展", ids: ["pluginMarket", "deviceLink", "network"] },
+  { label: "扩展", ids: ["pluginMarket", "resources", "deviceLink", "network"] },
   { label: "本机", ids: ["about", "developer"] },
 ]);
 const panelGroups = computed(() => settingsGroups.value.map(group => ({
