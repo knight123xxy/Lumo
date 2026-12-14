@@ -1,0 +1,707 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-14T19:08:55.251Z",
+  "width": 1280,
+  "height": 720,
+  "engine": "lemo-engine@2.0.0",
+  "count": 99,
+  "totalBytes": 1793742,
+  "items": [
+    {
+      "slug": "archive-lighttable",
+      "previewKind": "render",
+      "bytes": 9432,
+      "ms": 7265,
+      "sha256": "1bc401c552950a3c4eb6d1fb6bf93b32bf91b6a450fea593be05e8f7a89bbab6"
+    },
+    {
+      "slug": "art-deco",
+      "previewKind": "render",
+      "bytes": 41922,
+      "ms": 7130,
+      "sha256": "3ea62af393877ac3b2ae96dbb1322851822673591c343eb08a6f423774e16130"
+    },
+    {
+      "slug": "ascii-crt",
+      "previewKind": "render",
+      "bytes": 21864,
+      "ms": 6542,
+      "sha256": "e4f28f2ad7887723c9fd7d95e36a4b793d1230f4e96c33a56fa0fb1b1d1a2310"
+    },
+    {
+      "slug": "assembly-line-diagram",
+      "previewKind": "render",
+      "bytes": 18210,
+      "ms": 5990,
+      "sha256": "d40608e8eea2c2ff1f9c0402f12c95ec4dcb8acfd1906ab1a6ced7ac99ad37e4"
+    },
+    {
+      "slug": "backrooms",
+      "previewKind": "render",
+      "bytes": 11262,
+      "ms": 3595,
+      "sha256": "8bfdb7bbac976d77d509b9b4e33c139d3af17eb0a936444ab58ff7f92e513e49"
+    },
+    {
+      "slug": "bauhaus-shapes",
+      "previewKind": "render",
+      "bytes": 15234,
+      "ms": 3413,
+      "sha256": "aa86e3d58d79c7f47f3b6ce0a2f8012256460c146b7815ec63d128e15bca4c71"
+    },
+    {
+      "slug": "blueprint",
+      "previewKind": "render",
+      "bytes": 8034,
+      "ms": 3489,
+      "sha256": "08c80e6b5b4b9b9ae41d6ccf6f9e451fb59bf49d36c8ba51a206306eb16e7929"
+    },
+    {
+      "slug": "brick-toy",
+      "previewKind": "render",
+      "bytes": 9098,
+      "ms": 3118,
+      "sha256": "18a0def5ffa612d64fdd7379ba2145cf8417c4dfc5cee0b71e87665f692ccd4e"
+    },
+    {
+      "slug": "briefing-board",
+      "previewKind": "render",
+      "bytes": 12432,
+      "ms": 3574,
+      "sha256": "3544cbf726e05ea6060d5a4d91ea9b93b458c59d307210c1fe952f3a4fa0ea47"
+    },
+    {
+      "slug": "caption-news",
+      "previewKind": "render",
+      "bytes": 52928,
+      "ms": 3812,
+      "sha256": "1068b8c2f1bae9e5309e615ed4338c2a15fa5275bbeadebf4d245fb7676798fe"
+    },
+    {
+      "slug": "cel-anime-80s",
+      "previewKind": "render",
+      "bytes": 41680,
+      "ms": 3701,
+      "sha256": "f9686fe60c54d39ec8f3206815290bd7a63af4e559a9779208a05fade14abec0"
+    },
+    {
+      "slug": "chalkboard",
+      "previewKind": "render",
+      "bytes": 34758,
+      "ms": 3599,
+      "sha256": "b6fc212b04176fd8b175f7686bacfdd74da87f1e9e6fc2d1e682b7d2185d0f5e"
+    },
+    {
+      "slug": "circuit-board",
+      "previewKind": "render",
+      "bytes": 11960,
+      "ms": 3880,
+      "sha256": "022787627de55f136028780c93cf4f50b39290b682db8dbd0784fee4be204777"
+    },
+    {
+      "slug": "city-symphony",
+      "previewKind": "render",
+      "bytes": 14140,
+      "ms": 3171,
+      "sha256": "ad0a4829afe50f4b8dcf1c0527218e261005ac6163c28bc88390112b23c63b36"
+    },
+    {
+      "slug": "colored-pencil",
+      "previewKind": "render",
+      "bytes": 11142,
+      "ms": 3858,
+      "sha256": "05a9a186006a4149b4a0418a40db8f539f18b85fcf87acdff6b172e01cd1068d"
+    },
+    {
+      "slug": "comic-history",
+      "previewKind": "placeholder",
+      "bytes": 1710,
+      "ms": 326
+    },
+    {
+      "slug": "countdown",
+      "previewKind": "render",
+      "bytes": 8658,
+      "ms": 4039,
+      "sha256": "115f4ff14542e522900cad3ea34fd554b5c62cdb9b99f2184cf552a00ce750a8"
+    },
+    {
+      "slug": "crayon-book",
+      "previewKind": "render",
+      "bytes": 15770,
+      "ms": 4254,
+      "sha256": "75b5b43d6a349a0f3a81c5d174c0de7e2a65b706fefcc2d842eb9a2347b5e0ca"
+    },
+    {
+      "slug": "crayon-world",
+      "previewKind": "render",
+      "bytes": 14096,
+      "ms": 3900,
+      "sha256": "57d09945f8e71294a35166532a1a20a54859ec2e38621d0a950f2aef6d99aaab"
+    },
+    {
+      "slug": "dark-documentary",
+      "previewKind": "render",
+      "bytes": 47382,
+      "ms": 3683,
+      "sha256": "4af106ca342a7bb6734624a31a5b40948ad5cc33e1547f952d414325e42744f1"
+    },
+    {
+      "slug": "dark-keynote",
+      "previewKind": "render",
+      "bytes": 39820,
+      "ms": 3862,
+      "sha256": "7f5384264093884ce4128f303cdb9b66ddfb17c0bf4860023d791c038be237a5"
+    },
+    {
+      "slug": "data-physical",
+      "previewKind": "render",
+      "bytes": 13836,
+      "ms": 3705,
+      "sha256": "3fc3a2155d8be771b3813de84dabca85fa66affee9d8371d639c29c520dc05d7"
+    },
+    {
+      "slug": "dataviz",
+      "previewKind": "render",
+      "bytes": 13586,
+      "ms": 3213,
+      "sha256": "56d9b272c6b9e1efbba1da044a99cb5502237d9a4d1c6cc362a1a73f4f3b8131"
+    },
+    {
+      "slug": "desktop-flythrough",
+      "previewKind": "render",
+      "bytes": 11590,
+      "ms": 3999,
+      "sha256": "efe327e0f05d4ad73af5cac1380c415dce23416ab10efc8fd14ee890cb3807cd"
+    },
+    {
+      "slug": "double-exposure",
+      "previewKind": "render",
+      "bytes": 10680,
+      "ms": 3923,
+      "sha256": "c468fd52ca03deaffa9a554ed05e9abdeebc180572e7aea37e90bb6bb271cd5b"
+    },
+    {
+      "slug": "engraving",
+      "previewKind": "render",
+      "bytes": 7514,
+      "ms": 3151,
+      "sha256": "7ecfc5e77228866ef6ae36796b01c1b2d3939767fa5a2541cb3f310c1f154fa3"
+    },
+    {
+      "slug": "firefly-pointillism",
+      "previewKind": "render",
+      "bytes": 12024,
+      "ms": 3184,
+      "sha256": "d1be2d6221b727cd1f429a23aa67d22f8c6295886f0a098b5004381865e42faa"
+    },
+    {
+      "slug": "flat-space-explainer",
+      "previewKind": "render",
+      "bytes": 15876,
+      "ms": 4280,
+      "sha256": "6c5de1a453380b31d709835b59d309f0cee0879c40460ecf8ee73736a4e2e71e"
+    },
+    {
+      "slug": "flow-field",
+      "previewKind": "render",
+      "bytes": 14260,
+      "ms": 4236,
+      "sha256": "661a1cfe9b5d547ed4413790fab5b0bbfccee75d5f1cc63b5f41854f3109d10b"
+    },
+    {
+      "slug": "game-show",
+      "previewKind": "render",
+      "bytes": 39038,
+      "ms": 4081,
+      "sha256": "60e8ea862436581d44fdf39519628e4e4a9236990732a64cbae77d0abd920d88"
+    },
+    {
+      "slug": "gilded-illumination",
+      "previewKind": "render",
+      "bytes": 38916,
+      "ms": 4356,
+      "sha256": "d266f65cfd9bc7b480d957ffd3b61f1e46291e25efdc0b465263ce40b2afafa4"
+    },
+    {
+      "slug": "glass-product",
+      "previewKind": "render",
+      "bytes": 44152,
+      "ms": 5003,
+      "sha256": "1b9e7cc1231eff943437d4ef92e91ba0e5ce806bc348dc58ea9a7c15c4fdcf55"
+    },
+    {
+      "slug": "halftone-dossier",
+      "previewKind": "render",
+      "bytes": 38298,
+      "ms": 4968,
+      "sha256": "8852cef3db60d75a8312ba095f6ff26bf594cf6d3b91a1b88dd292206dba714f"
+    },
+    {
+      "slug": "hardcore-info",
+      "previewKind": "render",
+      "bytes": 12494,
+      "ms": 5278,
+      "sha256": "792a35af17a22634f0328a6e39771c7c5e727a7ab3433256b5ac69049a14ae03"
+    },
+    {
+      "slug": "hd-2d",
+      "previewKind": "render",
+      "bytes": 14156,
+      "ms": 5243,
+      "sha256": "0f4bb22728fd42deb9322d9381980992dd8a96d20f84e1ba0830fe32dde5d02e"
+    },
+    {
+      "slug": "hologram-hud",
+      "previewKind": "render",
+      "bytes": 39324,
+      "ms": 5133,
+      "sha256": "5b023b91fc79255fe2f07f7670193e202bf1a18d60d488de07593d30220eca4d"
+    },
+    {
+      "slug": "impasto",
+      "previewKind": "render",
+      "bytes": 15218,
+      "ms": 4664,
+      "sha256": "0d11a164715cccbc3edf69743175793092195106f073a7950daeb7361bc621f3"
+    },
+    {
+      "slug": "ink-wash",
+      "previewKind": "render",
+      "bytes": 31794,
+      "ms": 5258,
+      "sha256": "fc0b151e109cd87e84996c2d1019decea0fd5699fc90b64c2900e018a193102a"
+    },
+    {
+      "slug": "instruction-manual",
+      "previewKind": "render",
+      "bytes": 8796,
+      "ms": 4991,
+      "sha256": "a6307d76ac3267557c9e6462bcd81ba1a91c4f70821fff9f4d2805cb860ba189"
+    },
+    {
+      "slug": "ipad-sketch",
+      "previewKind": "render",
+      "bytes": 10358,
+      "ms": 4497,
+      "sha256": "99203762f8825962a4bcfef40cf7e8858924ac9c0f8fe6654befb8467ddbd76c"
+    },
+    {
+      "slug": "iso-infographic",
+      "previewKind": "render",
+      "bytes": 12514,
+      "ms": 4376,
+      "sha256": "8edcdf80731ebd78fa3be46d7610ec6e8bbd854812c95bf0d2e130a7c6b4f78d"
+    },
+    {
+      "slug": "isometric-picture-book",
+      "previewKind": "render",
+      "bytes": 13780,
+      "ms": 4648,
+      "sha256": "2036ea2069f2f6e0224c6ff6688a4b715af54c51aa0f44dbd0267696e0c695b9"
+    },
+    {
+      "slug": "kino-montage",
+      "previewKind": "render",
+      "bytes": 17706,
+      "ms": 4546,
+      "sha256": "86aa8573ef6722adc3eca60e52e8d35fedda28d3cd87249655b5e52034c81ef7"
+    },
+    {
+      "slug": "lidar-survey",
+      "previewKind": "render",
+      "bytes": 13888,
+      "ms": 4844,
+      "sha256": "474d3be5e8deaa823965e6a964df45f4e88ae269f7ce1df936c3dbc8d744c4a6"
+    },
+    {
+      "slug": "living-screencast",
+      "previewKind": "render",
+      "bytes": 16390,
+      "ms": 5338,
+      "sha256": "337a093946d563713e0837bbb59364080cfb1d502e8c3a2b5710ce938e5ea682"
+    },
+    {
+      "slug": "lowpoly-island",
+      "previewKind": "render",
+      "bytes": 16844,
+      "ms": 4981,
+      "sha256": "975490c4437db35f967d463aa44bb79adbaed7811a9f84b9a16beee9d459abcf"
+    },
+    {
+      "slug": "manga-panels",
+      "previewKind": "placeholder",
+      "bytes": 1710,
+      "ms": 274
+    },
+    {
+      "slug": "map-explainer",
+      "previewKind": "render",
+      "bytes": 18156,
+      "ms": 7179,
+      "sha256": "fe0b66efb69931a55d025dc13846f8ad5143cd4a444615592e4acc404fa3f264"
+    },
+    {
+      "slug": "marker-paper",
+      "previewKind": "render",
+      "bytes": 17376,
+      "ms": 4311,
+      "sha256": "5819ca8359323ed08c981d37e8cedb3d3e4a36fe49fc5bb585042faa0403bb69"
+    },
+    {
+      "slug": "memphis-diorama",
+      "previewKind": "render",
+      "bytes": 18634,
+      "ms": 4595,
+      "sha256": "c99f1bb54a6d12b7fff6d87f760c9771ea4eb8b9db7e702a80341c0ad81b2017"
+    },
+    {
+      "slug": "microgame",
+      "previewKind": "render",
+      "bytes": 42166,
+      "ms": 4646,
+      "sha256": "4ca7b42f935036d005685b5caf59341a75444a30abf47b1678bda95cfdee7c18"
+    },
+    {
+      "slug": "microscope",
+      "previewKind": "render",
+      "bytes": 14160,
+      "ms": 5282,
+      "sha256": "c189e93afeb87b30d879453976892e06fc9515f5d41998f6c2282cdf9beb5d13"
+    },
+    {
+      "slug": "midcentury-toon",
+      "previewKind": "render",
+      "bytes": 35930,
+      "ms": 5072,
+      "sha256": "f010f1f4eb1ca4a62a2737c6a681a2407e3a731ac61842a393b1bcc30e540863"
+    },
+    {
+      "slug": "neon-tubes",
+      "previewKind": "render",
+      "bytes": 17506,
+      "ms": 3970,
+      "sha256": "522838091d5d48e732702a6a6a10e357df3ba56fa9bd95062bc8a0a7041668f6"
+    },
+    {
+      "slug": "news-package",
+      "previewKind": "render",
+      "bytes": 16584,
+      "ms": 3896,
+      "sha256": "7abd6a6ef5ceeb5357483af15b870956a0a1d40199099f380f3b818a60ba4cb6"
+    },
+    {
+      "slug": "newsreel",
+      "previewKind": "render",
+      "bytes": 36992,
+      "ms": 4849,
+      "sha256": "bfe2de18475f3c6786d62f2ca6fd2f1199a92f5cadd1474476b7b2977b2c127a"
+    },
+    {
+      "slug": "one-bit-dither",
+      "previewKind": "render",
+      "bytes": 12420,
+      "ms": 4404,
+      "sha256": "4c65c2766b187d4d343b9290607eadde012503c20e3df365b08c3ae90000a667"
+    },
+    {
+      "slug": "one-line",
+      "previewKind": "render",
+      "bytes": 6114,
+      "ms": 4524,
+      "sha256": "0497c180527061ed1991a71eec1d3dcc11796e243e584483f88820703b81be51"
+    },
+    {
+      "slug": "oscilloscope-math",
+      "previewKind": "render",
+      "bytes": 17430,
+      "ms": 4090,
+      "sha256": "9ca1d23ae28fe7ad52c95d5ff827036628cbb5d3c8505af5aa04a633d252a8b5"
+    },
+    {
+      "slug": "paper-lantern",
+      "previewKind": "render",
+      "bytes": 11306,
+      "ms": 4462,
+      "sha256": "b3e68ab3fff5331635470eac49c068887798bfd7e96b1131bf00aff5c7c47320"
+    },
+    {
+      "slug": "paper-popup",
+      "previewKind": "render",
+      "bytes": 10066,
+      "ms": 4067,
+      "sha256": "2c9d579536bcae1aad8fa61da18bcdce2cf82dba43d37cea41dfea1b5379c52c"
+    },
+    {
+      "slug": "papercut-red",
+      "previewKind": "render",
+      "bytes": 14874,
+      "ms": 6800,
+      "sha256": "12c773a88c735e3749694f5772f2029e31974d8d4d55110c0ec5426ec4826f19"
+    },
+    {
+      "slug": "pen-plotter",
+      "previewKind": "render",
+      "bytes": 15586,
+      "ms": 6693,
+      "sha256": "4e35d4c32894f53864164c5a4d4055f4a4dac94b6d15fcee3fc10db9034612fa"
+    },
+    {
+      "slug": "pictogram-motion",
+      "previewKind": "render",
+      "bytes": 23056,
+      "ms": 4784,
+      "sha256": "3bfe0b1555d330866b686adf53fc5c534ae125bed5d5452becd1385af60dde3c"
+    },
+    {
+      "slug": "pip-simulation",
+      "previewKind": "render",
+      "bytes": 42712,
+      "ms": 4698,
+      "sha256": "12f33c058440eadbe405ae4e484c2be0440eb8153f15000cc2e5f68f606d620e"
+    },
+    {
+      "slug": "pixel-rpg",
+      "previewKind": "render",
+      "bytes": 14150,
+      "ms": 2920,
+      "sha256": "19014524999b367a008542dcf15941afabab85b2c244183142a76a212b8678c8"
+    },
+    {
+      "slug": "pop-art",
+      "previewKind": "render",
+      "bytes": 12514,
+      "ms": 3036,
+      "sha256": "9daf28b924a17271aaf57a923955e9e95ab9fb8590f759de094b04945fea40b3"
+    },
+    {
+      "slug": "precise-mechanism",
+      "previewKind": "render",
+      "bytes": 14784,
+      "ms": 3242,
+      "sha256": "a0629dab04a8aae0cf3616c8fc9be7fb85756cca7fc59ad747919ddb9055dc09"
+    },
+    {
+      "slug": "printed-long-take",
+      "previewKind": "render",
+      "bytes": 18230,
+      "ms": 2921,
+      "sha256": "e47593270b4694df9c47add86d31cb5739eefa189abd660f94d7f2461ed6e2fe"
+    },
+    {
+      "slug": "risograph",
+      "previewKind": "render",
+      "bytes": 10858,
+      "ms": 2844,
+      "sha256": "16e7c27376051d68564ff5c8f84a0cc5ec6ac73d44db74b7cec97fb3726285c8"
+    },
+    {
+      "slug": "rubber-hose",
+      "previewKind": "render",
+      "bytes": 15666,
+      "ms": 3109,
+      "sha256": "14d894d11dbe228ce4bde0a92314695d779da133168b16166740667fa7595b69"
+    },
+    {
+      "slug": "satellite-briefing",
+      "previewKind": "render",
+      "bytes": 11086,
+      "ms": 3073,
+      "sha256": "984dcf9bb274e614454982722be9542f9b8a9a0e5ccbe13ad0bd913c8bd3da38"
+    },
+    {
+      "slug": "scifi-toon",
+      "previewKind": "render",
+      "bytes": 17326,
+      "ms": 2928,
+      "sha256": "dca12d60cb0d979d282febc125908c27c5ed324d725d879f866eb9e2917ad17f"
+    },
+    {
+      "slug": "scratch-film",
+      "previewKind": "render",
+      "bytes": 7768,
+      "ms": 3319,
+      "sha256": "8337ac155b3428ba2e2457da44c60a0b6892788cb14fd74a0c06b9a8c5dc37b8"
+    },
+    {
+      "slug": "security-xray",
+      "previewKind": "render",
+      "bytes": 11588,
+      "ms": 3065,
+      "sha256": "36def0d396502304abad36fe41cb4cafa63ddb4fa45f87039b2bd61e9cdaeb61"
+    },
+    {
+      "slug": "shadow-puppet",
+      "previewKind": "render",
+      "bytes": 10214,
+      "ms": 3057,
+      "sha256": "b9a9d4bfc9440f27b5b712f6f94e7767d3da4b99d5b0df68f9edcc3a0d596adf"
+    },
+    {
+      "slug": "silent-film",
+      "previewKind": "render",
+      "bytes": 15016,
+      "ms": 2714,
+      "sha256": "2556b2d43e8574e3e55377f61080b6739bf22cfa467f6491178f4bef3709311e"
+    },
+    {
+      "slug": "silhouette-rhythm",
+      "previewKind": "render",
+      "bytes": 14122,
+      "ms": 3232,
+      "sha256": "902c7da2a1e245577cc9ea80bda1d4c8b24b4156b6970aa4aff08b67c56d36e1"
+    },
+    {
+      "slug": "silkscreen-poster",
+      "previewKind": "render",
+      "bytes": 15430,
+      "ms": 2759,
+      "sha256": "1bacddcb5f3ded4744d4b67115f0b832a6c64fb62a6f4de63868be6f877adb15"
+    },
+    {
+      "slug": "sketchnote",
+      "previewKind": "render",
+      "bytes": 16082,
+      "ms": 2927,
+      "sha256": "0efc516ce5d843a236d19179e5f200abde55dcb8ab48d570b3438a987ab1cb86"
+    },
+    {
+      "slug": "spreadsheet",
+      "previewKind": "render",
+      "bytes": 14360,
+      "ms": 3020,
+      "sha256": "39fce7bd6529896d28812c5c9b011892ad23a12dc9408f803b76a02cbe0fe9ab"
+    },
+    {
+      "slug": "spy-titles",
+      "previewKind": "render",
+      "bytes": 13602,
+      "ms": 3325,
+      "sha256": "e96e59be5d771fa1465c6c11246882f227d408d262e0b29aa2d905bd299446d9"
+    },
+    {
+      "slug": "stained-glass",
+      "previewKind": "render",
+      "bytes": 16422,
+      "ms": 2825,
+      "sha256": "d244982494d03f8c1b992aba41311489808459e426b63d91efb9764c65e56f9f"
+    },
+    {
+      "slug": "stick-explainer",
+      "previewKind": "render",
+      "bytes": 12258,
+      "ms": 3336,
+      "sha256": "c021fe38e59734ba6b8d39673a9ec478fb0d75ebc1ea676ac5ad3f7f58beb7fc"
+    },
+    {
+      "slug": "swiss-motion",
+      "previewKind": "render",
+      "bytes": 23604,
+      "ms": 3495,
+      "sha256": "6fec545af8fb7077def3503a088dbf7b7bdb2926bd062500da4024e3dfb1d69c"
+    },
+    {
+      "slug": "teardown",
+      "previewKind": "render",
+      "bytes": 29588,
+      "ms": 3408,
+      "sha256": "50e1e9f12081e679c0ad90ed9ef27967410fd7e45954ab2d75ef2ab1e0b3308c"
+    },
+    {
+      "slug": "telestrator",
+      "previewKind": "render",
+      "bytes": 9884,
+      "ms": 3389,
+      "sha256": "2d6f079460dd93b8d2437d2799b0688f3f56cd24ba47ee7888d3ec7c4f2c8fb0"
+    },
+    {
+      "slug": "text-flash-cuts",
+      "previewKind": "placeholder",
+      "bytes": 1714,
+      "ms": 272
+    },
+    {
+      "slug": "thermal-camera",
+      "previewKind": "render",
+      "bytes": 15020,
+      "ms": 3459,
+      "sha256": "98eaa822ffb7af16892ec0c6c1d922fd1c9bc0e626a11e7d09557116d48ba096"
+    },
+    {
+      "slug": "tilt-shift",
+      "previewKind": "render",
+      "bytes": 14172,
+      "ms": 3060,
+      "sha256": "eb6884a5e3b9985cb3b965c27a979067c0e1c19df145e7daaca80cfc3aac54e0"
+    },
+    {
+      "slug": "transit-map",
+      "previewKind": "render",
+      "bytes": 15892,
+      "ms": 3880,
+      "sha256": "4b0ea12257f77e426530bb320d9ff125a5ff3c1143619ab28fe769cad527711b"
+    },
+    {
+      "slug": "ukiyoe",
+      "previewKind": "render",
+      "bytes": 15988,
+      "ms": 3212,
+      "sha256": "034bae3fb42207bf7fc50ddfb562c6592acf672f6003aeb5c6f4adc6ca93b74e"
+    },
+    {
+      "slug": "urban-sketch",
+      "previewKind": "render",
+      "bytes": 13438,
+      "ms": 3355,
+      "sha256": "50b5dcbc7e79aac3b4e20bad0e29f30ec9956bd1ee189b1383dbdf28d4c85e26"
+    },
+    {
+      "slug": "vintage-collage",
+      "previewKind": "render",
+      "bytes": 10620,
+      "ms": 3385,
+      "sha256": "137cfb38cd6ecde75a697e304de154d157e2ef946a2674b70fb02b2caecb74ab"
+    },
+    {
+      "slug": "visual-investigation",
+      "previewKind": "render",
+      "bytes": 12558,
+      "ms": 3249,
+      "sha256": "71a47650401f278b5f2989afb589869223f52e27e5bfea9ad1cd266c627fa215"
+    },
+    {
+      "slug": "watercolor",
+      "previewKind": "render",
+      "bytes": 9784,
+      "ms": 3069,
+      "sha256": "f9ce95dc1e18604a6133aafcfd3f827001f2692f4375247f009983a4cf7ed2a7"
+    },
+    {
+      "slug": "white-model",
+      "previewKind": "render",
+      "bytes": 11684,
+      "ms": 3100,
+      "sha256": "3462a342d5c3909da5a566498d6f87f0b1ef5a3be7aa0de1a709e037245932f0"
+    },
+    {
+      "slug": "whiteboard",
+      "previewKind": "render",
+      "bytes": 12794,
+      "ms": 3124,
+      "sha256": "96579dee2e02ad0b72ee00d0562171f1b5b0d308e3bc7e53e262b2fdb2393a89"
+    },
+    {
+      "slug": "woodcut",
+      "previewKind": "render",
+      "bytes": 38184,
+      "ms": 2399,
+      "sha256": "53ad17900e994dc70a5d4de36a1f9f8324e5df07910901a5e0396b4227eea436"
+    }
+  ],
+  "failures": [],
+  "placeholder": [
+    "comic-history",
+    "manga-panels",
+    "text-flash-cuts"
+  ]
+}
