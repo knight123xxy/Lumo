@@ -71,6 +71,7 @@ export type ResourceListEntry = {
   size: number;
   license: string;
   licenseNote?: string;
+  installSize?: number;
   homepage: string;
   description: string;
   optional: boolean;
@@ -108,6 +109,7 @@ export async function listResourceStates(): Promise<ResourceListEntry[]> {
       size: manifest.size,
       license: manifest.license,
       ...(manifest.licenseNote ? { licenseNote: manifest.licenseNote } : {}),
+      ...(manifest.installSize ? { installSize: manifest.installSize } : {}),
       homepage: manifest.homepage,
       description: manifest.description,
       optional: manifest.optional === true,

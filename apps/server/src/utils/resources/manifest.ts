@@ -20,6 +20,8 @@ export type ResourceManifest = {
   license: string;
   /** 许可补充说明（确认框展示，如「仅个人/非商业使用」） */
   licenseNote?: string;
+  /** 安装后预估占用（字节，含解包/依赖），UI 提前告知用户 */
+  installSize?: number;
   /** 归档资源的安装器（下载后执行的动作） */
   installer?: "lemo-engine";
   homepage: string;
@@ -63,8 +65,9 @@ export const builtinResources: readonly ResourceManifest[] = [
     urls: ["https://app.lumoai.pro/resources/lemo-engine/2.0.0/lemo-engine-2.0.0.tar.zst"],
     license: "MIT（lemo-opuscar 引擎代码）",
     installer: "lemo-engine",
+    installSize: 260 * 1024 * 1024,
     homepage: "https://github.com/lemomo-ai/lemo-opuscar",
-    description: "lemo-opuscar 的渲染引擎（Node + 无头 Chromium + Python）。下载后会自动安装约 300MB 依赖（仅第一次），之后渲染无需联网。",
+    description: "lemo-opuscar 渲染引擎（Node + 无头 Chromium）。下载后自动安装渲染依赖（仅第一次，装完约 260MB），之后渲染无需联网。",
   },
   {
     id: "lemo-styles",

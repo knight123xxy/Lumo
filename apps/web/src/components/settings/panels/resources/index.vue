@@ -15,7 +15,7 @@
           <el-tag v-if="item.optional" size="small" type="warning" effect="plain">{{ translate('可选') }}</el-tag>
         </div>
         <div class="resourceMeta">
-          <span>{{ formatBytes(item.size) }}</span>
+          <span>{{ formatBytes(item.size) }}<template v-if="item.installSize">（{{ translate('装完约') }} {{ formatBytes(item.installSize) }}）</template></span>
           <span>{{ item.sourceHost || "—" }}</span>
           <span>{{ item.license }}</span>
           <span v-if="item.versions.length">{{ translate('已装版本') }}：{{ item.versions.map(v => v.version).join("、") }}</span>

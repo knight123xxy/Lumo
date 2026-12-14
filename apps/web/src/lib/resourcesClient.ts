@@ -9,6 +9,7 @@ export type ResourceListEntry = {
   size: number;
   license: string;
   licenseNote?: string;
+  installSize?: number;
   homepage: string;
   description: string;
   optional: boolean;

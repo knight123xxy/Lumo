@@ -11,6 +11,7 @@
       <dl class="resourceMeta">
         <div><dt>{{ translate('大小') }}</dt><dd>{{ formatBytes(item.size) }}</dd></div>
         <div><dt>{{ translate('来源') }}</dt><dd>{{ item.sourceHost || "—" }}</dd></div>
+        <div v-if="item.installSize"><dt>{{ translate('装完占用') }}</dt><dd>{{ translate('约') }} {{ formatBytes(item.installSize) }}</dd></div>
         <div><dt>{{ translate('许可') }}</dt><dd :class="{ licenseWarn: item.licenseNote }">{{ item.license }}</dd></div>
       </dl>
       <p v-if="item.licenseNote" class="resourceLicenseNote">{{ item.licenseNote }}</p>
