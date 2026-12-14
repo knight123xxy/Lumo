@@ -28,19 +28,41 @@ function ensureDiskSpace() {
 
 const projectDir = resolve(import.meta.dir, "../../..");
 // ACT(task-65)：构建时注入版本与构建日期（vite 的 import.meta.env.appVersion / buildDate 由它们派生）。
+// ACT(task-94)：版本号不再只认 repo 旁的一条路径——Windows 构建机通常没有 release-latest，
+// 会静默回退 2.0.0（产品看到 v2.0.0）。这里按 repo/cwd 的多个候选路径找 BUILD.json，并对外暴露来源。
+function findBuildVersionFile() {
+  const roots = [projectDir, process.cwd(), resolve(projectDir, ".."), resolve(process.cwd(), "..")];
+  const candidates = new Set<string>();
+  for (const root of roots) {
+    for (const rel of ["release-latest/308/BUILD.json", "../release-latest/308/BUILD.json", "../../release-latest/308/BUILD.json", "BUILD.json", "308/BUILD.json"]) {
+      candidates.add(resolve(root, rel));
+    }
+  }
+  for (const file of candidates) {
+    try {
+      const buildInfo = JSON.parse(readFileSync(file, "utf8")) as { deliveryVersion?: string };
+      const match = /^v?\d+\.(\d+)/.exec(String(buildInfo.deliveryVersion ?? ""));
+      if (match) return { version: `2.${match[1]}.0`, file };
+    } catch { /* 继续找 */ }
+  }
+  return undefined;
+}
+
 function resolveBuildAppVersion() {
   const explicit = process.env.LUMO_APP_VERSION?.trim();
   if (explicit) return explicit;
-  try {
-    const buildInfo = JSON.parse(readFileSync(resolve(projectDir, "../../release-latest/308/BUILD.json"), "utf8")) as { deliveryVersion?: string };
-    const match = /^v?\d+\.(\d+)/.exec(String(buildInfo.deliveryVersion ?? ""));
-    if (match) return `2.${match[1]}.0`;
-  } catch { /* 开发环境没有 BUILD.json */ }
+  const found = findBuildVersionFile();
+  if (found) return found.version;
+  // 找不到时仍然构建（开发环境常见），但 package 模式会在下面提示必须显式传版本。
   return "2.0.0";
 }
 process.env.LUMO_APP_VERSION = resolveBuildAppVersion();
 process.env.LUMO_BUILD_DATE = process.env.LUMO_BUILD_DATE?.trim() || new Date().toISOString();
 console.info(`[build] app version=${process.env.LUMO_APP_VERSION} buildDate=${process.env.LUMO_BUILD_DATE}`);
+if (!process.env.LUMO_APP_VERSION?.trim() && resolveBuildAppVersion() === "2.0.0") {
+  console.warn("[build] 未找到版本来源（LUMO_APP_VERSION / BUILD.json），安装包将显示 v2.0.0。"
+    + "Windows 构建机请显式传：LUMO_APP_VERSION=2.46.0 bun run package:desktop");
+}
 
 const mode = process.argv[2];
 if (process.argv.length !== 3 || !["build", "dev", "typecheck", "package", "assets-check"].includes(mode!)) {

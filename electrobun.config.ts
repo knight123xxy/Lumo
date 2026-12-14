@@ -1,18 +1,31 @@
 import type { ElectrobunConfig } from "./.hutch/devkit/api/config/ElectrobunConfig";
 import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 // ACT(task-65)：版本号规则 2.<交付次版本>.0（如交付 v6.28 → 2.28.0）。
 // 优先 LUMO_APP_VERSION（构建脚本注入），否则读 release-latest/308/BUILD.json 的 deliveryVersion，
 // 都没有才回退 2.0.0（此前一直显示 v2.0.0 就是因为没人注入）。
+// ACT(task-94)：Windows 构建机常常没有 repo 旁的 release-latest，导致回退 2.0.0；
+// 这里按多个候选路径找 BUILD.json（repo 的父/祖父目录、cwd 的同级），找不到才回退。
 export function resolveAppVersion(): string {
   const explicit = process.env.LUMO_APP_VERSION?.trim();
   if (explicit) return explicit;
-  try {
-    const buildInfo = JSON.parse(readFileSync(fileURLToPath(new URL("../../release-latest/308/BUILD.json", import.meta.url)), "utf8")) as { deliveryVersion?: string };
-    const match = /^v?\d+\.(\d+)/.exec(String(buildInfo.deliveryVersion ?? ""));
-    if (match) return `2.${match[1]}.0`;
-  } catch { /* 没有 BUILD.json（开发环境）时走回退 */ }
+  const repoRoot = fileURLToPath(new URL(".", import.meta.url));
+  const roots = [repoRoot, process.cwd(), resolve(repoRoot, ".."), resolve(process.cwd(), "..")];
+  const candidates = new Set<string>();
+  for (const root of roots) {
+    for (const rel of ["release-latest/308/BUILD.json", "../release-latest/308/BUILD.json", "../../release-latest/308/BUILD.json", "BUILD.json", "308/BUILD.json"]) {
+      candidates.add(resolve(root, rel));
+    }
+  }
+  for (const file of candidates) {
+    try {
+      const buildInfo = JSON.parse(readFileSync(file, "utf8")) as { deliveryVersion?: string };
+      const match = /^v?\d+\.(\d+)/.exec(String(buildInfo.deliveryVersion ?? ""));
+      if (match) return `2.${match[1]}.0`;
+    } catch { /* 继续找 */ }
+  }
   return "2.0.0";
 }
 
