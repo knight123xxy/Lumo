@@ -449,9 +449,12 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
   }
 
   &.nativeTitlebar {
+    // ACT(task-95)：产品明确不要顶部空带——窗口模式内容也从 y=0 开始，只按水平 82px 让开红绿灯。
     --trafficLightInset: 82px;
-    /* 红绿灯占 y 0–28；标题行从 30 开始，让窗口顶部那根边界/红绿灯露出来。 */
-    --workspaceHeaderOffset: 30px;
+    --workspaceHeaderOffset: 0px;
+
+    // 侧栏收起时 Agent 列在最左，头部文字同样要让开红绿灯（否则 y0–32 的「新对话」压到灯上）。
+    &.sidebarCollapsed { --agentHeaderStart: max(12px, var(--trafficLightInset)); }
   }
 
   // 全屏（无红绿灯）：顶部不留空行、控件贴左 x=12。
@@ -464,7 +467,7 @@ watch(() => [route.path, route.query.create], ([path, create]) => {
   .headerToggleFloat {
     position: absolute;
     inset-block-start: var(--workspaceHeaderOffset);
-    inset-inline-start: 12px;
+    inset-inline-start: max(12px, var(--trafficLightInset));
     z-index: 12;
   }
 

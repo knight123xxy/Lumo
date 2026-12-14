@@ -80,8 +80,9 @@ const emit = defineEmits<{
     align-items: center;
     height: 32px;
     margin-bottom: 20px;
-    // 顶行已在红绿灯行下方，横向不再让位，维持 8px 呼吸。
+    // ACT(task-95)：顶行与工作区标题同一行（y=0），左侧必须让开 macOS 红绿灯（12→78 + 4）。
     padding: 0 8px;
+    padding-inline-start: max(8px, var(--trafficLightInset, 0px));
 
     .sidebarBrand {
       display: flex;
