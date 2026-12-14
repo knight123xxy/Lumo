@@ -12,6 +12,7 @@ import initializePlugins from "@/utils/plugins/initialize";
 import { archiveRetiredNodes } from "@/utils/plugins/nodes";
 import { archiveRetiredSkills } from "@/utils/plugins/skills";
 import { archiveLegacyTextProvider } from "@/utils/ai/provider";
+import { archiveLegacyProviderFiles } from "@/utils/media/provider";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
 import { doubaoAudioProviderSource, ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, ideamineTextSeedVersion, minimaxAudioProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
@@ -139,6 +140,8 @@ export async function createApp({
     { fileName: "minimaxAudio.ts", source: minimaxAudioProviderSource },
     { fileName: "doubaoAudio.ts", source: doubaoAudioProviderSource },
   ]);
+  // ACT(task-79)：旧供应商备份文件（.bak/.old）清理（移到 providers/retired-backup/，不删）。
+  try { await archiveLegacyProviderFiles(); } catch (error) { console.warn("[provider] 旧供应商备份文件清理失败", error); }
   // ACT(task-70)：退役节点（知识讲解/歌词 MV）旧安装残留清理（移到 nodes/retired-backup/，不删）。
   try { await archiveRetiredNodes(); } catch (error) { console.warn("[nodes] 退役节点归档失败", error); }
   // ACT: AI 文本系统（对话/Agent）读 settings.customProviders，不读 media providers 目录；预置算力汇文本供应商让文本模型开箱可用。

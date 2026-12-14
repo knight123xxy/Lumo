@@ -1,7 +1,7 @@
 import { t, translateMessage, validationOptions } from "@/lib/i18n";
 
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readFile, readdir, unlink, writeAtomicSync } from "@lumo/file";
+import { lstat, mkdir, readFile, readdir, rename, unlink, writeAtomicSync } from "@lumo/file";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createContext, SourceTextModule } from "node:vm";
@@ -26,6 +26,39 @@ const accountSourcePrefix = "// Lumo account provider\n";
 const providerIdSchema = z.string().max(96).regex(/^[a-z][a-zA-Z0-9]*$/)
   .refine(value => !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(value), "供应商 ID 不能是系统保留文件名");
 export const mediaProviderFileSchema = z.string().refine(value => value.endsWith(".ts") && providerIdSchema.safeParse(value.slice(0, -3)).success, "供应商文件名无效");
+
+// ACT(task-79)：用户目录里遗留的 .bak / .bak-gN / .old（手工备份）会被部分链路当供应商解析，
+// 界面因此报「供应商配置无效」。启动时移到 providers/retired-backup/（不删），加载侧再兜底过滤。
+const legacyProviderFilePattern = /\.(bak|bak-g\d+|old)$/i;
+export function isLegacyProviderFileName(name: string) {
+  return legacyProviderFilePattern.test(name);
+}
+
+const legacyWarned = new Set<string>();
+export async function archiveLegacyProviderFiles(): Promise<string[]> {
+  const path = await directory();
+  if (!path) return [];
+  const backupDirectory = join(path, "retired-backup");
+  const files = await readdir(path, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const moved: string[] = [];
+  for (const file of files) {
+    if (!file.isFile() || !isLegacyProviderFileName(file.name)) continue;
+    try {
+      await mkdir(backupDirectory, { recursive: true, mode: 0o700 }).catch(() => undefined);
+      await rename(join(path, file.name), join(backupDirectory, file.name));
+      moved.push(file.name);
+    } catch (error) {
+      if (legacyWarned.has(file.name)) continue;
+      legacyWarned.add(file.name);
+      console.warn(`[provider] 旧供应商备份文件归档失败（已跳过）：${file.name}`, error);
+    }
+  }
+  if (moved.length) console.info(`[provider] 已归档旧供应商备份文件到 providers/retired-backup/：${moved.join("、")}`);
+  return moved;
+}
 const providerRulesSchema = z.array(z.record(z.string(), z.json()));
 export const mediaModelsSchema = z.array(z.object({
   id: z.string().min(1).max(200).refine(value => !!value.trim()),
@@ -571,7 +604,7 @@ export async function listMediaProviders() {
   const path = await directory();
   if (!path) return [];
   const files = await readdir(path, { withFileTypes: true });
-  return Promise.all(files.filter(file => file.isFile() && mediaProviderFileSchema.safeParse(file.name).success)
+  return Promise.all(files.filter(file => file.isFile() && !isLegacyProviderFileName(file.name) && mediaProviderFileSchema.safeParse(file.name).success)
     .sort((left, right) => left.name.localeCompare(right.name)).map(async file => {
       let current = { fileName: file.name, id: file.name.slice(0, -3), source: "", revision: "" };
       try {
