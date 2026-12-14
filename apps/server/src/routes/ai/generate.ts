@@ -136,7 +136,11 @@ export default Router().post("/", validateFields(inputSchema.shape), async (req,
   } catch (cause) {
     if (!res.headersSent) throw cause;
     const receipt = (cause as ModelRunFailure | null)?.billing ?? billing;
-    send({ type: "error", message: configured.route ? translateMessage("模型请求失败，请稍后重试") : cause instanceof Error ? translateError(cause) : translateMessage("模型请求失败"),
+    // ACT(task-90)：平台路由失败也要说真话（凭据/额度/渠道/限流/网络），不再一律「稍后重试」。
+    const reason = cause instanceof Error ? cause.message : "";
+    send({ type: "error", message: configured.route
+      ? translateMessage(u.ai.describeModelFailure(reason))
+      : cause instanceof Error ? translateError(cause) : translateMessage("模型请求失败"),
       ...(receipt ? { billing: receipt } : {}) });
   } finally {
     clearInterval(heartbeat);

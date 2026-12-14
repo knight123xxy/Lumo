@@ -105,8 +105,46 @@ function readLocalAiModels() {
   });
 }
 
+/**
+ * ACT(task-90)：以前所有模型失败都被压成「模型请求失败，请稍后重试」，用户和我们都没法排查。
+ * 这里按上游错误特征给出可操作文案；原始 message 只写日志（截断、脱敏），不直接展示给用户。
+ */
+export function describeModelFailure(raw: string | undefined): string {
+  const message = typeof raw === "string" ? raw.trim() : "";
+  if (!message) return "模型请求失败，请稍后重试";
+  const match = (pattern: RegExp) => pattern.test(message);
+  if (match(/invalid (?:x-)?api[-_ ]?key|invalid token|incorrect api key|unauthorized|401\b|authentication/i)) {
+    return "上游凭据无效或未配置，请在设置里检查 API Key";
+  }
+  if (match(/insufficient|quota|402\b|余额不足|额度不足|exceeded your current quota/i)) {
+    return "上游额度不足，请充值后重试";
+  }
+  if (match(/forbidden|403\b|permission denied|access denied|no permission|not allowed/i)) {
+    return "上游拒绝访问（Key 权限或分组不正确）";
+  }
+  if (match(/model[^.]*not (?:found|exist)|404\b|does not exist|model_not_found/i)) {
+    return "模型不存在，或该供应商不提供此模型";
+  }
+  if (match(/rate\s*limit|429\b|too many requests/i)) return "上游限流，请稍后重试";
+  if (match(/no available channel|无可用渠道|503\b|service unavailable|bad gateway|502\b|gateway timeout|504\b/i)) {
+    return "该模型上游暂无可用渠道，请稍后重试或换模型";
+  }
+  if (match(/context[^.]*(?:length|window)|maximum context/i)) return "内容超出模型上下文长度，请精简后重试";
+  if (match(/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|network|socket hang up/i)) {
+    return "无法连接上游，请检查网络或供应商地址";
+  }
+  if (match(/timeout|timed out|aborted/i)) return "请求上游超时，请稍后重试";
+  return "模型请求失败，请稍后重试";
+}
+
+function logModelFailure(raw: string) {
+  const sanitized = raw.replace(/(Bearer\s+)[^\s"'<>]+/gi, "$1••••••").slice(0, 500);
+  console.warn(`[model] 请求失败（原始原因）：${sanitized}`);
+}
+
 export function publicAiMessage(configured: ConfiguredModel, message: AssistantMessage, usageKnown = true) {
   if (!configured.route) return message;
+  if (message.errorMessage) logModelFailure(message.errorMessage);
   const priceQuote = usageKnown && configured.execution ? modelGateway.quote(configured.execution, message.usage) : undefined;
   return {
     role: message.role, content: message.content, api: message.api,
@@ -121,7 +159,7 @@ export function publicAiMessage(configured: ConfiguredModel, message: AssistantM
     ...(message.providerThinkingLevel === undefined ? {} : { providerThinkingLevel: message.providerThinkingLevel }),
     usageKnown,
     modelRouteRevision: configured.revision,
-    ...(message.errorMessage ? { errorMessage: "模型请求失败，请稍后重试" } : {}),
+    ...(message.errorMessage ? { errorMessage: describeModelFailure(message.errorMessage) } : {}),
     ...(priceQuote ? { priceQuote: { ...priceQuote, routeRevision: configured.revision } } : {}),
   };
 }
