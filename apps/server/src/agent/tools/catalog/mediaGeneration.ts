@@ -35,6 +35,31 @@ export function matchMediaModel<T extends { providerId: string; modelId: string;
 }
 
 
+// ACT(product 2026-12-14)：用户没说用哪个模型时，直接用产品拍板的默认模型，**不要反问**，
+// 也不能退化成「目录里第一个」（顺序会变）。偏好顺序与前端 defaultModels.ts 的产品清单保持一致。
+const defaultMediaModelPresets: Record<"image" | "video" | "audio", { match?: string; providerId?: string }[]> = {
+  image: [{ match: "gpt-image-2.5" }, { match: "gpt-image" }],
+  video: [{ match: "seedance-2.0-mini" }, { match: "seedance-2.0" }, { match: "seedance" }],
+  audio: [{ providerId: "doubaoAudio" }, { match: "doubao-seed-tts" }, { match: "豆包" }],
+};
+
+/** 按产品默认清单挑模型；一个都没命中才退回目录第一个。 */
+export function pickDefaultMediaModel<T extends { providerId: string; modelId: string; label: string }>(
+  candidates: T[], type: "image" | "video" | "audio",
+): T | undefined {
+  for (const preset of defaultMediaModelPresets[type]) {
+    if (preset.providerId) {
+      const hit = candidates.find(item => item.providerId === preset.providerId);
+      if (hit) return hit;
+      continue;
+    }
+    if (!preset.match) continue;
+    const matched = matchMediaModel(candidates, preset.match);
+    if (matched.matched && matched.picked) return matched.picked;
+  }
+  return candidates[0];
+}
+
   // N7: 在当前面板直接出图/出片。不依赖画布——剪辑台、设置页都能用；产物写进项目 assets（媒体库）。
   const mediaToolInput = z.strictObject({
     type: z.enum(["image", "video", "audio"]),
@@ -76,10 +101,13 @@ export const toolModule: ToolModule = {
       const candidates = catalog.filter(item => item.type === type);
       // 回退：有候选就不要让生成直接失败；记录是否发生了回退，返回给 LLM 便于自纠。
       const match = matchMediaModel(candidates, model);
-      let picked = match.picked;
-      const matched = match.matched;
       const requestedModel = model;
-      if (!picked) picked = candidates[0];
+      // 未指定：直接取产品默认模型（不反问）；指定了但没匹配：回退默认模型并在结果里说明。
+      const defaultPicked = !requestedModel ? pickDefaultMediaModel(candidates, type) : undefined;
+      let picked = match.picked && (match.matched || !requestedModel) ? match.picked : undefined;
+      const matched = !!picked && match.matched;
+      if (!picked) picked = defaultPicked ?? pickDefaultMediaModel(candidates, type);
+      const defaultApplied = !picked ? false : !requestedModel;
       if (!picked) {
         const typeLabel = type === "image" ? "图片" : type === "video" ? "视频" : "音频";
         throw new Error(`当前没有可用的${typeLabel}模型，请先在设置里配置模型或渠道（可用模型：无）`);
@@ -170,6 +198,7 @@ export const toolModule: ToolModule = {
       const result = {
         status: cancelled ? "cancelled" : partial ? "partial" : "generated",
         model: { providerId: picked.providerId, modelId: picked.modelId, label: picked.label },
+        ...(defaultApplied ? { modelAutoSelected: true } : {}),
         ...(modelFallback ? { modelFallback: true, requestedModel } : {}),
         items: outputs, count: outputs.length,
         ...(partial ? {
@@ -179,7 +208,8 @@ export const toolModule: ToolModule = {
             ? "已取消：本次已生成并保存的产物仍可用（上游可能已产生费用）；可重试未完成的部分"
             : "部分失败：已成功的产物仍可用（上游可能已产生费用）；可重试失败的部分",
         } : {}),
-        hint: "产物已在项目媒体库（assets/）；要放进剪辑台，用 importTimelineClip 指定 path 与 outPoint",
+        hint: `产物已在项目媒体库（assets/）；要放进剪辑台，用 importTimelineClip 指定 path 与 outPoint。`
+          + (defaultApplied ? `用户未指定模型，已按默认使用 ${picked.label}；不要再反问用户要模型，除非用户明确要求挑选。` : ""),
       };
       mark("result", { items: outputs.length });
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
