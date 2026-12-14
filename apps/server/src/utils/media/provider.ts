@@ -534,9 +534,17 @@ export async function initializeMediaProviderSeeds(directory: string, seeds: Med
         console.warn(`${heading} 文件内 ID 为 ${installed.id}，与内置不一致，跳过内置同步`);
         continue;
       }
-      if (compareProviderVersion(installed.version, builtin.version) >= 0) continue;
-      writeAtomicSync(path, upgradeMediaProviderSource(installedSource, seed.source));
-      console.info(`${heading} 已升级 ${installed.version ?? "无版本"} → ${builtin.version}（保留用户 key）`);
+      // ACT(task-90 A′)：内置 provider 的源码必须与内置版本**完全一致**——平台/托管路由在 owner 用户名下
+      // 只允许运行内置适配器（generation.ts 的 hosted 校验），否则每次媒体任务都会 503
+      //「算力汇托管路由须使用内置适配器及官方地址」；市场/渠道更新或旧版升级合并出来的变体也会踩到。
+      // 用户 Key 只存在 settings.mediaProviderConfigs（运行时注入），不写进 provider 文件，因此可安全归一。
+      if (installedSource !== seed.source) {
+        const digest = (value: string) => createHash("sha256").update(value, "utf8").digest("hex").slice(0, 8);
+        const before = `${Buffer.byteLength(installedSource, "utf8")}B/sha ${digest(installedSource)}`;
+        const after = `${Buffer.byteLength(seed.source, "utf8")}B/sha ${digest(seed.source)}`;
+        writeAtomicSync(path, seed.source);
+        console.info(`${heading} 已归一为内置源码（${installed.version ?? "无版本"} ${before} → ${builtin.version ?? "无版本"} ${after}）`);
+      }
     } catch (error) {
       // ACT: 内置同步失败不阻塞启动，也不动原文件；下次启动会重试。
       console.error(`${heading} 内置同步失败，保留原文件：`, error);

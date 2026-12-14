@@ -129,8 +129,9 @@ export async function createApp({
     const hasSettings = await lstat(resolve(confDirectory, "settings.json")).then(() => true).catch(() => false);
     console.info(`[data] server dataDirectory=${confDirectory} providers=${files.filter(name => name.endsWith(".ts")).length} settings=${hasSettings ? "yes" : "no"}`);
   }
-  // ACT: 内置供应商 seed 走版本感知同步：缺失写入、版本低于内置就合并升级（升级以内置源码为基准，
-  // 只把用户自加模型/音色合回来），用户填写的 apiKey/apiUrl 存在 settings.mediaProviderConfigs，
+  // ACT(task-90 A′)：内置供应商 seed 改为「缺失写入 + 源码归一」：只要文件内容与内置源码不一致
+  // （渠道/市场更新、旧版合并升级留下的变体、用户手改），一律写回内置源码——平台托管路由在用户
+  // 名下只接受内置适配器，否则媒体任务会 503。用户填写的 apiKey/apiUrl 存在 settings.mediaProviderConfigs，
   // 不在供应商文件里，所以文件替换不会丢配置。同步失败只记日志，不阻塞启动。
   // ACT: provider 模块静态依赖 conf，必须在 LUMO_DATA_DIR 确定后再动态加载。
   const { initializeMediaProviderSeeds } = await import("@/utils/media/provider");
