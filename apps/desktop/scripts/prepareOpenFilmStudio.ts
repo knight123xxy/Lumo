@@ -1,7 +1,25 @@
 import { $ } from "bun";
+import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, createReadStream, cp, copyFile, constants, realpath, readFile, existsSync, lstat, rm } from "@lumo/file";
 import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
+
+// ACT(task-99)：Windows 上 pnpm 是 pnpm.cmd，裸 `pnpm` 经 CreateProcess 解析不可靠；
+// 与 apps/desktop/scripts/build.ts 的前置检查保持一致：win32 用 pnpm.cmd + shell:true。
+const isWindows = process.platform === "win32";
+const pnpmCommand = isWindows ? "pnpm.cmd" : "pnpm";
+function runPnpm(args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv; capture?: boolean } = {}) {
+  const result = spawnSync(pnpmCommand, args, {
+    cwd: options.cwd,
+    env: options.env,
+    encoding: "utf8",
+    shell: isWindows,
+    ...(options.capture ? {} : { stdio: "inherit" }),
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`pnpm ${args.join(" ")} 失败（退出码 ${result.status ?? "未知"}）`);
+  return (result.stdout ?? "").trim();
+}
 
 const revision = "327ef4c86ceab07122a145c0d6d984045af7c295";
 const sourceSha256 = "7c4e413659f7a87ee5388cacee7717d0be7d4e95cbddfc896c18d7cad26bf85e";
@@ -30,15 +48,14 @@ if (hash.digest("hex") !== sourceSha256) throw new Error("OpenFilm 源码压缩�
 await mkdir(source);
 await $`tar -xzf ${archive} --strip-components 1 -C ${source}`;
 await $`git apply ${resolve(repository, "patches/openFilmColorLut.patch")} ${resolve(repository, "patches/openFilmTrackNames.patch")} ${resolve(repository, "patches/openFilmVisionDownload.patch")} ${resolve(repository, "patches/openFilmStrictEdit.patch")} ${resolve(repository, "patches/openFilmSelectionState.patch")} ${resolve(repository, "patches/openFilmAlphaTags.patch")} ${resolve(repository, "patches/openFilmArchiveBoards.patch")}`.cwd(source);
-const managerVersion = (await $`pnpm --version`.cwd(source).text()).trim();
+const managerVersion = runPnpm(["--version"], { cwd: source, capture: true });
 if (managerVersion !== "9.15.9") throw new Error(`OpenFilm 构建需要 pnpm 9.15.9，当前为 ${managerVersion}`);
 const bundleRuntime = process.env.LUMO_OPENFILM_BUNDLE === "1";
 // Electrobun 将依赖的符号链接复制为空文件，打包时使用实体依赖目录。
 const installOptions = bundleRuntime ? ["--config.node-linker=hoisted"] : [];
-await $`pnpm --filter openfilm install --frozen-lockfile --ignore-scripts --store-dir ${resolve(buildRoot, "pnpmStore")} ${installOptions}`.cwd(source);
-await $`pnpm --filter openfilm build:ui`.cwd(source);
-await $`pnpm --filter openfilm exec playwright-core install chromium --only-shell`
-  .cwd(source).env({ ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsers });
+runPnpm(["--filter", "openfilm", "install", "--frozen-lockfile", "--ignore-scripts", "--store-dir", resolve(buildRoot, "pnpmStore"), ...installOptions], { cwd: source });
+runPnpm(["--filter", "openfilm", "build:ui"], { cwd: source });
+runPnpm(["--filter", "openfilm", "exec", "playwright-core", "install", "chromium", "--only-shell"], { cwd: source, env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsers } });
 
 // ACT: 固定目录，构建脚本据此判断运行时是否已就绪（此前是临时目录，构建无法复用）。
 const bundle = bundleRuntime ? resolve(buildRoot, "bundle") : undefined;
