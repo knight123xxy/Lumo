@@ -13,6 +13,7 @@ import { archiveRetiredNodes } from "@/utils/plugins/nodes";
 import { archiveRetiredSkills, retiredSkillNames } from "@/utils/plugins/skills";
 import { archiveLegacyTextProvider } from "@/utils/ai/provider";
 import { archiveLegacyProviderFiles } from "@/utils/media/provider";
+import { reportResumeCandidates } from "@/utils/resources/downloader";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
 import { doubaoAudioProviderSource, ideamineProviderSource, ideamineTextAiProvider, ideamineTextProviderSource, ideamineTextSeedVersion, minimaxAudioProviderSource, siliconflowAudioProviderSource } from "@/utils/media/builtin/builtinProviderSources";
@@ -140,6 +141,8 @@ export async function createApp({
     { fileName: "minimaxAudio.ts", source: minimaxAudioProviderSource },
     { fileName: "doubaoAudio.ts", source: doubaoAudioProviderSource },
   ]);
+  // ACT(task-87)：报告上次未完成的外部资源下载（不自动续传，等用户再次触发）。
+  try { await reportResumeCandidates(); } catch (error) { console.warn("[resources] 未完成下载检查失败", error); }
   // ACT(task-79)：旧供应商备份文件（.bak/.old）清理（移到 providers/retired-backup/，不删）。
   try { await archiveLegacyProviderFiles(); } catch (error) { console.warn("[provider] 旧供应商备份文件清理失败", error); }
   // ACT(task-70)：退役节点（知识讲解/歌词 MV）旧安装残留清理（移到 nodes/retired-backup/，不删）。

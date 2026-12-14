@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { fetchFollowingRedirects } from "@/utils/net/safeFetch";
 import { mkdir, realpath, stat, writeAtomic } from "@lumo/file";
 import { dirname } from "node:path";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
@@ -30,53 +29,6 @@ const EXT_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", 
 function fail(message: string): never {
   throw Object.assign(new Error(message), { status: 400 });
 }
-function isPrivateAddress(address: string): boolean {
-  if (isIP(address) === 4) {
-    const [a, b] = address.split(".").map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
-      || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const value = address.toLowerCase();
-  if (value === "::" || value === "::1") return true;
-  if (value.startsWith("fc") || value.startsWith("fd") || value.startsWith("fe80") || value.startsWith("::ffff:127.")) return true;
-  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
-  return v4 ? isPrivateAddress(v4[1]) : false;
-}
-
-/** 防盗链/内网防护：域名 + 解析后的所有地址都必须是公网。 */
-async function assertPublicHost(hostname: string) {
-  const lower = hostname.toLowerCase();
-  if (lower === "localhost" || lower.endsWith(".localhost") || lower.endsWith(".local") || lower.endsWith(".internal")) {
-    fail("出于安全考虑，不能下载内网或本机地址");
-  }
-  if (isIP(hostname)) {
-    if (isPrivateAddress(hostname)) fail("出于安全考虑，不能下载内网或本机地址");
-    return;
-  }
-  const records = await lookup(hostname, { all: true, verbatim: true }).catch(() => null);
-  if (!records?.length) fail(`域名解析失败：${hostname}`);
-  if (records!.some(record => isPrivateAddress(record.address))) fail("出于安全考虑，不能下载内网或本机地址");
-}
-
-async function requestFollowingRedirects(startUrl: URL, headers: Record<string, string>, signal: AbortSignal) {
-  let current = startUrl;
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    await assertPublicHost(current.hostname);
-    const response = await fetch(current, { method: "GET", redirect: "manual", headers, signal });
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const location = response.headers.get("location");
-      if (!location) fail(`源站重定向缺少目标地址（HTTP ${response.status}）`);
-      if (hop === MAX_REDIRECTS) fail(`重定向次数过多（超过 ${MAX_REDIRECTS} 次）`);
-      const next = new URL(location, current);
-      if (next.protocol !== "https:") fail("仅支持 https 链接（重定向目标不是 https）");
-      current = next;
-      continue;
-    }
-    return response;
-  }
-  fail(`重定向次数过多（超过 ${MAX_REDIRECTS} 次）`);
-}
-
 async function readBodyWithLimit(response: Response, limit: number, kind: ImportKind): Promise<Uint8Array> {
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > limit) fail(`超过 ${Math.round(limit / MB)}MB 上限（${kind}，源站声明 ${(declared / MB).toFixed(1)}MB）`);
@@ -139,7 +91,7 @@ export const toolModule: ToolModule = {
           const timeout = AbortSignal.timeout(60_000);
           const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
           try {
-            response = await requestFollowingRedirects(parsed, headers, combined);
+            response = (await fetchFollowingRedirects(parsed, { headers, signal: combined, maxRedirects: MAX_REDIRECTS })).response;
             const status = response.status;
             if (status === 401 || status === 403) fail(`防盗链拒绝（HTTP ${status}），可尝试提供 referer 或更换来源`);
             if (status === 404) fail("源地址不存在（HTTP 404），请确认链接是否有效");
@@ -148,7 +100,7 @@ export const toolModule: ToolModule = {
             break;
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
-            if (/^防盗链|^源地址不存在|^源站拒绝|^仅支持|^域名解析失败|^出于安全|^重定向/.test(message)) throw error;
+            if (/^防盗链|^源地址不存在|^源站拒绝|^仅支持|^域名解析失败|^出于安全|^重定向|^该下载源/.test(message)) throw error;
             lastError = /Timeout|timeout|aborted/i.test(message) ? "下载超时（60s）" : message;
             response = undefined;
             if (attempt < RETRY_DELAYS_MS.length) await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
