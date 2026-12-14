@@ -32,16 +32,16 @@ await $`tar -xzf ${archive} --strip-components 1 -C ${source}`;
 await $`git apply ${resolve(repository, "patches/openFilmColorLut.patch")} ${resolve(repository, "patches/openFilmTrackNames.patch")} ${resolve(repository, "patches/openFilmVisionDownload.patch")} ${resolve(repository, "patches/openFilmStrictEdit.patch")} ${resolve(repository, "patches/openFilmSelectionState.patch")} ${resolve(repository, "patches/openFilmAlphaTags.patch")} ${resolve(repository, "patches/openFilmArchiveBoards.patch")}`.cwd(source);
 const managerVersion = (await $`pnpm --version`.cwd(source).text()).trim();
 if (managerVersion !== "9.15.9") throw new Error(`OpenFilm 构建需要 pnpm 9.15.9，当前为 ${managerVersion}`);
-const bundleMac = process.platform === "darwin" && process.env.LUMO_OPENFILM_BUNDLE === "1";
+const bundleRuntime = process.env.LUMO_OPENFILM_BUNDLE === "1";
 // Electrobun 将依赖的符号链接复制为空文件，打包时使用实体依赖目录。
-const installOptions = bundleMac ? ["--config.node-linker=hoisted"] : [];
+const installOptions = bundleRuntime ? ["--config.node-linker=hoisted"] : [];
 await $`pnpm --filter openfilm install --frozen-lockfile --ignore-scripts --store-dir ${resolve(buildRoot, "pnpmStore")} ${installOptions}`.cwd(source);
 await $`pnpm --filter openfilm build:ui`.cwd(source);
 await $`pnpm --filter openfilm exec playwright-core install chromium --only-shell`
   .cwd(source).env({ ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsers });
 
 // ACT: 固定目录，构建脚本据此判断运行时是否已就绪（此前是临时目录，构建无法复用）。
-const bundle = bundleMac ? resolve(buildRoot, "bundle") : undefined;
+const bundle = bundleRuntime ? resolve(buildRoot, "bundle") : undefined;
 if (bundle) {
   await rm(bundle, { recursive: true, force: true });
   await mkdir(bundle);
@@ -72,8 +72,12 @@ if (bundle) {
     copied.add(name);
   }
   await cp(browsers, resolve(bundle, "browsers"), { recursive: true, verbatimSymlinks: true });
-  await copyFile(nodePath, resolve(bundle, "node"), constants.COPYFILE_EXCL);
-  await copyFile(resolve(dirname(nodePath), "../LICENSE"), resolve(bundle, "nodeLicense.txt"), constants.COPYFILE_EXCL);
+  // Windows 上是 node.exe；消费端按平台取对应文件名（openFilmStudio.ts）。
+  await copyFile(nodePath, resolve(bundle, process.platform === "win32" ? "node.exe" : "node"), constants.COPYFILE_EXCL);
+  const licenseCandidates = [resolve(dirname(nodePath), "../LICENSE"), resolve(dirname(nodePath), "LICENSE")];
+  const license = licenseCandidates.find(candidate => existsSync(candidate));
+  if (!license) throw new Error("找不到 Node LICENSE 文件（无法随包附许可）");
+  await copyFile(license, resolve(bundle, "nodeLicense.txt"), constants.COPYFILE_EXCL);
 }
 
 console.log(JSON.stringify({

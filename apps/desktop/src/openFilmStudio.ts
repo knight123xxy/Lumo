@@ -1,7 +1,7 @@
-import { constants, copyFile, existsSync, mkdir, mkdtemp, readFile, readdir, realpath, stat, symlink, writeAtomic } from "@lumo/file";
+import { constants, copyFile, cp, existsSync, mkdir, mkdtemp, readFile, readdir, realpath, stat, symlink, writeAtomic } from "@lumo/file";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readOpenFilmLegacy } from "./openFilmLegacy";
 
@@ -11,7 +11,7 @@ async function prepareStudioEditor(entry: string, runtime: string, parentOrigin:
   if (!html.includes("</head>")) throw new Error("OpenFilm Studio 界面构建无效");
   const editor = resolve(runtime, "editor");
   await mkdir(editor);
-  await symlink(resolve(upstream, "assets"), resolve(editor, "assets"), "dir");
+  await linkOrCopy(resolve(upstream, "assets"), resolve(editor, "assets"), true);
   const bridge = `
     const lumoOrigin = ${JSON.stringify(parentOrigin)};
     window.openfilmHost = {
@@ -99,13 +99,31 @@ function stageFromMedia(width: unknown, height: unknown) {
   if (valid(width) && valid(height)) return { op: "stage", w: width, h: height };
 }
 
+
+/** Windows 上创建符号链接需要开发者模式/管理员；失败时目录用 junction，文件直接复制。 */
+async function linkOrCopy(source: string, target: string, directory: boolean) {
+  try {
+    if (process.platform === "win32") {
+      if (directory) await symlink(source, target, "junction");
+      else await copyFile(source, target);
+    } else {
+      await symlink(source, target, directory ? "dir" : "file");
+    }
+  } catch {
+    if (directory) {
+      await cp(source, target, { recursive: true });
+    } else {
+      await copyFile(source, target);
+    }
+  }
+}
+
 function containsPath(root: string, path: string) {
   const local = relative(root, path);
   return Boolean(local) && !isAbsolute(local) && local.split(sep)[0] !== "..";
 }
 
 export function openFilmRuntime(bundle?: string) {
-  if (process.platform !== "darwin") return;
   if (process.env.LUMO_OPENFILM_ENTRY) return {
     entry: process.env.LUMO_OPENFILM_ENTRY,
     node: process.env.LUMO_OPENFILM_NODE,
@@ -113,7 +131,9 @@ export function openFilmRuntime(bundle?: string) {
   };
   if (!bundle) return;
   const entry = resolve(bundle, "source/packages/openfilm/studio/server/main.mjs");
-  if (existsSync(entry)) return { entry, node: resolve(bundle, "node"), browsers: resolve(bundle, "browsers") };
+  // ACT：Windows/Linux 也支持随包运行时（此前只有 macOS 会准备与识别，导致 Windows 剪辑页报「没有 OpenFilm 运行时」）。
+  const node = resolve(bundle, process.platform === "win32" ? "node.exe" : "node");
+  if (existsSync(entry) && existsSync(node)) return { entry, node, browsers: resolve(bundle, "browsers") };
 }
 
 export default async function startOpenFilmStudio(dataDirectory: string, parentOrigin?: string, bundle?: string,
@@ -142,18 +162,22 @@ export default async function startOpenFilmStudio(dataDirectory: string, parentO
   }
   const sessionCache = resolve(runtime, "cache");
   await mkdir(sessionCache);
-  await symlink(visionCache, resolve(sessionCache, "vision"), "dir");
+  await linkOrCopy(visionCache, resolve(sessionCache, "vision"), true);
   // Studio invokes both tools by name. Pin the pair in this session even if Lumo selected tools from different directories.
   const mediaBin = resolve(runtime, "mediaBin");
   await mkdir(mediaBin);
-  await Promise.all([symlink(ffmpeg, resolve(mediaBin, "ffmpeg")), symlink(ffprobe, resolve(mediaBin, "ffprobe"))]);
+  const exeSuffix = process.platform === "win32" ? ".exe" : "";
+  await Promise.all([
+    linkOrCopy(ffmpeg, resolve(mediaBin, `ffmpeg${exeSuffix}`), false),
+    linkOrCopy(ffprobe, resolve(mediaBin, `ffprobe${exeSuffix}`), false),
+  ]);
   // ACT: 原型隔离项目和凭据，正式版将由 Lumo 项目入口授权和登记工程。
   const offline = "http://127.0.0.1:9";
   const launcher = parentOrigin ? await prepareStudioEditor(entry, runtime, parentOrigin) : entry;
   const child = spawn(node!, [launcher], {
     stdio: ["ignore", "ignore", "inherit"],
     env: {
-      PATH: [mediaBin, process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin"].join(":"),
+      PATH: [mediaBin, process.env.PATH ?? (process.platform === "win32" ? "" : "/usr/bin:/bin:/usr/sbin:/sbin")].filter(Boolean).join(delimiter),
       OPENFILM_HOME: runtime,
       OPENFILM_VISION_CURL: "1",
       OPENFILM_SHARED_HOME: studioRoot,

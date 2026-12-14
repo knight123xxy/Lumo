@@ -1,4 +1,5 @@
 import { $ } from "bun";
+import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, readFileSync, statfsSync, statSync } from "node:fs";
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeAtomicSync } from "@lumo/file";
 import { dirname, resolve } from "node:path";
@@ -131,10 +132,30 @@ async function patchOpenFilmTheme(bundleDir: string) {
   console.info("[build] 已为 OpenFilm Studio 打主题参数补丁:", file);
 }
 
-if (isMac && (mode === "build" || mode === "package") && process.env.LUMO_OPENFILM !== "0") {
+// ACT：OpenFilm 运行时是剪辑功能的必需资产，所有平台构建/打包时都要准备（此前只有 macOS，
+// Windows 手工流程漏跑 prepareOpenFilmStudio → 包内缺 openFilmStudio/，剪辑页报「没有运行时」）。
+if ((mode === "build" || mode === "package") && process.env.LUMO_OPENFILM !== "0") {
   const openFilmBundle = resolve(projectDir, "build/openFilmStudio/bundle");
   const entry = resolve(openFilmBundle, "source/packages/openfilm/studio/server/main.mjs");
   if (process.env.LUMO_OPENFILM_REBUILD === "1" || !existsSync(entry)) {
+    // 前置检查：给出可操作错误，而不是跑到一半失败或静默跳过。
+    if (!isMac) {
+      console.info("[build] 非 macOS 平台：检查 OpenFilm 构建前置（Node ≥22.18 / pnpm 9.15.9 / git）…");
+      // 注意：process.execPath 是 Bun 自己，必须找系统 node。
+      const nodeBinary = Bun.which("node");
+      const nodeVersion = nodeBinary ? (spawnSync(nodeBinary, ["--version"], { encoding: "utf8" }).stdout?.trim() ?? "") : "";
+      const nodeMajor = Number(nodeVersion.replace(/^v/, "").split(".")[0]);
+      const nodeMinor = Number(nodeVersion.replace(/^v/, "").split(".")[1]);
+      if (!(nodeMajor > 22 || (nodeMajor === 22 && nodeMinor >= 18))) {
+        throw new Error(`OpenFilm 运行时需要 Node.js ≥22.18（当前 ${nodeVersion || "未找到 node"}）。请安装 Node 22.18+ 后重试。`);
+      }
+      const pnpmVersion = spawnSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["--version"], { encoding: "utf8", shell: process.platform === "win32" }).stdout?.trim() ?? "";
+      if (pnpmVersion !== "9.15.9") {
+        throw new Error(`OpenFilm 运行时需要 pnpm 9.15.9（当前 ${pnpmVersion || "未安装"}）。请运行：corepack enable && corepack prepare pnpm@9.15.9 --activate`);
+      }
+      const gitVersion = spawnSync("git", ["--version"], { encoding: "utf8" }).stdout?.trim() ?? "";
+      if (!gitVersion) throw new Error("OpenFilm 运行时需要 git（用于应用 OpenFilm 补丁）。请安装 git 后重试。");
+    }
     console.info("[build] 准备 OpenFilm 运行时（首次或显式重建，约 10–25 分钟）…");
     await $`${process.execPath} ${resolve(projectDir, "apps/desktop/scripts/prepareOpenFilmStudio.ts")}`
       .cwd(projectDir).env({ ...process.env, LUMO_OPENFILM_BUNDLE: "1" });

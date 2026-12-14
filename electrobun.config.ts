@@ -43,7 +43,7 @@ export default {
     copy: {
       // ACT: OpenFilm 运行时固定放 build/openFilmStudio/bundle；存在就随包发布，
       // 不再依赖调用方先导出环境变量（批次3：build.ts 负责把它准备好）。
-      ...(process.platform === "darwin" && (process.env.LUMO_OPENFILM_BUNDLE_DIR
+      ...((process.env.LUMO_OPENFILM_BUNDLE_DIR
         || existsSync(fileURLToPath(new URL("./build/openFilmStudio/bundle", import.meta.url)))) ? {
         [process.env.LUMO_OPENFILM_BUNDLE_DIR
           ?? fileURLToPath(new URL("./build/openFilmStudio/bundle", import.meta.url))]: "openFilmStudio",
