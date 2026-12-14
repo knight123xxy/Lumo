@@ -113,20 +113,20 @@ export function describeModelFailure(raw: string | undefined): string {
   const message = typeof raw === "string" ? raw.trim() : "";
   if (!message) return "模型请求失败，请稍后重试";
   const match = (pattern: RegExp) => pattern.test(message);
-  if (match(/invalid (?:x-)?api[-_ ]?key|invalid token|incorrect api key|unauthorized|401\b|authentication/i)) {
+  if (match(/invalid (?:x-)?api[-_ ]?key|invalid token|incorrect api key|unauthorized|401\b|authentication|凭据|未配置.*(?:api ?key|令牌)|登录已失效/i)) {
     return "上游凭据无效或未配置，请在设置里检查 API Key";
   }
   if (match(/insufficient|quota|402\b|余额不足|额度不足|exceeded your current quota/i)) {
     return "上游额度不足，请充值后重试";
   }
-  if (match(/forbidden|403\b|permission denied|access denied|no permission|not allowed/i)) {
+  if (match(/forbidden|403\b|permission denied|access denied|no permission|not allowed|无权限|未授权|权限不足/i)) {
     return "上游拒绝访问（Key 权限或分组不正确）";
   }
-  if (match(/model[^.]*not (?:found|exist)|404\b|does not exist|model_not_found/i)) {
+  if (match(/model[^.]*not (?:found|exist)|404\b|does not exist|model_not_found|模型不存在|不提供此模型|模型已停用|路由.*(?:不存在|停用)|平台模型不存在/i)) {
     return "模型不存在，或该供应商不提供此模型";
   }
-  if (match(/rate\s*limit|429\b|too many requests/i)) return "上游限流，请稍后重试";
-  if (match(/no available channel|无可用渠道|503\b|service unavailable|bad gateway|502\b|gateway timeout|504\b/i)) {
+  if (match(/rate\s*limit|429\b|too many requests|限流|频率限制|请求过于频繁/i)) return "上游限流，请稍后重试";
+  if (match(/no available channel|无可用渠道|暂无可用渠道|渠道不可用|503\b|service unavailable|bad gateway|502\b|gateway timeout|504\b/i)) {
     return "该模型上游暂无可用渠道，请稍后重试或换模型";
   }
   if (match(/context[^.]*(?:length|window)|maximum context/i)) return "内容超出模型上下文长度，请精简后重试";
