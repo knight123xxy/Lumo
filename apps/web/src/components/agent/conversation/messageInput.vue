@@ -130,9 +130,9 @@
             <icon-movie v-else-if="item.type === 'video'" :size="16" aria-hidden="true" />
             <icon-microphone v-else :size="16" aria-hidden="true" />
             <span class="mediaModelText"><b>{{ item.label }}</b><em>{{ modelSpec(item) }}</em></span>
-            <span v-if="item.providerId !== 'multiTenant'" class="mediaModelLocal" :title="translate('本地模型使用你自己的算力汇 Key，不扣 Lumo 积分')">{{ translate('本地') }}</span>
-            <span v-if="expensiveModel(item)" class="mediaModelExpensive" :title="translate('高价模型（默认隐藏）')">{{ translate('高价') }}</span>
-            <span v-if="item.providerId === 'multiTenant'" class="mediaModelTag">{{ translate('算力汇') }}</span>
+            <span v-if="item.providerId !== 'multiTenant'" class="mediaModelLocal" :title="translate('本地模型使用你自己的 Key，不扣 Lumo 积分')">{{ translate('本地 Key') }}</span>
+            <span v-if="expensiveModel(item)" class="mediaModelExpensive" :title="translate('高价模型，按次/秒计费较高')">{{ translate('高价') }}</span>
+            <span v-if="item.providerId === 'multiTenant'" class="mediaModelTag">{{ translate('Lumo 余额') }}</span>
           </button>
           <p v-if="!generationModels.length" class="mediaModelEmpty">{{ translate('没有可用的生成模型：请到设置 → 媒体模型配置') }}</p>
         </div>
@@ -487,13 +487,9 @@ function isExpensiveModel(model: GenerationModel): boolean {
 const expensiveModel = (model: GenerationModel) => isExpensiveModel(model);
 
 const generationModels = computed<GenerationModel[]>(() => {
-  const showExpensive = generalSettings.value.showExpensiveModels;
-  return (mediaModels.value.filter(model => model.type === generationType.value) as unknown as GenerationModel[])
-    // 高价模型默认隐藏（音频不参与价格隐藏）；来源合并由服务端按「平台优先 + 本地补齐」完成
-    .filter(model => generationType.value === "audio" || showExpensive || !isExpensiveModel(model));
+  // ACT(task-92)：产品否掉「显示高价模型」开关——模型一律全部显示（价格高的仍标「高价」，不再默认隐藏）。
+  return (mediaModels.value.filter(model => model.type === generationType.value) as unknown as GenerationModel[]);
 });
-// 混合列表（平台 + 本地）时给本地模型一个淡色「本地」标记，来源可辨但不抢眼。
-const mixedModelSources = computed(() => platformModelCount.value > 0 && localModelCount.value > 0);
 // 产品反馈「看不到也改不了图片模型」：这里改成可选状态，默认取同类型第一个。
 const generationModel = ref<GenerationModel>();
 watch([generationModels, generationType], () => {
@@ -509,8 +505,6 @@ const mediaModelPopover = ref<InstanceType<typeof ElPopover>>();
 // 列表标题带类型与总数（产品反馈「只有两个 seedance」多半是没意识到还有更多）。
 // 标题默认只显示总数（产品：不要「平台 X · 本地 Y」这种让人困惑的拆分）；
 // 只有开了「显示我自己的渠道模型」且两类同时存在时，才附来源提示。
-const platformModelCount = computed(() => generationModels.value.filter(model => model.providerId === "multiTenant").length);
-const localModelCount = computed(() => generationModels.value.length - platformModelCount.value);
 // ── 计费来源（task-64）─────────────────────────────────────────────���────────
 // 平台模型（providerId=multiTenant）走 Lumo 官方积分；其余走用户自己的算力汇 Key（不扣积分、不进账单）。
 // 产品真实困惑：「本地模式生成视频，账单里找不到」——因为本来就不扣 Lumo 积分，界面必须提前说清。

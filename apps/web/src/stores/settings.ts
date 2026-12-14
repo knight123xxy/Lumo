@@ -207,6 +207,11 @@ export async function loadSettings() {
   // 等初始化引发的监听执行完，再允许自动保存。
   await nextTick();
   settingsReady = true;
+  // ACT(task-92)：产品删除「只显示官方模型」开关——旧设置里为 true 的迁回 false，
+  // 保证模型列表一律「全部显示（平台 + 本地渠道）」，不让历史值继续隐藏本地模型。
+  if ((settings.value.general as Record<string, unknown> | undefined)?.officialModelsOnly === true) {
+    updateGeneralSettings({ officialModelsOnly: false });
+  }
   void refreshLumoProvider();
 }
 

@@ -33,6 +33,8 @@
                 <div class="modelOption">
                   <modelIcon :model="model.modelId" :size="16" />
                   <modelLabel class="modelOptionLabel" :label="modelName(model)" :providerId="showReasoning ? provider.id : undefined" />
+                  <!-- ACT(task-92)：标出计费来源——平台模型扣 Lumo 余额，自建渠道走本地 Key -->
+                  <span class="modelBilling">{{ provider.id === 'multiTenant' ? translate('Lumo 余额') : translate('本地 Key') }}</span>
                    <span v-if="showDiscount && provider.id === 'multiTenant'" class="modelDiscount">
                      {{ discountLabel(model) }}
                    </span>
@@ -174,7 +176,17 @@ watch(visible, value => { if (value) void refreshModelChoices().catch(() => {});
           gap: 8px;
           min-width: 0;
 
-          .modelOptionLabel {
+          .modelBilling {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    color: var(--el-text-color-secondary);
+    font-size: 10px;
+    line-height: 16px;
+    background: var(--el-fill-color-light);
+    border-radius: 999px;
+  }
+
+  .modelOptionLabel {
             flex: 1;
           }
 

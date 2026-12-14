@@ -12,6 +12,7 @@
         <strong class="defaultName">{{ modelName(defaultModel) }}</strong>
         <span class="defaultMeta">
           <span class="metaProvider">{{ defaultProviderLabel }}</span>
+          <span v-if="defaultModel" class="metaBilling">{{ billingLabelOf(defaultModel) }}</span>
           <span v-if="defaultPriceText" class="metaPrice">{{ defaultPriceText }}</span>
         </span>
       </div>
@@ -26,20 +27,6 @@
       <span class="vendorLabel">{{ translate('默认供应商') }}</span>
       <strong class="vendorName">{{ defaultVendorName }}</strong>
       <span class="vendorHint">{{ activeType === "audio" ? translate('音频默认由豆包语音合成提供') : translate('文本/图片/视频默认由算力汇提供') }}</span>
-    </section>
-
-    <!-- 高级开关：默认「平台优先 + 本地补齐」（用户第一天就能用全部模型）；开启后只列官方模型 -->
-    <section class="vendorRow" aria-label="模型来源">
-      <span class="vendorLabel">{{ translate('只显示官方模型') }}</span>
-      <el-switch :model-value="officialModelsOnly" :aria-label="translate('只显示官方模型')" @change="toggleOfficialOnly" />
-      <span class="vendorHint">{{ translate('关闭时=平台模型 + 本地渠道补齐（推荐）；开启后只列平台已发布的模型') }}</span>
-    </section>
-
-    <!-- 高价模型默认隐藏：图片 >¥0.5/张、视频 >¥2/次；开启后显示并标红价格 -->
-    <section class="vendorRow" aria-label="高价模型">
-      <span class="vendorLabel">{{ translate('显示高价模型') }}</span>
-      <el-switch :model-value="showExpensiveModels" :aria-label="translate('显示高价模型')" @change="toggleExpensiveModels" />
-      <span class="vendorHint">{{ translate('默认隐藏图片 >¥0.5/张、视频 >¥2/次的高价模型') }}</span>
     </section>
 
     <el-alert v-if="catalogError" :title="catalogError" type="error" :closable="false" showIcon>
@@ -75,6 +62,7 @@
             <span class="pickName">{{ modelName(model) }}</span>
             <span class="pickMeta">
               <span class="metaProvider">{{ providerLabelOf(model) }}</span>
+              <span class="metaBilling">{{ billingLabelOf(model) }}</span>
               <span v-if="priceText(model)" class="metaPrice">{{ priceText(model) }}</span>
             </span>
           </button>
@@ -93,7 +81,7 @@ import { computed, defineAsyncComponent, onScopeDispose, ref, shallowRef, watch 
 import { translate } from "@lumo/i18n/vue";
 import { findNodeModel, getNodeModelKey, readNodeModels, subscribeNodeModels, type NodeAiModel, type NodeMediaModel } from "@lumo/nodes-scaffold/nodeAi";
 import { publicWeb } from "@/stores/multiTenant";
-import { generalSettings, multiTenantEnabled, updateGeneralSettings } from "@/stores/settings";
+import { multiTenantEnabled } from "@/stores/settings";
 import { invalidateNodeModels } from "@lumo/nodes-scaffold/nodeAi";
 import { resolveDefaultModel, saveDefaultModel, type DefaultModelType } from "./defaultModels";
 
@@ -122,16 +110,6 @@ const providerSettingsVisible = computed(() => props.maintenance && !publicWeb.v
 // ACT(task-89)：内置供应商配置在平台模式也要露出——豆包 TTS 等本地供应商仍需用户填 Key；
 // 算力汇文本在平台模式走账号代理，卡片里会用提示说明「无需填写本地 Key」。
 const builtinSettingsVisible = computed(() => props.maintenance && !publicWeb.value);
-const officialModelsOnly = computed(() => generalSettings.value.officialModelsOnly);
-const showExpensiveModels = computed(() => generalSettings.value.showExpensiveModels);
-function toggleExpensiveModels(value: string | number | boolean) {
-  updateGeneralSettings({ showExpensiveModels: value === true });
-}
-function toggleOfficialOnly(value: string | number | boolean) {
-  updateGeneralSettings({ officialModelsOnly: value === true });
-  // 模型目录按该开关合并：让缓存失效，生成模式与设置页都会重新读取。
-  invalidateNodeModels("media");
-}
 const pickerVisible = ref(false);
 const filterText = ref("");
 
@@ -142,6 +120,10 @@ function modelName(model: CatalogModel) {
 // 官方模型（providerId=multiTenant）统一显示为算力汇；其余走供应商自己的 label。
 function providerLabelOf(model: CatalogModel) {
   return model.providerId === "multiTenant" ? translate("算力汇") : (model.providerLabel || model.providerId);
+}
+// ACT：每个模型标出计费来源（产品口径：平台模型扣 Lumo 余额，自建渠道走本地 Key）。
+function billingLabelOf(model: CatalogModel) {
+  return model.providerId === "multiTenant" ? translate("Lumo 余额") : translate("本地 Key");
 }
 // discountPercent：100 = 原价；否则按官方折扣显示（0.85 → 0.85x）。
 function priceText(model: CatalogModel) {
@@ -254,6 +236,7 @@ onScopeDispose(() => { request?.abort(); unsubscribe(); });
 
   .metaProvider { color: var(--color-text-2); font-size: var(--fs-body-sm); }
   .metaPrice { color: var(--color-brand-active); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+  .metaBilling { padding: 1px 6px; font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); background: var(--el-fill-color-light); border-radius: 999px; }
 }
 
 .vendorRow {
