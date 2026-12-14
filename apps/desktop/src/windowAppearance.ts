@@ -1,4 +1,4 @@
-import { dlopen, ptr } from "bun:ffi";
+import { dlopen, ptr, JSCallback } from "bun:ffi";
 import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import Electrobun, { type BrowserWindow } from "electrobun/main";
@@ -58,6 +58,10 @@ export default function registerWindowAppearance(window: BrowserWindow) {
       SendMessageW: { args: ["u64", "u32", "u64", "i64"], returns: "i64" },
       SetWindowPos: { args: ["u64", "u64", "i32", "i32", "i32", "i32", "u32"], returns: "i32" },
       FindWindowW: { args: ["ptr", "ptr"], returns: "u64" },
+      EnumWindows: { args: ["ptr", "i64"], returns: "i32" },
+      GetWindowTextW: { args: ["u64", "ptr", "i32"], returns: "i32" },
+      GetWindowThreadProcessId: { args: ["u64", "ptr"], returns: "u32" },
+      IsWindowVisible: { args: ["u64"], returns: "i32" },
     });
   }
   let dwm: ReturnType<typeof openDwm>;
@@ -90,6 +94,38 @@ export default function registerWindowAppearance(window: BrowserWindow) {
       }
     } catch (error) {
       log(`FindWindowW 失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+    // 第三兜底：EnumWindows 遍历本进程的可见窗口，按标题包含 "Lumo" 命中。
+    // 某些 Windows 打包形态标题不带原名（例如带项目名后缀），FindWindowW 精确匹配会落空。
+    try {
+      const pidBuffer = new Uint32Array(1);
+      const titleBuffer = Buffer.alloc(512 * 2);
+      let found = 0;
+      const callback = new JSCallback((hwnd: number) => {
+        try {
+          if (!Number(user32.symbols.IsWindowVisible(hwnd))) return 1;
+          user32.symbols.GetWindowThreadProcessId(hwnd, ptr(pidBuffer));
+          if (Number(pidBuffer[0]) !== process.pid) return 1;
+          const length = Number(user32.symbols.GetWindowTextW(hwnd, ptr(titleBuffer), 512));
+          if (length <= 0) return 1;
+          const title = titleBuffer.toString("utf16le", 0, length * 2);
+          if (!/lumo/i.test(title)) return 1;
+          found = Number(hwnd);
+          log(`window.ptr/FindWindowW 均失败，EnumWindows 命中 handle=0x${found.toString(16)} title=${JSON.stringify(title.slice(0, 80))}`);
+          return 0;
+        } catch {
+          return 1;
+        }
+      }, { args: ["u64", "i64"], returns: "i32" });
+      try {
+        user32.symbols.EnumWindows(callback.ptr, 0);
+      } finally {
+        callback.close();
+      }
+      if (found) return found;
+      log("EnumWindows 未找到本进程的 Lumo 可见窗口");
+    } catch (error) {
+      log(`EnumWindows 失败：${error instanceof Error ? error.message : String(error)}`);
     }
     return 0;
   }
