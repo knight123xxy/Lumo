@@ -35,6 +35,8 @@ import { productPromoOperations, studioVolumeSchema, studioSpeedSchema, studioTr
 import { renderTemplate, templateSlotsSchema } from "@/utils/showcase";
 import * as mediaTasks from "@/utils/media/tasks";
 import type { AgentTextTransport } from "@/agent/runtime/types";
+import { probeMediaDuration } from "./shared/mediaProbe";
+export { matchMediaModel } from "./catalog/mediaGeneration";
 
 export function createAgentToolContext(cwd: string, config: Record<string, unknown> = {}, canvas?: CanvasContext, question?: QuestionContext, workspaceAvailable = true): ToolContext {
   const actor = currentIdentity();
@@ -203,55 +205,19 @@ async function resolveImportTimelineArgs(cwd: string, args: Record<string, unkno
   return { ...args, source: isAbsolute(source) ? relative(cwd, absolute) : source, inPoint, outPoint };
 }
 
-async function probeMediaDuration(cwd: string, path: string, signal?: AbortSignal) {
-  signal?.throwIfAborted();
-  const ffmpeg = await createWorkspaceFfmpeg(cwd, signal);
-  return await new Promise<number>((done, fail) => {
-    // 回调参数用库自带的 FfprobeData 推导（不要在这里强标自定义类型：duration 实际是 string）。
-    ffmpeg.ffprobe(path, (error: Error | null, metadata) => {
-      if (error) { fail(error); return; }
-      // ACT(task-55)：容器 format.duration 常大于实际可裁长度（音频轨比视频轨长、edit list），
-      // 直接当 outPoint 会被 Studio 判越界。取音/视频轨里**最短**的时长，再向下取整到 10ms。
-      const streamDurations = (metadata?.streams ?? [])
-        .filter(stream => stream.codec_type === "video" || stream.codec_type === "audio")
-        .map(stream => Number(stream.duration))
-        .filter(duration => Number.isFinite(duration) && duration > 0);
-      const formatDuration = Number(metadata?.format?.duration);
-      const candidate = streamDurations.length ? Math.min(...streamDurations) : formatDuration;
-      if (!Number.isFinite(candidate) || candidate <= 0) { fail(new Error("无法读取素材时长")); return; }
-      done(Math.floor(candidate * 100) / 100);
-    });
-  });
-}
-
-export function matchMediaModel<T extends { providerId: string; modelId: string; label: string }>(candidates: T[], model?: string): { picked: T | undefined; matched: boolean } {
-  if (!model) return { picked: candidates[0], matched: !!candidates[0] };
-  const exact = candidates.find(item => item.modelId === model || `${item.providerId}/${item.modelId}` === model || item.label === model);
-  if (exact) return { picked: exact, matched: true };
-  const lower = model.trim().toLowerCase();
-  const ci = candidates.find(item => item.modelId.toLowerCase() === lower || `${item.providerId}/${item.modelId}`.toLowerCase() === lower || item.label.toLowerCase() === lower);
-  if (ci) return { picked: ci, matched: true };
-  const normalizeModelKey = (value: string) => value.trim().toLowerCase()
-    .replace(/[（(][^）)]*[）)]/g, "")
-    .replace(/[\s_\-·]+/g, "");
-  const normalized = normalizeModelKey(model);
-  const normMatch = candidates.find(item => normalizeModelKey(item.modelId) === normalized
-    || normalizeModelKey(`${item.providerId}/${item.modelId}`) === normalized
-    || normalizeModelKey(item.label) === normalized);
-  if (normMatch) return { picked: normMatch, matched: true };
-  const contains = candidates.find(item => {
-    const modelIdKey = normalizeModelKey(item.modelId);
-    const labelKey = normalizeModelKey(item.label);
-    return (!!modelIdKey && (normalized.includes(modelIdKey) || modelIdKey.includes(normalized)))
-      || (!!labelKey && (normalized.includes(labelKey) || labelKey.includes(normalized)));
-  });
-  return { picked: contains, matched: !!contains };
-}
-
-
+  /* 媒体时长探测与模型匹配 已迁移到 catalog/ 模块 */
 export async function createAgentTools(cwd: string, canvas?: CanvasContext, question?: QuestionContext, includeMcp = true,
   textTransport?: AgentTextTransport): Promise<ToolDefinition[]> {
   const tools: ToolDefinition[] = [];
+  // ACT(task-83)：按功能域装载 catalog 模块（单模块抛错只丢该模块工具），支持按 id/工具名禁用。
+  const { loadToolModules, disabledToolModules } = await import("./loader");
+  const { toolModules } = await import("./catalog/registry.generated");
+  const moduleResult = await loadToolModules({
+    modules: toolModules,
+    context: { cwd, canvas, question },
+    disabled: disabledToolModules(conf.get("settings", {})),
+  });
+  tools.push(...moduleResult.tools);
   if (canvas?.embeddedTimeline) {
     const descriptions = {
       readTimeline: { label: "读取内置时间线", description: "读取当前项目内置时间线：片段列表（秒）、播放头、所选片段，以及媒体库 mediaBin/mediaBinCount。时间线为空 ≠ 没有素材——素材可能在媒体库里，用 importTimelineClip 插进时间线。使用 nextOffset 读取下一页。",
@@ -386,226 +352,9 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
       return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
     },
   });
-  // N7: 在当前面板直接出图/出片。不依赖画布——剪辑台、设置页都能用；产物写进项目 assets（媒体库）。
-  const mediaToolInput = z.strictObject({
-    type: z.enum(["image", "video", "audio"]),
-    prompt: z.string().trim().min(1).max(2000),
-    model: z.string().trim().min(1).max(200).optional(),
-    aspectRatio: z.string().regex(/^[1-9]\d{0,3}:[1-9]\d{0,3}$/).optional(),
-    size: z.string().trim().min(1).max(32).optional(),
-    resolution: z.string().trim().min(1).max(32).optional(),
-    duration: z.number().positive().max(120).optional(),
-    count: z.number().int().min(1).max(4).optional(),
-    voice: z.string().trim().min(1).max(256).optional(),
-    speed: z.number().min(0.5).max(2).optional(),
-    background: z.enum(["auto", "transparent"]).optional(),
-    format: z.string().trim().min(1).max(16).optional(),
-    sampleRate: z.number().int().min(8000).max(192000).optional(),
-  });
-  tools.push({
-    name: "generateMediaInPanel", label: "在当前面板生成图片/视频",
-    description: "不依赖画布，直接按提示词生成图片或视频并保存到当前项目媒体库（assets/）。在任何面板（剪辑台、设置等）都能用，不会切换面板。"
-      + "model 省略时自动选当前可用的第一个同类型模型（可用 providerId/modelId 或模型名指定）；aspectRatio 传比例字符串如 16:9、9:16、1:1；size 为图片分辨率（1K/2K/4K 等）；resolution 为视频分辨率；duration 为视频秒数；count 为生成次数 1–4；voice 为音色 id；speed 为音频语速；background 透明背景传 transparent。"
-      + "返回每个产物的项目内相对路径、绝对路径与媒体类型；需要放进剪辑台时再用 importTimelineClip。",
-    parameters: z.toJSONSchema(mediaToolInput), executionMode: "sequential",
-    async execute(_id, input, signal) {
-      const { type, prompt, model, aspectRatio, size, resolution, duration, count = 1, voice, speed, background, format, sampleRate } = mediaToolInput.parse(input);
-      // ACT(task-68 P0)：五时间点日志（tool 开始 / 上游返回 / 落盘 / 时长探测 / 回传），
-      // 用于定位「上游已扣费但客户端没拿到产物」到底断在哪一步；每条都带累计耗时。
-      const startedAt = performance.now();
-      const mark = (stage: string, extra: Record<string, unknown> = {}) => console.info("[generateMedia]", stage, {
-        type, count, model: model ?? "(auto)", ...extra, elapsedMs: Math.round(performance.now() - startedAt),
-      });
-      mark("start", { aspectRatio, size, resolution, duration });
-      const catalog = await listMediaModels();
-      const candidates = catalog.filter(item => item.type === type);
-      // 回退：有候选就不要让生成直接失败；记录是否发生了回退，返回给 LLM 便于自纠。
-      const match = matchMediaModel(candidates, model);
-      let picked = match.picked;
-      const matched = match.matched;
-      const requestedModel = model;
-      if (!picked) picked = candidates[0];
-      if (!picked) {
-        const typeLabel = type === "image" ? "图片" : type === "video" ? "视频" : "音频";
-        throw new Error(`当前没有可用的${typeLabel}模型，请先在设置里配置模型或渠道（可用模型：无）`);
-      }
-      mark("model.resolved", { picked: `${picked.providerId}/${picked.modelId}`, matched });
-      const modelFallback = !!requestedModel && !matched;
-      if (modelFallback) {
-        const available = candidates.map(item => `${item.providerId}/${item.modelId}（${item.label}）`).join("、");
-        console.warn(`[generateMediaInPanel] model "${requestedModel}" 未匹配，回退 ${picked.providerId}/${picked.modelId}；可用：${available}`);
-      }
-      // ACT(task-68 P0)：产物不丢 + 三态可辨。
-      // 1) 每条独立 try/catch：count>1 时单条失败不拖垮整批；
-      // 2) 用户取消/超时时，**已生成并落盘的产物照旧返回**（上游可能已扣费，不能白扣）；
-      // 3) 失败/取消/超时都带回可读原因与 upstreamSubmitted 标记，供前端三态文案 + 计费透明提示。
-      const outputs: { path: string; absolutePath: string; mimeType: string; mediaType: string; durationSeconds?: number }[] = [];
-      type MediaFailureKind = "cancelled" | "timeout" | "failed";
-      const failures: { index: number; kind: MediaFailureKind; reason: string; upstreamSubmitted: boolean }[] = [];
-      // 超时阈值：图片 ≥180s、视频 ≥30min、音频 ≥5min（产品要求，避免上游还在跑就被判中断）。
-      const timeoutMs = type === "image" ? 180_000 : type === "video" ? 30 * 60_000 : 5 * 60_000;
-      const timeoutController = new AbortController();
-      const timeoutTimer = setTimeout(() => timeoutController.abort(new Error("生成超时")), timeoutMs);
-      const combinedSignal = signal ? AbortSignal.any([signal, timeoutController.signal]) : timeoutController.signal;
-      try {
-        for (let index = 0; index < count; index += 1) {
-          if (signal?.aborted) {
-            failures.push({ index, kind: "cancelled", reason: "已取消（你点的停止）", upstreamSubmitted: false });
-            break;
-          }
-          const request = {
-            providerId: picked.providerId, modelId: picked.modelId, prompt,
-            ...(aspectRatio ? { ratio: aspectRatio } : {}),
-            ...(size ? { size } : {}),
-            ...(resolution ? { resolution } : {}),
-            ...(duration ? { duration } : {}),
-            ...(voice ? { voice } : {}),
-            ...(speed && speed !== 1 ? { speed } : {}),
-            ...(background === "transparent" ? { other: { background: "transparent" } } : {}),
-            ...(format ? { format } : {}),
-            ...(sampleRate ? { sampleRate } : {}),
-          };
-          // 进入生成即视为「可能已提交上游」：失败时用于计费透明提示（宁可提示也不让用户以为免费）。
-          try {
-            const generated = modelGateway.enabled() && picked.providerId === "multiTenant"
-              ? await (async () => {
-                  const actor = currentIdentity();
-                  if (!actor) throw Object.assign(new Error("请先登录 算力汇"), { status: 401 });
-                  const taskId = crypto.randomUUID();
-                  await mediaTasks.start(cwd, taskId, type, request, {}, actor);
-                  return mediaTasks.wait(cwd, taskId, actor, combinedSignal);
-                })()
-              : await generateMedia(cwd, type, request, combinedSignal);
-            mark("upstream.return", { index, files: generated.length });
-            for (const item of generated) {
-              const absolute = isAbsolute(item.path) ? item.path : resolve(cwd, item.path);
-              // B：生成时就探测好时长，调用方（聊天卡片）可直接带 outPoint，省一次探测。
-              const durationSeconds = item.mediaType === "image"
-                ? undefined
-                : await probeMediaDuration(cwd, absolute, combinedSignal).catch(() => undefined);
-              const bytes = await stat(absolute).then(info => info.size).catch(() => undefined);
-              outputs.push({
-                path: relative(cwd, absolute).replaceAll("\\", "/"), absolutePath: absolute, mimeType: item.mimeType, mediaType: item.mediaType,
-                ...(durationSeconds !== undefined ? { durationSeconds: Math.round(durationSeconds * 1000) / 1000 } : {}),
-              });
-              mark("saved", { index, path: relative(cwd, absolute).replaceAll("\\", "/"), bytes: bytes ?? null, durationSeconds: durationSeconds ?? null });
-            }
-          } catch (error) {
-            const cancelled = Boolean(signal?.aborted);
-            const timedOut = timeoutController.signal.aborted;
-            const reason = error instanceof Error ? error.message : String(error);
-            const kind: MediaFailureKind = cancelled ? "cancelled" : timedOut ? "timeout" : "failed";
-            failures.push({ index, kind, reason, upstreamSubmitted: true });
-            mark("item.failed", { index, kind, reason: reason.slice(0, 160) });
-            // 用户取消：不再继续生成剩余条数（避免继续扣费）；单条失败则继续尝试其它条。
-            if (cancelled) break;
-          }
-        }
-      } finally {
-        clearTimeout(timeoutTimer);
-      }
-      if (!outputs.length) {
-        const first = failures[0];
-        const kindLabel = first?.kind === "cancelled" ? "已取消（你点的停止）" : first?.kind === "timeout" ? "生成超时" : "生成失败";
-        const billingNote = failures.some(item => item.upstreamSubmitted) ? "；上游可能已产生费用" : "";
-        throw new Error(`${kindLabel}：${first?.reason ?? "没有返回任何产物"}${billingNote}`);
-      }
-      const cancelled = failures.some(item => item.kind === "cancelled");
-      const partial = failures.length > 0;
-      const result = {
-        status: cancelled ? "cancelled" : partial ? "partial" : "generated",
-        model: { providerId: picked.providerId, modelId: picked.modelId, label: picked.label },
-        ...(modelFallback ? { modelFallback: true, requestedModel } : {}),
-        items: outputs, count: outputs.length,
-        ...(partial ? {
-          failures,
-          billing: { upstreamSubmitted: failures.some(item => item.upstreamSubmitted) },
-          note: cancelled
-            ? "已取消：本次已生成并保存的产物仍可用（上游可能已产生费用）；可重试未完成的部分"
-            : "部分失败：已成功的产物仍可用（上游可能已产生费用）；可重试失败的部分",
-        } : {}),
-        hint: "产物已在项目媒体库（assets/）；要放进剪辑台，用 importTimelineClip 指定 path 与 outPoint",
-      };
-      mark("result", { items: outputs.length });
-      return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-    },
-  });
-  // 只读工具：Agent 目前只有「改」没有「看」，这两个补上「我有哪些项目 / 我还剩多少算力」。
-  const listProjectsInput = z.strictObject({
-    limit: z.number().int().min(1).max(50).optional(),
-  });
-  tools.push({
-    name: "listProjects", label: "列出工作区项目",
-    description: "列出本机工作区里的项目（名称、最近修改时间、是否已有时间线）。"
-      + "当用户问「我有哪些项目」「我之前做的那个片」「我上周做的工程」「我的项目在哪」时，先调用它再回答；"
-      + "默认返回最近修改的 10 个，可用 limit 调整（1-50）。只读，不会修改任何项目。",
-    parameters: z.toJSONSchema(listProjectsInput), executionMode: "sequential",
-    async execute(_id, input) {
-      const { limit = 10 } = listProjectsInput.parse(input);
-      try {
-        const projects = await listWorkspaceProjects(limit);
-        const payload = {
-          status: "ok" as const,
-          count: projects.length,
-          projects,
-          hint: projects.length
-            ? "按最近修改倒序；要看某个项目里的内容，用其它工具读它的时间线/素材。"
-            : "工作区里还没有项目（可在 Lumo 首页新建项目）。",
-        };
-        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        const payload = { status: "unknown" as const, reason: `读取工作区项目失败：${reason}` };
-        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
-      }
-    },
-  });
-  tools.push({
-    name: "readAccountBalance", label: "查询账号余额",
-    description: "查询当前 Lumo 账号的剩余算力/积分与今日消耗。"
-      + "当用户问「我还剩多少算力」「我的额度/积分还剩多少」「今天用了多少」时调用；"
-      + "未登录或接口不可达时返回 status=unknown 与原因，绝不编造数字。只读，不消耗算力。",
-    parameters: z.toJSONSchema(z.strictObject({})), executionMode: "sequential",
-    async execute() {
-      const unknown = (reason: string) => {
-        const payload = { status: "unknown" as const, reason };
-        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
-      };
-      const token = getAccountToken();
-      if (!token) return unknown("未登录 Lumo 账号，无法查询余额；可在「设置 → 账号」登录后重试");
-      try {
-        const preview = await getChannel().getPreviewData({ token });
-        const today = preview.daily?.at(-1);
-        // 平台模式：再补一条托管子账号余额（查不到就注明 unknown，不影响账号余额返回）。
-        let platform: { balance: number } | { unknown: string } | undefined;
-        if (modelGateway.enabled()) {
-          const actor = currentIdentity();
-          if (actor?.role === "user") {
-            platform = await hosting.getUserSubAccountKey(actor.id)
-              .then(key => hosting.getBalance(key))
-              .then(balance => ({ balance }))
-              .catch(error => ({ unknown: error instanceof Error ? error.message : String(error) }));
-          } else {
-            platform = { unknown: "当前不是子账号身份，无法查询平台子账号余额" };
-          }
-        }
-        const payload = {
-          status: "ok" as const,
-          balance: {
-            totalPoints: preview.totalPoints,
-            bonusBalance: preview.bonusBalance,
-            totalConsumption: preview.totalConsumption,
-          },
-          ...(today ? { today: { date: today.date, total: today.total } } : {}),
-          ...(platform ? { platform } : {}),
-          unit: "算力点数（Lumo 账号口径）",
-        };
-        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
-      } catch (error) {
-        return unknown(`查询账号余额失败：${error instanceof Error ? error.message : String(error)}`);
-      }
-    },
-  });
+  /* generateMediaInPanel 已迁移到 catalog/ 模块 */
+  /* listProjects 已迁移到 catalog/ 模块 */
+  /* readAccountBalance 已迁移到 catalog/ 模块 */
   // 只读工具：画布全量节点（此前 Agent 只拿到本轮被带上的当前节点，回答不了「画布上有什么」）。
   const listCanvasNodesInput = z.strictObject({
     type: z.string().trim().min(1).max(100).optional().describe("只列该类型的节点，例如 image、video、text"),
@@ -723,5 +472,6 @@ export async function createAgentTools(cwd: string, canvas?: CanvasContext, ques
     appendTools(definitions, metadata.prompt ?? "", item.displayName);
   }
   if (includeMcp) appendTools(await createMcpAgentTools(), "", "MCP");
+  console.info(`[tools] 已装载 ${tools.length} 个工具（catalog 模块 ${moduleResult.loaded.length} 个，跳过 ${moduleResult.skipped.length} 个）`);
   return tools;
 }

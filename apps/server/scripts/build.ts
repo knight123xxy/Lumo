@@ -7,6 +7,9 @@ import copyDocumentPackages from "./copyDocumentPackages";
 import copySandboxPackages from "./copySandboxPackages";
 
 const projectDir = resolve(import.meta.dirname, "../../..");
+
+// ACT(task-83)：打包前同步 catalog registry（新增工具模块自动进产物）。
+await $`${process.execPath} ${resolve(import.meta.dirname, "syncToolCatalog.ts")}`;
 const outputDirectory = resolve(projectDir, "build/server");
 const agentDirectory = dirname(await realpath(Bun.resolveSync("@earendil-works/pi-coding-agent", resolve(projectDir, "apps/server"))));
 const photonDirectory = dirname(Bun.resolveSync("@silvia-odwyer/photon-node", agentDirectory));
