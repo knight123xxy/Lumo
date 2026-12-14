@@ -118,19 +118,78 @@ function plain(text: string | undefined, max = 80) {
   return cleaned.length > max ? `${cleaned.slice(0, max)}…` : cleaned;
 }
 
-/** 通用提示词骨架（所有风格共用，占位符由用户在详情里改）。 */
-export function buildStylePrompt(card: StyleCard) {
-  const lines = [
-    `做一个动效片段，风格：${card.name}（{{时长: 3-5 秒}}，{{画幅: 16:9}}）。`,
-    `- 主标题：{{主标题: 输入片头标题}}`,
-    `- 副标题：{{副标题: 可留空}}`,
+/** 结构化模板的一项：详情弹窗里渲染成单独输入框。 */
+export type PromptField = {
+  key: string;
+  label: string;
+  /** 未填写时展示/兜底的提示 */
+  placeholder: string;
+  value: string;
+  /** 可选字段：留空时整行从最终提示词里去掉（例如副标题） */
+  optional?: boolean;
+};
+
+export type StylePromptTemplate = {
+  /** 每行是一个模板，token 形如 {{主标题}}，由 fields 填充 */
+  lines: string[];
+  fields: PromptField[];
+};
+
+/**
+ * task-98：把提示词骨架抽成「模板行 + 字段」，详情弹窗据此渲染结构化表单。
+ * 字段优先用风格元数据当占位提示（essence/summary/mood），没有就用通用 5 项。
+ */
+export function buildStylePromptTemplate(card: StyleCard): StylePromptTemplate {
+  const essence = plain(card.essence, 40);
+  const mood = plain(card.mood, 20) || plain(card.use, 20);
+  const duration = card.source === "lemo" ? "3-10 秒（16:9 或 9:16）" : "3-5 秒（16:9）";
+  const fields: PromptField[] = [
+    { key: "title", label: "主标题", placeholder: "输入片头标题", value: "" },
+    { key: "subtitle", label: "副标题", placeholder: "可留空", value: "", optional: true },
+    { key: "subject", label: "画面主体", placeholder: essence || "描述画面里出现的对象/文字", value: "" },
+    { key: "motion", label: "动效镜头", placeholder: mood || "镜头节奏与动效描述（如快切/推进/震屏）", value: "" },
+    { key: "duration", label: "时长", placeholder: duration, value: "" },
   ];
-  const essence = plain(card.essence);
-  if (essence) lines.push(`- 风格要点：${essence}`);
+  const lines = [
+    `做一个动效片段，风格：${card.name}（{{时长}}）。`,
+    `- 主标题：{{主标题}}`,
+    `- 副标题：{{副标题}}`,
+    `- 画面主体：{{画面主体}}`,
+    `- 动效镜头：{{动效镜头}}`,
+  ];
+  if (plain(card.essence, 80)) lines.push(`- 风格要点：${plain(card.essence, 80)}`);
   if (card.summary) lines.push(`- 效果说明：${plain(card.summary)}`);
   if (card.use) lines.push(`- 适合场景：${plain(card.use, 40)}`);
-  if (card.needsImage) lines.push(`- 注意：该风格需要先生成一张参考图（{{参考图: 主体描述}}）`);
+  if (card.needsImage) lines.push(`- 注意：该风格需要先生成一张参考图（{{画面主体}}）`);
+  return { lines, fields };
+}
+
+const fieldToken = (field: PromptField) => `{{${field.label}}}`;
+
+/** 用字段值把模板行拼回完整提示词；可选字段留空时整行去掉。 */
+export function composeStylePrompt(template: StylePromptTemplate, fields: PromptField[]) {
+  const byLabel = new Map(fields.map(field => [field.label, field]));
+  const lines: string[] = [];
+  for (const line of template.lines) {
+    let skipped = false;
+    let next = line;
+    for (const field of fields) {
+      const token = fieldToken(field);
+      if (!next.includes(token)) continue;
+      const value = field.value.trim();
+      if (!value && field.optional) { skipped = true; break; }
+      next = next.split(token).join(value || field.placeholder);
+    }
+    if (!skipped) lines.push(next);
+    void byLabel;
+  }
   return lines.join("\n");
+}
+
+/** 通用提示词骨架（所有风格共用，占位符由用户在详情里改）。 */
+export function buildStylePrompt(card: StyleCard) {
+  const template = buildStylePromptTemplate(card);
+  return composeStylePrompt(template, template.fields);
 }
 
 /** 选中风格后注入 Agent 的隐藏约束（用户看不到完整文本，只在对话里看到风格 chip）。 */
