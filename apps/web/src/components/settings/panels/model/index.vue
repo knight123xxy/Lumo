@@ -47,6 +47,15 @@
     </el-alert>
     <el-empty v-if="!loading && !catalogError && !models.length" :description="translate('暂无模型')" :imageSize="56" />
 
+    <!-- 内置供应商连接配置：内置 seed 不能删除/改代码，但必须能填 App ID / Access Token / Key（否则本地模式无法配置） -->
+    <section v-if="providerSettingsVisible" class="builtinProviderSettings" aria-labelledby="builtinProviderTitle">
+      <header class="providerHead">
+        <h3 id="builtinProviderTitle">{{ translate('内置供应商') }}</h3>
+        <span class="vendorHint">{{ translate('内置供应商只可填写连接配置（App ID、Key、音色等），不能删除或改代码；升级会保留配置') }}</span>
+      </header>
+      <builtinProviderConfig :kind="activeType === 'text' ? 'language' : 'media'" :type="activeType" :visible="visible" />
+    </section>
+
     <!-- 供应商管理：复用现有 languageModel / mediaModel 的增删改能力；内置 seed 不在列表显示 -->
     <section v-if="providerSettingsVisible" class="providerSettings">
       <header class="providerHead">
@@ -94,6 +103,7 @@ const props = withDefaults(defineProps<{ visible?: boolean; official?: boolean; 
 const official = computed(() => props.official ?? publicWeb.value);
 const languageModel = defineAsyncComponent(() => import("../languageModel/index.vue"));
 const mediaModel = defineAsyncComponent(() => import("../mediaModel/index.vue"));
+const builtinProviderConfig = defineAsyncComponent(() => import("../builtinProviderConfig.vue"));
 const activeType = ref<DefaultModelType>("text");
 const typeOptions = computed(() => [
   { value: "text", label: translate("文本") },
