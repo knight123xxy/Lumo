@@ -186,6 +186,15 @@ export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRati
   const sparkle = /sparkle|星芒|four-point|四角星/.test(`${geometry} ${composition}`);
   const frame = /边框|border|frame|外框|双线|double line/.test(composition) || /边框|border|frame|外框/.test(spec.geometry.join(" ").toLowerCase());
   const ornament = /角饰|corner|ornament|装饰|sparkle|星芒/.test(`${composition} ${spec.geometry.join(" ").toLowerCase()}`);
+  // ACT：通用「信息图层/线稿图元」构件（只按令牌开关，不为某个风格写特例）。
+  // 触发词来自 STYLE.md 的通用词汇：图解/线稿/蓝图/示意/标注/箭头/线框/单色/纸纹/等宽。
+  const allTokens = `${geometry} ${composition} ${spec.invariants.join(" ").toLowerCase()} ${spec.motion.join(" ").toLowerCase()} ${spec.fonts.display}`;
+  const diagram = /diagram|图解|线稿|蓝figur|蓝图|blueprint|schematic|示意|info-?graphic|信息图|technical|标注|箭头|arrow/.test(allTokens);
+  const wire = /线框|wireframe|outline|描边|stroke|line drawing|线稿/.test(allTokens);
+  const callouts = /标注|label|callout|引线|annotation|图注/.test(allTokens);
+  const arrows = /箭头|arrow|flow|流向|流程/.test(allTokens);
+  const mono = /mono|等宽|courier|typewriter|terminal/.test(allTokens);
+  const paperTexture = /纸纹|paper|grain|噪点|noise|risograph|print/.test(allTokens);
   const force = options.force ?? {};
   const enabled = (flag: string, value: boolean) => force[flag] ?? value;
   const intensity = options.intensity ?? 1;
@@ -197,7 +206,7 @@ const W=${width},H=${height},DUR=${durationSeconds};
 const CARDS=${JSON.stringify(cards)},STYLE=${JSON.stringify(spec.name)};
 const BG=${JSON.stringify(spec.colors.background)},ACCENT=${JSON.stringify(spec.colors.accent)},TEXT=${JSON.stringify(spec.colors.text)};
 const DISPLAY=${JSON.stringify(displayFont)},BODY=${JSON.stringify(spec.fonts.body)};
-const FLAGS={radial:${enabled("radial", radial)},grid:${enabled("grid", grid)},stairs:${enabled("stairs", stairs)},arch:${enabled("arch", arch)},chevron:${enabled("chevron", chevron)},fan:${enabled("fan", fan)},bulbs:${enabled("bulbs", bulbs)},fishScale:${enabled("fishScale", fishScale)},doors:${enabled("doors", doors)},sparkle:${enabled("sparkle", sparkle)},frame:${enabled("frame", frame)},ornament:${enabled("ornament", ornament)},intensity:${intensity}};
+const FLAGS={radial:${enabled("radial", radial)},grid:${enabled("grid", grid)},stairs:${enabled("stairs", stairs)},arch:${enabled("arch", arch)},chevron:${enabled("chevron", chevron)},fan:${enabled("fan", fan)},bulbs:${enabled("bulbs", bulbs)},fishScale:${enabled("fishScale", fishScale)},doors:${enabled("doors", doors)},sparkle:${enabled("sparkle", sparkle)},frame:${enabled("frame", frame)},ornament:${enabled("ornament", ornament)},diagram:${enabled("diagram", diagram)},wire:${enabled("wire", wire)},callouts:${enabled("callouts", callouts)},arrows:${enabled("arrows", arrows)},mono:${mono},paperTexture:${enabled("paperTexture", paperTexture)},intensity:${intensity}};
 window.DUR=DUR;
 window.render=(t)=>{
   g.fillStyle=BG;g.fillRect(0,0,W,H);
@@ -270,6 +279,50 @@ window.render=(t)=>{
       g.beginPath();g.moveTo(sx,sy-s4*2);g.lineTo(sx+s4*0.6,sy-s4*0.6);g.lineTo(sx+s4*2,sy);g.lineTo(sx+s4*0.6,sy+s4*0.6);
       g.lineTo(sx,sy+s4*2);g.lineTo(sx-s4*0.6,sy+s4*0.6);g.lineTo(sx-s4*2,sy);g.lineTo(sx-s4*0.6,sy-s4*0.6);g.closePath();g.fill();}
     g.globalAlpha=1;
+  }
+  if(FLAGS.diagram){
+    // 信息图层：方格纸底 + 描边图元 + 标注引线（全部单色描边，通用图元，不含任何对象语义）
+    const stroke=FLAGS.mono?ACCENT:ACCENT;
+    g.save();
+    // 方格纸
+    const step=Math.max(28,W/48);
+    g.strokeStyle=stroke;g.globalAlpha=0.18;g.lineWidth=1;
+    for(let x=0;x<W;x+=step){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();}
+    for(let y=0;y<H;y+=step){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();}
+    g.globalAlpha=1;
+    // 描边图元：矩形 / 圆 / 折线
+    if(FLAGS.wire){
+      g.strokeStyle=stroke;g.globalAlpha=0.85;g.lineWidth=Math.max(1.5,W*0.0016);
+      g.strokeRect(W*0.12,H*0.24,W*0.26,H*0.30);
+      g.beginPath();g.arc(W*0.74,H*0.40,Math.min(W,H)*0.12,0,Math.PI*2);g.stroke();
+      g.beginPath();g.moveTo(W*0.40,H*0.62);g.lineTo(W*0.52,H*0.54);g.lineTo(W*0.64,H*0.62);g.lineTo(W*0.76,H*0.54);g.stroke();
+      g.globalAlpha=1;
+    }
+    // 箭头（流程感）
+    if(FLAGS.arrows){
+      g.strokeStyle=stroke;g.lineWidth=Math.max(1.2,W*0.0014);g.globalAlpha=0.8;
+      const ax=W*0.40,ay=H*0.39,aw=W*0.10;
+      g.beginPath();g.moveTo(ax,ay);g.lineTo(ax+aw,ay);g.stroke();
+      g.beginPath();g.moveTo(ax+aw,ay);g.lineTo(ax+aw-aw*0.18,ay-aw*0.12);g.lineTo(ax+aw-aw*0.18,ay+aw*0.12);g.closePath();g.fillStyle=stroke;g.fill();
+      g.globalAlpha=1;
+    }
+    // 标注引线 + 小号等宽字（通用标签）
+    if(FLAGS.callouts){
+      g.strokeStyle=stroke;g.globalAlpha=0.7;g.lineWidth=1;
+      const labels=[[W*0.13,H*0.23,"FIG.01"],[W*0.62,H*0.53,"A"],[W*0.86,H*0.53,"B"]];
+      g.font=Math.round(H*0.022)+"px "+(FLAGS.mono?DISPLAY:BODY);
+      g.fillStyle=TEXT;g.textAlign="left";
+      for(const [lx,ly,label] of labels){g.beginPath();g.moveTo(lx,ly);g.lineTo(lx+W*0.03,ly-H*0.02);g.lineTo(lx+W*0.09,ly-H*0.02);g.stroke();
+        g.globalAlpha=0.85;g.fillText(label,lx+W*0.035,ly-H*0.03);g.globalAlpha=0.7;}
+      g.globalAlpha=1;g.textAlign="center";
+    }
+    // 纸纹噪点（确定性、低透明度）
+    if(FLAGS.paperTexture){
+      g.globalAlpha=0.05;g.fillStyle=TEXT;
+      for(let i=0;i<1400;i++){const nx=(i*2654435761)%W,ny=(i*2246822519)%H;g.fillRect(nx,ny,1,1);}
+      g.globalAlpha=1;
+    }
+    g.restore();
   }
   if(FLAGS.frame){
     g.strokeStyle=ACCENT;g.lineWidth=Math.max(2,W*0.003);g.globalAlpha=0.9;
