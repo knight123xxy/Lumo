@@ -24,6 +24,7 @@
       <div class="mediaCardInfo">
         <button class="mediaCardName" type="button" :title="item.path" @click="openMediaViewer(index)">{{ cardName(item) }}</button>
         <span class="mediaCardMeta">{{ cardMeta(item) }}</span>
+        <span v-if="mediaBilling" class="mediaCardBilling" :title="mediaUnitPrice ? `${translate('实际单价')} ${mediaUnitPrice}` : undefined">{{ mediaBilling }}</span>
       </div>
       <div class="mediaCardActions">
         <el-button v-if="sendToTimeline && directory" class="mediaCardAction" text circle :title="translate('在剪辑台中打开')" :aria-label="translate('在剪辑台中打开')" @click="insertCard(item)">
@@ -347,13 +348,28 @@ onErrorCaptured(error => {
 });
 const collapsed = defineModel<boolean>("collapsed", { default: true });
 // ACT(task-68)：生成结果三态（已取消 / 失败 / 超时 / 部分失败）+ 计费透明 + 重试。
-const mediaToolData = computed<{ status?: string; failures?: { kind?: string; reason?: string }[]; billing?: { upstreamSubmitted?: boolean }; note?: string } | undefined>(() => {
+const mediaToolData = computed<{ status?: string; model?: { providerId?: string; label?: string }; failures?: { kind?: string; reason?: string }[]; billing?: { upstreamSubmitted?: boolean }; note?: string } | undefined>(() => {
   if (tool.name !== "generateMediaInPanel" || tool.status !== "success") return undefined;
   try {
     const value = typeof tool.result === "string" ? JSON.parse(tool.result) : tool.result;
     return value && typeof value === "object" ? value : undefined;
   } catch { return undefined; }
 });
+// ACT(task-82)：生成结果卡片标注「扣谁的钱」——本地模式不产生 Lumo 账单，官方模式才计入。
+const mediaBilling = computed(() => {
+  const providerId = mediaToolData.value?.model?.providerId;
+  if (!providerId) return "";
+  return providerId === "multiTenant"
+    ? translate("本次已计入 Lumo 账单（官方积分）")
+    : translate("本次使用你自己的算力汇 Key，未计入 Lumo 账单");
+});
+// 单价：官方模型 label 形如「GPT Image 2.5 · 0.019 CNY/次」，本地目录通常不带价格 → 没有就不显示。
+const mediaUnitPrice = computed(() => {
+  const label = mediaToolData.value?.model?.label ?? "";
+  const match = /([\d.]+)\s*(CNY|¥)\s*\/\s*([^\s·]+)/i.exec(label);
+  return match ? `¥${match[1]}/${match[3]}` : "";
+});
+
 const mediaRetryPrompt = computed(() => {
   if (tool.name !== "generateMediaInPanel") return "";
   const input = (typeof tool.args === "string" ? (() => { try { return JSON.parse(tool.args); } catch { return undefined; } })() : tool.args) as { prompt?: unknown } | undefined;
@@ -423,6 +439,13 @@ function formatToolData(value: unknown) {
 .mediaNoticeText { flex: 1; min-width: 0; }
 .mediaRetry { flex: 0 0 auto; }
 .mediaCanvasNote { margin: 4px 0 2px; font-size: 12px; color: var(--el-text-color-secondary); }
+.mediaCardBilling {
+  display: block;
+  margin-top: 2px;
+  font-size: calc(var(--fs-caption-2) - 1px);
+  line-height: 1.4;
+  color: var(--el-text-color-placeholder);
+}
 .mediaCards {
   display: flex;
   flex-direction: column;
