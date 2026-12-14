@@ -11,7 +11,7 @@ import { getRuntimePlatform } from "@/lib/platform";
 import initializePlugins from "@/utils/plugins/initialize";
 import { archiveRetiredNodes } from "@/utils/plugins/nodes";
 import { archiveRetiredSkills, retiredSkillNames } from "@/utils/plugins/skills";
-import { archiveLegacyTextProvider } from "@/utils/ai/provider";
+import { archiveLegacyTextProvider, healTextProviderCredentials } from "@/utils/ai/provider";
 import { archiveLegacyProviderFiles } from "@/utils/media/provider";
 import { reportResumeCandidates } from "@/utils/resources/downloader";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
@@ -161,6 +161,11 @@ export async function createApp({
     }
     // ACT(task-74)：清掉旧版文本供应商 id `ideamine` 的残留（归档到 customProvidersRetired）。
     archiveLegacyTextProvider();
+    // ACT(task-90)：升级用户的文本 Key 可能只留在历史归档里，启动时从同源 retired provider 自愈回来。
+    const healedTextProviders = healTextProviderCredentials();
+    if (healedTextProviders.length) {
+      console.info(`[provider] 已从历史归档恢复文本供应商 API Key：${healedTextProviders.join("、")}`);
+    }
   } catch (error) {
     console.error("[provider] ideamineText 内置同步失败，保留用户设置：", error);
   }

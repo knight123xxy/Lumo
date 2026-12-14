@@ -62,23 +62,84 @@ export const accountProviderSchema = providerSchema.extend({
  * 保守归档：仅当 `ideamineText` 存在、且该条模型**全部没有 type 字段**时，移到
  * settings.customProvidersRetired（保留可回溯），不动用户自建供应商。
  */
+type StoredProvider = {
+  id?: unknown; label?: unknown; apiKey?: unknown; apiUrl?: unknown; protocol?: unknown;
+  models?: { type?: unknown }[];
+};
+
+function sameOrigin(left: unknown, right: unknown) {
+  if (typeof left !== "string" || typeof right !== "string") return false;
+  const origin = (value: string) => {
+    try { return new URL(value).origin; } catch { return value.trim().replace(/\/+$/, ""); }
+  };
+  return origin(left) === origin(right);
+}
+
+function text(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * ACT(task-90)：旧版文本供应商 id `ideamine` 被归档时，它的 apiKey 不会被新 id `ideamineText` 继承，
+ * 升级用户会「有 Key 却没配上」→ 所有文本请求 401（表现是泛化的「模型请求失败」）。
+ * 归档前把仍在使用的旧 provider 凭证（apiKey/apiUrl/protocol）继承给新 provider。
+ */
+function inheritCredential(current: StoredProvider | undefined, legacy: StoredProvider) {
+  if (!current || text(current.apiKey) || !text(legacy.apiKey)) return false;
+  if (!sameOrigin(current.apiUrl ?? "", legacy.apiUrl ?? "")) return false;
+  current.apiKey = legacy.apiKey;
+  if (!text(current.apiUrl) && text(legacy.apiUrl)) current.apiUrl = legacy.apiUrl;
+  if (!text(current.protocol) && text(legacy.protocol)) current.protocol = legacy.protocol;
+  return true;
+}
+
 export function archiveLegacyTextProvider(): boolean {
   try {
     const settings = conf.get("settings", {}) as Record<string, unknown> & { customProviders?: unknown[]; customProvidersRetired?: unknown[] };
-    const providers = Array.isArray(settings.customProviders) ? settings.customProviders as { id?: unknown; models?: { type?: unknown }[] }[] : [];
-    const hasCurrent = providers.some(item => item?.id === "ideamineText");
+    const providers = Array.isArray(settings.customProviders) ? settings.customProviders as StoredProvider[] : [];
+    const current = providers.find(item => item?.id === "ideamineText");
     const legacy = providers.find(item => item?.id === "ideamine"
       && Array.isArray(item.models) && item.models.length > 0
       && item.models.every(model => !model || typeof model.type !== "string" || !model.type));
-    if (!hasCurrent || !legacy) return false;
+    if (!current || !legacy) return false;
+    const inherited = inheritCredential(current, legacy);
     settings.customProviders = providers.filter(item => item !== legacy);
     settings.customProvidersRetired = [...(Array.isArray(settings.customProvidersRetired) ? settings.customProvidersRetired : []), legacy];
     conf.set("settings", settings);
-    console.info("[provider] 已归档旧版文本供应商残留 ideamine → settings.customProvidersRetired");
+    console.info(`[provider] 已归档旧版文本供应商残留 ideamine → settings.customProvidersRetired${inherited ? "（已把 API Key 继承给 ideamineText）" : ""}`);
     return true;
   } catch (error) {
     console.warn("[provider] 旧版文本供应商归档失败，保留用户设置", error);
     return false;
+  }
+}
+
+/**
+ * ACT(task-90)：升级用户的文本 Key 可能只留在 customProvidersRetired（历史归档）里，而 active 供应商 apiKey 为空。
+ * 每次启动做一次自愈：active 文本 provider 缺 Key 时，从同源（apiUrl 同 origin）的 retired provider 恢复 Key。
+ * 返回被恢复的 provider id，调用方负责记日志。
+ */
+export function healTextProviderCredentials(): string[] {
+  try {
+    const settings = conf.get("settings", {}) as Record<string, unknown> & { customProviders?: unknown[]; customProvidersRetired?: unknown[] };
+    const providers = Array.isArray(settings.customProviders) ? settings.customProviders as StoredProvider[] : [];
+    const retired = Array.isArray(settings.customProvidersRetired) ? settings.customProvidersRetired as StoredProvider[] : [];
+    if (!providers.length || !retired.length) return [];
+    const healed: string[] = [];
+    for (const provider of providers) {
+      if (text(provider.apiKey)) continue;
+      const donor = retired.find(item => text(item.apiKey) && sameOrigin(provider.apiUrl ?? "", item.apiUrl ?? ""));
+      if (!donor) continue;
+      provider.apiKey = donor.apiKey;
+      if (!text(provider.apiUrl) && text(donor.apiUrl)) provider.apiUrl = donor.apiUrl;
+      if (!text(provider.protocol) && text(donor.protocol)) provider.protocol = donor.protocol;
+      healed.push(text(provider.id) || "(unknown)");
+    }
+    if (healed.length) conf.set("settings", settings);
+    return healed;
+  } catch (error) {
+    console.warn("[provider] 文本供应商 Key 自愈失败，保留用户设置", error);
+    return [];
   }
 }
 
