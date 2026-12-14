@@ -90,7 +90,10 @@ export async function listAiModels() {
   if (official.length) return [...official, ...local.filter(model => !["ideamineText", "lumo", "multiTenant"].includes(model.providerId))];
   if (!gateway.length) return local;
   const seen = new Set(gateway.map(model => `${model.providerId}/${model.modelId}`));
-  return [...gateway, ...local.filter(model => !seen.has(`${model.providerId}/${model.modelId}`))];
+  // ACT(product 2026-12-14)：平台目录存在时不再暴露本地内置「算力汇（文本）」，只保留用户自己添加的渠道。
+  const builtinLocal = new Set(["ideamineText", "ideamine", "lumo"]);
+  return [...gateway.map(model => ({ ...model, providerLabel: "Lumo" })),
+    ...local.filter(model => !seen.has(`${model.providerId}/${model.modelId}`) && !builtinLocal.has(model.providerId))];
 }
 
 function readLocalAiModels() {
