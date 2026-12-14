@@ -1,6 +1,6 @@
 import { dlopen, ptr, JSCallback } from "bun:ffi";
-import { appendFileSync, mkdirSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import Electrobun, { type BrowserWindow } from "electrobun/main";
 
 // ACT(task-93)：Windows 原生标题栏颜色由 DWM 控制。线上反馈「标题栏是系统亮蓝」，
@@ -11,25 +11,43 @@ type Theme = { dark: boolean; backgroundColor: string; textColor: string };
 const defaultTheme: Theme = { dark: true, backgroundColor: "#141414", textColor: "#f5f5f5" };
 
 // 诊断日志：数据目录 logs/window-appearance.log，供 Windows 测试者回传（不能只写 console，打包后看不到）。
+// ACT(task-99)：Windows 安装根目录可能只读（Program Files 等），mkdir 失败不能静默——先回退到用户本地目录，
+// 仍失败则把原因打到启动日志（console.error）。日志只在 win32 路径调用（registerWindowAppearance 平台早退），
+// 因此 macOS/Linux 行为不变。
 function createLogger() {
-  const directory = process.env.LUMO_DATA_DIR;
-  if (!directory) return () => {};
-  const file = resolve(directory, "logs", "window-appearance.log");
-  let ready = false;
+  const candidates: string[] = [];
+  const dataDirectory = process.env.LUMO_DATA_DIR;
+  if (dataDirectory) candidates.push(resolve(dataDirectory, "logs", "window-appearance.log"));
+  if (process.platform === "win32") {
+    const local = process.env.LOCALAPPDATA || process.env.USERPROFILE;
+    if (local) candidates.push(resolve(local, "lumo", "logs", "window-appearance.log"));
+  }
+  const failures: string[] = [];
+  let file = "";
+  for (const candidate of candidates) {
+    try {
+      mkdirSync(dirname(candidate), { recursive: true });
+      file = candidate;
+      break;
+    } catch (error) {
+      failures.push(`${candidate}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (!file) {
+    console.error(`[window] 诊断日志不可写，已放弃写文件（${failures.join(" | ") || "LUMO_DATA_DIR 未设置"}）`);
+    return () => {};
+  }
+  let announced = false;
   return (line: string) => {
     try {
-      if (!ready) {
-        mkdirSync(resolve(directory, "logs"), { recursive: true });
-        ready = true;
-      }
-      // 简单截断：超过 512 KB 只留最近一次会话（重命名不必要，直接覆盖写会丢历史，这里用追加+截断保护）。
-      if (statSync(file, { throwIfNoEntry: false })?.size && statSync(file).size > 512 * 1024) {
-        // 覆盖为一行标记，避免日志无限增长；文件不存在时 statSync 返回 undefined。
-        appendFileSync(file, "", { encoding: "utf8" });
+      if (!announced) {
+        announced = true;
+        appendFileSync(file, `${new Date().toISOString()} [window] 诊断日志=${file}\n`, { encoding: "utf8" });
+        if (failures.length) console.warn(`[window] 诊断日志已回退：${failures[0]}`);
       }
       appendFileSync(file, `${new Date().toISOString()} ${line}\n`, { encoding: "utf8" });
-    } catch {
-      /* 日志失败不能影响窗口 */
+    } catch (error) {
+      console.error(`[window] 诊断日志写入失败：${error instanceof Error ? error.message : String(error)}`);
     }
   };
 }
@@ -62,6 +80,7 @@ export default function registerWindowAppearance(window: BrowserWindow) {
       GetWindowTextW: { args: ["u64", "ptr", "i32"], returns: "i32" },
       GetWindowThreadProcessId: { args: ["u64", "ptr"], returns: "u32" },
       IsWindowVisible: { args: ["u64"], returns: "i32" },
+      GetWindowRect: { args: ["u64", "ptr"], returns: "i32" },
     });
   }
   let dwm: ReturnType<typeof openDwm>;
@@ -95,12 +114,13 @@ export default function registerWindowAppearance(window: BrowserWindow) {
     } catch (error) {
       log(`FindWindowW 失败：${error instanceof Error ? error.message : String(error)}`);
     }
-    // 第三兜底：EnumWindows 遍历本进程的可见窗口，按标题包含 "Lumo" 命中。
-    // 某些 Windows 打包形态标题不带原名（例如带项目名后缀），FindWindowW 精确匹配会落空。
+    // 第三兜底：EnumWindows 遍历本进程的可见窗口。创建窗口（账号恢复 splash）与主窗口标题都可能是 "Lumo"，
+    // 因此先收集候选，按「标题精确匹配 > 窗口面积」排序；候选面积并列时宁可放弃设置，也不把 DWM 设到错的窗口。
     try {
       const pidBuffer = new Uint32Array(1);
       const titleBuffer = Buffer.alloc(512 * 2);
-      let found = 0;
+      const rect = new Int32Array(4);
+      const candidates: { handle: number; title: string; area: number; exact: boolean }[] = [];
       const callback = new JSCallback((hwnd: number) => {
         try {
           if (!Number(user32.symbols.IsWindowVisible(hwnd))) return 1;
@@ -110,9 +130,12 @@ export default function registerWindowAppearance(window: BrowserWindow) {
           if (length <= 0) return 1;
           const title = titleBuffer.toString("utf16le", 0, length * 2);
           if (!/lumo/i.test(title)) return 1;
-          found = Number(hwnd);
-          log(`window.ptr/FindWindowW 均失败，EnumWindows 命中 handle=0x${found.toString(16)} title=${JSON.stringify(title.slice(0, 80))}`);
-          return 0;
+          let area = 0;
+          if (Number(user32.symbols.GetWindowRect(hwnd, ptr(rect)))) {
+            area = Math.max(0, rect[2] - rect[0]) * Math.max(0, rect[3] - rect[1]);
+          }
+          candidates.push({ handle: Number(hwnd), title, area, exact: title.trim().toLowerCase() === "lumo" });
+          return 1;
         } catch {
           return 1;
         }
@@ -122,8 +145,19 @@ export default function registerWindowAppearance(window: BrowserWindow) {
       } finally {
         callback.close();
       }
-      if (found) return found;
-      log("EnumWindows 未找到本进程的 Lumo 可见窗口");
+      if (!candidates.length) {
+        log("EnumWindows 未找到本进程的 Lumo 可见窗口");
+        return 0;
+      }
+      candidates.sort((left, right) => Number(right.exact) - Number(left.exact) || right.area - left.area);
+      const best = candidates[0]!;
+      const runnerUp = candidates[1];
+      if (runnerUp && runnerUp.area === best.area) {
+        log(`EnumWindows 候选不唯一，放弃设置标题栏：${JSON.stringify(candidates.map(item => ({ handle: item.handle.toString(16), title: item.title.slice(0, 40), area: item.area })))}`);
+        return 0;
+      }
+      log(`EnumWindows 命中 handle=0x${best.handle.toString(16)} title=${JSON.stringify(best.title.slice(0, 80))} area=${best.area} 候选=${candidates.length}`);
+      return best.handle;
     } catch (error) {
       log(`EnumWindows 失败：${error instanceof Error ? error.message : String(error)}`);
     }

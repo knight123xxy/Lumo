@@ -174,8 +174,11 @@ export default async function startOpenFilmStudio(dataDirectory: string, parentO
   // ACT: 原型隔离项目和凭据，正式版将由 Lumo 项目入口授权和登记工程。
   const offline = "http://127.0.0.1:9";
   const launcher = parentOrigin ? await prepareStudioEditor(entry, runtime, parentOrigin) : entry;
+  // ACT(task-99)：Windows GUI 打包态没有有效控制台句柄，stderr "inherit" 会让 Studio(Node) 写错误日志时报错甚至退出；
+  // macOS/Linux 保持原样（inherit），行为不变。
   const child = spawn(node!, [launcher], {
-    stdio: ["ignore", "ignore", "inherit"],
+    stdio: process.platform === "win32" ? ["ignore", "ignore", "ignore"] : ["ignore", "ignore", "inherit"],
+    ...(process.platform === "win32" ? { windowsHide: true } : {}),
     env: {
       PATH: [mediaBin, process.env.PATH ?? (process.platform === "win32" ? "" : "/usr/bin:/bin:/usr/sbin:/sbin")].filter(Boolean).join(delimiter),
       OPENFILM_HOME: runtime,
