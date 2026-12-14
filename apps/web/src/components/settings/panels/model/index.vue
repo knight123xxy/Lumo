@@ -46,8 +46,8 @@
            所以音频分类下保留本地语音供应商的连接配置（豆包/硅基流动/MiniMax），不与 Lumo 账号混淆。 -->
       <section v-if="activeType === 'audio'" class="localAudioProviders" aria-labelledby="localAudioProviderTitle">
         <header class="providerHead">
-          <h3 id="localAudioProviderTitle">{{ translate('本地语音供应商') }}</h3>
-          <span class="vendorHint">{{ translate('语音合成需要你自己的 Key（例如豆包 App ID + Access Token）；不填则无法生成配音') }}</span>
+          <h3 id="localAudioProviderTitle">{{ translate('音频供应商（使用你自己的 Key）') }}</h3>
+          <span class="vendorHint">{{ translate('Lumo 官方不提供语音合成，这里的配音用你自己的豆包 Key（App ID + Access Token）；不填则无法生成配音') }}</span>
         </header>
         <builtinProviderConfig kind="media" type="audio" :visible="visible" />
       </section>

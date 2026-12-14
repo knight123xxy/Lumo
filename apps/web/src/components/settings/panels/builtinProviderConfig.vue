@@ -6,7 +6,7 @@
     <el-card v-for="item in cards" :key="item.id" class="builtinCard" shadow="never">
       <header class="cardHead">
         <strong class="cardName">{{ item.label }}</strong>
-        <el-tag size="small" type="info" effect="plain">{{ translate('内置，可改连接配置') }}</el-tag>
+        <el-tag size="small" type="info" effect="plain">{{ translate('可改连接配置') }}</el-tag>
         <el-tag v-if="item.version" size="small" type="info" effect="plain">v{{ item.version }}</el-tag>
         <el-text size="small" type="info">{{ item.models.length }} {{ translate('个模型') }}</el-text>
       </header>
@@ -30,7 +30,7 @@
         <p v-else class="builtinEmpty">{{ translate('该供应商没有可填写的连接配置') }}</p>
         <div class="cardActions">
           <el-text v-if="item.error" type="danger" size="small">{{ item.error }}</el-text>
-          <span class="cardHint">{{ translate('保存后立即生效；内置版本升级不会覆盖这里') }}</span>
+          <span class="cardHint">{{ translate('保存后立即生效；版本升级不会覆盖这里') }}</span>
           <el-button type="primary" size="small" :loading="item.saving" :disabled="item.saving || (savingId !== '' && savingId !== item.id)" @click="save(item)">
             {{ translate('保存连接配置') }}
           </el-button>
