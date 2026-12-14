@@ -1,4 +1,5 @@
-import { writeAtomic, mkdir } from "@lumo/file";
+import { mkdir, writeAtomic } from "@lumo/file";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 
 // ACT(task-88)：构建期生成 Agent 工具清单，供 QA 断言「工具集合与基线一致」。
@@ -7,6 +8,11 @@ import { dirname, resolve } from "node:path";
 // build/tools-manifest.json，QA 只需比对 missing/extra。
 const projectDir = resolve(import.meta.dirname, "../../..");
 const outputPath = resolve(projectDir, "build/tools-manifest.json");
+
+// 清单必须可复现：用临时空数据目录，避免把构建者本机安装的插件工具算进来（否则 QA 基线漂移）。
+const isolatedDataDirectory = resolve(tmpdir(), `lumo-tools-manifest-${process.pid}`);
+await mkdir(isolatedDataDirectory, { recursive: true });
+process.env.LUMO_DATA_DIR = isolatedDataDirectory;
 
 const stubCanvas = {
   call: async () => ({}),
