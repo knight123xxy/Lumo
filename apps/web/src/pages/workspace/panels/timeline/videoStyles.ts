@@ -8,6 +8,8 @@ export interface StyleItem {
   tech: string;
   use: string;
   mood: string;
+  /** 真实预览图（webp）；见文件末尾 stylePreviews 映射，缺省时 UI 回落 CSS 渐变 */
+  preview?: string;
 }
 
 export interface StyleGroup {
@@ -1149,3 +1151,65 @@ export const styleSections: Record<string, StyleSections> = {
     "motion": "- 扫描线扫过，点云逐层生成。"
   }
 };
+
+// ACT(task-81)：真实风格预览图。素材来自本机 `StylePack对比/` 的逐风格预览视频（54 个 mp4），
+// 已按「时长 20/40/60% 抽 3 帧 → 取对比度最高且非近黑的一帧 → webp 320×180 质量 82」离线生成，
+// 只提交 webp 产物（mp4 原文件不进仓库，可从 webp 重新导出）。目录 80 个风格中有 50 个命中，其余回落 CSS 渐变。
+export const stylePreviews: Record<string, string> = {
+  "art-deco": "/stylePreviews/art-deco.webp",
+  "ascii-crt": "/stylePreviews/ascii-crt.webp",
+  "blueprint": "/stylePreviews/blueprint.webp",
+  "briefing-board": "/stylePreviews/briefing-board.webp",
+  "caption-news": "/stylePreviews/caption-news.webp",
+  "cel-anime-80s": "/stylePreviews/cel-anime-80s.webp",
+  "cinematic-title": "/stylePreviews/cinematic-title.webp",
+  "comic-pop": "/stylePreviews/comic-pop.webp",
+  "concept-morph": "/stylePreviews/concept-morph.webp",
+  "copperplate-engraving": "/stylePreviews/copperplate-engraving.webp",
+  "countdown": "/stylePreviews/countdown.webp",
+  "crayon-storybook": "/stylePreviews/crayon-storybook.webp",
+  "crt-vhs": "/stylePreviews/crt-vhs.webp",
+  "dark-keynote": "/stylePreviews/dark-keynote.webp",
+  "data-motion": "/stylePreviews/data-motion.webp",
+  "dataviz": "/stylePreviews/dataviz.webp",
+  "editorial-collage": "/stylePreviews/editorial-collage.webp",
+  "flat-vector": "/stylePreviews/flat-vector.webp",
+  "generative-geometry": "/stylePreviews/generative-geometry.webp",
+  "guochao": "/stylePreviews/guochao.webp",
+  "halftone-dossier": "/stylePreviews/halftone-dossier.webp",
+  "illuminated-manuscript": "/stylePreviews/illuminated-manuscript.webp",
+  "impasto": "/stylePreviews/impasto.webp",
+  "ink-wash": "/stylePreviews/ink-wash.webp",
+  "isometric-infographic": "/stylePreviews/isometric-infographic.webp",
+  "kinetic-brutalist": "/stylePreviews/kinetic-brutalist.webp",
+  "minimal-ui": "/stylePreviews/minimal-ui.webp",
+  "news-package": "/stylePreviews/news-package.webp",
+  "newsreel": "/stylePreviews/newsreel.webp",
+  "one-line": "/stylePreviews/one-line.webp",
+  "painterly": "/stylePreviews/painterly.webp",
+  "paper-cut": "/stylePreviews/paper-cut.webp",
+  "paper-lantern": "/stylePreviews/paper-lantern.webp",
+  "paper-popup": "/stylePreviews/paper-popup.webp",
+  "particle-field": "/stylePreviews/particle-field.webp",
+  "pixel-game": "/stylePreviews/pixel-game.webp",
+  "risograph-print": "/stylePreviews/risograph-print.webp",
+  "rubber-hose": "/stylePreviews/rubber-hose.webp",
+  "shadow-puppet": "/stylePreviews/shadow-puppet.webp",
+  "silent-film": "/stylePreviews/silent-film.webp",
+  "silkscreen-poster": "/stylePreviews/silkscreen-poster.webp",
+  "spy-titles": "/stylePreviews/spy-titles.webp",
+  "stained-glass": "/stylePreviews/stained-glass.webp",
+  "swiss-editorial": "/stylePreviews/swiss-editorial.webp",
+  "terminal-ascii": "/stylePreviews/terminal-ascii.webp",
+  "ukiyo-e": "/stylePreviews/ukiyo-e.webp",
+  "urban-sketch": "/stylePreviews/urban-sketch.webp",
+  "watercolor": "/stylePreviews/watercolor.webp",
+  "whiteboard-explainer": "/stylePreviews/whiteboard-explainer.webp",
+  "woodcut": "/stylePreviews/woodcut.webp"
+};
+for (const group of styleGroups) {
+  for (const style of group.styles) {
+    const preview = stylePreviews[style.slug];
+    if (preview) style.preview = preview;
+  }
+}

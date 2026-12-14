@@ -43,7 +43,7 @@
 
     <template #footer>
       <div class="styleDialogFooter">
-        <span class="styleDialogHint">{{ translate('选中后会把风格约束拼进提示词') }}</span>
+        <span class="styleDialogHint">{{ translate('选中后只把风格名称放进输入框，完整约束作为隐藏提示传给模型') }}</span>
         <el-button v-if="directory && scope === 'mine' && !creating" @click="startCreate">{{ translate('新建风格') }}</el-button>
         <el-button @click="open = false">{{ translate('关闭') }}</el-button>
       </div>

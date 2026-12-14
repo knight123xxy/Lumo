@@ -102,6 +102,8 @@ export interface ProjectStyle {
   colors?: string;
   fonts?: string;
   motion?: string;
+  /** 真实风格预览图（从 StylePack 预览视频抽帧的 webp，320×180）；缺省时 UI 回落 CSS 渐变 */
+  preview?: string;
 }
 
 export type FilmImportDraft = { id: string; video: TimelineClip[]; audio: TimelineClip[]; subtitles: TimelineClip[] };
