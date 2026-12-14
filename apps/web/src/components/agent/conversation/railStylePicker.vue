@@ -24,6 +24,7 @@
     </form>
 
     <template v-else>
+      <p v-if="scope === 'lemo' && !lemoInstalled" class="styleEmpty" role="status">{{ translate('lemo 风格包未安装：请到 设置 → 外部资源 下载（约 0.83MB，CC BY-NC 4.0）') }}</p>
       <p v-if="scope === 'mine' && mineError" class="styleError" role="alert">{{ mineError }}</p>
       <p v-else-if="scope === 'mine' && loading" class="styleEmpty" role="status">{{ translate('正在加载…') }}</p>
       <p v-else-if="!filtered.length" class="styleEmpty" role="status">{{ query.trim() ? translate('没有匹配的风格') : translate('当前工作区暂无风格') }}</p>
@@ -35,6 +36,7 @@
             <span v-else class="styleSwatchPending">{{ translate('预览待补') }}</span>
             <span v-if="style.slug === styleId" class="styleCheck"><icon-check :size="14" /></span>
           </span>
+          <span v-if="scope === 'lemo'" class="styleSourceBadge">{{ (style as { needsImage?: boolean }).needsImage ? translate('需生图') : "lemo" }}</span>
           <b class="styleName">{{ style.name }}</b>
           <em class="styleSummary">{{ style.summary }}</em>
         </button>
@@ -55,6 +57,7 @@
 import { computed, ref, watch } from "vue";
 import { IconCheck, IconPalette, IconSearch } from "@tabler/icons-vue";
 import { translate } from "@lumo/i18n/vue";
+import axios from "axios";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { styleGroups, styleSections } from "@/pages/workspace/panels/timeline/videoStyles";
 import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTypes";
@@ -68,7 +71,17 @@ const palettes = Object.fromEntries(catalog.map(style => [style.slug, [...new Se
 const open = ref(false);
 const query = ref("");
 const scope = ref<"featured" | "mine">("featured");
-const scopeTabs = [{ id: "featured", label: "精选风格" }, { id: "mine", label: "我的风格" }] as const;
+const scopeTabs = [{ id: "featured", label: "精选风格" }, { id: "lemo", label: "lemo 渲染" }, { id: "mine", label: "我的风格" }] as const;
+// ACT(task-91 M4-C)：lemo 渲染风格（99 个，运行时从已安装风格包读取；双来源不硬合并）
+const lemoStyles = ref<{ slug: string; name: string; group: string; summary?: string; needsImage?: boolean; hasStyleMd?: boolean }[]>([]);
+const lemoInstalled = ref(false);
+async function loadLemoStyles() {
+  try {
+    const { data } = await axios.get<{ data: { installed: boolean; lemo: typeof lemoStyles.value } }>("/api/resources/styles");
+    lemoStyles.value = data.data.lemo ?? [];
+    lemoInstalled.value = data.data.installed;
+  } catch { lemoStyles.value = []; lemoInstalled.value = false; }
+}
 const mine = ref<ProjectStyle[]>([]);
 const loading = ref(false);
 const mineError = ref("");
@@ -82,7 +95,9 @@ let revision = 0;
 const activeStyle = computed(() => [...mine.value, ...catalog].find(style => style.slug === props.styleId));
 const filtered = computed(() => {
   const keyword = query.value.trim().toLowerCase();
-  const source = scope.value === "mine" ? mine.value : catalog;
+  const source = scope.value === "mine" ? mine.value : scope.value === "lemo"
+    ? lemoStyles.value.map(style => ({ slug: style.slug, name: style.name, group: style.group, summary: style.summary ?? "", needsImage: style.needsImage, hasStyleMd: style.hasStyleMd }))
+    : catalog;
   if (!keyword) return source;
   return source.filter(style => `${style.name} ${style.summary}`.toLowerCase().includes(keyword));
 });
@@ -99,6 +114,7 @@ function openDialog() {
   creating.value = false;
   scope.value = "featured";
   open.value = true;
+  void loadLemoStyles();
   if (props.directory && !mine.value.length) void loadMine();
 }
 
@@ -207,6 +223,7 @@ watch(() => props.directory, () => {
   &:hover { transform: translateY(-1px); box-shadow: var(--el-box-shadow-light); }
   &.on { border-color: var(--el-color-primary); box-shadow: 0 0 0 1px var(--el-color-primary) inset; }
 }
+.styleSourceBadge { justify-self: start; padding: 1px 6px; font-size: 10px; color: var(--el-color-primary); background: var(--el-color-primary-light-9); border-radius: 999px; }
 .styleSwatch { position: relative; display: block; height: 84px; overflow: hidden; border-radius: calc(var(--ui-radius) - 2px); }
 .styleSwatchImage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .styleSwatchPending { position: absolute; inset-block-end: 5px; inset-inline-start: 6px; font-size: 10px; color: var(--el-text-color-secondary); background: rgba(255, 255, 255, 0.72); padding: 1px 5px; border-radius: 999px; }
