@@ -26,9 +26,9 @@ async function listStyles(): Promise<StyleEntry[]> {
     if (raw) { try { meta = JSON.parse(raw) as Record<string, unknown>; } catch { meta = {}; } }
     result.push({
       slug: entry.name,
-      name: typeof meta.name === "string" ? meta.name : entry.name,
+      name: typeof meta.en === "string" ? meta.en : entry.name,
       cn: typeof meta.cn === "string" ? meta.cn : "",
-      category: typeof meta.category === "string" ? meta.category : "",
+      category: typeof meta.category_cn === "string" ? meta.category_cn : (typeof meta.category_en === "string" ? meta.category_en : ""),
       needsImage: Array.isArray(meta.needs) && (meta.needs as unknown[]).includes("image-generation"),
     });
   }
@@ -78,7 +78,7 @@ export const toolModule: ToolModule = {
           || style.name.toLowerCase() === needle || style.cn.toLowerCase() === needle)
           ?? styles.find(style => style.slug.toLowerCase().includes(needle) || style.name.toLowerCase().includes(needle) || style.cn.includes(input.style.trim()));
         if (!matched) {
-          const payload = { status: "style_not_found" as const, style: input.style, samples: styles.slice(0, 12).map(style => ({ slug: style.slug, name: style.cn || style.name })) };
+          const payload = { status: "style_not_found" as const, style: input.style, samples: styles.slice(0, 12).map(style => ({ slug: style.slug, name: style.cn || style.name, group: style.category })) };
           return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
         }
         if (matched.needsImage) {

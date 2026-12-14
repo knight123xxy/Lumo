@@ -1,0 +1,482 @@
+[
+  {
+    "slug": "swiss-editorial",
+    "name": "瑞士编辑",
+    "group": "图形与排版",
+    "summary": "网格、一种字体、一个信号色，像印刷机一样精确"
+  },
+  {
+    "slug": "kinetic-brutalist",
+    "name": "粗野动态排版",
+    "group": "图形与排版",
+    "summary": "巨字、硬切、高对比，字就是画面"
+  },
+  {
+    "slug": "risograph-print",
+    "name": "孔版印刷",
+    "group": "图形与排版",
+    "summary": "孔版印刷：套色错位、半调网点、纸纹"
+  },
+  {
+    "slug": "editorial-collage",
+    "name": "杂志拼贴",
+    "group": "图形与排版",
+    "summary": "杂志拼贴：剪纸边、胶带、照片碎片、手写标注"
+  },
+  {
+    "slug": "art-deco",
+    "name": "装饰艺术",
+    "group": "图形与排版",
+    "summary": "装饰艺术：阶梯、扇面、平行镶条，装饰组织构图与开合"
+  },
+  {
+    "slug": "one-line",
+    "name": "一笔线描",
+    "group": "图形与排版",
+    "summary": "一笔线描：连续路径勾出轮廓，也串起事物之间的关系"
+  },
+  {
+    "slug": "concept-morph",
+    "name": "数学／概念形变",
+    "group": "图形与排版",
+    "summary": "数学／概念形变：保住对象对应关系，让推理在连续变化中可见"
+  },
+  {
+    "slug": "silkscreen-poster",
+    "name": "丝网海报",
+    "group": "图形与排版",
+    "summary": "丝网分色海报：专色色块、套印错位、油墨颗粒"
+  },
+  {
+    "slug": "swiss-motion",
+    "name": "瑞士动效",
+    "group": "图形与排版",
+    "summary": "瑞士国际主义排版动起来：网格、栅格、单一强调色"
+  },
+  {
+    "slug": "caption-news",
+    "name": "新闻字幕",
+    "group": "图形与排版",
+    "summary": "电视新闻字幕条、台标与标题卡，规范克制"
+  },
+  {
+    "slug": "news-package",
+    "name": "新闻包装",
+    "group": "图形与排版",
+    "summary": "完整新闻片头体系：地球、标题卡、转场、字幕条"
+  },
+  {
+    "slug": "countdown",
+    "name": "倒计时",
+    "group": "图形与排版",
+    "summary": "巨大数字倒数，进度环收缩，每一下更紧"
+  },
+  {
+    "slug": "halftone-dossier",
+    "name": "半调档案",
+    "group": "图形与排版",
+    "summary": "印刷半调网点的档案，像旧报纸放大、红章编号"
+  },
+  {
+    "slug": "minimal-ui",
+    "name": "极简界面",
+    "group": "界面与产品",
+    "summary": "浅色、干净、弹簧手感的界面动效"
+  },
+  {
+    "slug": "dark-keynote",
+    "name": "暗色发布会",
+    "group": "界面与产品",
+    "summary": "发布会：深色舞台、聚光、大数字、产品英雄镜头"
+  },
+  {
+    "slug": "isometric-infographic",
+    "name": "等距信息图",
+    "group": "界面与产品",
+    "summary": "等距视角的小世界，信息层层搭起来"
+  },
+  {
+    "slug": "data-motion",
+    "name": "数据动态",
+    "group": "界面与产品",
+    "summary": "数字和图表本身就是主角"
+  },
+  {
+    "slug": "blueprint",
+    "name": "工程蓝图",
+    "group": "界面与产品",
+    "summary": "工程蓝图：投影、尺寸线、剖面与装配关系，逐层解释结构"
+  },
+  {
+    "slug": "hologram-hud",
+    "name": "全息空间界面",
+    "group": "界面与产品",
+    "summary": "全息空间界面：有深度的线框、扫描切面、锚定对象的标注"
+  },
+  {
+    "slug": "dataviz",
+    "name": "数据可视化",
+    "group": "界面与产品",
+    "summary": "图表会动、数字讲故事、趋势一目了然"
+  },
+  {
+    "slug": "data-physical",
+    "name": "数据物理化",
+    "group": "界面与产品",
+    "summary": "抽象数据变实体物件，柱状图是真实柱子"
+  },
+  {
+    "slug": "teardown",
+    "name": "拆解",
+    "group": "界面与产品",
+    "summary": "产品爆炸图，零件分层拆开、标注逐点引出"
+  },
+  {
+    "slug": "lidar-survey",
+    "name": "激光雷达测绘",
+    "group": "界面与产品",
+    "summary": "点云扫描、蓝色激光网格勾勒地形"
+  },
+  {
+    "slug": "satellite-briefing",
+    "name": "卫星简报",
+    "group": "界面与产品",
+    "summary": "卫星视角地图，缩放定位、标注连线"
+  },
+  {
+    "slug": "briefing-board",
+    "name": "简报板",
+    "group": "界面与产品",
+    "summary": "情报室软木板，图钉红绳便签连接线索"
+  },
+  {
+    "slug": "game-show",
+    "name": "游戏节目",
+    "group": "界面与产品",
+    "summary": "综艺舞台感：聚光灯、抢答铃、分值翻牌"
+  },
+  {
+    "slug": "pixel-game",
+    "name": "16-bit 像素游戏",
+    "group": "复古与屏幕",
+    "summary": "16-bit 像素：小画布放大、步进、调色板"
+  },
+  {
+    "slug": "pixel-diorama",
+    "name": "像素立体场景",
+    "group": "复古与屏幕",
+    "summary": "像素立体场景：平面像素角色走入有光照、遮挡与纵深的布景"
+  },
+  {
+    "slug": "crt-vhs",
+    "name": "复古电视 / VHS",
+    "group": "复古与屏幕",
+    "summary": "显像管和录像带：扫描线、色差、跟踪噪声"
+  },
+  {
+    "slug": "terminal-ascii",
+    "name": "终端 / ASCII",
+    "group": "复古与屏幕",
+    "summary": "终端：等宽字符、光标、ASCII 图形"
+  },
+  {
+    "slug": "glitch-digital",
+    "name": "数字故障",
+    "group": "复古与屏幕",
+    "summary": "数字故障：块状错位、像素排序、乱码重排，故障落在拍上"
+  },
+  {
+    "slug": "synthwave-neon",
+    "name": "合成波霓虹",
+    "group": "复古与屏幕",
+    "summary": "合成波：80 年代想象的未来，夜色、霓虹、镀铬，信号按主题挑"
+  },
+  {
+    "slug": "ascii-crt",
+    "name": "ASCII 终端",
+    "group": "复古与屏幕",
+    "summary": "绿磷 CRT 终端，一切用字符画出来"
+  },
+  {
+    "slug": "microgame",
+    "name": "微游戏",
+    "group": "复古与屏幕",
+    "summary": "8-bit 小游戏画面：生命值、得分、过关"
+  },
+  {
+    "slug": "newsreel",
+    "name": "新闻片",
+    "group": "复古与屏幕",
+    "summary": "老式新闻纪录片：颗粒、划痕、旁白腔"
+  },
+  {
+    "slug": "hd-2d",
+    "name": "高清2D",
+    "group": "复古与屏幕",
+    "summary": "高清像素＋光影2D，斜 45 度景深"
+  },
+  {
+    "slug": "glass-material",
+    "name": "玻璃金属材质",
+    "group": "3D 与材质",
+    "summary": "玻璃、金属和光，镜头在空间里慢慢运动"
+  },
+  {
+    "slug": "soft-3d-toy",
+    "name": "软萌 3D",
+    "group": "3D 与材质",
+    "summary": "软萌 3D：圆润、哑光、黏土和玩具感"
+  },
+  {
+    "slug": "liquid-shader",
+    "name": "液态着色器",
+    "group": "3D 与材质",
+    "summary": "液态与流体：融球、金属液、噪声流动"
+  },
+  {
+    "slug": "stained-glass",
+    "name": "彩色玻璃镶嵌",
+    "group": "3D 与材质",
+    "summary": "彩色玻璃镶嵌：金属接缝分隔透光色片，彩光随背光落入空间"
+  },
+  {
+    "slug": "tilt-shift-miniature",
+    "name": "移轴微缩",
+    "group": "3D 与材质",
+    "summary": "移轴微缩：俯斜视角、选择性焦点和局部活动，缩小一个世界"
+  },
+  {
+    "slug": "backrooms",
+    "name": "后室",
+    "group": "3D 与材质",
+    "summary": "无限重复的黄色房间，潮湿地毯、荧光灯"
+  },
+  {
+    "slug": "brick-toy",
+    "name": "乐高积木",
+    "group": "3D 与材质",
+    "summary": "一切由塑料积木拼成：圆钉、卡槽、亮面"
+  },
+  {
+    "slug": "glass-product",
+    "name": "玻璃产品",
+    "group": "3D 与材质",
+    "summary": "产品在玻璃台上旋转，倒影折射高光"
+  },
+  {
+    "slug": "lowpoly-island",
+    "name": "低多边形岛",
+    "group": "3D 与材质",
+    "summary": "漂浮低多边形小岛：三角面、方块树、棱面水"
+  },
+  {
+    "slug": "white-model",
+    "name": "白模",
+    "group": "3D 与材质",
+    "summary": "建筑白模：素模、光影、比例"
+  },
+  {
+    "slug": "generative-geometry",
+    "name": "生成几何",
+    "group": "生成与抽象",
+    "summary": "规则生成的阵列、波、对称图形"
+  },
+  {
+    "slug": "particle-field",
+    "name": "粒子场",
+    "group": "生成与抽象",
+    "summary": "成千上万的点：流动、聚合、组字、炸开"
+  },
+  {
+    "slug": "soft-organic",
+    "name": "柔光有机",
+    "group": "生成与抽象",
+    "summary": "柔光有机：颗粒渐变、慢慢变形的形状、衬线斜体"
+  },
+  {
+    "slug": "microscope",
+    "name": "显微镜",
+    "group": "生成与抽象",
+    "summary": "显微镜下的微观世界：细胞、微生物、结晶"
+  },
+  {
+    "slug": "comic-pop",
+    "name": "漫画分格",
+    "group": "插画与漫画",
+    "summary": "漫画分格：粗墨线、网点、速度线、拟声大字"
+  },
+  {
+    "slug": "flat-vector",
+    "name": "扁平插画",
+    "group": "插画与漫画",
+    "summary": "扁平插画：无描边色块的小世界，镜头在尺度之间穿行"
+  },
+  {
+    "slug": "guochao",
+    "name": "国潮纹样",
+    "group": "插画与漫画",
+    "summary": "国潮纹样：传统纹样和色彩，现代的版式和节奏"
+  },
+  {
+    "slug": "painterly",
+    "name": "油画笔触",
+    "group": "插画与漫画",
+    "summary": "油画笔触：方向场笔触、区域色组，画是活的"
+  },
+  {
+    "slug": "cel-anime-80s",
+    "name": "80 年代赛璐璐动画",
+    "group": "插画与漫画",
+    "summary": "80 年代赛璐璐动画：手绘背景、硬边色层、有限姿态与摄影台镜头"
+  },
+  {
+    "slug": "rubber-hose",
+    "name": "橡皮管动画",
+    "group": "插画与漫画",
+    "summary": "橡皮管动画：连续曲肢、挤压伸展、蓄力与反应驱动表演"
+  },
+  {
+    "slug": "whiteboard-explainer",
+    "name": "白板手绘解说",
+    "group": "插画与漫画",
+    "summary": "白板手绘解说：分笔绘制与箭头逐步说明关系，保留可回看的全局图"
+  },
+  {
+    "slug": "impasto",
+    "name": "厚涂油画",
+    "group": "插画与漫画",
+    "summary": "颜料厚堆、笔触立体、油彩反光"
+  },
+  {
+    "slug": "midcentury-toon",
+    "name": "中世纪卡通",
+    "group": "插画与漫画",
+    "summary": "1950 年代美式动画：粗轮廓、平涂色块"
+  },
+  {
+    "slug": "scifi-toon",
+    "name": "科幻卡通",
+    "group": "插画与漫画",
+    "summary": "科幻场景卡通版：飞船、外星、未来城市"
+  },
+  {
+    "slug": "urban-sketch",
+    "name": "城市速写",
+    "group": "插画与漫画",
+    "summary": "手绘城市速写：钢笔线条、水彩淡彩"
+  },
+  {
+    "slug": "crayon-storybook",
+    "name": "蜡笔绘本",
+    "group": "手作",
+    "summary": "蜡笔、彩铅、水彩的绘本"
+  },
+  {
+    "slug": "ink-wash",
+    "name": "水墨",
+    "group": "手作",
+    "summary": "水墨：晕染、飞白、留白"
+  },
+  {
+    "slug": "paper-cut",
+    "name": "纸艺分层",
+    "group": "手作",
+    "summary": "纸艺分层：剪纸、投影、纸纹、立体书"
+  },
+  {
+    "slug": "copperplate-engraving",
+    "name": "铜版雕刻",
+    "group": "手作",
+    "summary": "铜版雕刻：随形排线、交叉刻线、纸上图谱"
+  },
+  {
+    "slug": "ukiyo-e",
+    "name": "浮世绘木版",
+    "group": "手作",
+    "summary": "浮世绘木版：主版墨线、分版套色、局部渐层与斜向截景"
+  },
+  {
+    "slug": "shadow-puppet",
+    "name": "透光皮影",
+    "group": "手作",
+    "summary": "透光皮影：染色镂空、关节操纵与幕布背光，叠片加深"
+  },
+  {
+    "slug": "illuminated-manuscript",
+    "name": "泥金手抄本",
+    "group": "手作",
+    "summary": "泥金手抄本：羊皮纸、墨字与金饰组成书页，装饰里发生局部故事"
+  },
+  {
+    "slug": "archive-lighttable",
+    "name": "档案灯台",
+    "group": "手作",
+    "summary": "发黄档案躺在灯台，手在灯下翻页批注"
+  },
+  {
+    "slug": "watercolor",
+    "name": "水彩",
+    "group": "手作",
+    "summary": "水彩晕染、透明叠色、纸纹留白"
+  },
+  {
+    "slug": "paper-lantern",
+    "name": "纸灯笼",
+    "group": "手作",
+    "summary": "纸灯笼光影：剪纸投影、暖光透纸"
+  },
+  {
+    "slug": "paper-popup",
+    "name": "纸弹出",
+    "group": "手作",
+    "summary": "立体书翻页，纸雕层层弹起、折痕"
+  },
+  {
+    "slug": "woodcut",
+    "name": "木刻",
+    "group": "手作",
+    "summary": "木刻版画：刀痕、黑白、质朴"
+  },
+  {
+    "slug": "cinematic-title",
+    "name": "电影片头",
+    "group": "电影感",
+    "summary": "电影片头：宽银幕、胶片颗粒、慢推、衬线大字"
+  },
+  {
+    "slug": "mixed-media-era",
+    "name": "年代媒介混搭",
+    "group": "电影感",
+    "summary": "每个年代一种媒介，一根线串起整部片"
+  },
+  {
+    "slug": "kino-montage",
+    "name": "电影蒙太奇",
+    "group": "电影感",
+    "summary": "苏联蒙太奇冲突剪辑，画面冲击产生新意义"
+  },
+  {
+    "slug": "city-symphony",
+    "name": "城市交响",
+    "group": "电影感",
+    "summary": "1920 年代城市交响曲：快切蒙太奇、机器节奏"
+  },
+  {
+    "slug": "silent-film",
+    "name": "默片",
+    "group": "电影感",
+    "summary": "黑白默片：字幕卡、夸张表演、胶片感"
+  },
+  {
+    "slug": "spy-titles",
+    "name": "间谍标题",
+    "group": "电影感",
+    "summary": "007 式片头：剪影、枪管、斜切、旋转"
+  },
+  {
+    "slug": "visual-investigation",
+    "name": "视觉调查",
+    "group": "电影感",
+    "summary": "调查纪录片：证据、时间线、还原图"
+  }
+]
