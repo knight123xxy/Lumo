@@ -1,4 +1,5 @@
 import { $ } from "bun";
+import { existsSync } from "node:fs";
 import { cp, mkdir, realpath, rm } from "@lumo/file";
 import { dirname, resolve } from "node:path";
 import config from "../../../electrobun.config";
@@ -27,7 +28,10 @@ await cp(photonDirectory, photonOutput, { recursive: true });
 await copyDocumentPackages(resolve(projectDir, "build/server/node_modules"));
 await copySandboxPackages(resolve(projectDir, "build/server/node_modules"));
 const skillsOutput = resolve(projectDir, "build/skills");
+const skillsSource = resolve(projectDir, "packages/skills");
 await rm(skillsOutput, { recursive: true, force: true });
-await cp(resolve(projectDir, "packages/skills"), skillsOutput, { recursive: true });
+// ACT(task-73/task-81)：4 个 Toonflow 时代内置技能已删除，packages/skills 可能不存在；
+// 无条件 cp 会 ENOENT 让构建退出码 1，这里仅目录存在时复制。
+if (existsSync(skillsSource)) await cp(skillsSource, skillsOutput, { recursive: true });
 // ACT: 内置供应商改为在线获取，清除旧构建副本，避免增量发布继续携带静态源码。
 await rm(resolve(projectDir, "build/providers"), { recursive: true, force: true });

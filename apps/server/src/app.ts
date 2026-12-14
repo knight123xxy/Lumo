@@ -10,7 +10,7 @@ import desktopRequest from "@/lib/desktop";
 import { getRuntimePlatform } from "@/lib/platform";
 import initializePlugins from "@/utils/plugins/initialize";
 import { archiveRetiredNodes } from "@/utils/plugins/nodes";
-import { archiveRetiredSkills } from "@/utils/plugins/skills";
+import { archiveRetiredSkills, retiredSkillNames } from "@/utils/plugins/skills";
 import { archiveLegacyTextProvider } from "@/utils/ai/provider";
 import { archiveLegacyProviderFiles } from "@/utils/media/provider";
 import { languageRequest, setLocaleFallback, translateError, translateMessage } from "@/lib/i18n";
@@ -172,10 +172,11 @@ export async function createApp({
     const { default: initializeExt } = await import("@/utils/plugins/initializeExt");
     await initializeExt(resolve(dataDirectory, "ext"), extRoot, pluginRevision);
   }
-  // ACT: 技能和团队只补首次安装，保留用户修改。
-  if (dataDirectory && skillsRoot) await initializePlugins(resolve(dataDirectory, "skills"), skillsRoot);
-  // ACT(task-73)：清掉老安装 data/skills 里的 4 个退役技能（移到 skills/retired-backup/，不删）。
+  // ACT(task-73/task-81)：先归档老安装的退役技能，再 seed；seed 时排除退役名单，
+  // 否则生产包 build/skills 里的旧技能会被 initializePlugins 重新种回 data/skills，每次重启都刷归档日志。
   try { await archiveRetiredSkills(); } catch (error) { console.warn("[skills] 退役技能归档失败", error); }
+  // ACT: 技能和团队只补首次安装，保留用户修改。
+  if (dataDirectory && skillsRoot) await initializePlugins(resolve(dataDirectory, "skills"), skillsRoot, undefined, undefined, retiredSkillNames);
   if (dataDirectory && agentsRoot) await initializePlugins(resolve(dataDirectory, "agents"), agentsRoot);
   const app = express();
   app.locals.appVersion = appVersion;

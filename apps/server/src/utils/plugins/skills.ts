@@ -31,7 +31,7 @@ async function exists(path: string) {
 }
 
 /** 把 source 合并进 target：同名条目跳过（保留已归档的旧版本），其余逐项移动，最后删空源目录。 */
-async function mergeInto(source: string, target: string, label: string): Promise<boolean> {
+async function mergeInto(source: string, target: string, label: string, skipped: { count: number }): Promise<boolean> {
   let moved = false;
   const entries = await readdir(source, { withFileTypes: true });
   for (const entry of entries) {
@@ -40,10 +40,11 @@ async function mergeInto(source: string, target: string, label: string): Promise
     if (await exists(to)) {
       // 已有同名归档：递归合并目录，文件同名则跳过（不覆盖旧归档）。
       if (entry.isDirectory()) {
-        if (await mergeInto(from, to, `${label}/${entry.name}`)) moved = true;
+        if (await mergeInto(from, to, `${label}/${entry.name}`, skipped)) moved = true;
         continue;
       }
-      warnOnce(`skip:${label}/${entry.name}`, `[skills] 归档目标已存在同名文件，跳过：${entry.name}（${label}）`);
+      // ACT(task-81)：不再逐文件打日志（生产每次启动刷 36 行）；计数后统一汇总一行。
+      skipped.count += 1;
       continue;
     }
     await rename(from, to);
@@ -74,7 +75,9 @@ export async function archiveRetiredSkills(): Promise<string[]> {
         continue;
       }
       // 目标已存在：幂等合并（不再 rename，避免 ENOTEMPTY）。
-      if (await mergeInto(source, target, name)) moved.push(name);
+      const skipped = { count: 0 };
+      if (await mergeInto(source, target, name, skipped)) moved.push(name);
+      if (skipped.count) console.debug(`[skills] ${name} 归档时跳过 ${skipped.count} 个同名文件（目标已存在，保留旧归档）`);
     } catch (error) {
       // ACT(task-79)：任何归档失败都不打断启动；同路径只告警一次。
       warnOnce(`archive:${name}`, `[skills] 退役技能归档失败（已跳过，不影响启动）：${name}`, error);
