@@ -129,8 +129,39 @@ export async function extractStyleSpec(slug: string): Promise<StyleSpec | undefi
   };
 }
 
+export type SkeletonOptions = { force?: Record<string, boolean>; intensity?: number; displayFont?: string };
+
+/** gaps → 骨架构件的通用映射（按「缺口类型」而非按风格；不硬编码任何风格参数）。 */
+export function mapGapsToOptions(gaps: string[], spec: StyleSpec): SkeletonOptions {
+  const force: Record<string, boolean> = {};
+  let intensity = 1;
+  let displayFont: string | undefined;
+  const text = gaps.join(" ").toLowerCase();
+  const rules: [RegExp, string[]][] = [
+    [/放射|radial|sunburst|线|line|速度线|speed/, ["radial"]],
+    [/边框|外框|frame|border|双线|double/, ["frame", "ornament"]],
+    [/对称|symmetr|中心轴|centre axis|center axis/, ["frame"]],
+    [/阶梯|拱|arch|ziggurat|金字塔|stepped/, ["arch", "stairs"]],
+    [/鱼鳞|fish-scale|scallop/, ["fishScale"]],
+    [/山形|chevron|zigzag/, ["chevron"]],
+    [/扇形|fan\b/, ["fan"]],
+    [/灯泡|bulb|跑马灯|marquee/, ["bulbs"]],
+    [/门|door|panel|开合/, ["doors"]],
+    [/星芒|sparkle|four-point/, ["sparkle"]],
+    [/网格|grid/, ["grid"]],
+  ];
+  for (const [pattern, flags] of rules) if (pattern.test(text)) for (const flag of flags) force[flag] = true;
+  if (/扁平|flat|对比|contrast|层次|depth|没有质感|材质/.test(text)) intensity = 1.3;
+  if (/衬线|serif|字体|font|标题|typography|无衬线/.test(text)) displayFont = 'Georgia, "Times New Roman", "Songti SC", serif';
+  // 颜色纠正：gap 里提到的颜色词若在令牌调色板里，就用它做强调色
+  for (const [word, hex] of Object.entries(COLOR_WORDS)) {
+    if (new RegExp(word, "i").test(text) && spec.palette.includes(hex)) { spec.colors.accent = hex; break; }
+  }
+  return { force, intensity, displayFont };
+}
+
 /** 由令牌生成骨架工程：结构固定，只随令牌改变视觉构件；Agent 只需提供文案。 */
-export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRatio: string, durationSeconds: number, intensity = 1) {
+export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRatio: string, durationSeconds: number, options: SkeletonOptions = {}) {
   const [w, h] = /^\d+:\d+$/.test(aspectRatio) ? aspectRatio.split(":").map(Number) : [16, 9];
   const width = w >= h ? 1920 : Math.round(1080 * w / h);
   const height = w >= h ? Math.round(1920 * h / w) : 1080;
@@ -150,14 +181,18 @@ export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRati
   const sparkle = /sparkle|星芒|four-point|四角星/.test(`${geometry} ${composition}`);
   const frame = /边框|border|frame|外框|双线|double line/.test(composition) || /边框|border|frame|外框/.test(spec.geometry.join(" ").toLowerCase());
   const ornament = /角饰|corner|ornament|装饰|sparkle|星芒/.test(`${composition} ${spec.geometry.join(" ").toLowerCase()}`);
+  const force = options.force ?? {};
+  const enabled = (flag: string, value: boolean) => force[flag] ?? value;
+  const intensity = options.intensity ?? 1;
+  const displayFont = options.displayFont ?? spec.fonts.display;
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:${spec.colors.background};overflow:hidden}canvas{display:block}</style></head>
 <body><canvas id="c" width="${width}" height="${height}"></canvas><script type="module" src="./main.js"></script></body></html>`;
   const main = `const c=document.getElementById("c"),g=c.getContext("2d");
 const W=${width},H=${height},DUR=${durationSeconds};
 const CARDS=${JSON.stringify(cards)},STYLE=${JSON.stringify(spec.name)};
 const BG=${JSON.stringify(spec.colors.background)},ACCENT=${JSON.stringify(spec.colors.accent)},TEXT=${JSON.stringify(spec.colors.text)};
-const DISPLAY=${JSON.stringify(spec.fonts.display)},BODY=${JSON.stringify(spec.fonts.body)};
-const FLAGS={radial:${radial},grid:${grid},stairs:${stairs},arch:${arch},chevron:${chevron},fan:${fan},bulbs:${bulbs},fishScale:${fishScale},doors:${doors},sparkle:${sparkle},frame:${frame},ornament:${ornament},intensity:${intensity}};
+const DISPLAY=${JSON.stringify(displayFont)},BODY=${JSON.stringify(spec.fonts.body)};
+const FLAGS={radial:${enabled("radial", radial)},grid:${enabled("grid", grid)},stairs:${enabled("stairs", stairs)},arch:${enabled("arch", arch)},chevron:${enabled("chevron", chevron)},fan:${enabled("fan", fan)},bulbs:${enabled("bulbs", bulbs)},fishScale:${enabled("fishScale", fishScale)},doors:${enabled("doors", doors)},sparkle:${enabled("sparkle", sparkle)},frame:${enabled("frame", frame)},ornament:${enabled("ornament", ornament)},intensity:${intensity}};
 window.DUR=DUR;
 window.render=(t)=>{
   g.fillStyle=BG;g.fillRect(0,0,W,H);

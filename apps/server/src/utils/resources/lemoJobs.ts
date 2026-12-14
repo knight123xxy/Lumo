@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { activeResource } from "./registry";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
-import { extractStyleSpec, buildSkeletonProject, type StyleSpec } from "./styleSpec";
+import { extractStyleSpec, buildSkeletonProject, mapGapsToOptions, type StyleSpec } from "./styleSpec";
 import { reviewStyleFrames, type FrameReview } from "@/utils/vision/review";
 
 // ACT(task-91 M3)：lemo 渲染任务队列（全局并发 1）+ 进度 + 超时/取消 + 产物入 assets + 耗时回填。
@@ -223,45 +223,84 @@ async function runJob(job: LemoJob) {
     await writeAtomic(join(projectDir, "main.js"), project.main);
   }
   const videoPath = join(projectDir, "out/video.mp4");
-  job.status.state = "rendering"; job.status.phase = "渲染中…"; update(job);
-  const started = Date.now();
-  const timeout = Math.max(180_000, job.status.durationSeconds * 30_000);
-  const signal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(timeout)]);
-  const child = Bun.spawn(["sh", "-c", `exec node core/render/video.mjs ${JSON.stringify(projectDir)} --fps 24 --workers 2 --out ${JSON.stringify(videoPath)}`], {
-    cwd: payload, env, signal, detached: true, stdout: "pipe", stderr: "pipe",
-  });
-  const decoder = new TextDecoder();
-  const channels = [child.stdout, child.stderr].map(stream => (async () => {
-    if (!stream) return;
-    for await (const chunk of stream as ReadableStream<Uint8Array>) {
-      const text = decoder.decode(chunk, { stream: true });
-      for (const line of text.split("\n")) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const percent = /(\d{1,3}(?:\.\d+)?)\s*%/.exec(trimmed);
-        if (percent) job.status.progress = Math.min(99, Math.round(Number(percent[1])));
-        job.status.phase = `渲染：${trimmed.slice(0, 120)}`;
-        update(job);
-      }
-    }
-  })());
-  let exitCode: number;
-  try { exitCode = await child.exited; } catch { exitCode = -1; }
-  await Promise.all(channels);
-  if (job.controller.signal.aborted) throw Object.assign(new Error("已取消"), { code: "cancelled" });
-  if (exitCode !== 0) throw new Error(`渲染失败（退出码 ${exitCode}）`);
-  if (!existsSync(videoPath)) throw new Error("渲染没有产出 video.mp4");
-  const renderSeconds = (Date.now() - started) / 1000;
-  job.status.state = "muxing"; job.status.phase = "合成音轨…"; update(job);
-  const ffmpeg = await prepareWorkspaceFfmpeg();
-  const mixWav = join(projectDir, "mix.wav");
-  const mix = Bun.spawn([ffmpeg.ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", String(job.status.durationSeconds), mixWav], { stdout: "ignore", stderr: "pipe" });
-  if (await mix.exited !== 0) throw new Error("生成静音音轨失败");
   const finalPath = join(projectDir, "final.mp4");
-  const mux = Bun.spawn(["sh", "core/render/mux.sh", videoPath, mixWav, finalPath, "24", "2"], { cwd: payload, env, signal, detached: true, stdout: "pipe", stderr: "pipe" });
-  const muxCode = await mux.exited;
-  if (muxCode !== 0) throw new Error(`合成失败（退出码 ${muxCode}）`);
-  if (!existsSync(finalPath)) throw new Error("合成没有产出 final.mp4");
+  const timeoutMs = Math.max(180_000, job.status.durationSeconds * 30_000);
+  const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+  let renderSeconds = 0;
+  const reviewRounds: { score: number; gaps: string[]; at: string }[] = [];
+
+  /** 渲染一轮（骨架/工程）→ mux，返回本轮耗时。 */
+  const renderAndMux = async () => {
+    job.status.state = "rendering"; job.status.phase = "渲染中…"; job.status.progress = 0; update(job);
+    const started = Date.now();
+    const signal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(timeoutMs)]);
+    const child = Bun.spawn(["sh", "-c", `exec node core/render/video.mjs ${JSON.stringify(projectDir)} --fps 24 --workers 2 --out ${JSON.stringify(videoPath)}`], {
+      cwd: payload, env, signal, detached: true, stdout: "pipe", stderr: "pipe",
+    });
+    const decoder = new TextDecoder();
+    const channels = [child.stdout, child.stderr].map(stream => (async () => {
+      if (!stream) return;
+      for await (const chunk of stream as ReadableStream<Uint8Array>) {
+        const text = decoder.decode(chunk, { stream: true });
+        for (const line of text.split("\n")) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          const percent = /(\d{1,3}(?:\.\d+)?)\s*%/.exec(trimmed);
+          if (percent) job.status.progress = Math.min(99, Math.round(Number(percent[1])));
+          job.status.phase = `渲染：${trimmed.slice(0, 120)}`;
+          update(job);
+        }
+      }
+    })());
+    let exitCode: number;
+    try { exitCode = await child.exited; } catch { exitCode = -1; }
+    await Promise.all(channels);
+    if (job.controller.signal.aborted) throw Object.assign(new Error("已取消"), { code: "cancelled" });
+    if (exitCode !== 0) throw new Error(`渲染失败（退出码 ${exitCode}）`);
+    if (!existsSync(videoPath)) throw new Error("渲染没有产出 video.mp4");
+    job.status.state = "muxing"; job.status.phase = "合成音轨…"; update(job);
+    const ffmpeg = await prepareWorkspaceFfmpeg();
+    const mixWav = join(projectDir, "mix.wav");
+    const mix = Bun.spawn([ffmpeg.ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", String(job.status.durationSeconds), mixWav], { stdout: "ignore", stderr: "pipe" });
+    if (await mix.exited !== 0) throw new Error("生成静音音轨失败");
+    const mux = Bun.spawn(["sh", "core/render/mux.sh", videoPath, mixWav, finalPath, "24", "2"], { cwd: payload, env, signal, detached: true, stdout: "pipe", stderr: "pipe" });
+    if (await mux.exited !== 0) throw new Error(`合成失败（退出码 ${await mux.exited}）`);
+    if (!existsSync(finalPath)) throw new Error("合成没有产出 final.mp4");
+    renderSeconds += (Date.now() - started) / 1000;
+    return ffmpeg.ffmpeg;
+  };
+
+  // A 方案自检循环：渲染 → 评审（失败重试 1 次）→ 按 gaps 自动修正再渲染，最多 2 轮修正。
+  let ffmpegPath = await renderAndMux();
+  if (spec && template) {
+    for (let round = 1; round <= 2; round += 1) {
+      job.status.phase = round === 1 ? "自检：视觉模型评审中…" : `自检第 ${round} 轮：评审中…`; update(job);
+      const checklist = [...spec.invariants, ...spec.geometry, ...spec.composition, ...spec.motion].filter(Boolean).slice(0, 10);
+      const frames = await extractReviewFrames(ffmpegPath, finalPath, job.status.durationSeconds, projectDir);
+      let review = frames.length ? await reviewStyleFrames({ images: frames, checklist, styleName: spec.name }).catch(() => undefined) : undefined;
+      if (!review) { await sleep(1200); review = frames.length ? await reviewStyleFrames({ images: frames, checklist, styleName: spec.name }).catch(() => undefined) : undefined; }
+      if (!review) { job.status.phase = "自检不可用（视觉模型未配置或调用失败），已跳过"; update(job); break; }
+      reviewRounds.push({ score: review.score, gaps: review.gaps, at: now() });
+      job.status.review = { ...review, rounds: round };
+      job.status.fidelity = review.score >= 75 ? "high" : review.score >= 55 ? "medium" : "low";
+      update(job);
+      if (review.score >= 70 || round === 2) break;
+      // 按缺口自动修正骨架并重渲染（通用映射，不按风格写死）
+      const options = mapGapsToOptions(review.gaps, spec);
+      job.status.phase = `按评审缺口修正（${round}/${2}）：重新渲染…`; update(job);
+      const rebuilt = buildSkeletonProject(spec, job.script, job.aspectRatio, job.status.durationSeconds, options);
+      await writeAtomic(join(projectDir, "index.html"), rebuilt.html);
+      await writeAtomic(join(projectDir, "main.js"), rebuilt.main);
+      await rm(videoPath, { force: true }).catch(() => undefined);
+      await rm(`${videoPath}.lock`, { force: true }).catch(() => undefined);
+      await rm(finalPath, { force: true }).catch(() => undefined);
+      ffmpegPath = await renderAndMux();
+    }
+    if (job.status.fidelity === "low") job.status.phase = `还原度一般（评分 ${reviewRounds.at(-1)?.score ?? "?"}/100）`;
+    else if (!reviewRounds.length) job.status.phase = "完成（自检不可用：视觉模型未配置或调用失败，未评分）";
+  }
+  const renderSecondsValue = renderSeconds;
+
   // 产物入 assets/lemo/
   const assetsDir = join(job.cwd, "assets/lemo");
   await mkdir(assetsDir, { recursive: true, mode: 0o700 });
@@ -269,36 +308,22 @@ async function runJob(job: LemoJob) {
   const target = join(assetsDir, `${outputName}.mp4`);
   await rm(target, { force: true }).catch(() => undefined);
   await Bun.write(target, Bun.file(finalPath));
-  // ACT(task-91 E②)：渲染自检——抽 3 帧交给用户自己的视觉模型，按 STYLE.md 特征清单打分。
-  if (spec && !job.controller.signal.aborted) {
-    try {
-      job.status.phase = "自检：视觉模型评审中…"; update(job);
-      const frames = await extractReviewFrames(ffmpeg.ffmpeg, finalPath, job.status.durationSeconds, projectDir);
-      const checklist = [...spec.invariants, ...spec.geometry, ...spec.composition, ...spec.motion].filter(Boolean).slice(0, 10);
-      const review = frames.length ? await reviewStyleFrames({ images: frames, checklist, styleName: spec.name }) : undefined;
-      if (review) {
-        job.status.review = { ...review, rounds: 1 };
-        job.status.fidelity = review.score >= 75 ? "high" : review.score >= 55 ? "medium" : "low";
-        job.status.phase = `自检完成：还原度 ${review.score}/100${review.gaps.length ? `（缺口 ${review.gaps.length} 项）` : ""}`;
-        update(job);
-      }
-    } catch { /* 评审失败不影响出片 */ }
-  }
   const sourceRecord = {
     style: job.status.style, script: job.script, durationSeconds: job.status.durationSeconds, aspectRatio: job.aspectRatio,
-    engineVersion: engine.version, renderSeconds: Math.round(renderSeconds * 10) / 10, createdAt: now(), width: project.width, height: project.height,
+    engineVersion: engine.version, renderSeconds: Math.round(renderSecondsValue * 10) / 10, createdAt: now(), width: project.width, height: project.height,
+    reviewRounds,
     mode: job.projectFiles ? "project" : (spec ? "template" : "placeholder"),
     ...(spec ? { styleSpec: { palette: spec.palette, colors: spec.colors, geometry: spec.geometry.slice(0, 4), composition: spec.composition.slice(0, 4), motion: spec.motion.slice(0, 4), invariants: spec.invariants.slice(0, 4) } } : {}),
     ...(job.status.review ? { review: { score: job.status.review.score, gaps: job.status.review.gaps, model: job.status.review.model, rounds: job.status.review.rounds } } : {}),
   };
   await writeAtomic(join(assetsDir, `${outputName}.source.json`), JSON.stringify(sourceRecord, null, 2));
   job.status.outputPath = `assets/lemo/${outputName}.mp4`;
-  job.status.renderSeconds = Math.round(renderSeconds * 10) / 10;
+  job.status.renderSeconds = Math.round(renderSecondsValue * 10) / 10;
   job.status.progress = 100;
   job.status.state = "done";
   job.status.phase = "完成";
   update(job);
-  await writeMetrics(job.status.style, renderSeconds);
+  await writeMetrics(job.status.style, renderSecondsValue);
   await rm(projectDir, { recursive: true, force: true }).catch(() => undefined);
 }
 
