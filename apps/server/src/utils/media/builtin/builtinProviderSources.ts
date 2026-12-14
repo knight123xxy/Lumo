@@ -486,7 +486,7 @@ type AudioRequest = {
 };
 
 type Context = {
-  config: { apiKey?: string; apiUrl?: string; voiceId?: string; modelId?: string; format?: string; sampleRate?: string; languageCode?: string; pricePerKChar?: string };
+  config: { apiKey?: string; appId?: string; apiUrl?: string; voiceId?: string; modelId?: string; format?: string; sampleRate?: string; languageCode?: string; pricePerKChar?: string };
   signal?: AbortSignal;
   tool: { fetch: typeof fetch };
 };
@@ -510,11 +510,14 @@ function toBase64(bytes: Uint8Array) {
 export default {
   id: "doubaoAudio",
   label: "豆包语音合成",
-  version: "2.2.0",
-  readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 API Key 与 3.0 音色 ID（voice_id）。单句超时 30 秒。按字数计费：每千字 0.2 元（每万字 2 元）。",
+  version: "2.3.0",
+  readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 App ID + Access Token（两件套，见 rules；老版单 API Key 仍兼容）与 3.0 音色 ID（voice_id）。单句超时 30 秒。按字数计费：每千字 0.2 元（每万字 2 元）。",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://voice.cn-beijing.volces.com", props: { placeholder: "https://voice.cn-beijing.volces.com" } },
-    { type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
+    // ACT(task-89)：火山语音控制台发给用户的是「App ID + Access Token」（实测 3.0 单向流式要这两个头）。
+    // 留空时退回旧的单 API Key（X-Api-Key）鉴权，老配置不破坏。
+    { type: "input", field: "appId", title: "App ID（火山语音控制台）", value: "", props: { placeholder: "填了则用 App ID + Access Token 鉴权；留空用下面的 API Key" } },
+    { type: "input", field: "apiKey", title: "Access Token / API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
     { type: "input", field: "voiceId", title: "默认音色 voice_id", value: "", props: { placeholder: "3.0 音色 ID；留空则必须在节点里选择音色" } },
     { type: "input", field: "modelId", title: "模型", value: "doubao-seed-tts-3.0", props: { placeholder: "doubao-seed-tts-3.0" } },
     { type: "input", field: "format", title: "音频格式", value: "mp3", props: { placeholder: "mp3 / pcm / ogg_opus" } },
@@ -543,7 +546,13 @@ export default {
   async generateAudio(this: Context, request: AudioRequest): Promise<MediaAsset[]> {
     this.signal?.throwIfAborted();
     const apiKey = this.config.apiKey?.trim();
-    if (!apiKey) throw new Error("豆包语音合成未配置 API Key，请在 设置 → 模型 → 媒体模型 → 豆包语音合成 里填写");
+    if (!apiKey) throw new Error("豆包语音合成未配置 Access Token / API Key，请在 设置 → 模型 → 媒体模型 → 豆包语音合成 里填写");
+    // ACT(task-89)：火山语音控制台提供的是 App ID + Access Token 两件套；3.0 单向流式要 X-Api-App-Id + X-Api-Access-Key，
+    // 单 API Key 是旧版鉴权（X-Api-Key），保留兼容。实测：三件套 200（ready+audio），旧 Bearer 401。
+    const appId = this.config.appId?.trim();
+    const authHeaders = appId
+      ? { "X-Api-App-Id": appId, "X-Api-Access-Key": apiKey }
+      : { "X-Api-Key": apiKey };
     const text = request.text?.trim();
     if (!text) throw new Error("请输入要合成的文本");
     if (text.length > 10000) throw new Error("文本超过 10000 字符上限，请分段合成");
@@ -570,7 +579,7 @@ export default {
     const signal = this.signal ? AbortSignal.any([this.signal, timeout]) : timeout;
     const response = await this.tool.fetch(baseUrl + "/api/v3/text-to-speech/" + encodeURIComponent(voiceId) + "/streaming", {
       method: "POST",
-      headers: { "X-Api-Key": apiKey, "Content-Type": "application/json",
+      headers: { ...authHeaders, "Content-Type": "application/json",
         "X-Request-Id": "lumo-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) },
       body: JSON.stringify(body),
       signal,
