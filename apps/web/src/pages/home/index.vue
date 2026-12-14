@@ -5,7 +5,12 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll">
       <div class="pageBody">
         <el-main class="pageContent">
+          <!-- task-96：首页主区切换「应用市场 / 动效风格」，默认仍停在应用市场（不动侧栏与市场组件）。 -->
+          <div class="homeSectionSwitch">
+            <el-segmented :model-value="activeSection" :options="homeSectionOptions" :aria-label="translate('首页分区')" @update:model-value="switchHomeSection" />
+          </div>
           <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
+          <stylesPage v-show="activeSection === 'styles'" :active="activeSection === 'styles'" :disabled="creating || opening" @use="useStyleFromLibrary" />
         </el-main>
       </div>
     </el-scrollbar>
@@ -39,6 +44,7 @@ import workspacePicker from "./workspacePicker.vue";
 import homeAdvertisementCarousel from "./homeAdvertisementCarousel.vue";
 import assetsPage from "./pages/assets/index.vue";
 import skillsPage from "./pages/skills/index.vue";
+import stylesPage from "./pages/styles/index.vue";
 import type { CaseThemeId, TemplateStructure } from "@lumo/server/templateCatalog";
 import { modelChoices, saveSettings } from "@/stores/settings";
 import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
@@ -47,7 +53,11 @@ const openSettingsPanel = inject<(id: string) => boolean>("openSettingsPanel");
 const advertisements = ref<HomeAdvertisements>({ banner: null, banners: [], bannerMode: "carousel", bannerInterval: 5, sidebar: [] });
 const pageScroll = ref<ScrollbarInstance>();
 const activeSection = ref("skills");
-const homeSectionIds = ["skills", "assets"];
+const homeSectionIds = ["skills", "assets", "styles"];
+const homeSectionOptions = [
+  { label: translate("应用市场"), value: "skills" },
+  { label: translate("动效风格"), value: "styles" },
+];
 
 const router = useRouter();
 const route = useRoute();
@@ -80,7 +90,18 @@ function startPrompt({ text, files, destination, model }: { text: string; files:
   return createWorkspaceProject(destination === "timeline" ? "edit" : "canvas", "agent", async () => text, files, true, model, projectNameFromText(text));
 }
 
-async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>, draftFiles?: File[], autoSend = false, model?: string, name?: string) {
+// 风格库「使用风格」：有项目直接带去预填；没有项目先建项目，成功后再设 pending（不丢）。
+async function useStyleFromLibrary(payload: { prompt: string; style: { name: string; constraint: string } }) {
+  const current = workspaceStore.project;
+  if (current) {
+    workspaceStore.pendingAgentStyle = { directory: current.directory, prompt: payload.prompt, style: payload.style };
+    await enterWorkspace("agent");
+    return;
+  }
+  await createWorkspaceProject("canvas", "agent", async () => payload.prompt, undefined, false, undefined, undefined, payload.style);
+}
+
+async function createWorkspaceProject(mode: ProjectMode, destination?: WorkspaceDestination, prepareDraft?: (directory: string, signal: AbortSignal) => Promise<string>, draftFiles?: File[], autoSend = false, model?: string, name?: string, style?: { name: string; constraint: string }) {
   if (creating.value || opening.value) return;
   // ACT: 不再让用户先起名——默认「未命名」，进工作区后由 Agent 总结或用户在顶栏改名。
   creating.value = true;
@@ -97,7 +118,10 @@ async function createWorkspaceProject(mode: ProjectMode, destination?: Workspace
     await nextTick();
     await saveSettings();
     if (draftText && !pageLifetime.signal.aborted && workspaceStore.project?.directory === project.directory) {
-      if (autoSend) {
+      if (style) {
+        // task-96：风格库预填——只填提示词 + 选风格 chip，不自动发送。
+        workspaceStore.pendingAgentStyle = { directory: project.directory, prompt: draftText, style };
+      } else if (autoSend) {
         // ACT: 首屏附件以本地 File 交给输入框再上传，路径留空与会话内选取附件一致。
         const attachments = draftFiles?.length
           ? draftFiles.map(file => ({ name: file.name, path: "", mimeType: file.type.split(";")[0]!.trim().toLowerCase(), file }))
@@ -149,7 +173,8 @@ watch([() => route.query.section, () => route.name], ([section, name]) => {
   // ACT: 案例详情与流水线详情都属于应用市场内容区，保持在同一分区内导航。
   if (name === "marketCase" || name === "pipelineDetail") return showSection("skills");
   if (route.path !== "/home") return;
-  showSection(section === "assets" && currentUser.value?.role !== "user" ? "assets" : "skills");
+  if (section === "assets" && currentUser.value?.role !== "user") return showSection("assets");
+  showSection(section === "styles" ? "styles" : "skills");
 }, { immediate: true });
 
 onUnmounted(() => {
@@ -271,6 +296,13 @@ function showSection(section: string) {
   pageScroll.value?.setScrollTop(0);
 }
 
+// task-96：首页内容区切换器（应用市场 / 动效风格），同步 ?section= 方便深链。
+function switchHomeSection(value: string) {
+  const target = value === "styles" ? "styles" : "skills";
+  showSection(target);
+  if (route.path === "/home") void router.replace({ query: { ...route.query, section: target } });
+}
+
 async function enterWorkspace(destination?: WorkspaceDestination, sessionMode?: ProjectMode) {
   // ACT: 直接切换路由，由工作区自行渲染骨架，不再用全屏加载页挡住房型结构。
   if (pageLifetime.signal.aborted) return;
@@ -390,7 +422,13 @@ async function startPipeline(request: { name: string; summary: string; category:
       position: relative;
       min-height: 100%;
 
-      .pageContent {
+      .homeSectionSwitch {
+    display: flex;
+    justify-content: flex-start;
+    margin: 0 0 18px;
+  }
+
+  .pageContent {
         padding: 24px clamp(20px, 4vw, 56px) 56px;
       }
     }
