@@ -32,7 +32,7 @@ function fail(message: string, status = 502): never {
 
 function masterToken() {
   const token = process.env.LUMO_ACCESS_TOKEN?.trim();
-  if (!token) fail("未配置 Lumo 总账号 access_token（LUOMO_ACCESS_TOKEN）", 503);
+  if (!token) fail("未配置 Lumo 总账号 access_token（LUMO_ACCESS_TOKEN）", 503);
   return token;
 }
 
