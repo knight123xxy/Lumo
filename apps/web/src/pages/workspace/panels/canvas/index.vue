@@ -531,28 +531,36 @@ async function addTemplateVideo(directory: string, canvasPath: string, video: { 
   await flushCanvasSave();
 }
 
-// ACT(task-58)：把生成产物落成画布节点（图片/视频），多产物横向排开不重叠。
-async function addGeneratedMedia(payloads: { path: string; name: string; mimeType: string; kind: "image" | "video" }[]) {
+// ACT(task-58/task-89)：把生成产物落成画布节点。统一用「生成节点」（与菜单创建一致），
+// 产物预填进 outputs，既显示结果又能继续改；图片/视频/音频都支持，多产物横向排开不重叠。
+async function addGeneratedMedia(payloads: { path: string; name: string; mimeType: string; kind: "image" | "video" | "audio" }[]) {
   const directory = project.value?.directory;
   if (!directory) throw new Error(translate("请先选择工作目录"));
   if (!canvasReady.value) throw new Error(translate("画布尚未就绪"));
   const canvasPath = canvasId.value;
   const origin = pastePosition();
   if (!origin) throw new Error(translate("画布尚未就绪"));
+  const specs = {
+    image: { type: "remote-imageGenerationNode", output: "image", dataType: "IMAGE", label: translate("图片生成节点") },
+    video: { type: "remote-videoGenerationNode", output: "video", dataType: "VIDEO", label: translate("视频生成节点") },
+    audio: { type: "remote-audioGenerationNode", output: "audio", dataType: "AUDIO", label: translate("音频生成节点") },
+  } as const;
   const skipped: string[] = [];
   const addedIds: string[] = [];
   await canvasHistory.batch(async () => {
     for (const [index, payload] of payloads.entries()) {
-      const image = payload.kind === "image";
-      const type = image ? "remote-imageNode" : "remote-videoNode";
-      if (!availableNodes.value.some(item => item.type === type)) {
-        skipped.push(`${payload.name}：${translate(image ? "未启用图片节点" : "未启用视频节点")}`);
+      const spec = specs[payload.kind];
+      if (!availableNodes.value.some(item => item.type === spec.type)) {
+        skipped.push(`${payload.name}：${translate("未启用")}${spec.label}`);
         continue;
       }
       const id = crypto.randomUUID();
       addNodes({
-        id, type, position: { x: origin.x + index * 440, y: origin.y },
-        data: { label: payload.name, outputs: { [image ? "image" : "video"]: { dataType: image ? "IMAGE" : "VIDEO", value: { url: payload.path, mimeType: payload.mimeType } } } },
+        id, type: spec.type, position: { x: origin.x + index * 440, y: origin.y },
+        data: {
+          label: payload.name,
+          outputs: { [spec.output]: { dataType: spec.dataType, value: { url: payload.path, mimeType: payload.mimeType } } },
+        },
       });
       addedIds.push(id);
     }

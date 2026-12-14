@@ -172,22 +172,20 @@ let canvasAppliedFor = "";
 watch(mediaCards, items => {
   if (!items.length) return;
   const sink = canvasMediaSink();
-  if (!sink || !sink.isActive()) return;
+  if (!sink) return;
   const key = items.map(item => item.path).join("|");
   if (canvasAppliedFor === key) return;
   canvasAppliedFor = key;
   if (!sink.isReady()) { canvasNote.value = translate("已生成（未加入画布：画布尚未就绪）"); return; }
   const root = cardRoot();
-  const payloads: { path: string; name: string; mimeType: string; kind: "image" | "video" }[] = [];
-  const skippedAudio: string[] = [];
+  const payloads: { path: string; name: string; mimeType: string; kind: "image" | "video" | "audio" }[] = [];
+  const skipped: string[] = [];
   for (const item of items) {
-    const cardKindValue = cardKind(item);
-    if (cardKindValue === "audio") { skippedAudio.push(cardName(item)); continue; }
-    const kind: "image" | "video" = cardKindValue;
+    const kind = cardKind(item);
     const absolute = cardAbsolute(item).replace(/\\/g, "/");
     const relative = root && absolute.startsWith(`${root}/`) ? absolute.slice(root.length + 1) : (/^(?:\/|[a-z]:\/)/i.test(item.path) ? "" : item.path);
-    if (!relative) { skippedAudio.push(cardName(item)); continue; }
-    payloads.push({ path: relative, name: cardName(item), mimeType: item.mimeType ?? (kind === "video" ? "video/mp4" : "image/png"), kind });
+    if (!relative) { skipped.push(cardName(item)); continue; }
+    payloads.push({ path: relative, name: cardName(item), mimeType: item.mimeType ?? (kind === "audio" ? "audio/mpeg" : kind === "video" ? "video/mp4" : "image/png"), kind });
   }
   if (!payloads.length) { canvasNote.value = translate("已生成（未加入画布：没有可放入画布的产物）"); return; }
   void sink.addMedia(payloads).then(result => {
