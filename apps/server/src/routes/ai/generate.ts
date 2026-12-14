@@ -60,6 +60,26 @@ const inputSchema = z.object({
   references: z.array(u.ai.aiReferenceSchema).max(32).optional(),
 });
 
+const omittedImageText = "图片已省略：当前模型不支持看图。请在设置里切换为支持视觉的模型后再让我看图。";
+
+/** 把 context 里的 image part 换成文字，避免不支持图片的上游直接 terminated。 */
+function omitImageParts(context: Context): Context {
+  const replaceContent = (content: unknown): unknown => {
+    if (typeof content === "string") return content;
+    if (!Array.isArray(content)) return content;
+    return content.map(part => part && typeof part === "object" && (part as { type?: unknown }).type === "image"
+      ? { type: "text" as const, text: omittedImageText } : part);
+  };
+  return {
+    ...context,
+    messages: context.messages.map(message => {
+      const record = message as unknown as Record<string, unknown>;
+      if (!("content" in record)) return message;
+      return { ...record, content: replaceContent(record.content) } as typeof message;
+    }),
+  };
+}
+
 export default Router().post("/", validateFields(inputSchema.shape), async (req, res) => {
   const input = inputSchema.parse(req.body, validationOptions());
   const configured = await u.ai.getConfiguredModel(input.providerId, input.modelId);
@@ -98,7 +118,11 @@ export default Router().post("/", validateFields(inputSchema.shape), async (req,
     res.set({ "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
     res.flushHeaders();
     controller.signal.throwIfAborted();
-    stream = u.ai.streamAi(configured, input.context, controller.signal, references);
+    // ACT(task-90)：网关是公共端点（远程/移动端也会调），不支持看图的模型收到 image part 会被上游判
+    // terminated。这里把图片换成可读文字（与桌面 transport 层行为一致），把「图片已省略」交给模型解释。
+    const supportsImage = (configured.model.input ?? ["text", "image"]).includes("image");
+    const context = supportsImage ? input.context : omitImageParts(input.context);
+    stream = u.ai.streamAi(configured, context, controller.signal, references);
     heartbeat = setInterval(() => {
       if (!res.writableNeedDrain) write(": keepalive\n\n");
     }, 20000);
