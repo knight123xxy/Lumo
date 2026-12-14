@@ -47,7 +47,10 @@ export async function createTransportAgentModel(transport: AgentTextTransport, p
     runtime.registerProvider(id, {
       api: "openai-completions", baseUrl: "https://agent-text.invalid",
       models: transport.models.filter(item => item.providerId === id).map(item => ({
-        id: item.modelId, name: item.label, reasoning: false, input: ["text", "image"],
+        // ACT(task-90)：平台官方模型默认不支持图片输入（当前平台无视觉模型路由）；
+        // 不能硬编码 ["text","image"]，否则 read 读图后的图片会被送到不支持图片的上游 → 请求 terminated。
+        // 云端 /api/ai/models 将来为某模型声明 input 时自动放开。
+        id: item.modelId, name: item.label, reasoning: false, input: item.input ? [...item.input] : ["text"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: item.contextWindow, maxTokens: item.maxOutputTokens,
       })),

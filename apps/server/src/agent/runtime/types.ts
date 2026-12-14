@@ -10,6 +10,8 @@ export type AgentTextModel = {
   contextWindow: number;
   maxOutputTokens: number;
   reasoningLevels: readonly ThinkingLevel[];
+  /** ACT(task-90)：平台模式模型输入能力。缺省按 ["text"] 处理（当前平台无视觉路由）；云端将来声明 image 即可放开。 */
+  input?: readonly ("text" | "image")[];
 };
 
 export type AgentTextTransport = {

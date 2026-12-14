@@ -100,6 +100,11 @@ export function configureAgentRequests(session: AgentSession, limits?: { maxRequ
         };
         try {
           const selected = getAgentTextModel(textTransport, model.provider, model.id);
+          // ACT(task-90)：平台模型不支持图片时，图片（read 的 toolResult 附件、用户附件）必须在这里丢掉并换成文字，
+          // 否则会被原样 POST 给不支持图片的上游，表现为下一轮请求 terminated。
+          const supportsImages = (selected.input ?? ["text"]).includes("image");
+          const imageOmittedText = "图片已省略：当前平台模型不支持看图。请在设置里切换为支持视觉的模型，或使用本地 Key 的视觉模型（Gemini 3.8 Flash / Claude Fable 5.2）后再让我看图。";
+          let omittedImages = 0;
           streamSignal.throwIfAborted();
           if (toolFailure) { const { error } = toolFailure; toolFailure = undefined; throw error; }
           const prepared = await prepareTextContext?.(context, streamSignal) ?? context;
@@ -112,7 +117,11 @@ export function configureAgentRequests(session: AgentSession, limits?: { maxRequ
             const content = (await Promise.all(message.content.map(async part => {
               const reference = getAgentImageReference(part);
               if ("lumoImage" in part && !reference) throw new Error("图片附件引用无效");
-              if (!reference) return [part];
+              if (!reference) {
+                if (part.type === "image" && !supportsImages) { omittedImages += 1; return [{ type: "text" as const, text: imageOmittedText }]; }
+                return [part];
+              }
+              if (!supportsImages) { omittedImages += 1; return [{ type: "text" as const, text: imageOmittedText }]; }
               if (offloaded.has(reference.id)) return [{ type: "text" as const, text: getOffloadedImageText(reference) }];
               const image = await readAgentImage(cwd, reference, streamSignal);
               return [{ type: "text" as const, text: part.type === "text" ? part.text : "" }, image];
@@ -120,6 +129,7 @@ export function configureAgentRequests(session: AgentSession, limits?: { maxRequ
             return { ...message, content };
           }));
           const requestContext = { ...prepared, messages, tools: portableTools(prepared.tools) };
+          if (omittedImages > 0) console.info(`[agent-text] 省略 ${omittedImages} 张图片（${selected.modelId} 不支持图片输入）`);
           output.push(await generateAgentText(textTransport, selected.providerId, selected.modelId, requestContext, streamSignal, message, event => output.push(event)));
         } catch (error) {
           const reason = streamSignal.aborted ? "aborted" : "error";
