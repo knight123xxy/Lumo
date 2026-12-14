@@ -95,9 +95,20 @@ export async function loadLemoStyleCards(signal?: AbortSignal) {
 
 /** 分类：按来源分组顺序拼接（AI 8 组 + lemo 分组），去重保持稳定顺序。 */
 export function styleCategoryNames(cards: StyleCard[]) {
-  const names: string[] = [];
-  for (const card of cards) if (card.group && !names.includes(card.group)) names.push(card.group);
-  return names;
+  // ACT(task-97)：AI 与 lemo 的分类名来自不同数据源，跨来源同名/大小写/空白差异要合并成同一个 chip。
+  const display = new Map<string, string>();
+  for (const card of cards) {
+    const name = card.group?.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (!display.has(key)) display.set(key, name);
+  }
+  return [...display.values()];
+}
+
+/** 分类 chip 的统一比较键（跨来源同名合并用）。 */
+export function groupKey(name: string) {
+  return name.trim().toLowerCase();
 }
 
 /** 去掉 markdown 强调，限制长度，让模板在 textarea 里可读可改。 */

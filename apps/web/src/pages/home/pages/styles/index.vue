@@ -65,7 +65,7 @@ import { ElMessage } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { IconSearch } from "@tabler/icons-vue";
 import styleDetailDialog from "./styleDetailDialog.vue";
-import { aiStyleCards, coverGradient, loadLemoStyleCards, styleCategoryNames, type StyleCard, type StyleSource } from "./styleCatalog";
+import { aiStyleCards, coverGradient, groupKey, loadLemoStyleCards, styleCategoryNames, type StyleCard, type StyleSource } from "./styleCatalog";
 
 const props = withDefaults(defineProps<{ active?: boolean; disabled?: boolean }>(), { active: true, disabled: false });
 const openSettingsPanel = inject<(id: string) => boolean>("openSettingsPanel");
@@ -94,7 +94,7 @@ const filteredCards = computed(() => {
   const keyword = query.value.trim().toLowerCase();
   return allCards.value.filter(card => {
     if (source.value !== "all" && card.source !== source.value) return false;
-    if (group.value && card.group !== group.value) return false;
+    if (group.value && groupKey(card.group) !== groupKey(group.value)) return false;
     if (!keyword) return true;
     return `${card.name} ${card.summary} ${card.group}`.toLowerCase().includes(keyword);
   });
