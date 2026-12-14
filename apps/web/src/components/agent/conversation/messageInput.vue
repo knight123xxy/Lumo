@@ -1012,6 +1012,17 @@ function applyComposerStyle(styleId: string, style?: ProjectStyle) {
   composerStyleConstraint.value = style ? buildStyleConstraint(style) : `【设计风格】${styleId}`;
 }
 function getStyleHint() { return composerStyleConstraint.value; }
+// task-96：首页风格库「使用风格」——选中 chip + 完整约束走隐藏 hint（与 railStylePicker 选中行为一致）。
+function applyLibraryStyle(selection: { name: string; constraint: string }) {
+  composerStyle.value = `library:${selection.name}`;
+  composerStyleName.value = selection.name;
+  composerStyleConstraint.value = selection.constraint;
+}
+function clearLibraryStyle() {
+  composerStyle.value = "";
+  composerStyleName.value = "";
+  composerStyleConstraint.value = "";
+}
 // task-90：只选了风格、没输入文字时，发送要能组成一条可读的用户消息（否则会被「空 prompt」拦截而不推送）。
 function getStyleSelection() {
   if (!composerStyle.value) return undefined;
@@ -1310,7 +1321,7 @@ async function clearDraft() {
   await sender?.reset();
 }
 
-defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft, getMediaIntent, getStyleHint, getStyleSelection });
+defineExpose({ getDraft, clearDraft, fillPrompt, appendPrompt, fillQueuedMessage, editMessage, cancelEdit, restoreEditingDraft, getMediaIntent, getStyleHint, getStyleSelection, applyLibraryStyle, clearLibraryStyle });
 </script>
 
 <style lang="scss">

@@ -779,6 +779,16 @@ watch(() => !props.initialSession?.parentFile && props.active && !locked.value &
   void submitMessage();
 }, { flush: "post" });
 
+// task-96：风格库预填——只填提示词 + 选风格 chip，不自动发送（用户改完自己点）。
+watch(() => props.active && !locked.value && !remoteRunning.value && !editingId.value && input.value ? workspaceStore.pendingAgentStyle : null, async payload => {
+  const instance = input.value;
+  if (!payload || !instance || payload.directory !== directory) return;
+  const filled = await instance.fillPrompt(payload.prompt);
+  if (!filled || input.value !== instance || !props.active || workspaceStore.pendingAgentStyle !== payload) return;
+  instance.applyLibraryStyle(payload.style);
+  workspaceStore.pendingAgentStyle = null;
+}, { flush: "post" });
+
 watch(() => props.active && !locked.value && !remoteRunning.value && !editingId.value && input.value ? workspaceStore.pendingAgentDraft : null, async draft => {
   const instance = input.value;
   if (!draft || !instance || draft.directory !== directory || (draft.mode && draft.mode !== props.conversationMode)) return;

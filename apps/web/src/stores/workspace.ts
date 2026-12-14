@@ -26,6 +26,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const projectLoadingDrawn = ref(false);
   const projectLoadingVisible = ref(false);
   const pendingAgentMessage = ref<{ directory: string; prompt: string; attachments?: AgentAttachment[]; model: string; reasoningEffort: string } | null>(null);
+  // task-96：风格库「使用风格」→ 预填提示词 + 选中风格 chip，但不自动发送。
+  const pendingAgentStyle = ref<{ directory: string; prompt: string; style: { name: string; constraint: string } } | null>(null);
   const pendingAgentDraft = ref<{ directory: string; text: string; mode?: ProjectMode; images?: File[] } | null>(null);
   // 等工作区切到目标工具后，由 Agent 栏消费打开请求。
   const pendingAgentSession = ref<{ directory: string; file: string; mode: ProjectMode } | null>(null);
@@ -82,6 +84,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const opened = await addProject(path, undefined, signal, previousDirectory, { mode: projectMode });
     if (project.value?.directory !== opened.directory) {
       pendingAgentMessage.value = null;
+      pendingAgentStyle.value = null;
       pendingAgentDraft.value = null;
       pendingAgentSession.value = null;
     }
@@ -126,7 +129,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (project.value?.directory === path) project.value = null;
   }
 
-  return { project, projectList, sceneList, projectLoading, projectLoadingDrawn, projectLoadingVisible, pendingAgentMessage, pendingAgentDraft, pendingAgentSession, activeAgentSession, sidebarSessionChange, agentHistoryChange, addProject, addScene, renameScene, removeScene, openProject, createProject, renameProject, updateProjectMetadata, removeProject };
+  return { project, projectList, sceneList, projectLoading, projectLoadingDrawn, projectLoadingVisible, pendingAgentMessage, pendingAgentStyle, pendingAgentDraft, pendingAgentSession, activeAgentSession, sidebarSessionChange, agentHistoryChange, addProject, addScene, renameScene, removeScene, openProject, createProject, renameProject, updateProjectMetadata, removeProject };
 }, {
   persist: {
     key: "lumo.projectList",
