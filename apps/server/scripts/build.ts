@@ -20,6 +20,8 @@ await mkdir(outputDirectory, { recursive: true });
 // ACT: 移除旧版构建遗留的宿主 SDK，避免增量构建继续把它带入发布目录。
 await rm(resolve(outputDirectory, "pluginSdk"), { recursive: true, force: true });
 // ACT: Photon、anydoc 与沙盒依赖保留运行时目录，WASM/Worker 不依赖源码目录或启动位置。
+// ACT(task-88)：生成工具清单供 QA 比对（与真实装配同路径枚举一次）。
+await $`${process.execPath} ${resolve(import.meta.dirname, "generateToolManifest.ts")}`.env({ ...process.env, NODE_ENV: "production" });
 await $`${process.execPath} build src/index.ts --target=bun --minify --external @silvia-odwyer/photon-node --external @firecrawl/anydoc --external @firecrawl/anydoc-wasm --external just-bash --define ${`process.env.appVersion:${JSON.stringify(config.app.version)}`} --outdir ${outputDirectory}`.cwd(resolve(projectDir, "apps/server"));
 await $`${process.execPath} build packages/ffmpeg/src/ffmpegWorker.ts --target=bun --minify --outdir ${outputDirectory}`.cwd(projectDir);
 await $`${process.execPath} build packages/tools/sandbox/src/sandboxProcess.ts --target=bun --minify --external just-bash --outdir ${outputDirectory}`.cwd(projectDir);
