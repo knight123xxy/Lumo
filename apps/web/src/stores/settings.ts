@@ -3,6 +3,7 @@ import { normalizeLocale } from "@lumo/i18n";
 import { computed, nextTick, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { getNodeModelKey, invalidateNodeModels, readNodeModels, subscribeNodeModels } from "@lumo/nodes-scaffold/nodeAi";
+import { pruneUnavailableDefaultModels } from "@/components/settings/panels/model/defaultModels";
 import { canvasShortcutFields, defaultCanvasShortcuts, getShortcutBindings, isShortcutAllowed, normalizeShortcut, type CanvasShortcuts } from "@/lib/canvasShortcuts";
 import { normalizeNodeMenu, type StoredNodeMenuItem } from "@lumo/server/nodeMenu";
 import { nodeToolPermissionsSchema } from "@lumo/tool-canvas/runtime";
@@ -182,7 +183,10 @@ function applyModelReasoning(models: ResolvedAiModel[]) {
 export async function refreshModelChoices(fresh = false, signal?: AbortSignal) {
   const version = multiTenantVersion;
   const models = await readNodeModels<ResolvedAiModel>("language", signal, fresh);
-  if (version === multiTenantVersion) applyModelReasoning(models);
+  if (version !== multiTenantVersion) return;
+  applyModelReasoning(models);
+  // ACT(task-90)：目录变化后清理当前模式不可用的默认模型（平台关闭后的 multiTenant / 已退役 provider）。
+  pruneUnavailableDefaultModels(models);
 }
 
 subscribeNodeModels(type => {

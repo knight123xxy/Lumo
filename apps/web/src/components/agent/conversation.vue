@@ -75,7 +75,7 @@ import { writeClipboardText } from "@/lib/clipboard";
 import { showNotification } from "@/lib/notification";
 import anonymousData from "@/lib/anonymousData";
 import { desktopAccountUser } from "@/lib/lumoAccountService";
-import { getDefaultModelKey } from "@/components/settings/panels/model/defaultModels";
+import { getDefaultModelKey, modelUnavailableReason } from "@/components/settings/panels/model/defaultModels";
 import { modelChoices, refreshModelChoices } from "@/stores/settings";
 import { useWorkspaceStore } from "@/stores/workspace";
 import type { AgentAttachment, AgentConversation, AgentMessage } from "./types";
@@ -259,7 +259,8 @@ async function sendQueuedMessage(streamingBehavior: "steer" | "followUp") {
     || deletingId.value || restoringAttachment.value || voiceActive.value || editingId.value || !instance || !draft || !prompt) return;
   if (draft.attachments.length || draft.mentionedIds.length) return ElMessage.warning("生成中的排队和引导仅支持文字，附件和提及请在本轮结束后发送");
   if (!directory || !sessionFile || !expectedRunId) return ElMessage.warning("对话正在准备，请稍后发送");
-  if (!model) return ElMessage.warning("请先选择模型");
+  const queuedUnavailable = modelUnavailableReason(model, modelChoices.value);
+  if (queuedUnavailable) return ElMessage.warning(queuedUnavailable);
   const requestController = new AbortController();
   const requestRunId = crypto.randomUUID();
   queueController = requestController;
@@ -547,7 +548,15 @@ async function sendMessage(source?: AgentMessage) {
   if (locked.value || !instance || (!prompt && !attachments.length)) return;
   const model = selectedModelChoice.value;
   if (!directory) return ElMessage.warning("请先打开项目");
-  if (!model) return ElMessage.warning("请先选择模型");
+  // ACT(task-90)：模型不可用（平台模式已关闭 / 目录里没有该模型）时就地提示，不发必然失败的请求。
+  const unavailable = modelUnavailableReason(model, modelChoices.value);
+  if (unavailable && !model) return ElMessage.warning(unavailable);
+  if (unavailable) {
+    await refreshModelChoices(true).catch(() => {});
+    const fallback = getDefaultModelKey("text", modelChoices.value);
+    if (fallback) selectedModel.value = fallback;
+    return ElMessage.warning(`${unavailable}，已尝试切换默认模型，请重试`);
+  }
 
   const requestController = new AbortController();
   const requestRunId = crypto.randomUUID();

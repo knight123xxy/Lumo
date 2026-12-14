@@ -51,10 +51,60 @@ export function isOfficialModelMode() {
   return publicWeb.value || !!desktopAccountUser.value;
 }
 
+function modelFromKey(key: string): ModelLike | undefined {
+  try {
+    const parsed: unknown = JSON.parse(key);
+    if (Array.isArray(parsed) && parsed.length >= 2 && typeof parsed[0] === "string" && typeof parsed[1] === "string") {
+      return { providerId: parsed[0], modelId: parsed[1], label: "" };
+    }
+  } catch { /* 非 JSON 键交给目录软匹配 */ }
+  return undefined;
+}
+
 export function readDefaultModel(type: DefaultModelType, official = isOfficialModelMode()) {
   const key = readDefaultModels(settings.value.stores)[official ? "official" : "local"]?.[type];
-  if (typeof key === "string" && key) return key;
-  return "";
+  if (typeof key !== "string" || !key) return "";
+  // ACT(task-90)：平台模式关闭后，保存的 multiTenant 默认模型不可用，直接当作未设置走本地预设。
+  if (!official && modelFromKey(key)?.providerId === "multiTenant") return "";
+  return key;
+}
+
+/**
+ * ACT(task-90)：清理保存的默认模型里「当前模式下不存在」的项（平台模式关闭后的 multiTenant、
+ * 已被归档的旧 provider id 等）。只在目录加载后调用，避免把会必然失败的模型继续当默认发出去。
+ */
+export function pruneUnavailableDefaultModels(models: readonly ModelLike[]) {
+  if (!models.length) return [];
+  const official = isOfficialModelMode();
+  const mode = official ? "official" : "local";
+  const defaults = readDefaultModels(settings.value.stores);
+  const current = defaults[mode];
+  if (!current) return [];
+  const available = (model: ModelLike) => models.some(item => item.providerId === model.providerId && item.modelId === model.modelId);
+  const next: Partial<Record<DefaultModelType, string>> = {};
+  const dropped: string[] = [];
+  for (const [type, key] of Object.entries(current)) {
+    if (typeof key !== "string" || !key) continue;
+    const model = modelFromKey(key);
+    if (!model) { next[type as DefaultModelType] = key; continue; }
+    if (!official && model.providerId === "multiTenant") { dropped.push(`${type}:${key}`); continue; }
+    if (!available(model)) { dropped.push(`${type}:${key}`); continue; }
+    next[type as DefaultModelType] = key;
+  }
+  if (!dropped.length) return [];
+  settingsStorage.setItem(settingsKey, JSON.stringify({ ...defaults, [mode]: next }));
+  console.warn(`[defaultModel] 已清理当前模式不可用的默认模型：${dropped.join("、")}`);
+  return dropped;
+}
+
+/** 发送前校验：模型必须存在于当前目录且模式匹配，返回不可用原因（undefined 表示可用）。 */
+export function modelUnavailableReason(model: ModelLike | undefined, models: readonly ModelLike[]) {
+  if (!model) return "请先选择模型";
+  if (!isOfficialModelMode() && model.providerId === "multiTenant") return "平台模式已关闭，请在模型选择器里选择本地模型";
+  if (models.length && !models.some(item => item.providerId === model.providerId && item.modelId === model.modelId)) {
+    return `当前模型不可用（${model.providerId}/${model.modelId}），请在模型选择器里重新选择`;
+  }
+  return undefined;
 }
 
 export function saveDefaultModel(type: DefaultModelType, key: string, official = isOfficialModelMode()) {
