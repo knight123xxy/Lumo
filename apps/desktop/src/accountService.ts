@@ -3,6 +3,7 @@ import { createOfficialMedia } from "./officialMedia";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { translateMessage } from "@lumo/server/i18n";
 import type { AgentTextTransport } from "@lumo/server/agent/types";
+import { withRemoteHostSession } from "@lumo/server/remoteHost";
 
 const address = process.env.VITE_LUMO_ACCOUNT_SERVICE_URL?.trim();
 const service = address && URL.canParse(address) ? new URL(address) : undefined;
@@ -130,8 +131,11 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
     const source = req.get("origin") ?? req.get("referer");
     if (!source || !URL.canParse(source) || new URL(source).origin !== `http://${req.get("host")}`
       || req.get("x-lumo-workspace") !== "1") return void res.sendStatus(403);
-    if (!readLocalSession(req)) return void res.status(401).json({ code: 401, message: translateMessage("请先登录 Lumo") });
-    next();
+    const session = readLocalSession(req);
+    if (!session) return void res.status(401).json({ code: 401, message: translateMessage("请先登录 Lumo") });
+    // ACT(task-90 A′)：把官方会话注入服务端上下文——Agent 工具（如 generateMediaInPanel）在本地
+    // 服务进程里读官方模型目录/转发媒体生成时需要同一份 host+token。
+    withRemoteHostSession({ origin: accountServiceOrigin!, token: session.token }, next);
   };
   function requestCloud(req: express.Request, path: string, data?: object, signal?: AbortSignal) {
     const session = readLocalSession(req);
@@ -150,7 +154,8 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
     if (!response.ok) throw Object.assign(new Error(translateMessage(response.status === 401 ? "请先登录 Lumo" : "读取模型列表失败")), { status: response.status });
     const result = await response.json() as { code?: number; data?: AgentTextTransport["models"] };
     if (result.code !== 200 || !Array.isArray(result.data)) throw new Error(translateMessage("读取模型列表失败"));
-    return result.data.filter(model => model.providerId === "multiTenant").map(model => ({ ...model, reasoningLevels: [] }));
+    return result.data.filter(model => model.providerId === "multiTenant")
+      .map(model => ({ ...model, providerLabel: "Lumo", reasoningLevels: [], source: "official" as const }));
   }
   if (accountServiceOrigin) {
     const media = createOfficialMedia(requestCloud);
@@ -161,7 +166,11 @@ export function createAccountServiceRouter(directory: string, restoreSecret: str
         "Accept-Language": req.get("accept-language") ?? "zh-CN" },
       body: JSON.stringify(body),
     });
-    officialTextRouter.get("/api/ai/media/models", requireSession, media.models);
+    officialTextRouter.get("/api/ai/media/models", requireSession, media.models, (_req, res, next) => {
+      const models = res.locals.officialMediaModels as { providerLabel?: string; source?: string }[] | undefined;
+      if (Array.isArray(models)) res.locals.officialMediaModels = models.map(model => ({ ...model, providerLabel: "Lumo", source: "official" }));
+      next();
+    });
     officialTextRouter.post("/api/ai/media/price", requireSession, json, media.price);
     officialTextRouter.post("/api/ai/media/generate", requireSession, json, media.submit);
     for (const action of ["status", "cancel"] as const) {
