@@ -23,10 +23,19 @@
     </div>
 
     <p v-if="loadingLemo" class="libraryStatus" role="status">{{ translate('正在读取 lemo 风格…') }}</p>
-    <p v-else-if="!filteredCards.length" class="libraryEmpty">
+    <p v-else-if="!filteredCards.length && !showLemoGuide" class="libraryEmpty">
       {{ query.trim() ? translate('没有匹配的风格') : translate('暂无风格') }}
     </p>
     <div v-else class="styleGrid">
+      <!-- task-97：lemo 风格包未安装时给可点引导卡，不让用户「点了没反应」 -->
+      <button v-if="showLemoGuide" class="styleCard guideCard" type="button" @click="openLemoResources">
+        <span class="cardCover guideCover"><span class="coverText">{{ translate('lemo 渲染风格') }}</span></span>
+        <span class="cardBody">
+          <strong class="cardName">{{ translate('需下载 lemo 风格包（约 0.83MB）') }}</strong>
+          <span class="cardMeta">{{ translate('设置 → 外部资源') }}</span>
+          <em class="cardSummary">{{ translate('下载后可浏览 99 个 lemo 渲染风格与预览') }}</em>
+        </span>
+      </button>
       <button v-for="card in filteredCards" :key="card.key" class="styleCard" type="button" :disabled="props.disabled" @click="openDetail(card)">
         <span class="cardCover" :style="{ background: coverGradient(card) }">
           <img v-if="card.cover && !failedCovers.has(card.key)" :src="card.cover" :alt="card.name" loading="lazy" @error="markFailed(card.key)" />
@@ -42,7 +51,7 @@
       </button>
     </div>
 
-    <p v-if="!lemoInstalled && lemoCards.length === 0" class="libraryNote">
+    <p v-if="!lemoInstalled && lemoCards.length === 0 && !source.startsWith('lemo')" class="libraryNote">
       {{ translate('lemo 渲染风格需在 设置 → 外部资源 下载风格包后显示（约 0.83MB）。') }}
     </p>
 
@@ -51,13 +60,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, inject, onBeforeUnmount, ref } from "vue";
+import { ElMessage } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { IconSearch } from "@tabler/icons-vue";
 import styleDetailDialog from "./styleDetailDialog.vue";
 import { aiStyleCards, coverGradient, loadLemoStyleCards, styleCategoryNames, type StyleCard, type StyleSource } from "./styleCatalog";
 
 const props = withDefaults(defineProps<{ active?: boolean; disabled?: boolean }>(), { active: true, disabled: false });
+const openSettingsPanel = inject<(id: string) => boolean>("openSettingsPanel");
 const emit = defineEmits<{ use: [payload: { prompt: string; style: { name: string; constraint: string } }] }>();
 
 const sourceTabs = [
@@ -113,7 +124,19 @@ function openDetail(card: StyleCard) {
   detailVisible.value = true;
 }
 
+const showLemoGuide = computed(() => !loadingLemo.value && !lemoInstalled.value && source.value !== "ai" && !query.value.trim());
+
+function openLemoResources() {
+  if (!openSettingsPanel?.("resources")) ElMessage.warning(translate("请到 设置 → 外部资源 下载 lemo 风格包"));
+}
+
 function useSelected(payload: { prompt: string; style: { name: string; constraint: string } }) {
+  // lemo 未安装时不应该走到这里（卡片不会出现），兜底防「点了没反应」。
+  if (selectedCard.value?.source === "lemo" && !lemoInstalled.value) {
+    ElMessage.warning(translate("需要先下载 lemo 风格包（约 0.83MB）：设置 → 外部资源"));
+    openLemoResources();
+    return;
+  }
   emit("use", payload);
 }
 
@@ -212,6 +235,11 @@ onBeforeUnmount(() => controller.abort());
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
     gap: 14px;
+  }
+
+  .guideCard {
+    .guideCover { background: linear-gradient(135deg, #3a3f4a, #20232a) !important; }
+    .cardName { color: var(--el-color-primary); }
   }
 
   .styleCard {
