@@ -507,10 +507,28 @@ function toBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
+// ACT(task-89)：上游错误是英文且指向控制台字段，直接抛给用户看不懂；这里按类别转成可操作提示，
+// 原始错误只写服务端日志（console.error），不丢失排查信息。
+function readableError(detail: string) {
+  if (/language_?code/i.test(detail) && /(unsupport|invalid|not support)/i.test(detail)) {
+    return "豆包语音合成不支持当前语种：请在 设置 → 模型 → 媒体模型 → 豆包语音合成 把「语种」改为 auto 或留空后重试";
+  }
+  if (/(invalid x-api-key|unauthorized|app.?id.*(invalid|not match|mismatch)|grant.*mismatch|grant.*not found|saas storage|access.?token)/i.test(detail)) {
+    return "豆包语音合成的 App ID / Access Token 不正确或已失效：请在设置里核对火山语音控制台的两件套（旧版单 API Key 请把 App ID 留空）";
+  }
+  if (/(voice|speaker).*(not|invalid|unsupported|no)/i.test(detail) || /resource.*not granted/i.test(detail) || /no permission/i.test(detail)) {
+    return "当前账号没有该音色的权限：请换一个音色，或先在火山语音控制台开通/购买该音色";
+  }
+  if (/(quota|limit|too many|rate)/i.test(detail)) {
+    return "豆包语音合成触发频率/额度限制：请稍后重试，或检查控制台额度";
+  }
+  return "语音合成失败：" + detail;
+}
+
 export default {
   id: "doubaoAudio",
   label: "豆包语音合成",
-  version: "2.3.0",
+  version: "2.4.0",
   readme: "豆包（火山引擎语音合成大模型 3.0）单向流式合成：逐句合成中文配音。需要控制台的 App ID + Access Token（两件套，见 rules；老版单 API Key 仍兼容）与 3.0 音色 ID（voice_id）。单句超时 30 秒。按字数计费：每千字 0.2 元（每万字 2 元）。",
   rules: [
     { type: "input", field: "apiUrl", title: "服务地址", value: "https://voice.cn-beijing.volces.com", props: { placeholder: "https://voice.cn-beijing.volces.com" } },
@@ -590,7 +608,8 @@ export default {
       const first = raw.split("\\n").find(line => line.trim());
       let detail = "HTTP " + response.status;
       try { const parsed = JSON.parse(first || "{}"); detail = parsed?.error?.message || detail; } catch { /* 保留状态码 */ }
-      throw new Error("语音合成失败：" + detail);
+      console.error("[doubaoAudio] 语音合成失败（原始）：", detail);
+      throw new Error(readableError(detail));
     }
     const chunks: Uint8Array[] = [];
     for (const line of raw.split("\\n")) {
@@ -598,7 +617,11 @@ export default {
       if (!trimmed) continue;
       let event: { event?: string; audio?: string; error?: { message?: string } };
       try { event = JSON.parse(trimmed); } catch { continue; }
-      if (event.event === "error") throw new Error("语音合成失败：" + (event.error?.message || "上游返回错误"));
+      if (event.event === "error") {
+        const detail = event.error?.message || "上游返回错误";
+        console.error("[doubaoAudio] 语音合成失败（原始）：", detail);
+        throw new Error(readableError(detail));
+      }
       if (event.event === "audio" && typeof event.audio === "string" && event.audio) chunks.push(toBytes(event.audio));
       if (event.event === "final" && chunks.length) break;
     }
@@ -607,8 +630,34 @@ export default {
     const merged = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.length; }
+    // ACT(task-89)：上游 pcm 是裸数据（无 WAV 头），直接存 .wav 会「Invalid data」——这里按 s16le 单声道补 RIFF 头，
+    // 让无损格式真正可播（ffmpeg/剪辑台都按 WAV 读）。采样率取本次请求值，缺省 24000。
+    let audio = merged;
+    if (format === "pcm") {
+      const rate = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 24000;
+      const dataSize = merged.length;
+      const header = new Uint8Array(44);
+      const view = new DataView(header.buffer);
+      const write = (offset: number, text: string) => { for (let index = 0; index < text.length; index++) view.setUint8(offset + index, text.charCodeAt(index)); };
+      write(0, "RIFF");
+      view.setUint32(4, 36 + dataSize, true);
+      write(8, "WAVE");
+      write(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);      // PCM
+      view.setUint16(22, 1, true);      // 单声道
+      view.setUint32(24, rate, true);
+      view.setUint32(28, rate * 2, true);
+      view.setUint16(32, 2, true);      // block align
+      view.setUint16(34, 16, true);     // 16 bit
+      write(36, "data");
+      view.setUint32(40, dataSize, true);
+      audio = new Uint8Array(44 + dataSize);
+      audio.set(header, 0);
+      audio.set(merged, 44);
+    }
     const mimeType = format === "mp3" ? "audio/mpeg" : format === "ogg_opus" ? "audio/ogg" : "audio/wav";
-    return [{ mediaType: "audio", type: "base64", data: toBase64(merged), mimeType }];
+    return [{ mediaType: "audio", type: "base64", data: toBase64(audio), mimeType }];
   },
 };
 `;
