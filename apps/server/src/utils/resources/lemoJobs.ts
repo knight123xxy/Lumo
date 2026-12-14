@@ -1,11 +1,39 @@
 import { mkdir, readFile, rm, stat, writeAtomic } from "@lumo/file";
 import { existsSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { activeResource } from "./registry";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 
 // ACT(task-91 M3)：lemo 渲染任务队列（全局并发 1）+ 进度 + 超时/取消 + 产物入 assets + 耗时回填。
 // 取消时按进程组杀：Bun.spawn 用 detached 起 sh，kill(-pid) 连 Chromium 子进程一起回收。
+
+
+const PROJECT_FILE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+const PROJECT_ALLOWED_EXT = /\.(html|js|mjs|css|json|png|jpe?g|webp|svg|gif|woff2?|ttf|otf|mp3|wav|ogg|mp4)$/i;
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
+
+/** A1：严格校验 Agent 工程。只允许相对小文件 + 三个渲染契约，缺契约立即报错（不等渲染失败）。 */
+export function validateLemoProjectFiles(files: Record<string, string>) {
+  const entries = Object.entries(files);
+  if (!entries.length) throw new Error("projectFiles 为空");
+  if (!entries.some(([name]) => name === "index.html")) throw new Error("工程不符合契约：缺少 index.html");
+  let total = 0;
+  for (const [name, content] of entries) {
+    if (!PROJECT_FILE_PATTERN.test(name) || name.includes("..") || name.startsWith("/")) {
+      throw new Error(`工程文件路径不允许：${name}（只允许相对路径）`);
+    }
+    if (!PROJECT_ALLOWED_EXT.test(name)) throw new Error(`工程文件类型不允许：${name}`);
+    const bytes = new TextEncoder().encode(content).byteLength;
+    if (bytes > MAX_FILE_BYTES) throw new Error(`工程文件过大：${name}（${(bytes / 1024 / 1024).toFixed(1)}MB，上限 2MB）`);
+    total += bytes;
+  }
+  if (total > MAX_TOTAL_BYTES) throw new Error(`工程总大小 ${(total / 1024 / 1024).toFixed(1)}MB 超过 8MB 上限`);
+  const combined = entries.filter(([name]) => /\.(html|js|mjs)$/i.test(name)).map(([, content]) => content).join("\n");
+  for (const [token, label] of [["window.DUR", "window.DUR"], ["window.render", "window.render(t)"], ["window.READY", "window.READY"]]) {
+    if (!combined.includes(token)) throw new Error(`工程不符合契约：缺少 ${label}`);
+  }
+}
 
 export type LemoJobState = "queued" | "rendering" | "muxing" | "done" | "failed" | "cancelled";
 export type LemoJobStatus = {
@@ -22,6 +50,9 @@ export type LemoJobStatus = {
   renderSeconds?: number;
   etaSeconds?: number;
   error?: string;
+  /** 工程渲染失败后自动降级为占位生成器时，指向降级任务 */
+  fallbackTaskId?: string;
+  degraded?: boolean;
 };
 
 type LemoJob = {
@@ -32,6 +63,8 @@ type LemoJob = {
   cwd: string;
   controller: AbortController;
   projectDir?: string;
+  /** Agent 提供的工程文件（index.html/main.js…）；有则跳过占位生成器 */
+  projectFiles?: Record<string, string>;
   resolve: (status: LemoJobStatus) => void;
 };
 
@@ -143,8 +176,21 @@ async function runJob(job: LemoJob) {
   const projectDir = join(base, "tmp", job.status.taskId);
   job.projectDir = projectDir;
   await mkdir(projectDir, { recursive: true, mode: 0o700 });
-  await writeAtomic(join(projectDir, "index.html"), project.html);
-  await writeAtomic(join(projectDir, "main.js"), project.main);
+  if (job.projectFiles) {
+    validateLemoProjectFiles(job.projectFiles);
+    const files = Object.entries(job.projectFiles);
+    if (!files.some(([name]) => name === "index.html")) throw new Error("工程缺少 index.html");
+    for (const [name, content] of files) {
+      const safe = name.replace(/\\/g, "/").replace(/^\.\//, "");
+      if (!safe || safe.startsWith("/") || safe.includes("..")) throw new Error(`工程包含不安全路径：${name}`);
+      const target = join(projectDir, safe);
+      await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+      await writeAtomic(target, content);
+    }
+  } else {
+    await writeAtomic(join(projectDir, "index.html"), project.html);
+    await writeAtomic(join(projectDir, "main.js"), project.main);
+  }
   const videoPath = join(projectDir, "out/video.mp4");
   job.status.state = "rendering"; job.status.phase = "渲染中…"; update(job);
   const started = Date.now();
@@ -234,14 +280,14 @@ async function pump() {
   }
 }
 
-export function enqueueLemoJob(input: { style: string; script: string; durationSeconds: number; aspectRatio: string; outputName: string; cwd: string }): LemoJobStatus {
+export function enqueueLemoJob(input: { style: string; script?: string; durationSeconds: number; aspectRatio: string; outputName: string; cwd: string; projectFiles?: Record<string, string> }): LemoJobStatus {
   const taskId = crypto.randomUUID();
   const status: LemoJobStatus = {
     taskId, style: input.style, state: "queued", position: queue.length, progress: 0, phase: "排队中",
     startedAt: now(), updatedAt: now(), durationSeconds: input.durationSeconds,
   };
   const job: LemoJob = {
-    status, script: input.script, aspectRatio: input.aspectRatio, outputName: input.outputName, cwd: input.cwd,
+    status, script: input.script ?? "", aspectRatio: input.aspectRatio, outputName: input.outputName, cwd: input.cwd, projectFiles: input.projectFiles,
     controller: new AbortController(), resolve: () => undefined,
   };
   jobs.set(taskId, job);

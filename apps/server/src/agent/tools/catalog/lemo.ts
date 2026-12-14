@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { activeResource } from "@/utils/resources/registry";
 import { findResource } from "@/utils/resources/manifest";
-import { cancelLemoJob, enqueueLemoJob, estimateLemoSeconds, getLemoJob, lemoQueueLength } from "@/utils/resources/lemoJobs";
+import { cancelLemoJob, enqueueLemoJob, estimateLemoSeconds, getLemoJob, lemoQueueLength, validateLemoProjectFiles } from "@/utils/resources/lemoJobs";
 import type { ToolModule } from "../types";
 
 // ACT(task-91 M3)：lemo 渲染工具。异步：立即返回 taskId/排队位置/ETA；进度用 lemoRenderStatus 查询；
@@ -41,14 +41,17 @@ export const toolModule: ToolModule = {
   create({ cwd }) {
     const renderInput = z.strictObject({
       style: z.string().trim().min(1).max(120).describe("lemo 风格：slug（如 art-deco）或中文/英文名"),
-      script: z.string().trim().min(1).max(4000).describe("画面文案/脚本；按行拆成卡片逐条展示"),
+      script: z.string().trim().max(4000).optional().describe("占位模式的画面文案/脚本；有 projectFiles 时可省略"),
+      projectFiles: z.record(z.string(), z.string()).optional()
+        .describe("Agent 按 STYLE.md 写的工程文件（必须含 index.html 与 window.DUR/render(t)/READY 契约）；传入则跳过占位生成器"),
       duration: z.number().min(1).max(120).optional().describe("片长秒数，默认 10"),
       aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5"]).optional().describe("画幅，默认 16:9"),
       outputName: z.string().trim().max(80).optional().describe("产物文件名（不含扩展名）"),
     });
     const tools: ToolDefinition[] = [{
       name: "lemoRender", label: "lemo 渲染出片",
-      description: "用 lemo 引擎把文案渲染成 MP4（异步队列，CPU 密集，全局同时只渲染一条）。"
+      description: "用 lemo 引擎渲染 MP4（异步队列，CPU 密集，全局同时只渲染一条）。"
+        + "优先用法：读风格包的 STYLE.md，按契约写 index.html+main.js 放进 projectFiles；不传 projectFiles 时用占位生成器兜底（仅文字卡片）。"
         + "立即返回 taskId 与前面排队数量、预估耗时；用 lemoRenderStatus 查进度，用 lemoRenderCancel 取消。"
         + "产物写入项目 assets/lemo/，可直接进剪辑台。未安装引擎/风格包时返回 resource_missing（界面可直达下载）。",
       parameters: z.toJSONSchema(renderInput), executionMode: "sequential",
@@ -84,12 +87,23 @@ export const toolModule: ToolModule = {
         }
         const duration = input.duration ?? 10;
         const aspectRatio = input.aspectRatio ?? "16:9";
+        const projectFiles = input.projectFiles;
+        if (projectFiles) {
+          try { validateLemoProjectFiles(projectFiles); }
+          catch (error) {
+            const payload = { status: "project_invalid" as const, reason: error instanceof Error ? error.message : String(error), hint: "修好 index.html/main.js（必须含 window.DUR / window.render(t) / window.READY）后重试。" };
+            return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
+          }
+        } else if (!input.script?.trim()) {
+          throw new Error("缺少 script：不传 projectFiles 时必须提供 script（占位生成器需要文案）");
+        }
         const outputName = (input.outputName?.trim() || `lemo-${Date.now()}`).replace(/\.[a-z0-9]+$/i, "");
         const eta = await estimateLemoSeconds(matched.slug, duration);
-        const status = enqueueLemoJob({ style: matched.slug, script: input.script, durationSeconds: duration, aspectRatio, outputName, cwd });
+        const status = enqueueLemoJob({ style: matched.slug, script: input.script ?? "", durationSeconds: duration, aspectRatio, outputName, cwd, projectFiles });
         const ahead = await lemoQueueLength();
         const payload = {
-          status: "queued" as const, taskId: status.taskId, style: matched.slug, styleName: matched.cn || matched.name,
+          status: "queued" as const, mode: projectFiles ? "project" as const : "placeholder" as const,
+          taskId: status.taskId, style: matched.slug, styleName: matched.cn || matched.name,
           durationSeconds: duration, aspectRatio, position: status.position, ahead, etaSeconds: eta.seconds, etaMeasured: eta.measured,
           hint: "渲染是 CPU 密集任务（全局同时一条）；用 lemoRenderStatus 查进度，完成后产物在 assets/lemo/。",
         };
