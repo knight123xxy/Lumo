@@ -98,7 +98,7 @@ const modelGroups = computed(() => {
   for (const model of modelChoices.value) {
     const group = groups.get(model.providerId);
     if (group) group.models.push(model);
-    else groups.set(model.providerId, { id: model.providerId, label: model.providerLabel, models: [model] });
+    else groups.set(model.providerId, { id: model.providerId, label: model.providerId === "multiTenant" ? translate("Lumo") : model.providerLabel, models: [model] });
   }
   return [...groups.values()];
 });

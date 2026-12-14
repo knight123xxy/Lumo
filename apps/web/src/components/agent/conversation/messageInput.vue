@@ -512,7 +512,7 @@ const officialBilling = computed(() => generationModel.value?.providerId === "mu
 const billingSourceLabel = computed(() => officialBilling.value ? translate("官方积分") : translate("本地 Key"));
 const billingSourceDetail = computed(() => officialBilling.value
   ? translate("使用 Lumo 官方积分结算，消费会出现在账单记录里")
-  : translate("使用你自己的算力汇 Key，不扣 Lumo 积分；本地模式生成不会出现在 Lumo 账单记录里"));
+  : translate("使用你自己的 Key，不扣 Lumo 积分；本地模式生成不会出现在 Lumo 账单记录里"));
 function billingQuoteLine(model: GenerationModel, count: number, unitPrice?: string) {
   if (officialBilling.value) {
     const estimated = requestPrice(model);
@@ -521,7 +521,7 @@ function billingQuoteLine(model: GenerationModel, count: number, unitPrice?: str
   }
   const channel = requestPrice(model);
   const channelText = channel !== undefined ? `；${translate("渠道价约")} ¥${(channel * count).toFixed(2)}` : "";
-  return `\n${translate("计费来源")}：${translate("你自己的算力汇 Key（不扣 Lumo 积分，本条不会出现在 Lumo 账单记录里）")}${channelText}`;
+  return `\n${translate("计费来源")}：${translate("你自己的 Key（不扣 Lumo 积分，本条不会出现在 Lumo 账单记录里）")}${channelText}`;
 }
 
 const modelListTitle = computed(() => {

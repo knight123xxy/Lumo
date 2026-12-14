@@ -22,11 +22,11 @@
       </p>
     </section>
 
-    <!-- 默认供应商：文本/图片/视频 = 算力汇；音频 = 豆包 -->
+    <!-- 默认供应商：文本/图片/视频 = Lumo；音频 = 豆包 -->
     <section class="vendorRow" aria-label="默认供应商">
       <span class="vendorLabel">{{ translate('默认供应商') }}</span>
       <strong class="vendorName">{{ defaultVendorName }}</strong>
-      <span class="vendorHint">{{ activeType === "audio" ? translate('音频默认由豆包语音合成提供') : translate('文本/图片/视频默认由算力汇提供') }}</span>
+      <span class="vendorHint">{{ activeType === "audio" ? translate('音频默认由豆包语音合成提供') : translate('文本/图片/视频默认由 Lumo 提供') }}</span>
     </section>
 
     <el-alert v-if="catalogError" :title="catalogError" type="error" :closable="false" showIcon>
@@ -34,23 +34,23 @@
     </el-alert>
     <el-empty v-if="!loading && !catalogError && !models.length" :description="translate('暂无模型')" :imageSize="56" />
 
-    <!-- 内置供应商连接配置：内置 seed 不能删除/改代码，但必须能填 App ID / Access Token / Key（否则本地模式无法配置） -->
-    <section v-if="builtinSettingsVisible" class="builtinProviderSettings" aria-labelledby="builtinProviderTitle">
-      <header class="providerHead">
-        <h3 id="builtinProviderTitle">{{ translate('内置供应商') }}</h3>
-        <span class="vendorHint">{{ translate('内置供应商只可填写连接配置（App ID、Key、音色等），不能删除或改代码；升级会保留配置') }}</span>
-      </header>
-      <builtinProviderConfig :kind="activeType === 'text' ? 'language' : 'media'" :type="activeType" :visible="visible" />
-    </section>
-
     <!-- 供应商管理：复用现有 languageModel / mediaModel 的增删改能力；内置 seed 不在列表显示 -->
     <section v-if="providerSettingsVisible" class="providerSettings">
       <header class="providerHead">
         <h3>{{ translate('供应商管理') }}</h3>
-        <span class="vendorHint">{{ translate('内置供应商只作种子与升级来源，不在此列出') }}</span>
+        <span class="vendorHint">{{ translate('添加你自己的渠道供应商；不添加时直接使用 Lumo 内置模型') }}</span>
       </header>
       <languageModel v-if="activeType === 'text'" :visible="visible" hideBuiltin />
       <mediaModel v-else :visible="visible" hideBuiltin />
+      <!-- ACT(task-94)：Lumo 已内置算力汇，不再展示「内置供应商」模块；但语音合成仍需用户自备 Key，
+           所以音频分类下保留本地语音供应商的连接配置（豆包/硅基流动/MiniMax），不与 Lumo 账号混淆。 -->
+      <section v-if="activeType === 'audio'" class="localAudioProviders" aria-labelledby="localAudioProviderTitle">
+        <header class="providerHead">
+          <h3 id="localAudioProviderTitle">{{ translate('本地语音供应商') }}</h3>
+          <span class="vendorHint">{{ translate('语音合成需要你自己的 Key（例如豆包 App ID + Access Token）；不填则无法生成配音') }}</span>
+        </header>
+        <builtinProviderConfig kind="media" type="audio" :visible="visible" />
+      </section>
     </section>
 
     <!-- 更改默认模型：模型名 + 供应商 + 折扣 -->
@@ -105,11 +105,8 @@ const catalog = shallowRef<CatalogModel[]>([]);
 const loading = ref(false);
 const catalogError = ref("");
 const models = computed(() => catalog.value.filter(model => ("type" in model ? model.type : "text") === activeType.value));
-// 供应商管理只在本地维护模式露出；官方/多租户模式下供应商由算力汇下发。
+// 供应商管理只在本地维护模式露出；平台模式的模型由 Lumo 下发。
 const providerSettingsVisible = computed(() => props.maintenance && !publicWeb.value && !multiTenantEnabled.value);
-// ACT(task-89)：内置供应商配置在平台模式也要露出——豆包 TTS 等本地供应商仍需用户填 Key；
-// 算力汇文本在平台模式走账号代理，卡片里会用提示说明「无需填写本地 Key」。
-const builtinSettingsVisible = computed(() => props.maintenance && !publicWeb.value);
 const pickerVisible = ref(false);
 const filterText = ref("");
 
@@ -117,9 +114,9 @@ function modelName(model: CatalogModel) {
   const suffix = model.priceLabel ? ` · ${model.priceLabel}` : "";
   return model.displayName ?? (suffix && model.label.endsWith(suffix) ? model.label.slice(0, -suffix.length) : model.label);
 }
-// 官方模型（providerId=multiTenant）统一显示为算力汇；其余走供应商自己的 label。
+// ACT(task-94)：Lumo 已内置算力汇，平台模型对用户只叫「Lumo」，不再出现「算力汇」以免和 Lumo 账号混淆。
 function providerLabelOf(model: CatalogModel) {
-  return model.providerId === "multiTenant" ? translate("算力汇") : (model.providerLabel || model.providerId);
+  return model.providerId === "multiTenant" ? translate("Lumo") : (model.providerLabel || model.providerId);
 }
 // ACT：每个模型标出计费来源（产品口径：平台模型扣 Lumo 余额，自建渠道走本地 Key）。
 function billingLabelOf(model: CatalogModel) {
@@ -138,7 +135,7 @@ const defaultModeLabel = computed(() => official.value ? translate("官方默认
 const defaultProviderLabel = computed(() => defaultModel.value ? providerLabelOf(defaultModel.value) : "");
 const defaultPriceText = computed(() => defaultModel.value ? priceText(defaultModel.value) : "");
 // 默认供应商：文本/图片/视频 = 算力汇；音频 = 豆包（与产品口径一致）。
-const defaultVendorName = computed(() => activeType.value === "audio" ? translate("豆包") : translate("算力汇"));
+const defaultVendorName = computed(() => activeType.value === "audio" ? translate("豆包") : translate("Lumo"));
 const filteredModels = computed(() => {
   const query = filterText.value.trim().toLowerCase();
   if (!query) return models.value;
