@@ -1,3 +1,4 @@
+import { chmodSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { open, rename, rm, stat, statfs } from "node:fs/promises";
 import { mkdir, writeAtomic } from "@lumo/file";
@@ -201,6 +202,8 @@ async function runDownload(taskTaskId: string, manifest: ResourceManifest) {
     const payloadPath = resourcePayloadPath(manifest);
     await mkdir(dirname(payloadPath), { recursive: true, mode: 0o700 });
     await rename(partPath, payloadPath);
+    // 二进制资源需要可执行位（下载落盘默认 644）。
+    if (manifest.kind === "binary") chmodSync(payloadPath, 0o755);
     task.status.installed = await registerInstalled(manifest, manifest.urls[0], actualSize);
     await rm(resourcePartMetaPath(manifest.id, manifest.version), { force: true }).catch(() => undefined);
     task.status.state = "installed";

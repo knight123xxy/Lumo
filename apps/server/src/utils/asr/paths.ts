@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 // ACT(task-90)：whisper-cli 可执行文件的位置。
@@ -12,5 +13,7 @@ export function asrRoot(): string | undefined {
 export function bundledWhisperCli(): string | undefined {
   const configured = process.env.LUMO_WHISPER_CLI?.trim();
   if (configured) return configured;
-  return root ? resolve(root, "whisper-cli") : undefined;
+  if (!root) return undefined;
+  const candidates = [resolve(root, "whisper-cli"), resolve(root, "asr/whisper-cli"), resolve(root, "tools/asr/whisper-cli")];
+  return candidates.find(path => existsSync(path));
 }

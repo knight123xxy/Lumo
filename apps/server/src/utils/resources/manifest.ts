@@ -57,7 +57,7 @@ export const builtinResources: readonly ResourceManifest[] = [
     sha256: "f96930fb7a2ad72256a5700ba2de9c08fff53ae4ce5fa0fd1acb7046d983d463",
     // 主机托管后启用；未托管的平台会返回「本平台尚未提供 ASR 二进制」
     urls: [
-      "https://app.lumoai.pro/resources/asr-whisper-cli/2.0.0/whisper-cli-darwin-x64.tar.zst",
+      "https://app.lumoai.pro/resources/asr-whisper-cli/2.0.0/whisper-cli-darwin-x64",
     ],
     license: "MIT（whisper.cpp）",
     homepage: "https://github.com/ggml-org/whisper.cpp",

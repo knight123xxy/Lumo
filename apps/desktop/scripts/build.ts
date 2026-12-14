@@ -292,6 +292,10 @@ if (existsSync(asrSource)) {
   mkdirSync(resolve(projectDir, "build/asr"), { recursive: true });
   copyFileSync(asrSource, resolve(projectDir, "build/asr/whisper-cli"));
   chmodSync(resolve(projectDir, "build/asr/whisper-cli"), 0o755);
+  // 兜底：tools/ 是 electrobun 一定会复制的目录，放一份保证打包版可用。
+  mkdirSync(resolve(projectDir, "build/tools/asr"), { recursive: true });
+  copyFileSync(asrSource, resolve(projectDir, "build/tools/asr/whisper-cli"));
+  chmodSync(resolve(projectDir, "build/tools/asr/whisper-cli"), 0o755);
   console.info("[build] ASR 二进制已就绪：build/asr/whisper-cli");
 } else {
   console.info(`[build] 当前平台无内置 ASR 二进制（${process.platform}-${process.arch}），跳过 build/asr`);
@@ -305,11 +309,22 @@ if (isMac && mode !== "dev") {
 const buildEnv = { ...process.env };
 if (isWindows && mode !== "dev") buildEnv.PSModulePath = resolve(process.env.WINDIR!, "System32/WindowsPowerShell/v1.0/Modules");
 await $`${process.execPath} ${cli} ${mode === "dev" ? "dev" : "build"} ${mode === "dev" ? [] : ["--env=stable"]}`.cwd(projectDir).env(buildEnv);
-// ACT(task-90)：electrobun 复制资源后兜底恢复 whisper-cli 可执行位（QA C29 会校验包内 mode）。
-const stagedAsrCli = resolve(projectDir, "build/desktop/app/asr/whisper-cli");
-if (existsSync(stagedAsrCli)) {
+// ACT(task-90)：electrobun 复制资源后兜底恢复 whisper-cli 可执行位（QA C29 校验包内 mode）。
+// 实际暂存路径是 build/desktop/app/<target>/Lumo.app/Contents/Resources/app/asr/whisper-cli（Lead 实测）。
+for (const stagedAsrCli of [
+  resolve(projectDir, "build/desktop/app/asr/whisper-cli"),
+  ...(existsSync(resolve(projectDir, "build/desktop/app"))
+    ? readdirSync(resolve(projectDir, "build/desktop/app"), { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .flatMap(entry => [
+        resolve(projectDir, `build/desktop/app/${entry.name}/Lumo.app/Contents/Resources/app/asr/whisper-cli`),
+        resolve(projectDir, `build/desktop/app/${entry.name}/Lumo.app/Contents/Resources/app/tools/asr/whisper-cli`),
+      ])
+    : []),
+]) {
+  if (!existsSync(stagedAsrCli)) continue;
   chmodSync(stagedAsrCli, 0o755);
-  console.info("[build] 已确认包内 ASR 二进制可执行位：build/desktop/app/asr/whisper-cli");
+  console.info(`[build] 已确认包内 ASR 可执行位：${stagedAsrCli}`);
 }
 await assertNoSecretInBuild([resolve(projectDir, "build/desktop/app"), resolve(projectDir, "build/desktop/artifacts")]);
 if (mode === "package") {
