@@ -57,6 +57,7 @@ export default function registerWindowAppearance(window: BrowserWindow) {
       GetForegroundWindow: { args: [], returns: "u64" },
       SendMessageW: { args: ["u64", "u32", "u64", "i64"], returns: "i64" },
       SetWindowPos: { args: ["u64", "u64", "i32", "i32", "i32", "i32", "u32"], returns: "i32" },
+      FindWindowW: { args: ["ptr", "ptr"], returns: "u64" },
     });
   }
   let dwm: ReturnType<typeof openDwm>;
@@ -77,7 +78,20 @@ export default function registerWindowAppearance(window: BrowserWindow) {
   function currentHandle() {
     // ACT: ptr 是动态读取原生命令的 getter，不在注册时缓存——窗口创建窗口句柄偶发为 0，缓存会永久失败。
     const value = window.ptr;
-    return value ? Number(value) : 0;
+    const handle = value ? Number(value) : 0;
+    if (handle) return handle;
+    // 兜底：某些 Windows 打包形态下 getWindowPointer 返回 0，按窗口标题向 user32 要 HWND。
+    try {
+      const title = Buffer.from(`${window.title || "Lumo"}\0`, "utf16le");
+      const found = Number(user32.symbols.FindWindowW(null, ptr(title)));
+      if (found) {
+        log(`window.ptr=0，FindWindowW("${window.title || "Lumo"}") 找到 handle=0x${found.toString(16)}`);
+        return found;
+      }
+    } catch (error) {
+      log(`FindWindowW 失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+    return 0;
   }
 
   function applyTheme(theme: Theme, reason: string) {
