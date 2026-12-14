@@ -71,6 +71,8 @@ export type ResourceListEntry = {
   homepage: string;
   description: string;
   optional: boolean;
+  /** 首个下载地址的域名（确认框展示「来源」用） */
+  sourceHost: string;
   installed: boolean;
   installedVersion?: string;
   active: boolean;
@@ -105,6 +107,7 @@ export async function listResourceStates(): Promise<ResourceListEntry[]> {
       homepage: manifest.homepage,
       description: manifest.description,
       optional: manifest.optional === true,
+      sourceHost: (() => { try { return new URL(manifest.urls[0]).host; } catch { return ""; } })(),
       installed: Object.keys(versions).length > 0,
       installedVersion,
       active: !!installedVersion,

@@ -35,19 +35,6 @@ const whisperMirrors = (file: string) => [
 
 export const builtinResources: readonly ResourceManifest[] = [
   {
-    id: "asr-whisper-model-tiny",
-    name: "Whisper 语音模型 · Tiny",
-    kind: "model",
-    version: "1.0.0",
-    fileName: "ggml-tiny.bin",
-    size: 77_691_713,
-    sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
-    urls: whisperMirrors("ggml-tiny.bin"),
-    license: WHISPER_LICENSE,
-    homepage: WHISPER_HOMEPAGE,
-    description: "最小体积的 Whisper 多语言模型，约 75 MB；速度最快、精度一般，适合验证链路或快速草稿。",
-  },
-  {
     id: "asr-whisper-model-small-q5_1",
     name: "Whisper 语音模型 · Small（量化）",
     kind: "model",
@@ -58,7 +45,20 @@ export const builtinResources: readonly ResourceManifest[] = [
     urls: whisperMirrors("ggml-small-q5_1.bin"),
     license: WHISPER_LICENSE,
     homepage: WHISPER_HOMEPAGE,
-    description: "Small 模型的 5-bit 量化版，约 181 MB；中文识别明显好于 Tiny。需要更高转写质量时选用。",
+    description: "Small 模型的 5-bit 量化版，约 181 MB；中文识别明显好于 Tiny，是默认转写质量档。",
+  },
+  {
+    id: "asr-whisper-model-tiny",
+    name: "Whisper 语音模型 · Tiny（低配）",
+    kind: "model",
+    version: "1.0.0",
+    fileName: "ggml-tiny.bin",
+    size: 77_691_713,
+    sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+    urls: whisperMirrors("ggml-tiny.bin"),
+    license: WHISPER_LICENSE,
+    homepage: WHISPER_HOMEPAGE,
+    description: "最小体积的 Whisper 多语言模型，约 75 MB；速度最快、精度一般，低配机器或快速草稿时可选。",
     optional: true,
   },
 ];

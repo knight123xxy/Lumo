@@ -207,7 +207,8 @@ async function runDownload(taskTaskId: string, manifest: ResourceManifest) {
     task.status.receivedBytes = actualSize;
     task.status.totalBytes = actualSize;
     update(task);
-    console.info(`[resources] download ${JSON.stringify({ id: manifest.id, version: manifest.version, bytes: actualSize, ms: Date.now() - startedAt, sha8: digest.slice(0, 8), ok: true, resumed: task.status.resumed })}`);
+    const host = task.status.sourceUrl ? (() => { try { return new URL(task.status.sourceUrl!).host; } catch { return ""; } })() : "";
+    console.info(`[resources] download ${JSON.stringify({ id: manifest.id, version: manifest.version, bytes: actualSize, ms: Date.now() - startedAt, sha8: digest.slice(0, 8), ok: true, host, resumed: task.status.resumed })}`);
   } catch (error) {
     const aborted = task.controller.signal.aborted;
     task.status.state = aborted ? "cancelled" : "failed";
@@ -215,7 +216,7 @@ async function runDownload(taskTaskId: string, manifest: ResourceManifest) {
     update(task);
     await writePartMeta(manifest.id, manifest.version, task).catch(() => undefined);
     // 失败也保留 .part（除校验失败自己删除外），下次触发可续传。
-    console.info(`[resources] download ${JSON.stringify({ id: manifest.id, version: manifest.version, bytes: task.received, ms: Date.now() - startedAt, sha8: "-", ok: false, error: task.status.error })}`);
+    console.info(`[resources] download ${JSON.stringify({ id: manifest.id, version: manifest.version, bytes: task.received, ms: Date.now() - startedAt, sha8: "-", ok: false, host: "-", error: task.status.error })}`);
   } finally {
     tasks.delete(taskTaskId);
     finished.set(taskTaskId, { status: { ...task.status }, finishedAt: Date.now() });
