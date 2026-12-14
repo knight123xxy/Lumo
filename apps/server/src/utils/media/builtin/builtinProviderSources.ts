@@ -245,7 +245,7 @@ export default {
 
 // 文本内置供应商版本的唯一来源：app.ts 的 seed 同步与 provider 字符串共用这一处。
 // ACT: 之前 app.ts 与本文件各写一份（1.1.0 vs 1.0.0），升级时容易漏改，统一在这里。
-export const ideamineTextSeedVersion = "1.1.0";
+export const ideamineTextSeedVersion = "1.2.0";
 
 export const ideamineTextProviderSource = `export default {
   id: "ideamineText",
@@ -258,20 +258,23 @@ export const ideamineTextProviderSource = `export default {
     { type: "input", field: "apiKey", title: "API Key", value: "", props: { type: "password", showPassword: true, autocomplete: "off" } },
   ],
   models: [
-    { id: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", type: "text" },
-    { id: "deepseek-v4.1-flash-1017", label: "DeepSeek V4.1 Flash 1017", type: "text" },
-    { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", type: "text" },
-    { id: "glm-5.3", label: "GLM 5.3", type: "text" },
-    { id: "glm-5.3-flash", label: "GLM 5.3 Flash", type: "text" },
-    { id: "kimi-k3", label: "Kimi K3", type: "text" },
-    { id: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", type: "text" },
-    { id: "qwen3.8-flash", label: "Qwen 3.8 Flash", type: "text" },
-    { id: "qwen3.8-max", label: "Qwen 3.8 Max", type: "text" },
-    { id: "qwen4-max", label: "Qwen 4 Max", type: "text" },
-    { id: "mimo-v2.6-flash", label: "MiMo V2.6 Flash", type: "text" },
-    { id: "mimo-v2.6-pro", label: "MiMo V2.6 Pro", type: "text" },
-    { id: "MiniMax-M3", label: "MiniMax M3", type: "text" },
-    { id: "MiniMax-M3.1-Flash", label: "MiniMax M3.1 Flash", type: "text" },
+    { id: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", type: "text", input: ["text"] },
+    { id: "deepseek-v4.1-flash-1017", label: "DeepSeek V4.1 Flash 1017", type: "text", input: ["text"] },
+    { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", type: "text", input: ["text"] },
+    { id: "glm-5.3", label: "GLM 5.3", type: "text", input: ["text"] },
+    { id: "glm-5.3-flash", label: "GLM 5.3 Flash", type: "text", input: ["text"] },
+    { id: "kimi-k3", label: "Kimi K3", type: "text", input: ["text"] },
+    { id: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", type: "text", input: ["text"] },
+    { id: "qwen3.8-flash", label: "Qwen 3.8 Flash", type: "text", input: ["text"] },
+    { id: "qwen3.8-max", label: "Qwen 3.8 Max", type: "text", input: ["text"] },
+    { id: "qwen4-max", label: "Qwen 4 Max", type: "text", input: ["text"] },
+    { id: "mimo-v2.6-flash", label: "MiMo V2.6 Flash", type: "text", input: ["text"] },
+    { id: "mimo-v2.6-pro", label: "MiMo V2.6 Pro", type: "text", input: ["text"] },
+    { id: "MiniMax-M3", label: "MiniMax M3", type: "text", input: ["text"] },
+    { id: "MiniMax-M3.1-Flash", label: "MiniMax M3.1 Flash", type: "text", input: ["text"] },
+    // task-85：视觉模型（用户自己的算力汇 key 实测 200，可读图评审）。平台子账号 default 组无上游路由，平台模式暂不可用。
+    { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash（视觉）", type: "text", input: ["text", "image"] },
+    { id: "claude-fable-5-2", label: "Claude Fable 5.2（视觉）", type: "text", input: ["text", "image"] },
   ],
 };
 `;
@@ -340,20 +343,23 @@ export default {
 
 // 算力汇文本供应商的 AI 文本系统定义。AI 文本（对话/Agent）读 settings.customProviders，不读 media providers 目录，故单独预置。
 export const ideamineTextModels = [
-  { id: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash" },
-  { id: "deepseek-v4.1-flash-1017", label: "DeepSeek V4.1 Flash 1017" },
-  { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro" },
-  { id: "glm-5.3", label: "GLM 5.3" },
-  { id: "glm-5.3-flash", label: "GLM 5.3 Flash" },
-  { id: "kimi-k3", label: "Kimi K3" },
-  { id: "kimi-k3.1-pro", label: "Kimi K3.1 Pro" },
-  { id: "qwen3.8-flash", label: "Qwen 3.8 Flash" },
-  { id: "qwen3.8-max", label: "Qwen 3.8 Max" },
-  { id: "qwen4-max", label: "Qwen 4 Max" },
-  { id: "mimo-v2.6-flash", label: "MiMo V2.6 Flash" },
-  { id: "mimo-v2.6-pro", label: "MiMo V2.6 Pro" },
-  { id: "MiniMax-M3", label: "MiniMax M3" },
-  { id: "MiniMax-M3.1-Flash", label: "MiniMax M3.1 Flash" },
+  { id: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", input: ["text"] },
+  { id: "deepseek-v4.1-flash-1017", label: "DeepSeek V4.1 Flash 1017", input: ["text"] },
+  { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", input: ["text"] },
+  { id: "glm-5.3", label: "GLM 5.3", input: ["text"] },
+  { id: "glm-5.3-flash", label: "GLM 5.3 Flash", input: ["text"] },
+  { id: "kimi-k3", label: "Kimi K3", input: ["text"] },
+  { id: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", input: ["text"] },
+  { id: "qwen3.8-flash", label: "Qwen 3.8 Flash", input: ["text"] },
+  { id: "qwen3.8-max", label: "Qwen 3.8 Max", input: ["text"] },
+  { id: "qwen4-max", label: "Qwen 4 Max", input: ["text"] },
+  { id: "mimo-v2.6-flash", label: "MiMo V2.6 Flash", input: ["text"] },
+  { id: "mimo-v2.6-pro", label: "MiMo V2.6 Pro", input: ["text"] },
+  { id: "MiniMax-M3", label: "MiniMax M3", input: ["text"] },
+  { id: "MiniMax-M3.1-Flash", label: "MiniMax M3.1 Flash", input: ["text"] },
+  // task-85：视觉模型。平台模式（子账号 default 组）无上游路由，暂不可用；本地模式用用户自己的 key 可用。
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash（视觉）", input: ["text", "image"] },
+  { id: "claude-fable-5-2", label: "Claude Fable 5.2（视觉）", input: ["text", "image"] },
 ];
 
 export const ideamineTextAiProvider = {

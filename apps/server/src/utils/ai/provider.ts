@@ -41,6 +41,9 @@ export const providerSchema = z.object({
   maxRequestBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   models: z.array(z.object({
     id: z.string(), label: z.string(),
+    // ACT(task-85)：模型输入能力。声明 `["text"]` 的模型读到图片时由 SDK 给出明确提示（不把图片发给上游）；
+    // 未声明时按历史行为放行（自定义供应商可能自带视觉模型），内置算力汇文本供应商按 id 白名单收敛。
+    input: z.array(z.enum(["text", "image"])).min(1).optional(),
     contextWindow: z.number().int().positive().optional(),
     maxOutputTokens: z.number().int().positive().optional(),
     reasoningEfforts: reasoningEffortsSchema.optional(),
