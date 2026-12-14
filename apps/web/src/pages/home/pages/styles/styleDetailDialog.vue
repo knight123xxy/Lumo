@@ -18,7 +18,9 @@
           <template v-if="card.use"><dt>{{ translate('适合场景') }}</dt><dd>{{ plainText(card.use) }}</dd></template>
           <template v-if="card.mood"><dt>{{ translate('氛围') }}</dt><dd>{{ plainText(card.mood) }}</dd></template>
           <dt>{{ translate('建议规格') }}</dt>
-          <dd>{{ card.source === "ai" ? translate('横版 16:9 · 3-5 秒 · 24fps（按需改画幅/时长）') : translate('时长与画幅由 lemo 渲染参数决定，可先按 16:9 / 3-5 秒试') }}</dd>
+          <dd>{{ card.source === "ai"
+            ? translate('生成提示词后由 AI 生图/生视频：时长与画幅在提示词里指定（AI 风格不直接出片）')
+            : translate('由 lemo 引擎直接渲染：建议 3-10 秒、16:9 或 9:16') }}</dd>
         </dl>
         <label class="promptLabel" for="styleLibraryPrompt">{{ translate('提示词模板（可直接改）') }}</label>
         <el-input id="styleLibraryPrompt" v-model="promptDraft" type="textarea" :rows="7" resize="vertical" :aria-label="translate('提示词模板')" />
