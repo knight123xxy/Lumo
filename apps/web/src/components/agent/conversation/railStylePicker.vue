@@ -172,11 +172,25 @@ watch(() => props.directory, () => {
 </script>
 
 <style scoped lang="scss">
-// task-80：主体固定高度——切到「我的风格」空态（只有一行字）时弹窗不再塌成一条。
-.styleDialog :deep(.el-dialog__body) {
+// task-80/90：主体固定高度——切到「我的风格」空态（只有一行字）时弹窗不再塌成一条。
+// ACT: el-dialog 会把内容 teleport 到 body，scoped 的 :deep 匹配不到它的 __body，必须用 :global。
+:global(.styleDialog .el-dialog__body) {
   display: flex;
   flex-direction: column;
-  min-height: min(460px, 62vh);
+  /* ACT: 用固定 height 而不是 min-height —— 内容少（空态）和多（几十张卡片）都保持同一高度，
+     多出来的部分由 .styleGrid 自己滚动。 */
+  height: min(460px, 62vh);
+  overflow: hidden;
+}
+:global(.styleDialog .styleEmpty) {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  margin: 16px 0;
+}
+:global(.styleDialog .styleGrid) {
+  flex: 1;
+  align-content: start;
 }
 .styleDialogHead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .styleSearch { flex: 1 1 220px; min-width: 180px; }
