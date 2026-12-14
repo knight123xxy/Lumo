@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { activeResource } from "./registry";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
+import { extractStyleSpec, buildSkeletonProject, type StyleSpec } from "./styleSpec";
+import { reviewStyleFrames, type FrameReview } from "@/utils/vision/review";
 
 // ACT(task-91 M3)：lemo 渲染任务队列（全局并发 1）+ 进度 + 超时/取消 + 产物入 assets + 耗时回填。
 // 取消时按进程组杀：Bun.spawn 用 detached 起 sh，kill(-pid) 连 Chromium 子进程一起回收。
@@ -53,6 +55,11 @@ export type LemoJobStatus = {
   /** 工程渲染失败后自动降级为占位生成器时，指向降级任务 */
   fallbackTaskId?: string;
   degraded?: boolean;
+  /** 模板模式：用的风格令牌（不硬编码，来自 STYLE.md 提取） */
+  spec?: StyleSpec;
+  /** 渲染自检结果（视觉模型打分 + 缺口） */
+  review?: FrameReview & { rounds: number };
+  fidelity?: "high" | "medium" | "low";
 };
 
 type LemoJob = {
@@ -161,6 +168,20 @@ window.READY=true;`;
   return { html, main, width, height };
 }
 
+
+/** 从成片抽 3 帧（20%/50%/80%）给视觉模型评审。 */
+async function extractReviewFrames(ffmpegPath: string, videoPath: string, durationSeconds: number, directory: string): Promise<Uint8Array[]> {
+  const frames: Uint8Array[] = [];
+  for (const ratio of [0.2, 0.5, 0.8]) {
+    const target = join(directory, `review-${Math.round(ratio * 100)}.jpg`);
+    const child = Bun.spawn([ffmpegPath, "-v", "error", "-y", "-ss", String(durationSeconds * ratio), "-i", videoPath, "-frames:v", "1", "-q:v", "3", target], { stdout: "ignore", stderr: "pipe" });
+    if (await child.exited !== 0) continue;
+    const bytes = await Bun.file(target).bytes().catch(() => undefined);
+    if (bytes) frames.push(bytes);
+  }
+  return frames;
+}
+
 async function runJob(job: LemoJob) {
   const engine = await activeResource("lemo-engine");
   if (!engine) throw Object.assign(new Error("lemo 引擎未安装"), { code: "lemo_engine_missing" });
@@ -171,9 +192,19 @@ async function runJob(job: LemoJob) {
     HOME: join(base, "cache/home"), PLAYWRIGHT_BROWSERS_PATH: join(base, "cache/playwright"), TMPDIR: join(base, "cache/tmp"),
   };
   await mkdir(env.TMPDIR, { recursive: true, mode: 0o700 });
-  const accent = styleAccent(job.status.style);
-  const project = buildProject(job.script, job.status.style, job.aspectRatio, job.status.durationSeconds, accent);
   const projectDir = join(base, "tmp", job.status.taskId);
+  // 模板模式：从 STYLE.md 提取令牌 → 骨架模板（结构固定、只换令牌），比自由发挥/旧占位更接近风格。
+  let spec: StyleSpec | undefined;
+  let template: { html: string; main: string; width: number; height: number } | undefined;
+  if (!job.projectFiles) {
+    spec = await extractStyleSpec(job.status.style).catch(() => undefined);
+    if (spec) {
+      job.status.spec = spec;
+      template = buildSkeletonProject(spec, job.script, job.aspectRatio, job.status.durationSeconds);
+    }
+  }
+  const accent = styleAccent(job.status.style);
+  const project = template ?? buildProject(job.script, job.status.style, job.aspectRatio, job.status.durationSeconds, accent);
   job.projectDir = projectDir;
   await mkdir(projectDir, { recursive: true, mode: 0o700 });
   if (job.projectFiles) {
@@ -238,9 +269,27 @@ async function runJob(job: LemoJob) {
   const target = join(assetsDir, `${outputName}.mp4`);
   await rm(target, { force: true }).catch(() => undefined);
   await Bun.write(target, Bun.file(finalPath));
+  // ACT(task-91 E②)：渲染自检——抽 3 帧交给用户自己的视觉模型，按 STYLE.md 特征清单打分。
+  if (spec && !job.controller.signal.aborted) {
+    try {
+      job.status.phase = "自检：视觉模型评审中…"; update(job);
+      const frames = await extractReviewFrames(ffmpeg.ffmpeg, finalPath, job.status.durationSeconds, projectDir);
+      const checklist = [...spec.invariants, ...spec.geometry, ...spec.composition, ...spec.motion].filter(Boolean).slice(0, 10);
+      const review = frames.length ? await reviewStyleFrames({ images: frames, checklist, styleName: spec.name }) : undefined;
+      if (review) {
+        job.status.review = { ...review, rounds: 1 };
+        job.status.fidelity = review.score >= 75 ? "high" : review.score >= 55 ? "medium" : "low";
+        job.status.phase = `自检完成：还原度 ${review.score}/100${review.gaps.length ? `（缺口 ${review.gaps.length} 项）` : ""}`;
+        update(job);
+      }
+    } catch { /* 评审失败不影响出片 */ }
+  }
   const sourceRecord = {
     style: job.status.style, script: job.script, durationSeconds: job.status.durationSeconds, aspectRatio: job.aspectRatio,
     engineVersion: engine.version, renderSeconds: Math.round(renderSeconds * 10) / 10, createdAt: now(), width: project.width, height: project.height,
+    mode: job.projectFiles ? "project" : (spec ? "template" : "placeholder"),
+    ...(spec ? { styleSpec: { palette: spec.palette, colors: spec.colors, geometry: spec.geometry.slice(0, 4), composition: spec.composition.slice(0, 4), motion: spec.motion.slice(0, 4), invariants: spec.invariants.slice(0, 4) } } : {}),
+    ...(job.status.review ? { review: { score: job.status.review.score, gaps: job.status.review.gaps, model: job.status.review.model, rounds: job.status.review.rounds } } : {}),
   };
   await writeAtomic(join(assetsDir, `${outputName}.source.json`), JSON.stringify(sourceRecord, null, 2));
   job.status.outputPath = `assets/lemo/${outputName}.mp4`;

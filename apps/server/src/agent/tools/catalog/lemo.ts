@@ -102,7 +102,7 @@ export const toolModule: ToolModule = {
         const status = enqueueLemoJob({ style: matched.slug, script: input.script ?? "", durationSeconds: duration, aspectRatio, outputName, cwd, projectFiles });
         const ahead = await lemoQueueLength();
         const payload = {
-          status: "queued" as const, mode: projectFiles ? "project" as const : "placeholder" as const,
+          status: "queued" as const, mode: projectFiles ? "project" as const : "template" as const,
           taskId: status.taskId, style: matched.slug, styleName: matched.cn || matched.name,
           durationSeconds: duration, aspectRatio, position: status.position, ahead, etaSeconds: eta.seconds, etaMeasured: eta.measured,
           hint: "渲染是 CPU 密集任务（全局同时一条）；用 lemoRenderStatus 查进度，完成后产物在 assets/lemo/。",

@@ -1,0 +1,256 @@
+import { readFile } from "@lumo/file";
+import { join } from "node:path";
+import { activeResource } from "./registry";
+
+// ACT(task-91 M4-E)：把 STYLE.md/style.json 抽成「结构化设计令牌」，并用骨架模板生成工程。
+// 目标：Agent 不再自由发挥写视觉，而是拿令牌 + 固定结构，只填文案；不硬编码任何单一风格参数。
+
+export type StyleSpec = {
+  slug: string;
+  name: string;
+  palette: string[];
+  colors: { background: string; accent: string; text: string };
+  fonts: { display: string; body: string };
+  geometry: string[];
+  composition: string[];
+  motion: string[];
+  invariants: string[];
+  source: "style-md" | "fallback";
+};
+
+const COLOR_WORDS: Record<string, string> = {
+  gold: "#c9a24b", "金": "#c9a24b", 金色: "#c9a24b", silver: "#c8ccd2", 银: "#c8ccd2",
+  black: "#0b0b0e", 黑: "#0b0b0e", 黑色: "#0b0b0e", white: "#f6f1e7", 白: "#f6f1e7",
+  cream: "#f3ead7", 米白: "#f3ead7", ivory: "#f3ead7", beige: "#e8ddc4",
+  red: "#c0392b", 红: "#c0392b", 朱红: "#c8102e", crimson: "#b3242f",
+  navy: "#1c2a4a", 深蓝: "#1c2a4a", blue: "#3b6ea5", 蓝: "#3b6ea5", teal: "#257f7b",
+  green: "#4a7c59", 绿: "#4a7c59", purple: "#5b3a70", 紫: "#5b3a70",
+  orange: "#d4762e", 橙: "#d4762e", pink: "#e08aa0", brown: "#6b4a2f", 棕: "#6b4a2f",
+};
+const GEOMETRY_WORDS = ["放射", "radial", "sunburst", "扇形", "条纹", "stripe", "网格", "grid", "阶梯", "stair", "三角", "triangle", "菱形", "diamond", "zigzag", "chevron", "拱", "arch", "弧", "arc", "线条", "line", "圆形", "circle", "圆环", "ring", "几何", "geometry"];
+const COMPOSITION_WORDS = ["对称", "symmetr", "中心", "center", "居中", "边框", "border", "frame", "外框", "角饰", "corner", "ornament", "装饰", "留白", "margin", "版式", "layout", "网格", "grid", "对齐", "align", "层次", "hierarch"];
+const MOTION_WORDS = ["生长", "grow", "绘制", "draw", "遮罩", "mask", "揭示", "reveal", "错落", "stagger", "渐隐", "fade", "弹", "spring", "运动", "motion", "转场", "transition", "扫描", "scan"];
+const INVARIANT_WORDS = ["必须", "must", "always", "never", "不要", "禁止", "only", "只能", "必须保持", "不能"];
+// 通用「视觉母题」词表：从 STYLE.md 里抽短令牌，而不是整段文字。
+const MOTIF_WORDS = ["sunburst", "放射", "radial", "stepped arch", "ziggurat", "阶梯", "arch", "拱", "fish-scale", "鱼鳞", "chevron", "山形", "fan", "扇形", "sparkle", "星芒", "speed line", "速度线", "clock face", "钟面", "dial", "表盘", "grid", "网格", "stripe", "条纹", "hairline", "细线", "double line", "双线", "frame", "边框", "corner", "角饰", "ornament", "装饰", "bulb", "灯泡", "marquee", "跑马灯", "monogram", "字母组合", "triangle", "三角形", "diamond", "菱形", "circle", "圆", "ring", "环"];
+
+function luminance(hex: string) {
+  const value = hex.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map(index => parseInt(value.slice(index, index + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function saturation(hex: string) {
+  const value = hex.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map(index => parseInt(value.slice(index, index + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  return max === 0 ? 0 : (max - min) / max;
+}
+
+function sentences(markdown: string) {
+  return markdown
+    .split(/\n+/)
+    .map(line => line.replace(/^[#>*\-\d.\s]+/, "").trim())
+    .filter(line => line.length >= 4 && line.length <= 220);
+}
+
+function shorten(value: string, max = 90) {
+  const clause = value.split(/[。；;:：]|\s\|\s/)[0]!.trim();
+  return clause.length > max ? `${clause.slice(0, max)}…` : clause;
+}
+
+function pick(text: string, words: string[], limit = 6) {
+  const hits: string[] = [];
+  for (const line of sentences(text)) {
+    const lower = line.toLowerCase();
+    if (words.some(word => lower.includes(word.toLowerCase()))) {
+      const short = shorten(line);
+      if (!hits.some(existing => existing === short)) hits.push(short);
+      if (hits.length >= limit) break;
+    }
+  }
+  return hits;
+}
+
+export async function extractStyleSpec(slug: string): Promise<StyleSpec | undefined> {
+  const styles = await activeResource("lemo-styles");
+  if (!styles) return undefined;
+  const directory = join(styles.payloadPath, "styles", slug);
+  const styleMd = await readFile(join(directory, "STYLE.md"), "utf8").catch(() => null);
+  if (!styleMd) return undefined;
+  const metaRaw = await readFile(join(directory, "style.json"), "utf8").catch(() => null);
+  let meta: Record<string, unknown> = {};
+  if (metaRaw) { try { meta = JSON.parse(metaRaw) as Record<string, unknown>; } catch { meta = {}; } }
+
+  const palette: string[] = [];
+  for (const match of styleMd.matchAll(/#[0-9a-f]{6}\b/gi)) {
+    const hex = match[0].toLowerCase();
+    if (!palette.includes(hex)) palette.push(hex);
+  }
+  for (const [word, hex] of Object.entries(COLOR_WORDS)) {
+    if (new RegExp(word, "i").test(styleMd) && !palette.includes(hex)) palette.push(hex);
+  }
+  const unique = [...new Set(palette)].slice(0, 8);
+  const byLum = [...unique].sort((left, right) => luminance(left) - luminance(right));
+  const background = byLum[0] ?? "#0b0b0e";
+  const text = byLum.at(-1) ?? "#f6f1e7";
+  // 强调色 = 文中被反复提到、且不是背景/文字色里最靠的中性色；同分按饱和度。
+  const mentions = (hex: string) => {
+    const hexCount = (styleMd.match(new RegExp(hex.replace("#", "#?"), "gi")) ?? []).length;
+    const word = Object.entries(COLOR_WORDS).find(([, value]) => value === hex)?.[0] ?? "";
+    const wordCount = word ? (styleMd.match(new RegExp(word, "gi")) ?? []).length : 0;
+    return hexCount + wordCount;
+  };
+  const candidates = unique.filter(hex => hex !== background && hex !== text);
+  const accent = (candidates.length ? candidates : unique).sort((left, right) =>
+    mentions(right) - mentions(left) || saturation(right) - saturation(left))[0] ?? text;
+
+  const serif = /\bserif\b|衬线|times|georgia|didot|bodoni|engraved|雕刻|deco|装饰字|艺术字|poster|大字|display/i.test(styleMd);
+  const mono = /\bmono\b|等宽|courier/i.test(styleMd);
+  const fonts = {
+    display: mono ? 'ui-monospace, "SFMono-Regular", Menlo, monospace' : serif ? 'Georgia, "Times New Roman", "Songti SC", serif' : 'system-ui, -apple-system, "PingFang SC", sans-serif',
+    body: 'system-ui, -apple-system, "PingFang SC", sans-serif',
+  };
+  return {
+    slug,
+    name: typeof meta.cn === "string" && meta.cn ? meta.cn : (typeof meta.en === "string" ? meta.en : slug),
+    palette: unique,
+    colors: { background, accent, text },
+    fonts,
+    geometry: (() => {
+      const motifs: string[] = [];
+      const lower = styleMd.toLowerCase();
+      for (const motif of MOTIF_WORDS) if (lower.includes(motif.toLowerCase()) && !motifs.includes(motif)) motifs.push(motif);
+      return motifs.length ? motifs.slice(0, 8) : pick(styleMd, GEOMETRY_WORDS);
+    })(),
+    composition: pick(styleMd, COMPOSITION_WORDS),
+    motion: pick(styleMd, MOTION_WORDS),
+    invariants: pick(styleMd, INVARIANT_WORDS, 5),
+    source: "style-md",
+  };
+}
+
+/** 由令牌生成骨架工程：结构固定，只随令牌改变视觉构件；Agent 只需提供文案。 */
+export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRatio: string, durationSeconds: number, intensity = 1) {
+  const [w, h] = /^\d+:\d+$/.test(aspectRatio) ? aspectRatio.split(":").map(Number) : [16, 9];
+  const width = w >= h ? 1920 : Math.round(1080 * w / h);
+  const height = w >= h ? Math.round(1920 * h / w) : 1080;
+  const lines = script.split(/\n+/).map(line => line.trim()).filter(Boolean);
+  const cards = (lines.length ? lines : [spec.name]).slice(0, 8);
+  const geometry = spec.geometry.join(" ").toLowerCase();
+  const composition = spec.composition.join(" ").toLowerCase();
+  const radial = /放射|radial|sunburst|扇形/.test(geometry);
+  const grid = /网格|grid|条纹|stripe/.test(geometry);
+  const stairs = /阶梯|stair|三角|triangle|ziggurat/.test(geometry);
+  const arch = /arch|拱|ziggurat|阶梯/.test(geometry);
+  const chevron = /chevron|山形|zigzag/.test(geometry);
+  const fan = /fan|扇形|放射|sunburst|radial/.test(geometry);
+  const bulbs = /bulb|灯泡|marquee|跑马灯/.test(geometry);
+  const fishScale = /fish-scale|鱼鳞|scallop|扇贝/.test(`${geometry} ${composition}`);
+  const doors = /door|门|panel|开合|split/.test(`${geometry} ${composition}`);
+  const sparkle = /sparkle|星芒|four-point|四角星/.test(`${geometry} ${composition}`);
+  const frame = /边框|border|frame|外框|双线|double line/.test(composition) || /边框|border|frame|外框/.test(spec.geometry.join(" ").toLowerCase());
+  const ornament = /角饰|corner|ornament|装饰|sparkle|星芒/.test(`${composition} ${spec.geometry.join(" ").toLowerCase()}`);
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:${spec.colors.background};overflow:hidden}canvas{display:block}</style></head>
+<body><canvas id="c" width="${width}" height="${height}"></canvas><script type="module" src="./main.js"></script></body></html>`;
+  const main = `const c=document.getElementById("c"),g=c.getContext("2d");
+const W=${width},H=${height},DUR=${durationSeconds};
+const CARDS=${JSON.stringify(cards)},STYLE=${JSON.stringify(spec.name)};
+const BG=${JSON.stringify(spec.colors.background)},ACCENT=${JSON.stringify(spec.colors.accent)},TEXT=${JSON.stringify(spec.colors.text)};
+const DISPLAY=${JSON.stringify(spec.fonts.display)},BODY=${JSON.stringify(spec.fonts.body)};
+const FLAGS={radial:${radial},grid:${grid},stairs:${stairs},arch:${arch},chevron:${chevron},fan:${fan},bulbs:${bulbs},fishScale:${fishScale},doors:${doors},sparkle:${sparkle},frame:${frame},ornament:${ornament},intensity:${intensity}};
+window.DUR=DUR;
+window.render=(t)=>{
+  g.fillStyle=BG;g.fillRect(0,0,W,H);
+  const cx=W/2,cy=H*0.5,reveal=Math.min(1,t/0.9);
+  if(FLAGS.radial){
+    g.save();g.translate(cx,cy);
+    const rays=Math.round(22*FLAGS.intensity);
+    for(let i=0;i<rays;i++){const a=(-Math.PI/2)+(i-(rays-1)/2)*0.055*FLAGS.intensity;
+      g.strokeStyle=ACCENT;g.globalAlpha=0.5*reveal;g.lineWidth=Math.max(1,W*0.0012);
+      g.beginPath();g.moveTo(0,0);g.lineTo(Math.cos(a)*W*0.62,Math.sin(a)*H*0.9);g.stroke();}
+    g.globalAlpha=1;g.restore();
+  }
+  if(FLAGS.grid){
+    g.strokeStyle=ACCENT;g.globalAlpha=0.16*reveal;g.lineWidth=1;
+    for(let x=0;x<W;x+=Math.max(40,W/24)){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();}
+    for(let y=0;y<H;y+=Math.max(40,H/14)){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();}
+    g.globalAlpha=1;
+  }
+  if(FLAGS.stairs){
+    g.fillStyle=ACCENT;g.globalAlpha=0.22*reveal;
+    for(let i=0;i<7;i++){const s=W*0.035*(i+1);g.fillRect(cx-s,H*0.66-i*H*0.018,s*2,H*0.01);}
+    g.globalAlpha=1;
+  }
+  if(FLAGS.arch){
+    // 阶梯拱（装饰艺术的建筑化结构）：三层同心阶梯，从中心向上生长
+    const base=H*0.22, w0=W*0.30, h0=H*0.05;
+    g.strokeStyle=ACCENT;g.globalAlpha=0.55*reveal;g.lineWidth=Math.max(1,W*0.0016);
+    for(let i=0;i<3;i++){const w=w0+i*W*0.045,h=h0+i*H*0.035;
+      g.beginPath();g.moveTo(cx-w,H*0.5);g.lineTo(cx-w,H*0.5-h);g.lineTo(cx+w,H*0.5-h);g.lineTo(cx+w,H*0.5);g.stroke();}
+    g.globalAlpha=1;
+  }
+  if(FLAGS.chevron){
+    g.strokeStyle=ACCENT;g.globalAlpha=0.35*reveal;g.lineWidth=Math.max(1,W*0.0014);
+    const amp=H*0.02,step=W*0.06;let y=H*0.72;
+    for(let row=0;row<3;row++){g.beginPath();for(let x=-step;x<W+step;x+=step){g.lineTo(x,y);g.lineTo(x+step/2,y-amp);}g.stroke();y+=amp*2.2;}
+    g.globalAlpha=1;
+  }
+  if(FLAGS.fan){
+    g.strokeStyle=ACCENT;g.globalAlpha=0.4*reveal;g.lineWidth=Math.max(1,W*0.0012);
+    for(const [fx,fy] of [[W*0.095,H*0.095],[W*0.905,H*0.095]]){
+      for(let i=0;i<5;i++){g.beginPath();g.arc(fx,fy,W*0.02+i*W*0.018,-Math.PI/2,Math.PI);g.stroke();}
+    }
+    g.globalAlpha=1;
+  }
+  if(FLAGS.bulbs){
+    g.fillStyle=ACCENT;g.globalAlpha=0.85*Math.min(1,t*3);
+    for(let i=0;i<12;i++){const bx=W*0.12+ i*(W*0.76/11);g.beginPath();g.arc(bx,H*0.085,Math.max(2,W*0.003),0,Math.PI*2);g.fill();}
+    g.globalAlpha=1;
+  }
+  if(FLAGS.fishScale){
+    g.strokeStyle=ACCENT;g.globalAlpha=0.28*reveal;g.lineWidth=Math.max(1,W*0.001);
+    const r=W*0.022;
+    for(let row=0;row<5;row++){const y=H*0.78-row*r*0.9;
+      for(let x=-r;x<W+r;x+=r*2){g.beginPath();g.arc(x+(row%2?r:0),y,r,Math.PI,0);g.stroke();}}
+    g.globalAlpha=1;
+  }
+  if(FLAGS.doors){
+    // 门扇：两片竖直面板从中心向两侧打开（装饰艺术的「门」转场）
+    const open=Math.min(1,Math.max(0,t/0.8));
+    const panelW=W*0.16*(1-open*0.55);
+    g.fillStyle=BG;g.strokeStyle=ACCENT;g.lineWidth=Math.max(1,W*0.0014);g.globalAlpha=0.9;
+    for(const dir of [-1,1]){const x=cx+dir*(W*0.02)+ (dir<0?-panelW:0);
+      g.fillRect(x,H*0.18,panelW,H*0.64);g.strokeRect(x,H*0.18,panelW,H*0.64);}
+    g.globalAlpha=1;
+  }
+  if(FLAGS.sparkle){
+    g.fillStyle=ACCENT;g.globalAlpha=0.9*Math.min(1,t*2.5);
+    const s4=W*0.012;
+    for(const [sx,sy] of [[cx-W*0.34,H*0.24],[cx+W*0.34,H*0.24]]){
+      g.beginPath();g.moveTo(sx,sy-s4*2);g.lineTo(sx+s4*0.6,sy-s4*0.6);g.lineTo(sx+s4*2,sy);g.lineTo(sx+s4*0.6,sy+s4*0.6);
+      g.lineTo(sx,sy+s4*2);g.lineTo(sx-s4*0.6,sy+s4*0.6);g.lineTo(sx-s4*2,sy);g.lineTo(sx-s4*0.6,sy-s4*0.6);g.closePath();g.fill();}
+    g.globalAlpha=1;
+  }
+  if(FLAGS.frame){
+    g.strokeStyle=ACCENT;g.lineWidth=Math.max(2,W*0.003);g.globalAlpha=0.9;
+    g.strokeRect(W*0.05,H*0.05,W*0.9,H*0.9);
+    g.lineWidth=1;g.strokeRect(W*0.065,H*0.065,W*0.87,H*0.87);g.globalAlpha=1;
+    if(FLAGS.ornament){
+      const s=W*0.035;g.fillStyle=ACCENT;
+      for(const [x,y] of [[W*0.05,H*0.05],[W*0.95,H*0.05],[W*0.05,H*0.95],[W*0.95,H*0.95]]){
+        g.beginPath();g.moveTo(x,y);g.lineTo(x+s,y);g.lineTo(x,y+s);g.closePath();g.fill();}
+    }
+  }
+  const per=DUR/CARDS.length, idx=Math.min(CARDS.length-1,Math.floor(t/per)), local=(t/per)*CARDS.length-idx;
+  const ease=Math.min(1,local*3), appear=Math.max(0,Math.min(1,(local-0.06)*4));
+  g.textAlign="center";g.fillStyle=TEXT;g.globalAlpha=appear;
+  g.font=\`600 \${Math.round(H*0.105)}px \${DISPLAY}\`;
+  g.fillText(CARDS[idx],cx,H*0.42+(1-ease)*H*0.05);
+  g.globalAlpha=Math.min(1,local*2);g.fillStyle=ACCENT;
+  g.fillRect(cx-W*0.12*ease,H*0.5,W*0.24*ease,Math.max(2,H*0.004));
+  g.globalAlpha=0.72;g.fillStyle=TEXT;g.font=\`\${Math.round(H*0.026)}px \${BODY}\`;
+  g.fillText(STYLE,cx,H*0.9);g.globalAlpha=1;
+};
+window.READY=true;`;
+  return { html, main, width, height };
+}
