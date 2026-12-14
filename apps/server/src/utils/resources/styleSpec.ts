@@ -153,9 +153,13 @@ export function mapGapsToOptions(gaps: string[], spec: StyleSpec): SkeletonOptio
   for (const [pattern, flags] of rules) if (pattern.test(text)) for (const flag of flags) force[flag] = true;
   if (/扁平|flat|对比|contrast|层次|depth|没有质感|材质/.test(text)) intensity = 1.3;
   if (/衬线|serif|字体|font|标题|typography|无衬线/.test(text)) displayFont = 'Georgia, "Times New Roman", "Songti SC", serif';
-  // 颜色纠正：gap 里提到的颜色词若在令牌调色板里，就用它做强调色
+  // 颜色纠正：只接受「中间调、有饱和度」的颜色（跳过背景/文字极值，避免把强调色改成黑底导致全黑画面）
   for (const [word, hex] of Object.entries(COLOR_WORDS)) {
-    if (new RegExp(word, "i").test(text) && spec.palette.includes(hex)) { spec.colors.accent = hex; break; }
+    if (!new RegExp(word, "i").test(text) || !spec.palette.includes(hex)) continue;
+    if (hex === spec.colors.background || hex === spec.colors.text) continue;
+    const lum = (() => { const v = hex.replace("#", ""); const [r, g, b] = [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; })();
+    const sat = (() => { const v = hex.replace("#", ""); const [r, g, b] = [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16) / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx === 0 ? 0 : (mx - mn) / mx; })();
+    if (lum > 0.08 && lum < 0.92 && sat > 0.25) { spec.colors.accent = hex; break; }
   }
   return { force, intensity, displayFont };
 }
