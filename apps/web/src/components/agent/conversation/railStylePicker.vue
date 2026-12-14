@@ -70,7 +70,7 @@ const palettes = Object.fromEntries(catalog.map(style => [style.slug, [...new Se
 
 const open = ref(false);
 const query = ref("");
-const scope = ref<"featured" | "mine">("featured");
+const scope = ref<"featured" | "lemo" | "mine">("featured");
 const scopeTabs = [{ id: "featured", label: "精选风格" }, { id: "lemo", label: "lemo 渲染" }, { id: "mine", label: "我的风格" }] as const;
 // ACT(task-91 M4-C)：lemo 渲染风格（99 个，运行时从已安装风格包读取；双来源不硬合并）
 const lemoStyles = ref<{ slug: string; name: string; group: string; summary?: string; needsImage?: boolean; hasStyleMd?: boolean }[]>([]);
@@ -96,7 +96,12 @@ const activeStyle = computed(() => [...mine.value, ...catalog].find(style => sty
 const filtered = computed(() => {
   const keyword = query.value.trim().toLowerCase();
   const source = scope.value === "mine" ? mine.value : scope.value === "lemo"
-    ? lemoStyles.value.map(style => ({ slug: style.slug, name: style.name, group: style.group, summary: style.summary ?? "", needsImage: style.needsImage, hasStyleMd: style.hasStyleMd }))
+    ? lemoStyles.value.map(style => ({
+        slug: style.slug, name: style.name, group: style.group, summary: style.summary ?? "",
+        needsImage: style.needsImage, hasStyleMd: style.hasStyleMd,
+        // lemo 风格包不含预览图（我们不分发 demo 海报）；保持键存在，模板与 AI 风格共用同一渲染分支
+        preview: undefined as string | undefined,
+      }))
     : catalog;
   if (!keyword) return source;
   return source.filter(style => `${style.name} ${style.summary}`.toLowerCase().includes(keyword));
