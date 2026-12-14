@@ -5,6 +5,7 @@ import { toolModule as account } from "./account";
 import { toolModule as asr } from "./asr";
 import { toolModule as canvasInsight } from "./canvasInsight";
 import { toolModule as canvasTimeline } from "./canvasTimeline";
+import { toolModule as lemo } from "./lemo";
 import { toolModule as mediaGeneration } from "./mediaGeneration";
 import { toolModule as mediaImport } from "./mediaImport";
 import { toolModule as project } from "./project";
@@ -12,4 +13,4 @@ import { toolModule as templateMarket } from "./templateMarket";
 
 import type { ToolModule } from "../types";
 
-export const toolModules: readonly ToolModule[] = [account, asr, canvasInsight, canvasTimeline, mediaGeneration, mediaImport, project, templateMarket];
+export const toolModules: readonly ToolModule[] = [account, asr, canvasInsight, canvasTimeline, lemo, mediaGeneration, mediaImport, project, templateMarket];
