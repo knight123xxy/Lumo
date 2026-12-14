@@ -174,7 +174,7 @@
           </div>
           <div v-if="modeParams.includes('format')" class="paramGroup"><span class="paramTitle">{{ translate('格式') }}<em class="paramCount">{{ supportedAudioFormats.length }}/{{ audioFormatOptions.length }}</em></span>
             <div class="paramChips"><button v-for="item in audioFormatOptions" :key="item" class="paramChip" :class="{ on: genForm.format === item, off: chipDisabled(item, supportedAudioFormats) }"
-              :disabled="chipDisabled(item, supportedAudioFormats)" :title="chipDisabled(item, supportedAudioFormats) ? translate('当前模型不支持该选项') : undefined" type="button" @click="genForm.format = item">{{ item }}</button></div>
+              :disabled="chipDisabled(item, supportedAudioFormats)" :title="chipDisabled(item, supportedAudioFormats) ? translate('当前模型不支持该选项') : undefined" type="button" @click="genForm.format = item">{{ audioFormatLabel(item) }}</button></div>
           </div>
           <div v-if="modeParams.includes('sampleRate')" class="paramGroup"><span class="paramTitle">{{ translate('采样率') }}<em class="paramCount">{{ supportedSampleRates.length }}/{{ audioSampleRateOptions.length }}</em></span>
             <div class="paramChips"><button v-for="item in audioSampleRateOptions" :key="item" class="paramChip" :class="{ on: genForm.sampleRate === item, off: chipDisabled(item, supportedSampleRates) }"
@@ -551,6 +551,8 @@ const genSizeOptions = computed(() => [...IMAGE_SIZE_OPTIONS]);
 const genResolutionOptions = computed(() => [...VIDEO_RESOLUTION_OPTIONS]);
 const genDurationOptions = computed(() => [...VIDEO_DURATION_OPTIONS]);
 const audioFormatOptions = computed(() => [...AUDIO_FORMAT_OPTIONS]);
+// task-89：pcm 落盘就是标准 WAV（我们补了 RIFF 头），只改显示名让用户知道「无损」选哪个；值仍是 pcm。
+const audioFormatLabel = (format: string) => format === "pcm" ? translate("pcm（WAV 无损）") : format;
 const audioSampleRateOptions = computed(() => [...AUDIO_SAMPLE_RATE_OPTIONS]);
 
 // 当前模型支持的集合（只用于置灰判断与回退，不改变渲染项数）。
