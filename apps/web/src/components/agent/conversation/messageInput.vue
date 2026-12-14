@@ -1009,6 +1009,12 @@ const composerStyleConstraint = ref("");
 function applyComposerStyle(styleId: string, style?: ProjectStyle) {
   composerStyle.value = styleId;
   composerStyleName.value = style?.name || styleId;
+  // ACT(task-91 M4-C)：lemo 渲染风格 → 走「读 STYLE.md → 写工程 → lemoRender」，不拼 AI 提示词约束。
+  if (styleId.startsWith("lemo:")) {
+    const slug = styleId.slice(5);
+    composerStyleConstraint.value = `【lemo 渲染风格】${style?.name ?? slug}（${slug}）：先读 data/resources/lemo-styles@2.0.0/payload/styles/${slug}/STYLE.md，按渲染契约写好工程，再用 lemoRender 出片。`;
+    return;
+  }
   composerStyleConstraint.value = style ? buildStyleConstraint(style) : `【设计风格】${styleId}`;
 }
 function getStyleHint() { return composerStyleConstraint.value; }
