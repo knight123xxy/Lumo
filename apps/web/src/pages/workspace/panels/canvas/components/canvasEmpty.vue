@@ -1,10 +1,8 @@
 <template>
-  <!-- task-59：产品要求改回「新建节点」提示，去掉「从一条成片开始」的三张成片卡。
+  <!-- ACT：产品要求空态只留一行提示——删掉圆框「+」图标与「新建节点」标题（图标看起来像可点按钮但点了没反应）。
        空态本身不接收指针事件（pointer-events:none），双击空白画布仍会落到画布 pane 上添加节点。 -->
   <div class="canvasEmpty">
     <div class="emptyHint" role="status">
-      <span class="emptyIcon" aria-hidden="true"><icon-plus :size="20" /></span>
-      <h2 class="emptyTitle">{{ translate('新建节点') }}</h2>
       <p class="emptyText">{{ translate('双击画布空白处添加节点；也可以从 Agent 栏菜单选择「添加节点」。') }}</p>
     </div>
   </div>
@@ -39,26 +37,6 @@ defineProps<{ directory?: string }>();
   gap: 8px;
   max-width: 360px;
   text-align: center;
-}
-
-.emptyIcon {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 2px;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light);
-  border: 1px solid var(--el-border-color);
-  border-radius: 50%;
-}
-
-.emptyTitle {
-  margin: 0;
-  color: var(--el-text-color-primary);
-  font-size: var(--fs-title-sm);
-  font-weight: 600;
-  line-height: 24px;
 }
 
 .emptyText {
