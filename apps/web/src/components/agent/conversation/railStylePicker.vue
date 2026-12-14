@@ -30,7 +30,9 @@
       <div v-else class="styleGrid">
         <button v-for="style in filtered" :key="style.slug" class="styleCard" :class="{ on: style.slug === styleId }" type="button"
           :aria-pressed="style.slug === styleId" @click="select(style)">
-          <span class="styleSwatch" :style="swatchStyle(style)" aria-hidden="true">
+          <span class="styleSwatch" :style="swatchStyle(style)">
+            <img v-if="style.preview" class="styleSwatchImage" :src="style.preview" :alt="`${style.name} 预览`" loading="lazy" decoding="async" />
+            <span v-else class="styleSwatchPending">{{ translate('预览待补') }}</span>
             <span v-if="style.slug === styleId" class="styleCheck"><icon-check :size="14" /></span>
           </span>
           <b class="styleName">{{ style.name }}</b>
@@ -170,6 +172,12 @@ watch(() => props.directory, () => {
 </script>
 
 <style scoped lang="scss">
+// task-80：主体固定高度——切到「我的风格」空态（只有一行字）时弹窗不再塌成一条。
+.styleDialog :deep(.el-dialog__body) {
+  display: flex;
+  flex-direction: column;
+  min-height: min(460px, 62vh);
+}
 .styleDialogHead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .styleSearch { flex: 1 1 220px; min-width: 180px; }
 .styleScopeTabs { display: flex; gap: 4px; padding: 2px; background: var(--el-fill-color-light); border-radius: 999px; }
@@ -178,18 +186,21 @@ watch(() => props.directory, () => {
   em { margin-left: 4px; font-style: normal; opacity: 0.7; }
   &.on { color: var(--el-text-color-primary); background: var(--el-bg-color); box-shadow: var(--el-box-shadow-lighter); }
 }
-.styleGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 12px; max-height: min(52dvh, 520px); overflow-y: auto; padding: 2px; }
+.styleGrid { display: grid; flex: 1; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); align-content: start; gap: 12px; max-height: min(52dvh, 520px); overflow-y: auto; padding: 2px; }
 .styleCard {
   display: grid; gap: 6px; padding: 10px; text-align: start; background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter); border-radius: var(--ui-radius); cursor: pointer;
   transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
   &:hover { transform: translateY(-1px); box-shadow: var(--el-box-shadow-light); }
   &.on { border-color: var(--el-color-primary); box-shadow: 0 0 0 1px var(--el-color-primary) inset; }
 }
-.styleSwatch { position: relative; display: block; height: 84px; border-radius: calc(var(--ui-radius) - 2px); }
+.styleSwatch { position: relative; display: block; height: 84px; overflow: hidden; border-radius: calc(var(--ui-radius) - 2px); }
+.styleSwatchImage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.styleSwatchPending { position: absolute; inset-block-end: 5px; inset-inline-start: 6px; font-size: 10px; color: var(--el-text-color-secondary); background: rgba(255, 255, 255, 0.72); padding: 1px 5px; border-radius: 999px; }
 .styleCheck { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; display: grid; place-items: center; width: 20px; height: 20px; color: #fff; background: var(--el-color-primary); border-radius: 50%; }
 .styleName { font-size: var(--fs-body-sm); color: var(--el-text-color-primary); }
 .styleSummary { font-size: var(--fs-caption-2); color: var(--el-text-color-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.styleEmpty { margin: 16px 0; font-size: var(--fs-caption); color: var(--el-text-color-secondary); text-align: center; }
+// 空态/加载态在定高主体内垂直居中（高度与「精选风格」一致）
+.styleEmpty { display: grid; flex: 1; place-items: center; margin: 16px 0; font-size: var(--fs-caption); color: var(--el-text-color-secondary); text-align: center; }
 .styleError { margin: 8px 0; font-size: var(--fs-caption); color: var(--el-color-danger); }
 .styleForm { display: grid; gap: 12px; }
 .styleForm label { display: grid; gap: 6px; font-size: var(--fs-caption); color: var(--el-text-color-regular); }
