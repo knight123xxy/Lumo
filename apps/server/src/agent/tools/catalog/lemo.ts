@@ -121,7 +121,11 @@ export const toolModule: ToolModule = {
           return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
         }
         const { taskId: id, ...rest } = job;
-        const payload = { status: "ok" as const, taskId: id, ...rest };
+        // ACT：done 时返回 items，复用 toolMessage 的视频卡片（预览/拖拽/发送到剪辑台）。
+        const items = job.state === "done" && job.outputPath
+          ? [{ path: job.outputPath, mediaType: "video" as const, mimeType: "video/mp4", durationSeconds: job.durationSeconds }]
+          : undefined;
+        const payload = { status: "ok" as const, taskId: id, ...rest, ...(items ? { items } : {}) };
         return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
       },
     }, {

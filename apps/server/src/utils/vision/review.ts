@@ -1,26 +1,50 @@
 import { getConfiguredProviders } from "@/utils/ai/provider";
+import { getConfiguredModel } from "@/utils/ai";
+import { modelGateway } from "@/utils/multiTenant/gateway";
 
 // ACT(task-91 E②)：渲染自检——抽帧 + 视觉模型按「风格特征清单」打分，返回缺口供下一轮修正。
 // 使用用户自己配置的视觉模型 Key（如 算力汇 的 gemini-3.8-flash），不调云端账号。
 export type FrameReview = { score: number; gaps: string[]; model: string; provider: string };
 
-type VisionCandidate = { providerId: string; apiUrl: string; apiKey: string; model: string };
+type VisionCandidate = { providerId: string; apiUrl: string; apiKey: string; model: string; protocol?: string };
+const PLATFORM_VISION_MODEL = "deepseek-v4-flash-vision-exp";
 
 /** 所有可用的视觉模型（按优先级：gemini flash → 其它视觉/多模态）；主用失败时逐个回退。 */
-function visionCandidates(): VisionCandidate[] {
+export function visionCandidates(): VisionCandidate[] {
   const candidates: VisionCandidate[] = [];
-  for (const provider of getConfiguredProviders() as { id?: string; apiUrl?: string; apiKey?: string; models?: { id?: string }[] }[]) {
+  for (const provider of getConfiguredProviders() as { id?: string; apiUrl?: string; apiKey?: string; models?: { id?: string; input?: unknown }[] }[]) {
     if (!provider.apiUrl || !provider.apiKey) continue;
-    for (const model of (provider.models ?? []).map(item => item.id ?? "")) {
-      if (!/gemini.*flash|gemini.*pro|vision|gpt-4o|claude/i.test(model)) continue;
+    for (const item of provider.models ?? []) {
+      const model = item.id ?? "";
+      const declaresImage = Array.isArray(item.input) && (item.input as unknown[]).includes("image");
+      if (!declaresImage && !/gemini.*flash|gemini.*pro|vision|gpt-4o|claude|qwen.*vl|glm.*v|doubao.*vision/i.test(model)) continue;
       candidates.push({ providerId: provider.id ?? "", apiUrl: provider.apiUrl, apiKey: provider.apiKey, model });
     }
   }
-  return candidates.sort((left, right) => Number(!/gemini/i.test(left.model)) - Number(!/gemini/i.test(right.model)));
+  // 优先级：gemini-3.8-flash → claude-fable-5-2 → 其它视觉模型
+  const rank = (model: string) => /gemini-3\.8-flash/i.test(model) ? 0 : /claude-fable-5-2/i.test(model) ? 1 : /gemini/i.test(model) ? 2 : /claude/i.test(model) ? 3 : 4;
+  return candidates.sort((left, right) => rank(left.model) - rank(right.model));
+}
+
+/** 平台官方视觉模型优先（官方模式用户没有本地 Key 时必须能直接用）。 */
+async function platformVisionCandidate(): Promise<VisionCandidate | undefined> {
+  if (!modelGateway.enabled()) return undefined;
+  try {
+    const configured = await getConfiguredModel("multiTenant", PLATFORM_VISION_MODEL);
+    const protocol = configured.provider.protocol;
+    if (!/openai-(completions|responses)/.test(protocol)) return undefined;
+    return { providerId: "multiTenant", apiUrl: configured.baseUrl || configured.provider.apiUrl, apiKey: configured.provider.apiKey, model: configured.model.id, protocol };
+  } catch { return undefined; }
+}
+
+export async function hasVisionProvider(): Promise<boolean> {
+  if (await platformVisionCandidate()) return true;
+  return visionCandidates().length > 0;
 }
 
 export async function reviewStyleFrames(input: { images: Uint8Array[]; checklist: string[]; styleName: string; signal?: AbortSignal }): Promise<FrameReview | undefined> {
-  const candidates = visionCandidates();
+  const platform = await platformVisionCandidate();
+  const candidates = [...(platform ? [platform] : []), ...visionCandidates()];
   if (!candidates.length) return undefined;
   const checklist = input.checklist.filter(Boolean).slice(0, 12);
   const prompt = [

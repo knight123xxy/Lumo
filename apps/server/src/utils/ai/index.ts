@@ -26,6 +26,8 @@ export { accountProviderSchema, getAccountProvider, getAccountToken, getConfigur
 // task-85：内置算力汇文本供应商里支持图片输入的模型（2026-12-14 用用户自己的 key 实测 200）。
 // 平台模式（multiTenant 子账号 default 组）上游没有这些模型的路由，暂不接入；详见 task-85 说明。
 const ideamineVisionModelIds = new Set(["gemini-3.8-flash", "claude-fable-5-2"]);
+// ACT：平台官方视觉模型（产品指定，实测可看图）；只对这个 modelId 生效，不扩到其它 deepseek 模型。
+const platformVisionModelIds = new Set(["deepseek-v4-flash-vision-exp"]);
 
 /**
  * 解析模型的输入能力：优先用模型自带 input 声明；内置算力汇文本供应商按 id 白名单兜底
@@ -34,6 +36,7 @@ const ideamineVisionModelIds = new Set(["gemini-3.8-flash", "claude-fable-5-2"])
  */
 export function resolveModelInput(model: { id: string; input?: ("text" | "image")[] }, providerId: string): ("text" | "image")[] {
   if (model.input?.length) return model.input;
+  if (providerId === "multiTenant") return platformVisionModelIds.has(model.id) ? ["text", "image"] : ["text"];
   if (providerId === "ideamineText") return ideamineVisionModelIds.has(model.id) ? ["text", "image"] : ["text"];
   return ["text", "image"];
 }

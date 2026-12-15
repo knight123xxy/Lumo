@@ -10,7 +10,8 @@ import { toolModule as mediaGeneration } from "./mediaGeneration";
 import { toolModule as mediaImport } from "./mediaImport";
 import { toolModule as project } from "./project";
 import { toolModule as templateMarket } from "./templateMarket";
+import { toolModule as visualReview } from "./visualReview";
 
 import type { ToolModule } from "../types";
 
-export const toolModules: readonly ToolModule[] = [account, asr, canvasInsight, canvasTimeline, lemo, mediaGeneration, mediaImport, project, templateMarket];
+export const toolModules: readonly ToolModule[] = [account, asr, canvasInsight, canvasTimeline, lemo, mediaGeneration, mediaImport, project, templateMarket, visualReview];
