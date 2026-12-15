@@ -195,6 +195,14 @@ export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRati
   const arrows = /箭头|arrow|flow|流向|流程/.test(allTokens);
   const mono = /mono|等宽|courier|typewriter|terminal/.test(allTokens);
   const paperTexture = /纸纹|paper|grain|噪点|noise|risograph|print/.test(allTokens);
+  // B 类通用层（按令牌开关）：
+  const layoutZones = diagram && /布局|layout|分段|三段|区域|区/.test(allTokens) || diagram; // 图解类默认三段式版式
+  const nodeGraph = diagram && /节点|node|连线|connect|关系|流程|流程|箭头|flow/.test(allTokens);
+  const hierarchy = diagram && /层级|hierarchy|主次|层级|标题区|注释/.test(allTokens) || diagram;
+  // 剪辑纪实 / 新闻叠加
+  const newsOverlay = /新闻|news|broadcast|纪实|快讯|字幕|lower.?third|时间码|timecode|角标|bug|分屏|split|快切|montage/.test(allTokens);
+  // 排版强化
+  const typographyGrid = /网格|grid|基线|baseline|栏|column|对齐|align|字号|type.?scale|留白|whitespace|排版|typograph/.test(allTokens);
   const force = options.force ?? {};
   const enabled = (flag: string, value: boolean) => force[flag] ?? value;
   const intensity = options.intensity ?? 1;
@@ -206,7 +214,7 @@ const W=${width},H=${height},DUR=${durationSeconds};
 const CARDS=${JSON.stringify(cards)},STYLE=${JSON.stringify(spec.name)};
 const BG=${JSON.stringify(spec.colors.background)},ACCENT=${JSON.stringify(spec.colors.accent)},TEXT=${JSON.stringify(spec.colors.text)};
 const DISPLAY=${JSON.stringify(displayFont)},BODY=${JSON.stringify(spec.fonts.body)};
-const FLAGS={radial:${enabled("radial", radial)},grid:${enabled("grid", grid)},stairs:${enabled("stairs", stairs)},arch:${enabled("arch", arch)},chevron:${enabled("chevron", chevron)},fan:${enabled("fan", fan)},bulbs:${enabled("bulbs", bulbs)},fishScale:${enabled("fishScale", fishScale)},doors:${enabled("doors", doors)},sparkle:${enabled("sparkle", sparkle)},frame:${enabled("frame", frame)},ornament:${enabled("ornament", ornament)},diagram:${enabled("diagram", diagram)},wire:${enabled("wire", wire)},callouts:${enabled("callouts", callouts)},arrows:${enabled("arrows", arrows)},mono:${mono},paperTexture:${enabled("paperTexture", paperTexture)},intensity:${intensity}};
+const FLAGS={radial:${enabled("radial", radial)},grid:${enabled("grid", grid)},stairs:${enabled("stairs", stairs)},arch:${enabled("arch", arch)},chevron:${enabled("chevron", chevron)},fan:${enabled("fan", fan)},bulbs:${enabled("bulbs", bulbs)},fishScale:${enabled("fishScale", fishScale)},doors:${enabled("doors", doors)},sparkle:${enabled("sparkle", sparkle)},frame:${enabled("frame", frame)},ornament:${enabled("ornament", ornament)},diagram:${enabled("diagram", diagram)},wire:${enabled("wire", wire)},callouts:${enabled("callouts", callouts)},arrows:${enabled("arrows", arrows)},mono:${mono},paperTexture:${enabled("paperTexture", paperTexture)},layoutZones:${enabled("layoutZones", layoutZones)},nodeGraph:${enabled("nodeGraph", nodeGraph)},hierarchy:${enabled("hierarchy", hierarchy)},newsOverlay:${enabled("newsOverlay", newsOverlay)},typographyGrid:${enabled("typographyGrid", typographyGrid)},intensity:${intensity}};
 window.DUR=DUR;
 window.render=(t)=>{
   g.fillStyle=BG;g.fillRect(0,0,W,H);
@@ -314,6 +322,45 @@ window.render=(t)=>{
       g.fillStyle=TEXT;g.textAlign="left";
       for(const [lx,ly,label] of labels){g.beginPath();g.moveTo(lx,ly);g.lineTo(lx+W*0.03,ly-H*0.02);g.lineTo(lx+W*0.09,ly-H*0.02);g.stroke();
         g.globalAlpha=0.85;g.fillText(label,lx+W*0.035,ly-H*0.03);g.globalAlpha=0.7;}
+      g.globalAlpha=1;g.textAlign="center";
+    }
+    // 三段式布局容器：标题区 / 图示区 / 注释区（图解类通用版式）
+    if(FLAGS.layoutZones){
+      g.strokeStyle=stroke;g.globalAlpha=0.55;g.lineWidth=Math.max(1,W*0.0012);
+      g.beginPath();g.moveTo(W*0.10,H*0.28);g.lineTo(W*0.90,H*0.28);g.stroke();
+      g.globalAlpha=0.35;
+      g.beginPath();g.moveTo(W*0.10,H*0.70);g.lineTo(W*0.90,H*0.70);g.stroke();
+      g.globalAlpha=0.6;
+      g.font=Math.round(H*0.020)+"px "+(FLAGS.mono?DISPLAY:BODY);
+      g.fillStyle=TEXT;g.textAlign="left";
+      g.fillText("FIG.01 / LAYOUT",W*0.10,H*0.255);
+      g.globalAlpha=1;g.textAlign="center";
+    }
+    // 对象节点 + 连线（关系/流程语义）
+    if(FLAGS.nodeGraph){
+      const nodes=[[W*0.22,H*0.40,"CIRCLE"],[W*0.50,H*0.34,"RECT"],[W*0.76,H*0.44,"ROUND"]];
+      g.strokeStyle=stroke;g.lineWidth=Math.max(1.5,W*0.0016);g.globalAlpha=0.9;
+      for(const [nx,ny] of nodes){
+        if(ny===H*0.40){g.beginPath();g.arc(nx,ny,Math.min(W,H)*0.055,0,Math.PI*2);g.stroke();}
+        else if(ny===H*0.34){g.strokeRect(nx-Math.min(W,H)*0.06,ny-Math.min(W,H)*0.045,Math.min(W,H)*0.12,Math.min(W,H)*0.09);}
+        else {const r=Math.min(W,H)*0.02,x=nx-Math.min(W,H)*0.06,y=ny-Math.min(W,H)*0.045,w=Math.min(W,H)*0.12,h=Math.min(W,H)*0.09;
+          g.beginPath();g.moveTo(x+r,y);g.lineTo(x+w-r,y);g.quadraticCurveTo(x+w,y,x+w,y+r);g.lineTo(x+w,y+h-r);g.quadraticCurveTo(x+w,y+h,x+w-r,y+h);g.lineTo(x+r,y+h);g.quadraticCurveTo(x,y+h,x,y+h-r);g.lineTo(x,y+r);g.quadraticCurveTo(x,y,x+r,y);g.closePath();g.stroke();}
+      }
+      // 连线 + 箭头
+      g.globalAlpha=0.75;
+      for(const [a,b] of [[0,1],[1,2]]){
+        const [x1,y1]=nodes[a],[x2,y2]=nodes[b];
+        g.beginPath();g.moveTo(x1+Math.min(W,H)*0.06,y1);g.lineTo(x2-Math.min(W,H)*0.065,y2);g.stroke();
+        const ang=Math.atan2(y2-y1,x2-x1), tip=Math.min(W,H)*0.018;
+        g.beginPath();g.moveTo(x2-Math.min(W,H)*0.065,y2);
+        g.lineTo(x2-Math.min(W,H)*0.065-tip*Math.cos(ang-0.4),y2-tip*Math.sin(ang-0.4));
+        g.lineTo(x2-Math.min(W,H)*0.065-tip*Math.cos(ang+0.4),y2-tip*Math.sin(ang+0.4));g.closePath();g.fillStyle=stroke;g.fill();
+      }
+      g.globalAlpha=0.85;g.font=Math.round(H*0.020)+"px "+(FLAGS.mono?DISPLAY:BODY);g.fillStyle=TEXT;g.textAlign="center";
+      for(const [nx,ny,label] of [[W*0.22,H*0.47,"NODE A"],[W*0.50,H*0.41,"NODE B"],[W*0.76,H*0.51,"NODE C"]]) g.fillText(label,nx,ny);
+      g.textAlign="left";g.globalAlpha=0.65;g.font=Math.round(H*0.016)+"px "+(FLAGS.mono?DISPLAY:BODY);
+      g.fillText("- 连接 / CONNECT",W*0.10,H*0.60);
+      g.fillText("- 数据流 / FLOW",W*0.10,H*0.635);
       g.globalAlpha=1;g.textAlign="center";
     }
     // 纸纹噪点（确定性、低透明度）
