@@ -1,84 +1,84 @@
 {
-  "version": 1,
-  "generatedAt": "2026-12-15T10:14:06.753Z",
+  "version": 2,
+  "generatedAt": "2026-12-15T11:30:34.604Z",
   "width": 480,
   "height": 270,
   "fps": 24,
   "loop": "palindrome",
   "count": 8,
-  "totalBytes": 152423,
+  "totalBytes": 183297,
   "items": [
     {
       "slug": "art-deco",
       "file": "art-deco.mp4",
-      "bytes": 29794,
-      "sha256": "e8305c1ceab7177fa42ebd9224ccc83072120b4beab24f6dd57e8bacdd093020",
-      "durationMs": 4000,
-      "sourceSeconds": 2,
-      "ms": 15685
+      "bytes": 34085,
+      "sha256": "2adafd465cd4b90cfbc231c599709e3b51d1437981e2d2ebdb0a91a2af3e0471",
+      "durationMs": 6000,
+      "sourceSeconds": 3,
+      "ms": 19840
     },
     {
       "slug": "swiss-motion",
       "file": "swiss-motion.mp4",
-      "bytes": 22619,
-      "sha256": "c06b33056bdd919d1470fe4c24efe55fd702c01d9f2e19fc30479123bc436a11",
-      "durationMs": 4000,
-      "sourceSeconds": 2,
-      "ms": 13721
+      "bytes": 26991,
+      "sha256": "887ddc8aae6b5d01f56a0d8aead4adeabec936a30cafe983f4b2c2dab431c8c5",
+      "durationMs": 6000,
+      "sourceSeconds": 3,
+      "ms": 16879
     },
     {
       "slug": "bauhaus-shapes",
       "file": "bauhaus-shapes.mp4",
-      "bytes": 16288,
-      "sha256": "5a8b52855fcd09a5a9b391134b798c8c79940aa96e0707a0d08b1c756d4aeb51",
-      "durationMs": 4000,
-      "sourceSeconds": 2,
-      "ms": 11610
+      "bytes": 21085,
+      "sha256": "3e32020df204e091c77d3708d47421e6775318ec9f73c2000dc5863d51d7e7b6",
+      "durationMs": 6000,
+      "sourceSeconds": 3,
+      "ms": 15664
     },
     {
       "slug": "flat-space-explainer",
       "file": "flat-space-explainer.mp4",
-      "bytes": 13622,
-      "sha256": "258a516f331be035cbee44796fd376f4a8eef992f97c8455374c8ab045f48e55",
-      "durationMs": 4000,
-      "sourceSeconds": 2,
-      "ms": 14642
+      "bytes": 15269,
+      "sha256": "b1145b13588ae9094ba1e2ab66dd808df4119e9bb8005715dbb238c6a8fd95ca",
+      "durationMs": 6000,
+      "sourceSeconds": 3,
+      "ms": 15602
     },
     {
       "slug": "pictogram-motion",
       "file": "pictogram-motion.mp4",
-      "bytes": 16739,
-      "sha256": "2b21a5db1c4b1b6466787c2fcede9e47b612a584482cad37957ae52d82b03c94",
-      "durationMs": 4000,
-      "sourceSeconds": 2,
-      "ms": 14621
+      "bytes": 19944,
+      "sha256": "a85cc7c95768ba95f8a8006855e3563c7a8854b1e7a9193c2007bfce49782d11",
+      "durationMs": 6000,
+      "sourceSeconds": 3,
+      "ms": 18896
     },
     {
       "slug": "silhouette-rhythm",
       "file": "silhouette-rhythm.mp4",
-      "bytes": 22370,
-      "sha256": "fd7641535c63a87779284ac52315c724b25eb18bad44f8dbefe690847b9af018",
-      "durationMs": 4000,
-      "sourceSeconds": 2,
-      "ms": 13545
+      "bytes": 28106,
+      "sha256": "724fd81937391feef538e8176613e12113d7d3ee433bf563ccde87e74f968ef5",
+      "durationMs": 6000,
+      "sourceSeconds": 3,
+      "ms": 15822
     },
     {
       "slug": "spy-titles",
       "file": "spy-titles.mp4",
-      "bytes": 17286,
-      "sha256": "4a91d39ea80c78642c50095bfe6a6ee7128f93026e4821794178e3044952390f",
-      "durationMs": 4000,
-      "sourceSeconds": 2,
-      "ms": 13537
+      "bytes": 20792,
+      "sha256": "a68b668614fc823005b0ef0b62bdf6104b18d3d3ecfafd4fa31d90e22ea23c94",
+      "durationMs": 6000,
+      "sourceSeconds": 3,
+      "ms": 15707
     },
     {
       "slug": "blueprint",
       "file": "blueprint.mp4",
-      "bytes": 13705,
-      "sha256": "7688dc89011ca0b77a4bf785abf5e1286db15dbbebf158fde10736d93988bbd2",
-      "durationMs": 4000,
-      "sourceSeconds": 2,
-      "ms": 13605
+      "bytes": 17025,
+      "sha256": "f17ff5c3707e33d203a1eb358ddabb9fd3e7830d622b3fd86fc730596e7308d7",
+      "durationMs": 6000,
+      "sourceSeconds": 3,
+      "ms": 16653
     }
   ],
   "failures": []
