@@ -283,7 +283,8 @@ provide("agentWorkflows", agentChips.map(({ id, label, prompt }) => ({
 })));
 
 const activeSection = computed(() => route.name === "marketCase" ? "skills" : route.path === "/home"
-  ? route.query.section === "assets" && currentUser.value?.role !== "user" ? "assets" : "skills"
+  ? route.query.section === "assets" && currentUser.value?.role !== "user" ? "assets"
+    : route.query.section === "styles" ? "styles" : "skills"
   : undefined);
 
 function goSection(section: string) {

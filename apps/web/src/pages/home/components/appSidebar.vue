@@ -19,6 +19,10 @@
         <icon-apps :size="18" aria-hidden="true" />
         <span class="sidebarText">{{ translate('应用市场') }}</span>
       </button>
+      <button class="sidebarItem" :class="{ active: activeSection === 'styles' }" type="button" :aria-current="activeSection === 'styles' ? 'page' : undefined" :aria-label="translate('动效风格')" :title="translate('动效风格')" @click="emit('section', 'styles')">
+        <icon-sparkles :size="18" aria-hidden="true" />
+        <span class="sidebarText">{{ translate('动效风格') }}</span>
+      </button>
       <button v-if="currentUser?.role !== 'user'" class="sidebarItem" :class="{ active: activeSection === 'assets' }" type="button" :aria-current="activeSection === 'assets' ? 'page' : undefined" :aria-label="translate('资产')" :title="translate('资产')" @click="emit('section', 'assets')">
         <icon-library-photo :size="18" aria-hidden="true" />
         <span class="sidebarText">{{ translate('资产') }}</span>
@@ -33,7 +37,7 @@
 
 <script setup lang="ts">
 import { translate } from "@lumo/i18n/vue";
-import { IconApps, IconLayoutSidebarLeftCollapse, IconLibraryPhoto, IconPlus } from "@tabler/icons-vue";
+import { IconApps, IconLayoutSidebarLeftCollapse, IconLibraryPhoto, IconPlus, IconSparkles } from "@tabler/icons-vue";
 import lumoLogo from "@/components/lumoLogo.vue";
 import { currentUser } from "@/stores/multiTenant";
 import type { Project, ProjectMode } from "@/stores/workspace";
