@@ -208,6 +208,8 @@ export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRati
   const newsOverlay = spec.category === "剪辑纪实" || /新闻|快讯|newsreel|broadcast|lower.?third|时间码|timecode|角标|分屏|split.?screen/.test(allTokens);
   // 排版强化
   const typographyGrid = /网格|grid|基线|baseline|栏|column|对齐|align|字号|type.?scale|留白|whitespace|排版|typograph/.test(allTokens);
+  const dial = /dial|clock|表盘|钟面|仪表/.test(allTokens);
+  const sunburstStrong = /sunburst|放射|radi(?:al|ate)|光束|beam/.test(allTokens);
   const force = options.force ?? {};
   const enabled = (flag: string, value: boolean) => force[flag] ?? value;
   const intensity = options.intensity ?? 1;
@@ -219,7 +221,7 @@ const W=${width},H=${height},DUR=${durationSeconds};
 const CARDS=${JSON.stringify(cards)},STYLE=${JSON.stringify(spec.name)};
 const BG=${JSON.stringify(spec.colors.background)},ACCENT=${JSON.stringify(spec.colors.accent)},TEXT=${JSON.stringify(spec.colors.text)};
 const DISPLAY=${JSON.stringify(displayFont)},BODY=${JSON.stringify(spec.fonts.body)};
-const FLAGS={radial:${enabled("radial", radial)},grid:${enabled("grid", grid)},stairs:${enabled("stairs", stairs)},arch:${enabled("arch", arch)},chevron:${enabled("chevron", chevron)},fan:${enabled("fan", fan)},bulbs:${enabled("bulbs", bulbs)},fishScale:${enabled("fishScale", fishScale)},doors:${enabled("doors", doors)},sparkle:${enabled("sparkle", sparkle)},frame:${enabled("frame", frame)},ornament:${enabled("ornament", ornament)},diagram:${enabled("diagram", diagram)},wire:${enabled("wire", wire)},callouts:${enabled("callouts", callouts)},arrows:${enabled("arrows", arrows)},mono:${mono},paperTexture:${enabled("paperTexture", paperTexture)},layoutZones:${enabled("layoutZones", layoutZones)},nodeGraph:${enabled("nodeGraph", nodeGraph)},hierarchy:${enabled("hierarchy", hierarchy)},newsOverlay:${enabled("newsOverlay", newsOverlay)},typographyGrid:${enabled("typographyGrid", typographyGrid)},intensity:${intensity}};
+const FLAGS={radial:${enabled("radial", radial)},grid:${enabled("grid", grid)},stairs:${enabled("stairs", stairs)},arch:${enabled("arch", arch)},chevron:${enabled("chevron", chevron)},fan:${enabled("fan", fan)},bulbs:${enabled("bulbs", bulbs)},fishScale:${enabled("fishScale", fishScale)},doors:${enabled("doors", doors)},sparkle:${enabled("sparkle", sparkle)},frame:${enabled("frame", frame)},ornament:${enabled("ornament", ornament)},diagram:${enabled("diagram", diagram)},wire:${enabled("wire", wire)},callouts:${enabled("callouts", callouts)},arrows:${enabled("arrows", arrows)},mono:${mono},paperTexture:${enabled("paperTexture", paperTexture)},layoutZones:${enabled("layoutZones", layoutZones)},nodeGraph:${enabled("nodeGraph", nodeGraph)},hierarchy:${enabled("hierarchy", hierarchy)},newsOverlay:${enabled("newsOverlay", newsOverlay)},typographyGrid:${enabled("typographyGrid", typographyGrid)},dial:${dial},sunburstStrong:${sunburstStrong},intensity:${intensity}};
 window.DUR=DUR;
 window.render=(t)=>{
   g.fillStyle=BG;g.fillRect(0,0,W,H);
