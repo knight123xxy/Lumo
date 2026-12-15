@@ -48,8 +48,9 @@ export async function inspectModelProvider(req: Request, kind: ModelProvider["ki
 // ACT: 上游子账号额度与钱包同口径（1 元 = quotaPerCny quota）。读不到上游不影响后台操作，只标注原因。
 async function upstreamQuota(userId: string) {
   try {
-    const key = await hosting.getUserSubAccountKey(userId);
-    return { available: true as const, remainingQuota: await hosting.getBalance(key) };
+    // 管理端 token 接口读 remain_quota；/v1/dashboard/billing/subscription 的字段已漂移，不能依赖。
+    const account = await hosting.getSubAccountQuota(userId);
+    return { available: true as const, remainingQuota: account.remainQuota };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return { available: false as const, reason };

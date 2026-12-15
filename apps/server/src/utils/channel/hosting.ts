@@ -297,13 +297,25 @@ export const hosting = {
     await this.rechargeSubAccount(account.id, remain + quotaDelta, signal);
   },
 
+  // 读子账号 remain_quota：走管理端 token 接口（/v1/dashboard/billing/subscription 字段已变，不能依赖）。
+  async getSubAccountQuota(userId: string, signal?: AbortSignal): Promise<{ id: number; remainQuota: number }> {
+    const name = `lumo-${userId.trim()}`;
+    const matches = await this.searchSubAccounts(name, signal);
+    const account = matches.find(item => item.name === name);
+    if (!account) fail("你的算力汇子账号未创建，请联系管理员开通", 404);
+    const current = await request({ path: `/api/token/${account.id}`, newApiUser: true, signal });
+    const data = unwrap(current.body, signal) as { remain_quota?: unknown } | null;
+    const remainQuota = typeof data?.remain_quota === "number" ? data.remain_quota : 0;
+    return { id: account.id, remainQuota };
+  },
+
   // 绝对对齐：把子账号 remain_quota 设为指定值（钱包是账本真相，上游只是执行通道；幂等）。
   async alignSubAccountQuota(userId: string, targetQuota: number, signal?: AbortSignal): Promise<{ tokenId: number; before: number; after: number; changed: boolean }> {
     if (!Number.isSafeInteger(targetQuota) || targetQuota < 0) fail("对齐额度无效", 400);
-    const account = await this.getUserSubAccount(userId, signal);
-    if (account.remainingQuota === targetQuota) return { tokenId: account.id, before: account.remainingQuota, after: targetQuota, changed: false };
+    const account = await this.getSubAccountQuota(userId, signal);
+    if (account.remainQuota === targetQuota) return { tokenId: account.id, before: account.remainQuota, after: targetQuota, changed: false };
     await this.rechargeSubAccount(account.id, targetQuota, signal);
-    return { tokenId: account.id, before: account.remainingQuota, after: targetQuota, changed: true };
+    return { tokenId: account.id, before: account.remainQuota, after: targetQuota, changed: true };
   },
 
   // 充值：先查当前余额，再按增量调大 remain_quota（PUT 的 remain_quota 为绝对值）。

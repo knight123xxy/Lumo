@@ -36,8 +36,8 @@ export async function ensureUpstreamAligned(userId: string): Promise<void> {
   nextCheck.set(userId, now + checkLifetime);
   try {
     const target = await expectedSubAccountQuota(userId);
-    const account = await hosting.getUserSubAccount(userId);
-    if (account.remainingQuota >= target) return;
+    const account = await hosting.getSubAccountQuota(userId);
+    if (account.remainQuota >= target) return;
     const result = await hosting.alignSubAccountQuota(userId, target);
     console.info("[billing] 上游额度已自愈", {
       user: userId.slice(0, 8), before: result.before, after: result.after, walletQuota: target,
