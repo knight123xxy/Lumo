@@ -95,7 +95,8 @@ export async function listAiModels() {
   const seen = new Set(gateway.map(model => `${model.providerId}/${model.modelId}`));
   // ACT(product 2026-12-14)：平台目录存在时不再暴露本地内置「算力汇（文本）」，只保留用户自己添加的渠道。
   const builtinLocal = new Set(["ideamineText", "ideamine", "lumo"]);
-  return [...gateway.map(model => ({ ...model, providerLabel: "Lumo" })),
+  // ACT(task-90)：网关目录补 input 能力（路由 schema 没有能力字段），客户端据此决定能否附图。
+  return [...gateway.map(model => ({ ...model, providerLabel: "Lumo", input: resolveModelInput({ id: model.modelId }, "multiTenant") })),
     ...local.filter(model => !seen.has(`${model.providerId}/${model.modelId}`) && !builtinLocal.has(model.providerId))];
 }
 
@@ -289,8 +290,9 @@ export function streamAi(
   const { provider, model: configuredModel, baseUrl } = configured;
   const model: Model<typeof provider.protocol> = {
     id: configuredModel.id, name: configuredModel.label, provider: "lumo", api: provider.protocol, baseUrl,
-    // 平台模式暂无视觉路由（task-85），统一按文本声明；本地模式按模型真实能力。
-    reasoning: false, input: configured.execution ? ["text"] : resolveModelInput(configuredModel, configured.publicProviderId),
+    // ACT(task-90)：平台模式按路由白名单声明视觉能力（目前只有产品指定的视觉模型），其余平台模型仍按文本；
+    // 本地模式按模型真实能力。白名单之外的平台模型不会把图片发给上游。
+    reasoning: false, input: resolveModelInput(configuredModel, configured.publicProviderId),
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: configuredModel.contextWindow,
     maxTokens: configuredModel.maxOutputTokens,

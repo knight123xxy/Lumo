@@ -7,6 +7,10 @@ const modelContextLimits: { id: string | RegExp; contextWindow: number; maxToken
   // https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro-0813/blob/main/config.json
   { id: "deepseek-flash", contextWindow: 1048576, maxTokens: 393216 },
   { id: "deepseek-v4-flash", contextWindow: 1048576, maxTokens: 393216 },
+  // ACT(task-90 视觉线路)：算力汇子账号按 max_tokens 预检配额，393216 会直接 403（quota not enough），
+  // 且网关按 contextWindow 预占 input+cacheRead+cacheWrite，1M 上下文一次要预占 ¥4.59，小额钱包会 402。
+  // 实测 131072/131072 可用；视觉评审只输出短 JSON，按 128K 上下文声明，预占降到约 ¥1.15。
+  { id: "deepseek-v4-flash-vision-exp", contextWindow: 131072, maxTokens: 131072 },
   // 官方 deepseek-flash 对应 DeepSeek-V4.1-Flash；中转站按版本号命名，2026-11-18 核对。
   { id: "deepseek-v4.1-flash", contextWindow: 1048576, maxTokens: 393216 },
   { id: "deepseek-v4-pro", contextWindow: 1048576, maxTokens: 393216 },

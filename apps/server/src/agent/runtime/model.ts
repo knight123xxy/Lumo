@@ -79,9 +79,9 @@ export async function createAgentModel(providerId: string, modelId: string, thin
       // ACT: 默认不传推理参数，避免 SDK 把内部 off 升到模型支持的首档。
       id: model.id, name: model.label, reasoning: configured.thinkingLevel === undefined ? false : model.reasoning, thinkingLevelMap: model.thinkingLevelMap,
       compat: configured.thinkingLevel === undefined ? { ...model.compat, supportsMidConvoEffort: false } : model.compat,
-      // task-85：本地模式按模型真实输入能力声明；平台模式（官方积分/子账号 default 组）当前没有视觉模型路由，
-      // 统一按文本声明 → SDK 返回「模型不支持图片」的明确提示（不把图片发给上游），由 visualReview 分片提示用户切本地 Key。
-      input: configured.execution ? ["text"] : resolveModelInput(model, providerId),
+      // ACT(task-90)：平台模式按 resolveModelInput 的视觉白名单声明（产品指定的视觉模型可用图），
+      // 白名单外的平台模型仍按文本声明，不把图片发给上游。
+      input: resolveModelInput(model, providerId),
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: model.contextWindow, maxTokens: model.maxOutputTokens,
     }],
