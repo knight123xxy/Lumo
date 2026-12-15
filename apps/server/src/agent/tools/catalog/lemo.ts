@@ -146,6 +146,57 @@ export const toolModule: ToolModule = {
         const payload = { status: cancelled ? ("cancelled" as const) : ("unknown" as const), taskId };
         return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
       },
+    }, {
+      name: "readLemoStyle", label: "读取 lemo 风格定义（STYLE.md）",
+      description: "读取某个 lemo 风格的完整定义：STYLE.md 原文 + style.json 元数据（分类/是否需生图/时长/画幅）。"
+        + "不要用 ls/read 去拼 data/resources 路径——直接传风格名（slug 或中英文名，自动模糊匹配）。",
+      parameters: z.toJSONSchema(z.strictObject({
+        style: z.string().trim().min(1).max(120).describe("风格 slug（如 swiss-motion）或中英文名（如 瑞士动态排版 / swiss-editorial）"),
+      })), executionMode: "sequential",
+      async execute(_id, rawInput) {
+        const input = rawInput as { style: string };
+        const styles = await listStyles();
+        if (!styles.length) {
+          const payload = {
+            status: "resource_missing" as const,
+            resources: [{ id: "lemo-styles", name: findResource("lemo-styles")?.name, size: findResource("lemo-styles")?.size, license: findResource("lemo-styles")?.license, licenseNote: findResource("lemo-styles")?.licenseNote }],
+            hint: "lemo 风格包未安装：请到 设置 → 外部资源 下载（约 0.83MB，CC BY-NC 4.0）。",
+          };
+          return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
+        }
+        const match = matchStyle(styles as never, input.style);
+        if (!match.style) {
+          const payload = {
+            status: "style_not_found" as const, style: input.style,
+            samples: styles.slice(0, 12).map(style => ({ slug: style.slug, name: style.cn || style.name, group: style.category })),
+            suggestions: match.suggestions,
+            hint: match.suggestions.length
+              ? `没有「${input.style}」；你可能想用：${match.suggestions.map(item => `${item.slug}（${item.name}）`).join("、")}。`
+              : "没有匹配的风格，请从 samples 里挑一个 slug 重试。",
+          };
+          return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
+        }
+        const stylesResource = await activeResource("lemo-styles");
+        if (!stylesResource) throw new Error("风格包路径不可用，请重新安装 lemo 风格包");
+        const directory = join(stylesResource.payloadPath, "styles", match.style.slug);
+        const styleMd = await readFile(join(directory, "STYLE.md"), "utf8").catch(() => null);
+        const styleJsonRaw = await readFile(join(directory, "style.json"), "utf8").catch(() => null);
+        if (!styleMd) {
+          const payload = { status: "style_not_found" as const, style: match.style.slug, hint: "该风格缺少 STYLE.md，可能风格包损坏，请重新安装。" };
+          return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
+        }
+        let meta: Record<string, unknown> = {};
+        if (styleJsonRaw) { try { meta = JSON.parse(styleJsonRaw) as Record<string, unknown>; } catch { meta = {}; } }
+        const payload = {
+          status: "ok" as const,
+          slug: match.style.slug, name: match.style.cn || match.style.name, category: match.style.category,
+          resolvedFrom: match.resolvedFrom,
+          path: `data/resources/lemo-styles@${stylesResource.version}/payload/styles/${match.style.slug}/STYLE.md`,
+          styleMd: styleMd.slice(0, 40000),
+          styleJson: meta,
+        };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
+      },
     }];
     return tools;
   },

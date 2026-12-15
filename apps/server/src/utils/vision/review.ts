@@ -42,10 +42,17 @@ export async function hasVisionProvider(): Promise<boolean> {
   return visionCandidates().length > 0;
 }
 
-export async function reviewStyleFrames(input: { images: Uint8Array[]; checklist: string[]; styleName: string; signal?: AbortSignal }): Promise<FrameReview | undefined> {
-  const platform = await platformVisionCandidate();
+export type ReviewAttemptError = { model: string; provider: string; status?: number; message: string };
+
+/** 评审并返回每次尝试的失败原因（reviewVisual 用来给用户具体错误，而不是笼统「调用失败」）。 */
+export async function reviewStyleFramesDetailed(input: { images: Uint8Array[]; checklist: string[]; styleName: string; signal?: AbortSignal }): Promise<{ review?: FrameReview; errors: ReviewAttemptError[] }> {
+  const errors: ReviewAttemptError[] = [];
+  const platform = await platformVisionCandidate().catch(error => {
+    errors.push({ model: PLATFORM_VISION_MODEL, provider: "multiTenant", message: error instanceof Error ? error.message : String(error) });
+    return undefined;
+  });
   const candidates = [...(platform ? [platform] : []), ...visionCandidates()];
-  if (!candidates.length) return undefined;
+  if (!candidates.length) return { errors };
   const checklist = input.checklist.filter(Boolean).slice(0, 12);
   const prompt = [
     `你在验收一条「${input.styleName}」风格的渲染画面。只能依据下面的特征清单判断，不要自由发挥或夸奖。`,
@@ -67,18 +74,28 @@ export async function reviewStyleFrames(input: { images: Uint8Array[]; checklist
       body: JSON.stringify({ model: target.model, messages: [{ role: "user", content }], temperature: 0 }),
       signal: input.signal ? AbortSignal.any([input.signal, AbortSignal.timeout(75_000)]) : AbortSignal.timeout(75_000),
     }).catch(() => undefined);
-    if (!response?.ok) continue;
+    if (!response?.ok) {
+      const errorText = response ? (await response.text().catch(() => "")).slice(0, 300) : "请求被中断或超时";
+      errors.push({ model: target.model, provider: target.providerId, status: response?.status, message: errorText || `HTTP ${response?.status ?? "?"}` });
+      continue;
+    }
     const body = await response.json().catch(() => undefined) as { choices?: { message?: { content?: string } }[] } | undefined;
     const text = body?.choices?.[0]?.message?.content ?? "";
     const json = /\{[\s\S]*\}/.exec(text)?.[0];
-    if (!json) continue;
+    if (!json) { errors.push({ model: target.model, provider: target.providerId, message: `响应没有 JSON：${text.slice(0, 160)}` }); continue; }
     try {
       const parsed = JSON.parse(json) as { score?: unknown; gaps?: unknown };
       const score = typeof parsed.score === "number" ? Math.max(0, Math.min(100, Math.round(parsed.score))) : undefined;
       if (score === undefined) continue;
       const gaps = Array.isArray(parsed.gaps) ? parsed.gaps.filter((item): item is string => typeof item === "string").slice(0, 5) : [];
-      return { score, gaps, model: target.model, provider: target.providerId };
-    } catch { continue; }
+      return { review: { score, gaps, model: target.model, provider: target.providerId }, errors };
+    } catch (error) { errors.push({ model: target.model, provider: target.providerId, message: error instanceof Error ? error.message : String(error) }); continue; }
   }
-  return undefined;
+  return { errors };
+}
+
+/** 兼容旧调用：只返回评审结果。 */
+export async function reviewStyleFrames(input: { images: Uint8Array[]; checklist: string[]; styleName: string; signal?: AbortSignal }): Promise<FrameReview | undefined> {
+  const result = await reviewStyleFramesDetailed(input);
+  return result.review;
 }

@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { prepareWorkspaceFfmpeg } from "@/utils/ffmpeg";
 import { resolveWorkspacePath } from "@/utils/workspace/files";
-import { hasVisionProvider, reviewStyleFrames } from "@/utils/vision/review";
+import { hasVisionProvider, reviewStyleFramesDetailed, type ReviewAttemptError } from "@/utils/vision/review";
 import type { ToolModule } from "../types";
 
 // ACT(task-91 G②)：工具级视觉评审——Agent 不直接看图，而是调用本工具；
@@ -65,7 +65,8 @@ export const toolModule: ToolModule = {
           await mkdir(frameDir, { recursive: true, mode: 0o700 });
           for (const ratio of [0.2, 0.5, 0.8]) {
             const target = join(frameDir, `frame-${ratio}.jpg`);
-            const child = Bun.spawn([tools.ffmpeg, "-v", "error", "-y", "-ss", String(from + span * ratio), "-i", absolute, "-frames:v", "1", "-q:v", "3", target], { stdout: "ignore", stderr: "pipe" });
+            // 压到 ≤896px 宽：降低图片 token（1080p 三帧容易触发上游超限/超时）
+            const child = Bun.spawn([tools.ffmpeg, "-v", "error", "-y", "-ss", String(from + span * ratio), "-i", absolute, "-frames:v", "1", "-vf", "scale='min(896,iw)':-2", "-q:v", "4", target], { stdout: "ignore", stderr: "pipe" });
             if (await child.exited === 0) {
               const bytes = await Bun.file(target).bytes().catch(() => undefined);
               if (bytes) images.push(bytes);
@@ -83,12 +84,17 @@ export const toolModule: ToolModule = {
           "文字/标题是否可读、排版是否稳定",
           "是否有明显瑕疵（噪点、穿帮、错位、颜色脏）",
         ];
-        const review = await reviewStyleFrames({
+        const detailed = await reviewStyleFramesDetailed({
           images, checklist, styleName: input.focus ?? "产物",
           signal: AbortSignal.timeout(40_000),
-        }).catch(() => undefined);
+        }).catch((error): { review?: undefined; errors: ReviewAttemptError[] } => ({ review: undefined, errors: [{ model: "?", provider: "?", message: error instanceof Error ? error.message : String(error) }] }));
+        const review = detailed.review;
         if (!review) {
-          const payload = { status: "failed" as const, reason: "视觉模型调用失败或超时（已重试），请稍后再试" };
+          const first = detailed.errors[0];
+          const reason = first
+            ? `视觉模型调用失败：${first.provider}/${first.model}${first.status ? ` HTTP ${first.status}` : ""} — ${first.message}`
+            : "视觉模型调用失败：没有可用模型（请在 设置 → 模型 配置支持看图的模型）";
+          const payload = { status: "failed" as const, reason, errors: detailed.errors, hint: "可稍后重试；若持续失败，请检查该视觉模型的额度/网络/图片大小限制。" };
           return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
         }
         const verdict: Verdict = review.score >= 75 ? "像" : review.score >= 55 ? "勉强" : "不像";

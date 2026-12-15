@@ -25,10 +25,13 @@
   <div v-if="mediaCards.length" class="mediaCards">
     <div v-for="(item, index) in mediaCards" :key="item.path" class="mediaCard" draggable="true"
       :title="translate('可拖到剪辑台预览区/时间线')" @dragstart="startMediaDrag($event, item)">
-      <button class="mediaCardThumb" type="button" :class="{ audio: cardKind(item) === 'audio' }" :title="translate('点击预览')" :aria-label="translate('预览')" @click="openMediaViewer(index)">
-        <video v-if="cardKind(item) === 'video' && cardUrls[index]" :src="cardUrls[index]" preload="metadata" muted playsinline />
-        <img v-else-if="cardKind(item) === 'image' && cardUrls[index]" :src="cardUrls[index]" alt="" />
+      <button class="mediaCardThumb" type="button" :class="{ audio: cardKind(item) === 'audio' }"
+        :title="cardErrors[index] ? translate('缩略图不可用，点击可预览') : translate('点击预览')" :aria-label="translate('预览')" @click="openMediaViewer(index)">
+        <video v-if="cardKind(item) === 'video' && cardUrls[index] && !cardErrors[index]" :src="videoThumbUrl(cardUrls[index])"
+          preload="metadata" muted playsinline @error="cardErrors[index] = true" />
+        <img v-else-if="cardKind(item) === 'image' && cardUrls[index] && !cardErrors[index]" :src="cardUrls[index]" alt="" @error="cardErrors[index] = true" />
         <icon-music v-else-if="cardKind(item) === 'audio'" :size="20" aria-hidden="true" />
+        <icon-video v-else-if="cardKind(item) === 'video'" :size="20" aria-hidden="true" />
         <icon-photo v-else :size="20" aria-hidden="true" />
       </button>
       <div class="mediaCardInfo">
@@ -56,11 +59,14 @@
     </div>
   </div>
   <!-- 应用内预览：图片灯箱 / 视频播放器 / 音频播放条（Esc 关闭，与「▾ 打开方式」职责分开） -->
-  <el-dialog v-model="viewerOpen" :title="viewerItem ? cardName(viewerItem) : translate('预览')" width="min(920px, 86vw)" align-center append-to-body class="mediaViewer" @closed="viewerIndex = null">
+  <el-dialog v-model="viewerOpen" :title="viewerItem ? cardName(viewerItem) : translate('预览')" width="min(920px, 86vw)" align-center append-to-body class="mediaViewer" @closed="viewerIndex = null; viewerError = false">
     <div v-if="viewerItem" class="mediaViewerBody">
-      <img v-if="cardKind(viewerItem) === 'image' && viewerUrl" :src="viewerUrl" alt="" />
-      <video v-else-if="cardKind(viewerItem) === 'video' && viewerUrl" :src="viewerUrl" controls autoplay playsinline />
-      <audio v-else-if="cardKind(viewerItem) === 'audio' && viewerUrl" :src="viewerUrl" controls autoplay />
+      <template v-if="!viewerError">
+        <img v-if="cardKind(viewerItem) === 'image' && viewerUrl" :src="viewerUrl" alt="" @error="viewerError = true" />
+        <video v-else-if="cardKind(viewerItem) === 'video' && viewerUrl" :src="videoThumbUrl(viewerUrl)" controls autoplay playsinline @error="viewerError = true" />
+        <audio v-else-if="cardKind(viewerItem) === 'audio' && viewerUrl" :src="viewerUrl" controls autoplay />
+        <p v-else class="mediaViewerEmpty">{{ translate('预览加载失败，可用「打开方式」改用系统播放器') }}</p>
+      </template>
       <p v-else class="mediaViewerEmpty">{{ translate('预览加载失败，可用「打开方式」改用系统播放器') }}</p>
     </div>
     <template #footer>
@@ -138,6 +144,14 @@ const mediaCards = computed<MediaCardItem[]>(() => {
   } catch { return []; }
 });
 const cardUrls = ref<Record<number, string>>({});
+// task-103：缩略图/预览失败不再静默——记录失败卡片，显示占位图标与 title，避免空白块。
+const cardErrors = ref<Record<number, boolean>>({});
+const viewerError = ref(false);
+/** 视频首帧：Chromium/WebView2 里 preload=metadata 常常不出画面，加 #t=0.1 强制 seek 到首帧。 */
+function videoThumbUrl(url: string) {
+  if (!url) return "";
+  return url.includes("#") ? url : `${url}#t=0.1`;
+}
 function cardKind(item: MediaCardItem): "image" | "video" | "audio" {
   if (item.mediaType === "audio" || item.mediaType === "video" || item.mediaType === "image") return item.mediaType;
   if (/\.(mp4|mov|webm|m4v)$/i.test(item.path)) return "video";
@@ -146,6 +160,7 @@ function cardKind(item: MediaCardItem): "image" | "video" | "audio" {
 }
 watch([mediaCards, () => directory], async ([items, dir], _old, onCleanup) => {
   cardUrls.value = {};
+  cardErrors.value = {};
   if (!dir || !items.length) return;
   let cancelled = false;
   onCleanup(() => { cancelled = true; });
@@ -224,6 +239,7 @@ const viewerItem = computed<MediaCardItem | undefined>(() => viewerIndex.value =
 const viewerUrl = computed(() => viewerIndex.value === null ? "" : cardUrls.value[viewerIndex.value] ?? "");
 function openMediaViewer(index: number) {
   viewerIndex.value = index;
+  viewerError.value = false;
 }
 // 拖拽到剪辑台：把产物信息塞进 dataTransfer（path/mediaType/durationSeconds）。
 // Studio 是跨源 iframe，落点由剪辑台面板在外层容器接管（见 panels/timeline/index.vue 的投放盾）。
@@ -357,10 +373,13 @@ onErrorCaptured(error => {
 const collapsed = defineModel<boolean>("collapsed", { default: true });
 // ACT(task-68)：生成结果三态（已取消 / 失败 / 超时 / 部分失败）+ 计费透明 + 重试。
 const mediaToolData = computed<{ status?: string; model?: { providerId?: string; label?: string }; resources?: { id?: string; name?: string; size?: number; license?: string }[]; failures?: { kind?: string; reason?: string }[]; billing?: { upstreamSubmitted?: boolean }; note?: string } | undefined>(() => {
-  if (tool.name !== "generateMediaInPanel" || tool.status !== "success") return undefined;
+  if (tool.status !== "success") return undefined;
   try {
     const value = typeof tool.result === "string" ? JSON.parse(tool.result) : tool.result;
-    return value && typeof value === "object" ? value : undefined;
+    if (!value || typeof value !== "object") return undefined;
+    // 媒体生成卡片 + 任意工具的 resource_missing（lemoRender/readLemoStyle/reviewVisual 等）都要能拉起资源确认框
+    if (tool.name !== "generateMediaInPanel" && (value as { status?: unknown }).status !== "resource_missing") return undefined;
+    return value as Record<string, unknown>;
   } catch { return undefined; }
 });
 // ACT(task-82)：生成结果卡片标注「扣谁的钱」——本地模式不产生 Lumo 账单，官方模式才计入。
@@ -375,6 +394,12 @@ function onResourceInstalled() {
 watch(resourceDialogVisible, value => {
   if (value) resourceDialog.value ??= defineAsyncComponent(() => import("@/components/settings/panels/resources/resourceConfirmDialog.vue"));
 });
+// 产品要求：工具报 resource_missing 时直接在对话里弹下载确认框，不用用户去设置页找。
+watch(resourceMissing, list => {
+  if (!list.length || resourceInstalled.value) return;
+  resourceDialog.value ??= defineAsyncComponent(() => import("@/components/settings/panels/resources/resourceConfirmDialog.vue"));
+  resourceDialogVisible.value = true;
+}, { immediate: true, deep: true });
 const mediaBilling = computed(() => {
   const providerId = mediaToolData.value?.model?.providerId;
   if (!providerId) return "";
@@ -499,6 +524,7 @@ function formatToolData(value: unknown) {
   color: var(--el-text-color-secondary);
   flex: 0 0 auto;
   img, video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  video { background: #000; }
 }
 .mediaCardInfo {
   flex: 1;
@@ -529,7 +555,10 @@ function formatToolData(value: unknown) {
   gap: 2px;
   flex: 0 0 auto;
 }
-.mediaViewerBody {
+/* ACT(task-103)：预览弹窗 append-to-body 后 scoped 样式不命中（teleport 出去的元素没有 data-v 属性），
+   会被渲染成「一块白」；这里用 :global 让弹窗内容样式在 teleport 后仍然生效。 */
+:global(.mediaViewer .el-dialog__body) { padding: 16px 20px 8px; }
+:global(.mediaViewer .mediaViewerBody) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -537,10 +566,10 @@ function formatToolData(value: unknown) {
   background: var(--el-fill-color-lighter);
   border-radius: 8px;
   overflow: hidden;
-  img, video { max-width: 100%; max-height: 70vh; display: block; }
+  img, video { max-width: 100%; max-height: 70vh; display: block; background: #000; }
   audio { width: 100%; }
 }
-.mediaViewerEmpty {
+:global(.mediaViewer .mediaViewerEmpty) {
   font-size: 13px;
   color: var(--el-text-color-secondary);
   padding: 40px;

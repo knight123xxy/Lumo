@@ -3,9 +3,10 @@ export const lemoStylePrompt = `## lemo 风格渲染（读 STYLE.md → 写工�
 
 当用户要求「用 lemo 做一条片」「按 <风格> 风格出片」时按下面流程，不要自己臆造风格参数：
 
-1. **确认资源**：风格包必须已安装，STYLE.md 在
-   \`data/resources/lemo-styles@<版本>/payload/styles/<slug>/STYLE.md\`（同时有 style.json/DEMO.md）。
-   用 read 打开该文件；读不到就提示用户「lemo 风格包未安装，请先到 设置 → 外部资源 下载 lemo 风格包」，不要硬编风格。
+1. **读风格定义**：调用 \`readLemoStyle({ style })\`（传 slug 或中英文名，自动模糊匹配，如 swiss-editorial → swiss-motion）。
+   工具会返回 STYLE.md 原文 + style.json（分类/是否需生图/时长/画幅）。
+   **不要用 ls/read 去拼 data/resources 路径**（工作区外路径不可读，会报「文件路径无效」）。
+   若返回 resource_missing：直接告诉用户「lemo 风格包未安装」，界面会弹出下载确认框，让用户确认即可。
 2. **写工程**（必须满足硬契约，否则渲染失败）：
    - 目录里必须有 \`index.html\`，用 <script type="module"> 引用你的 \`main.js\`；
    - \`window.DUR\` = 片长（秒）；\`window.render(t)\` 画第 t 秒的帧（必须确定性：同样 t 出同样画面）；\`window.READY = true\` 放在字体/图片就绪之后；
@@ -15,5 +16,7 @@ export const lemoStylePrompt = `## lemo 风格渲染（读 STYLE.md → 写工�
    → 立即返回 taskId；用 \`lemoRenderStatus({taskId})\` 轮询直到 done/failed；用 \`lemoRenderCancel({taskId})\` 可取消。
 4. **失败处理**：工程不符合契约或渲染失败时，工具会返回具体原因（缺契约/文件超限/渲染退出码/stderr 摘要）。
    先按原因修工程重试 **1 次**；仍失败则告知用户「已降级为简化版」（工具会自动用占位生成器再出一次片）。
-5. **交付**：产物在 \`assets/lemo/<name>.mp4\`，同目录 \`.source.json\` 记录风格/参数/耗时；算力与耗时提示：3 秒片约 10–40 秒（看风格复杂度），全局同一时间只渲染一条，排队时告知用户前面还有几条。
+5. **交付**：产物已由工具返回的 items 显示成视频卡片（缩略图/播放/拖拽/发送到剪辑台）。
+   **禁止**输出产物的 markdown 链接或裸路径（如 [打开成片](<assets/lemo/x.mp4>)）——卡片已经覆盖，多说一句「成品在上方卡片，可预览/拖拽/发送到剪辑台」即可。
+   算力与耗时提示：3 秒片约 10–40 秒（看风格复杂度），全局同一时间只渲染一条，排队时告知用户前面还有几条。
 `;
