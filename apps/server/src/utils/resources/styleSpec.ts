@@ -207,7 +207,8 @@ export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRati
   // 只按类别 + 强特征词开启，避免 art-deco 等风格里的 "montage/字幕" 误触发新闻叠加层。
   const newsOverlay = spec.category === "剪辑纪实" || /新闻|快讯|newsreel|broadcast|lower.?third|时间码|timecode|角标|分屏|split.?screen/.test(allTokens);
   // 排版强化
-  const typographyGrid = /网格|grid|基线|baseline|栏|column|对齐|align|字号|type.?scale|留白|whitespace|排版|typograph/.test(allTokens);
+  // 排版强化层：只认排版体系强特征词（swiss/grotesk/baseline/type scale/column grid），避免 art-deco 误触发
+  const typographyGrid = /基线|baseline|栏宽|column|字号阶梯|type.?scale|swiss|helvetica|grotesk|grid system|网格系统|对齐锚点/.test(allTokens);
   const dial = /dial|clock|表盘|钟面|仪表/.test(allTokens);
   const sunburstStrong = /sunburst|放射|radi(?:al|ate)|光束|beam/.test(allTokens);
   const force = options.force ?? {};
@@ -377,6 +378,47 @@ window.render=(t)=>{
       g.globalAlpha=1;
     }
     g.restore();
+  }
+  if(FLAGS.typographyGrid){
+    // 排版强化层 v2：真实排版构图（左对齐大字 + 栏式正文 + 基线网格），不画调试标签
+    g.save();
+    const marginX=W*0.08, top=marginX*0.9;
+    // 极淡网格（12 栏 + 基线）
+    g.globalAlpha=0.10;g.fillStyle=ACCENT;
+    for(let i=0;i<12;i++){const x=marginX+i*W*0.07;g.fillRect(x,top,1,H*0.82);}
+    for(let y=top;y<H*0.90;y+=H*0.04){g.fillRect(marginX,y,W*0.84,1);}
+    // 顶部 kicker（小号大写 + 页眉线）
+    g.globalAlpha=0.85;g.fillStyle=TEXT;g.textAlign="left";
+    g.font="600 "+Math.round(H*0.020)+"px "+(FLAGS.mono?DISPLAY:BODY);
+    g.fillText("LUMO STUDIO  —  " + STYLE.toUpperCase(), marginX, top+H*0.03);
+    g.globalAlpha=0.4;g.fillStyle=ACCENT;g.fillRect(marginX,top+H*0.045,W*0.84,2);
+    // 左对齐大标题（阶梯字号，贴基线）
+    const head=CARDS[0] ?? STYLE;
+    const size=Math.round(H*0.115);
+    g.globalAlpha=0.96;g.fillStyle=TEXT;g.font="700 "+size+"px "+DISPLAY;
+    g.fillText(head.slice(0,14),marginX,top+H*0.30);
+    // 强调色短条 + 次标题
+    g.fillStyle=ACCENT;g.globalAlpha=0.9;g.fillRect(marginX,top+H*0.335,W*0.10,H*0.008);
+    g.fillStyle=TEXT;g.globalAlpha=0.9;g.font="500 "+Math.round(H*0.040)+"px "+DISPLAY;
+    g.fillText((CARDS[1] ?? "").slice(0, 22),marginX,top+H*0.42);
+    // 栏式正文（两栏小字，真实排版版式）
+    g.globalAlpha=0.62;g.font=Math.round(H*0.019)+"px "+BODY;
+    const body=(CARDS.slice(1).join("  ") || STYLE).slice(0, 160);
+    const colW2=W*0.38;
+    for(let i=0;i<body.length;i+=44){
+      const line=body.slice(i,i+44);
+      const col=i<88?0:1, row=Math.floor((i%88)/44);
+      g.fillText(line,marginX+col*(colW2+W*0.05),top+H*0.50+row*H*0.032);
+    }
+    // 右下页码/对齐锚点
+    g.globalAlpha=0.55;g.textAlign="right";g.font=Math.round(H*0.018)+"px "+(FLAGS.mono?DISPLAY:BODY);
+    g.fillText("01 / 01",marginX+W*0.84,top+H*0.80);
+    g.globalAlpha=0.7;g.textAlign="left";
+    for(const [cx2,cy2] of [[marginX,top],[marginX+W*0.84,top],[marginX,top+H*0.82],[marginX+W*0.84,top+H*0.82]]){
+      g.fillStyle=ACCENT;g.fillRect(cx2-1,cy2-1,H*0.006,H*0.006);
+    }
+    g.restore();
+    g.globalAlpha=1;g.textAlign="center";
   }
   if(FLAGS.newsOverlay){
     // 新闻/纪实叠加层（令牌/类别门控）：字幕条 + 时间码 + 角标 + 分屏 + 档案墙 + BREAKING + 表盘 + 放射
