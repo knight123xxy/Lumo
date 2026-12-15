@@ -378,6 +378,82 @@ window.render=(t)=>{
     }
     g.restore();
   }
+  if(FLAGS.newsOverlay){
+    // 新闻/纪实叠加层（令牌/类别门控）：字幕条 + 时间码 + 角标 + 分屏 + 档案墙 + BREAKING + 表盘 + 放射
+    // 分屏网格
+    g.strokeStyle=ACCENT;g.globalAlpha=0.22;g.lineWidth=Math.max(1,W*0.0012);
+    for(let i=1;i<3;i++){g.beginPath();g.moveTo(W*i/3,0);g.lineTo(W*i/3,H);g.stroke();}
+    g.beginPath();g.moveTo(0,H*0.62);g.lineTo(W,H*0.62);g.stroke();
+    g.globalAlpha=1;
+    // 档案墙：3 格缩略 + 扫描线 + REC
+    const thumbs=[[W*0.60,H*0.13],[W*0.74,H*0.13],[W*0.88,H*0.13]];
+    for(const [tx,ty] of thumbs){
+      const tw=W*0.12,th=H*0.15;
+      g.strokeStyle=ACCENT;g.lineWidth=Math.max(1,W*0.0012);g.globalAlpha=0.75;
+      g.strokeRect(tx,ty,tw,th);
+      g.globalAlpha=0.28;g.fillStyle=TEXT;
+      const shift=(t*40+tx)%th;
+      g.fillRect(tx,ty+shift,tw,Math.max(1,H*0.003));
+      g.globalAlpha=0.65;g.textAlign="left";g.font=Math.round(H*0.014)+"px "+(FLAGS.mono?DISPLAY:BODY);
+      g.fillText("REC",tx+W*0.006,ty+th-H*0.008);
+      g.textAlign="center";g.globalAlpha=1;
+    }
+    // 主档案框 + 印刷边框 + 扫描线
+    const aw=W*0.28, ah=H*0.24, ax0=W*0.06, ay0=H*0.13;
+    g.strokeStyle=ACCENT;g.lineWidth=Math.max(2,W*0.002);g.globalAlpha=0.9;
+    g.strokeRect(ax0,ay0,aw,ah);
+    g.globalAlpha=0.4;g.fillStyle=TEXT;
+    for(let sy=ay0;sy<ay0+ah;sy+=Math.max(3,H*0.006)){g.fillRect(ax0,sy,aw,1);}
+    g.globalAlpha=0.8;g.fillStyle=TEXT;g.textAlign="left";g.font=Math.round(H*0.020)+"px "+(FLAGS.mono?DISPLAY:BODY);
+    g.fillText("ARCHIVE · 19XX",ax0+W*0.008,ay0+H*0.032);
+    g.fillStyle=ACCENT;g.fillRect(ax0+W*0.008,ay0+ah*0.86,aw*0.20,H*0.012);
+    g.textAlign="center";
+    // BREAKING 顶部条
+    g.fillStyle=ACCENT;g.globalAlpha=0.9;g.fillRect(W*0.06,H*0.045,W*0.22,H*0.048);
+    g.fillStyle=BG;g.font="700 "+Math.round(H*0.026)+"px "+BODY;
+    g.fillText("BREAKING",W*0.06+W*0.11,H*0.045+H*0.033);
+    g.globalAlpha=1;
+    // 底部字幕条（主标题 + 副标题 + ON AIR）
+    const barH=H*0.16, barY=H-barH-H*0.04;
+    g.fillStyle="rgba(0,0,0,0.74)";g.fillRect(W*0.06,barY,W*0.88,barH);
+    g.fillStyle=ACCENT;g.fillRect(W*0.06,barY,Math.max(4,W*0.004),barH);
+    g.textAlign="left";g.fillStyle=TEXT;g.globalAlpha=0.96;
+    g.font=Math.round(H*0.045)+"px "+BODY;
+    g.fillText(CARDS[Math.min(CARDS.length-1,Math.floor((t/DUR)*CARDS.length))],W*0.09,barY+barH*0.5);
+    g.globalAlpha=0.72;g.font=Math.round(H*0.021)+"px "+(FLAGS.mono?DISPLAY:BODY);
+    g.fillText("LUMO / LIVE REPORT  ·  ON AIR",W*0.09,barY+barH*0.82);
+    g.fillStyle=ACCENT;g.globalAlpha=0.92;g.fillRect(W*0.94-W*0.10,barY+barH*0.20,W*0.075,barH*0.30);
+    g.fillStyle=BG;g.textAlign="center";g.font="600 "+Math.round(H*0.020)+"px "+BODY;
+    g.fillText("ON AIR",W*0.94-W*0.10+W*0.075/2,barY+barH*0.20+barH*0.22);
+    // 时间码
+    g.globalAlpha=0.85;g.textAlign="left";g.font=Math.round(H*0.026)+"px ui-monospace, Menlo, monospace";g.fillStyle=TEXT;
+    g.fillText("00:"+String(Math.floor(t)).padStart(2,"0")+":"+String(Math.floor((t%1)*24)).padStart(2,"0"),W*0.06,H*0.105);
+    // 右上角标
+    const bugW=W*0.13,bugH=H*0.062;
+    g.globalAlpha=0.9;g.fillStyle=ACCENT;g.fillRect(W*0.94-bugW,H*0.075,bugW,bugH);
+    g.fillStyle=BG;g.textAlign="center";g.font="600 "+Math.round(H*0.028)+"px "+BODY;
+    g.fillText("NEWS",W*0.94-bugW/2,H*0.075+bugH*0.68);
+    // 表盘刻度
+    if(FLAGS.dial){
+      const dx=W*0.82,dy=H*0.33,dr=Math.min(W,H)*0.075;
+      g.strokeStyle=ACCENT;g.lineWidth=Math.max(1.5,W*0.0016);g.globalAlpha=0.9;
+      g.beginPath();g.arc(dx,dy,dr,0,Math.PI*2);g.stroke();
+      for(let i=0;i<12;i++){const a=-Math.PI/2+i*Math.PI/6;g.beginPath();g.moveTo(dx+Math.cos(a)*dr*0.82,dy+Math.sin(a)*dr*0.82);g.lineTo(dx+Math.cos(a)*dr,dy+Math.sin(a)*dr);g.stroke();}
+      g.beginPath();g.moveTo(dx,dy);g.lineTo(dx+Math.cos(-Math.PI/2+(t/DUR)*Math.PI*2)*dr*0.7,dy+Math.sin(-Math.PI/2+(t/DUR)*Math.PI*2)*dr*0.7);g.stroke();
+    }
+    // 实心放射
+    if(FLAGS.sunburstStrong){
+      g.save();g.translate(W*0.5,H*0.5);g.globalAlpha=0.20;
+      for(let i=0;i<18;i++){const a=(-Math.PI/2)+i*Math.PI/9;g.fillStyle=ACCENT;g.beginPath();g.moveTo(0,0);
+        g.lineTo(Math.cos(a-0.03)*W*0.7,Math.sin(a-0.03)*H);g.lineTo(Math.cos(a+0.03)*W*0.7,Math.sin(a+0.03)*H);g.closePath();g.fill();}
+      g.globalAlpha=1;g.restore();
+    }
+    // 快切时间轴
+    g.globalAlpha=0.6;g.fillStyle=TEXT;
+    for(let i=0;i<24;i++){const x=W*0.06+i*(W*0.88/23);g.fillRect(x,H*0.985,Math.max(1,W*0.0015),H*0.008);}
+    g.fillStyle=ACCENT;g.fillRect(W*0.06+((t/DUR)%1)*W*0.88,H*0.978,Math.max(3,W*0.004),H*0.018);
+    g.globalAlpha=1;g.textAlign="center";
+  }
   if(FLAGS.frame){
     g.strokeStyle=ACCENT;g.lineWidth=Math.max(2,W*0.003);g.globalAlpha=0.9;
     g.strokeRect(W*0.05,H*0.05,W*0.9,H*0.9);

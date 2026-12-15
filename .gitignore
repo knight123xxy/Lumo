@@ -32,3 +32,5 @@ Thumbs.db
 .tmp/
 .claude.research/
 .research/
+
+.tmp-data/
