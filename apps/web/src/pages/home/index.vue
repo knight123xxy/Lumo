@@ -5,10 +5,6 @@
     <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll">
       <div class="pageBody">
         <el-main class="pageContent">
-          <!-- task-96：首页主区切换「应用市场 / 动效风格」，默认仍停在应用市场（不动侧栏与市场组件）。 -->
-          <div class="homeSectionSwitch">
-            <el-segmented :model-value="activeSection" :options="homeSectionOptions" :aria-label="translate('首页分区')" @update:model-value="switchHomeSection" />
-          </div>
           <skillsPage v-show="activeSection === 'skills'" :active="activeSection === 'skills'" :disabled="creating || opening" @start="startPipeline" @openTemplate="openCaseTemplate" @startPrompt="startPrompt" @manage="openSettingsPanel?.('pluginMarket')" />
           <stylesPage v-show="activeSection === 'styles'" :active="activeSection === 'styles'" :disabled="creating || opening" @use="useStyleFromLibrary" />
         </el-main>
@@ -54,10 +50,6 @@ const advertisements = ref<HomeAdvertisements>({ banner: null, banners: [], bann
 const pageScroll = ref<ScrollbarInstance>();
 const activeSection = ref("skills");
 const homeSectionIds = ["skills", "assets", "styles"];
-const homeSectionOptions = [
-  { label: translate("应用市场"), value: "skills" },
-  { label: translate("动效风格"), value: "styles" },
-];
 
 const router = useRouter();
 const route = useRoute();
@@ -296,13 +288,6 @@ function showSection(section: string) {
   pageScroll.value?.setScrollTop(0);
 }
 
-// task-96：首页内容区切换器（应用市场 / 动效风格），同步 ?section= 方便深链。
-function switchHomeSection(value: string) {
-  const target = value === "styles" ? "styles" : "skills";
-  showSection(target);
-  if (route.path === "/home") void router.replace({ query: { ...route.query, section: target } });
-}
-
 async function enterWorkspace(destination?: WorkspaceDestination, sessionMode?: ProjectMode) {
   // ACT: 直接切换路由，由工作区自行渲染骨架，不再用全屏加载页挡住房型结构。
   if (pageLifetime.signal.aborted) return;
@@ -422,13 +407,7 @@ async function startPipeline(request: { name: string; summary: string; category:
       position: relative;
       min-height: 100%;
 
-      .homeSectionSwitch {
-    display: flex;
-    justify-content: flex-start;
-    margin: 0 0 18px;
-  }
-
-  .pageContent {
+      .pageContent {
         padding: 24px clamp(20px, 4vw, 56px) 56px;
       }
     }
