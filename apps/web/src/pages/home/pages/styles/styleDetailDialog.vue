@@ -10,9 +10,12 @@
         <div class="detailTags">
           <el-tag size="small" effect="plain">{{ card.group }}</el-tag>
           <el-tag size="small" type="info" effect="plain">{{ card.source === "ai" ? translate("AI 提示词") : translate("lemo 渲染") }}</el-tag>
+          <el-tag v-if="card.curated" size="small" type="warning" effect="plain">{{ translate("精选") }}</el-tag>
+          <el-tag v-else-if="card.experimental" size="small" type="info" effect="plain">{{ translate("实验") }}</el-tag>
           <el-tag v-if="card.needsImage" size="small" type="warning" effect="plain">{{ translate("需先生成参考图") }}</el-tag>
         </div>
         <p v-if="card.summary" class="detailText">{{ card.summary }}</p>
+        <p v-if="card.experimental" class="experimentalNote">{{ translate('实验风格：还原度可能一般，仅供参考。') }}</p>
         <dl class="detailFacts">
           <template v-if="card.essence"><dt>{{ translate('风格要点') }}</dt><dd>{{ plainText(card.essence) }}</dd></template>
           <template v-if="card.use"><dt>{{ translate('适合场景') }}</dt><dd>{{ plainText(card.use) }}</dd></template>
@@ -153,6 +156,7 @@ function useStyle() {
     .detailName { margin: 0 0 8px; color: var(--el-text-color-primary); font-size: var(--fs-title-sm); font-weight: 600; }
     .detailTags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .detailText { margin: 0 0 10px; color: var(--el-text-color-regular); font-size: var(--fs-body-sm); line-height: 1.7; }
+    .experimentalNote { margin: 0 0 10px; padding: 6px 10px; color: var(--el-text-color-secondary); font-size: var(--fs-caption); background: var(--el-fill-color-lighter); border-radius: var(--ui-radius); }
 
     .detailFacts {
       display: grid;

@@ -8,6 +8,21 @@ import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTyp
 
 export type StyleSource = "ai" | "lemo";
 
+/**
+ * task-100：A 类「精选」8 个 lemo 风格（排版/文字驱动，当前机制 50–65 分；product 判 art-deco「像」）。
+ * 清单来自 dev3（docs/374 + 2026-12-15 交接）；text-flash-cuts 需要外部生图，仍算精选但会额外标注「需生图」。
+ */
+export const CURATED_LEMO_SLUGS = [
+  "art-deco",
+  "swiss-motion",
+  "bauhaus-shapes",
+  "flat-space-explainer",
+  "pictogram-motion",
+  "silhouette-rhythm",
+  "spy-titles",
+  "text-flash-cuts",
+] as const;
+
 export type StyleCard = {
   /** 全局唯一键：来源 + slug（两个来源可能有同名 slug） */
   key: string;
@@ -22,6 +37,10 @@ export type StyleCard = {
   needsImage?: boolean;
   /** 预览类型：image=有真实预览图；placeholder=用色块+风格名（dev3 的 previews.json 标记） */
   previewKind?: "image" | "placeholder";
+  /** 精选（A 类可承诺风格） */
+  curated?: boolean;
+  /** 实验库（lemo 非精选；AI 风格不加） */
+  experimental?: boolean;
   /** 风格要点（AI 来自 styleSections.essence；lemo 暂用 summary）*/
   essence?: string;
   use?: string;
@@ -86,6 +105,8 @@ export async function loadLemoStyleCards(signal?: AbortSignal) {
       source: "lemo" as const,
       cover: placeholder ? undefined : `/stylePreviews/lemo/${style.slug}.webp`,
       previewKind: placeholder ? "placeholder" : "image",
+      curated: CURATED_LEMO_SLUGS.includes(style.slug as (typeof CURATED_LEMO_SLUGS)[number]),
+      experimental: !CURATED_LEMO_SLUGS.includes(style.slug as (typeof CURATED_LEMO_SLUGS)[number]),
       needsImage: style.needsImage === true,
       essence: style.summary,
     };
