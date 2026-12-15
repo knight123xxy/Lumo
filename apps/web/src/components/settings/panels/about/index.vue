@@ -67,6 +67,17 @@
       </a>
     </el-card>
 
+    <el-card v-if="isLocalDesktop" class="infoCard" shadow="never">
+      <div class="cardHeader">
+        <div class="cardLabel">
+          <icon-stethoscope :size="20" aria-hidden="true" />
+          <span>诊断信息</span>
+        </div>
+        <el-button size="small" :loading="diagnosticsExporting" @click="exportDiagnostics">导出诊断信息</el-button>
+      </div>
+      <p class="diagnosticsHint">用于排查标题栏/窗口问题：点击后会在桌面生成 <code>Lumo-诊断-*.txt</code>，把这文件发给开发者即可定位。</p>
+    </el-card>
+
     <el-card class="infoCard" shadow="never">
       <div class="cardHeader">
         <div class="cardLabel">
@@ -162,6 +173,7 @@ import {
   IconArrowUpCircle,
   IconCircleCheck,
   IconArrowRight,
+  IconStethoscope,
 } from "@tabler/icons-vue";
 import lumoLogo from "@/components/lumoLogo.vue";
 import { saveSettings } from "@/stores/settings";
@@ -194,6 +206,25 @@ const updatePercentage = computed(() => !updateInProgress.value && snapshot.valu
   : updateProgress.value?.total ? Math.min(100, Math.floor(updateProgress.value.received / updateProgress.value.total * 100)) : 0);
 const resultVisible = ref(false);
 const privacyVisible = ref(false);
+const diagnosticsExporting = ref(false);
+// ACT(task-102)：桌面宿主把导出结果回传（成功/失败都给 toast 路径）；离开设置页时恢复默认处理。
+type HostBridge = Window & {
+  __electrobunSendToHost?: (message: { type: "exportDiagnostics" }) => void;
+  __electrobun?: { receiveMessageFromHost?: (message: unknown) => void };
+};
+let previousHostHandler: ((message: unknown) => void) | undefined;
+
+function exportDiagnostics() {
+  const host = window as HostBridge;
+  if (!host.__electrobunSendToHost) {
+    ElMessage.warning(translate("当前环境不支持导出诊断信息"));
+    return;
+  }
+  diagnosticsExporting.value = true;
+  host.__electrobunSendToHost({ type: "exportDiagnostics" });
+  // 兜底：宿主无响应时 6 秒后恢复按钮（避免一直转圈）。
+  window.setTimeout(() => { diagnosticsExporting.value = false; }, 6000);
+}
 const controller = new AbortController();
 const resultTitle = computed(() => {
   if (snapshot.value?.installFailure) return translate("上次更新未成功");
@@ -220,6 +251,20 @@ const resultMessage = computed(() => {
 
 onMounted(async () => {
   if (!actualPlatform.isDesktop) return;
+  const host = window as HostBridge;
+  if (host.__electrobun) {
+    previousHostHandler = host.__electrobun.receiveMessageFromHost;
+    host.__electrobun.receiveMessageFromHost = (message: unknown) => {
+      const detail = message as { type?: string; path?: string; error?: string } | undefined;
+      if (detail?.type === "diagnosticsExported" && detail.path) {
+        diagnosticsExporting.value = false;
+        ElMessage.success(`${translate("诊断信息已导出")}：${detail.path}`);
+      } else if (detail?.type === "diagnosticsExportFailed") {
+        diagnosticsExporting.value = false;
+        ElMessage.error(`${translate("导出诊断信息失败")}：${detail.error ?? translate("未知错误")}`);
+      }
+    };
+  }
   try {
     if (actualPlatform.isRemoteConnection) {
       const { data } = await axios.get<{ data: { version: string; channel: string } }>("/api/desktop/update", { signal: controller.signal, timeout: 10000 });
@@ -231,7 +276,11 @@ onMounted(async () => {
     // ACT: 本机版本读取失败不阻塞关于页；远程页面的构建版本不冒充客户端版本。
   }
 });
-onBeforeUnmount(() => controller.abort());
+onBeforeUnmount(() => {
+  controller.abort();
+  const host = window as HostBridge;
+  if (host.__electrobun && previousHostHandler) host.__electrobun.receiveMessageFromHost = previousHostHandler;
+});
 
 
 function openUpdate() {
@@ -607,6 +656,15 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
       }
     }
   }
+}
+
+.diagnosticsHint {
+  margin: 8px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: var(--fs-caption);
+  line-height: 1.7;
+
+  code { padding: 0 4px; background: var(--el-fill-color-light); border-radius: 4px; }
 }
 
 @keyframes spin {

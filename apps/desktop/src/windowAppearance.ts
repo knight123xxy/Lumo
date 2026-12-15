@@ -8,6 +8,15 @@ import Electrobun, { type BrowserWindow } from "electrobun/main";
 // 因此这里：注册即按深色默认值应用一次（不等事件）、句柄未就绪就定时/聚焦重试、每条 DWM 调用都写诊断日志。
 
 type Theme = { dark: boolean; backgroundColor: string; textColor: string };
+// ACT(task-102)：窗口外观诊断缓存——「导出诊断信息」按钮直接取这里的记录（含每次 DWM 返回值、句柄探测、日志路径探测）。
+const diagnostics: string[] = [];
+function record(line: string) {
+  diagnostics.push(`${new Date().toISOString()} ${line}`);
+  if (diagnostics.length > 600) diagnostics.shift();
+}
+export function windowAppearanceDiagnostics(): string[] {
+  return diagnostics.length ? [...diagnostics] : ["（未记录：本平台不走 Windows 标题栏路径，或尚未注册窗口外观）"];
+}
 const defaultTheme: Theme = { dark: true, backgroundColor: "#141414", textColor: "#f5f5f5" };
 
 // 诊断日志：数据目录 logs/window-appearance.log，供 Windows 测试者回传（不能只写 console，打包后看不到）。
@@ -28,9 +37,12 @@ function createLogger() {
     try {
       mkdirSync(dirname(candidate), { recursive: true });
       file = candidate;
+      record(`日志候选可写：${candidate}`);
       break;
     } catch (error) {
-      failures.push(`${candidate}: ${error instanceof Error ? error.message : String(error)}`);
+      const message = error instanceof Error ? error.message : String(error);
+      failures.push(`${candidate}: ${message}`);
+      record(`日志候选不可写：${candidate}（${message}）`);
     }
   }
   if (!file) {
@@ -46,6 +58,7 @@ function createLogger() {
         if (failures.length) console.warn(`[window] 诊断日志已回退：${failures[0]}`);
       }
       appendFileSync(file, `${new Date().toISOString()} ${line}\n`, { encoding: "utf8" });
+      record(line);
     } catch (error) {
       console.error(`[window] 诊断日志写入失败：${error instanceof Error ? error.message : String(error)}`);
     }

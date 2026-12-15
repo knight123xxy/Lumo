@@ -2,12 +2,14 @@ import "./dataDirectory";
 import { setLocaleFallback, t, translateMessage } from "@lumo/server/i18n";
 import { setRuntimeHost } from "@lumo/server/platform";
 import { detectLocale, normalizeLocale } from "@lumo/i18n";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { existsSync as fsExistsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir, hostname, release as osRelease } from "node:os";
 import { randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cp, existsSync, mkdir, readdir, rename, rm, writeAtomicSync } from "@lumo/file";
 import { file } from "@lumo/file/bun";
-import { isAbsolute, resolve } from "node:path";
+import { dirname, isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
 import { dlopen, ptr } from "bun:ffi";
 import type { DesktopRuntime, PluginInstallRequest } from "@lumo/server/desktop";
@@ -18,7 +20,7 @@ import saveFile, { selectSaveFile } from "./saveFile";
 import createLinuxDebUpdater from "./update/linuxDebUpdater";
 import createWindowsUpdater, { confirmWindowsUpdateStartup } from "./update/windowsUpdater";
 import showWindowsNotification from "./windowsNotification";
-import registerWindowAppearance from "./windowAppearance";
+import registerWindowAppearance, { windowAppearanceDiagnostics } from "./windowAppearance";
 import startOpenFilmStudio, { openFilmRuntime } from "./openFilmStudio";
 
 const execFileAsync = promisify(execFile);
@@ -487,12 +489,75 @@ async function start() {
         void Utils.showMessageBox({ type: "error", title: t`打开链接失败`, message: t`请检查默认浏览器设置后重试。` });
       }
     }
+    // ACT(task-102)：设置 → 关于 →「导出诊断信息」。Windows 标题栏问题一直卡在「拿不到日志」，
+    // 这里把日志候选路径/可写性、DWM 返回值、句柄探测结果、环境信息一次性写到桌面，用户直接发文件即可。
+    async function exportDiagnostics() {
+      const lines: string[] = [];
+      const isWindows = process.platform === "win32";
+      const admin = isWindows ? (() => {
+        try { return spawnSync("net", ["session"], { windowsHide: true, stdio: "ignore" }).status === 0; } catch { return false; }
+      })() : undefined;
+      lines.push("Lumo 诊断信息", `时间：${new Date().toISOString()}`, `应用版本：${process.env.LUMO_APP_VERSION ?? "未知"}`,
+        `平台：${process.platform} ${process.arch}`, `系统：${osRelease()}`, `主机名：${hostname()}`,
+        `数据目录：${dataDirectory}`, `管理员：${admin === undefined ? "不适用" : admin ? "是" : "否（或无法判定）"}`,
+        `窗口标题栏策略：${process.platform === "darwin" ? "hiddenInset（原生红绿灯）" : "default（原生标题栏）"}`,
+        `window.ptr：${String(mainWindow.ptr)}`, `进程 PID：${process.pid}`, "");
+      const logCandidates = [resolve(dataDirectory, "logs", "window-appearance.log")];
+      const localAppData = process.env.LOCALAPPDATA;
+      if (isWindows && localAppData) logCandidates.push(resolve(localAppData, "lumo", "logs", "window-appearance.log"));
+      lines.push("== 诊断日志候选 ==");
+      for (const candidate of logCandidates) {
+        let exists = false;
+        let writable = false;
+        let error = "";
+        try { exists = fsExistsSync(candidate); } catch { /* ignore */ }
+        try {
+          const probe = resolve(dirname(candidate), `.probe-${Date.now()}`);
+          writeFileSync(probe, "ok", "utf8");
+          unlinkSync(probe);
+          writable = true;
+        } catch (cause) {
+          error = cause instanceof Error ? cause.message : String(cause);
+        }
+        lines.push(`- ${candidate}｜存在=${exists}｜可写=${writable}${error ? `｜错误=${error}` : ""}`);
+      }
+      lines.push("", "== window-appearance.log ==");
+      for (const candidate of logCandidates) {
+        if (!fsExistsSync(candidate)) continue;
+        try {
+          const content = readFileSync(candidate, "utf8");
+          lines.push(`--- ${candidate}（${content.length} 字节，最多保留最后 200KB）---`);
+          lines.push(content.length > 200 * 1024 ? content.slice(-200 * 1024) : content);
+          break;
+        } catch (cause) {
+          lines.push(`读取失败：${cause instanceof Error ? cause.message : String(cause)}`);
+        }
+      }
+      lines.push("", "== 窗口外观模块记录（含 DWM 返回值 / 句柄探测 / EnumWindows 候选）==");
+      lines.push(...windowAppearanceDiagnostics());
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      const desktop = resolve(homedir(), "Desktop");
+      const targetDirectory = fsExistsSync(desktop) ? desktop : homedir();
+      const file = resolve(targetDirectory, `Lumo-诊断-${stamp}.txt`);
+      try {
+        writeFileSync(file, lines.join("\n"), "utf8");
+        Utils.showItemInFolder(file);
+        void mainWindow.webview.queueHostMessageToWebview({ type: "diagnosticsExported", path: file });
+        await Utils.showMessageBox({ type: "info", title: t`诊断信息已导出`, message: file, detail: t`把这文件发给开发者即可定位标题栏问题。` });
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        void mainWindow.webview.queueHostMessageToWebview({ type: "diagnosticsExportFailed", error: message });
+        await Utils.showMessageBox({ type: "error", title: t`导出诊断信息失败`, message, detail: t`请检查桌面目录是否可写。` });
+      }
+    }
+
     // SDK 的全局事件不带 WebView ID，使用事件名后缀限定主窗口。
     Electrobun.events.on(`new-window-open-${mainWindow.webview.id}`, (event: { data: { detail: unknown } }) => openLink(event.data.detail));
     Electrobun.events.on(`host-message-${mainWindow.webview.id}`, (event: { data: { detail: unknown } }) => {
       const detail = event.data.detail;
       if (!detail || typeof detail !== "object" || !("type" in detail)) return;
       if (detail.type === "openExternal") openLink(detail);
+      if (detail.type === "exportDiagnostics" && !isClosing) void exportDiagnostics();
       // ACT: 产物卡片「在文件夹中显示 / 用默认播放器打开」。只接受绝对路径，避免被任意相对串驱动。
       if ((detail.type === "showItemInFolder" || detail.type === "openPath") && !isClosing
         && "path" in detail && typeof detail.path === "string" && detail.path && isAbsolute(detail.path)) {
