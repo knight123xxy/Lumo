@@ -6,6 +6,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { activeResource } from "@/utils/resources/registry";
 import { findResource } from "@/utils/resources/manifest";
 import { cancelLemoJob, enqueueLemoJob, estimateLemoSeconds, getLemoJob, validateLemoProjectFiles } from "@/utils/resources/lemoJobs";
+import { matchStyle } from "@/utils/resources/styleMatch";
 import type { ToolModule } from "../types";
 
 // ACT(task-91 M3)：lemo 渲染工具。异步：立即返回 taskId/排队位置/ETA；进度用 lemoRenderStatus 查询；
@@ -73,12 +74,18 @@ export const toolModule: ToolModule = {
         }
         const styles = await listStyles();
         if (!styles.length) throw new Error("风格包未正确安装（styles 目录为空），请在设置→外部资源中重新安装 lemo 风格包");
-        const needle = input.style.trim().toLowerCase();
-        const matched = styles.find(style => style.slug.toLowerCase() === needle
-          || style.name.toLowerCase() === needle || style.cn.toLowerCase() === needle)
-          ?? styles.find(style => style.slug.toLowerCase().includes(needle) || style.name.toLowerCase().includes(needle) || style.cn.includes(input.style.trim()));
+        const match = matchStyle(styles as never, input.style);
+        const matched = match.style;
         if (!matched) {
-          const payload = { status: "style_not_found" as const, style: input.style, samples: styles.slice(0, 12).map(style => ({ slug: style.slug, name: style.cn || style.name, group: style.category })) };
+          const payload = {
+            status: "style_not_found" as const, style: input.style,
+            samples: styles.slice(0, 12).map(style => ({ slug: style.slug, name: style.cn || style.name, group: style.category })),
+            // 相近风格建议（名称/英文/拼音近似，Dice ≥ 0.6 才给，避免瞎猜）
+            suggestions: match.suggestions,
+            hint: match.suggestions.length
+              ? `没有「${input.style}」这个风格；你可能想用：${match.suggestions.map(item => `${item.slug}（${item.name}）`).join("、")}。`
+              : "没有匹配的风格，请从 samples 里挑一个 slug 重试。",
+          };
           return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], details: payload };
         }
         if (matched.needsImage) {
@@ -104,6 +111,7 @@ export const toolModule: ToolModule = {
         const payload = {
           status: "queued" as const, mode: projectFiles ? "project" as const : "template" as const,
           taskId: status.taskId, style: matched.slug, styleName: matched.cn || matched.name,
+          ...(match.resolvedFrom && match.resolvedFrom !== "slug" ? { requestedStyle: input.style, resolvedFrom: match.resolvedFrom } : {}),
           durationSeconds: duration, aspectRatio, position: status.position, ahead, etaSeconds: eta.seconds, etaMeasured: eta.measured,
           hint: "渲染是 CPU 密集任务（全局同时一条）；用 lemoRenderStatus 查进度，完成后产物在 assets/lemo/。",
         };

@@ -255,7 +255,9 @@ async function runJob(job: LemoJob) {
     })());
     let exitCode: number;
     try { exitCode = await child.exited; } catch { exitCode = -1; }
-    await Promise.all(channels);
+    // ACT：worker 可能仍持有 stdout/stderr 管道（Bun.spawn detached + 子进程树），
+    // 无限 await channels 会让状态机卡在 rendering。给收尾一个上限，超时就继续推进。
+    await Promise.race([Promise.all(channels), new Promise(resolve => setTimeout(resolve, 1500))]);
     if (job.controller.signal.aborted) throw Object.assign(new Error("已取消"), { code: "cancelled" });
     if (exitCode !== 0) throw new Error(`渲染失败（退出码 ${exitCode}）`);
     if (!existsSync(videoPath)) throw new Error("渲染没有产出 video.mp4");

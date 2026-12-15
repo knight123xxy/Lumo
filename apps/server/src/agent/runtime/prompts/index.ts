@@ -3,4 +3,4 @@ import { canvasKnowledgePrompt } from "./canvasKnowledge";
 import { lemoStylePrompt } from "./lemoStyle";
 import { visualReviewPrompt } from "./visualReview";
 
-export const systemPromptFragments = [canvasKnowledgePrompt, visualReviewPrompt];
+export const systemPromptFragments = [canvasKnowledgePrompt, lemoStylePrompt, visualReviewPrompt];
