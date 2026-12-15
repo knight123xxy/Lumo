@@ -38,6 +38,7 @@
             <el-dropdown-item class="accountMenuItem" :icon="IconLanguage" command="language">{{ translate('语言') }}</el-dropdown-item>
             <el-dropdown-item class="accountMenuItem" :icon="IconUserCircle" command="account">{{ desktopAccount || (publicWeb && currentUser?.role === 'user') ? translate('账户与算力') : translate('账号') }}</el-dropdown-item>
             <el-dropdown-item v-if="desktopAccount || (publicWeb && currentUser?.role === 'user')" class="accountMenuItem" :icon="IconCreditCard" command="redeem" :disabled="redeeming || loggingOut">{{ translate('兑换充值卡') }}</el-dropdown-item>
+            <el-dropdown-item class="accountMenuItem" :icon="IconSettings" command="settings">{{ translate('设置') }}</el-dropdown-item>
             <el-dropdown-item class="accountMenuItem" :icon="IconHelpCircle" command="help">{{ translate('帮助') }}</el-dropdown-item>
           </el-dropdown-menu>
           <!-- 341 §五：登出用红色放在弹出层底部，危险操作远离主路径。 -->
@@ -58,7 +59,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { IconCreditCard, IconDownload, IconHelpCircle, IconLanguage, IconLogout, IconSunMoon, IconUserCircle } from "@tabler/icons-vue";
+import { IconCreditCard, IconDownload, IconHelpCircle, IconLanguage, IconLogout, IconSettings, IconSunMoon, IconUserCircle } from "@tabler/icons-vue";
 import { locale, translate } from "@lumo/i18n/vue";
 import type { Login, PreviewData } from "@lumo/server/channel";
 import http from "@/lib/http";
@@ -144,6 +145,11 @@ async function refreshBalance() {
 }
 
 async function handleCommand(command: string) {
+  // ACT(task-103)：账户菜单补「设置」入口——外部资源/模型等提示都写「设置 → …」，此前菜单里没有设置项。
+  if (command === "settings") {
+    emit("openSettings");
+    return;
+  }
   if (command === "appearance" || command === "language" || command === "help") {
     emit("openSettings", command === "appearance" ? "appearance" : command === "language" ? "general" : "about");
     return;

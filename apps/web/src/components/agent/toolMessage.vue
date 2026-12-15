@@ -106,7 +106,7 @@ import { computed, defineAsyncComponent, inject, onErrorCaptured, ref, shallowRe
 import { ElMessage } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { getCachedToolComponent, loadToolComponent } from "@lumo/tools-scaffold/client";
-import { IconChevronDown, IconChevronRight, IconCopy, IconDots, IconMovie, IconMusic, IconPhoto, IconTool } from "@tabler/icons-vue";
+import { IconChevronDown, IconChevronRight, IconCopy, IconDots, IconMovie, IconMusic, IconPhoto, IconTool, IconVideo } from "@tabler/icons-vue";
 import chatReasoning from "@tdesign-vue-next/chat/es/chat-reasoning";
 import type { AgentToolCall } from "@lumo/server/agent/types";
 import messageMarkdown from "@/components/messageMarkdown.vue";
