@@ -1,14 +1,14 @@
 import type { Request } from "express";
 import type { ModelProvider, ModelRoute } from "@lumo/multi-tenant-models/config";
 import type { BillingCredit } from "@lumo/multi-tenant-billing/config";
-import { authorize } from "./index";
+import { authorize, listUsers } from "./index";
 import { requestIdentity } from "./runtime";
 import { modelGateway } from "./gateway";
 import { hosting } from "@/utils/channel";
+import { expectedSubAccountQuota, quotaFromYuan, quotaPerCny, walletAvailableYuan } from "./alignment";
 import { assertAppRequest } from "@/utils/mcp/control";
 
-// 2 元体验额度为 142857，按同一比例换算人民币到上游 quota。
-const quotaPerCny = 71429;
+// 2 元体验额度为 142857，按同一比例换算人民币到上游 quota（quotaPerCny 定义在 alignment.ts）。
 
 export async function getModelRouting(req: Request) {
   await authorize(req);
@@ -116,6 +116,75 @@ export async function redeemRechargeCard(req: Request, code: string) {
     catch (error) { console.error("Lumo 上游额度对齐失败", error instanceof Error ? error.message : String(error)); }
   }
   return snapshot;
+}
+
+// 对账：列出用户的「钱包可用 / 上游 remain / 差额」，供后台或脚本一键对齐。
+export async function listUpstreamAlignment(req: Request, query: { search?: string; status?: "all" | "enabled" | "disabled"; page?: number; pageSize?: number }) {
+  await authorize(req);
+  const page = query.page ?? 1;
+  const pageSize = Math.min(query.pageSize ?? 20, 100);
+  const listing = await listUsers(req, { search: query.search ?? "", status: query.status ?? "all", page, pageSize });
+  const users = (listing as { users?: { id: string; userName: string; disabled?: boolean }[] }).users ?? [];
+  const rows: unknown[] = [];
+  for (const user of users) {
+    const balance = await modelGateway.readBalance(user.id);
+    const walletYuan = walletAvailableYuan(balance);
+    const targetQuota = quotaFromYuan(walletYuan);
+    const upstream = await upstreamQuota(user.id);
+    rows.push({
+      userId: user.id, userName: user.userName, disabled: user.disabled === true,
+      walletYuan, targetQuota,
+      upstreamQuota: upstream.available ? upstream.remainingQuota : null,
+      diff: upstream.available ? upstream.remainingQuota - targetQuota : null,
+      ...(upstream.available ? {} : { upstreamError: upstream.reason }),
+    });
+  }
+  return { ...listing, rows, quotaPerCny, page, pageSize };
+}
+
+async function alignOneUpstream(userId: string) {
+  const targetQuota = await expectedSubAccountQuota(userId);
+  const result = await hosting.alignSubAccountQuota(userId, targetQuota);
+  return { userId, targetQuota, ...result };
+}
+
+// 单用户对齐：按钱包可用余额把上游 remain_quota 设为绝对值（幂等）。
+export async function alignUserUpstream(req: Request, userId: string) {
+  await authorize(req);
+  return alignOneUpstream(userId);
+}
+
+// 全量对齐：分页遍历用户，按钱包值把上游额度设成绝对值（幂等；上限 5000 用户/次）。
+export async function alignAllUpstream(req: Request) {
+  await authorize(req);
+  let page = 1;
+  let checked = 0;
+  let changed = 0;
+  let failed = 0;
+  const changedRows: unknown[] = [];
+  const failedRows: unknown[] = [];
+  while (page <= 50) {
+    const listing = await listUsers(req, { search: "", status: "all", page, pageSize: 100 });
+    const users = (listing as { users?: { id: string; userName: string }[] }).users ?? [];
+    if (!users.length) break;
+    for (const user of users) {
+      checked += 1;
+      try {
+        const result = await alignOneUpstream(user.id);
+        if (result.changed) {
+          changed += 1;
+          changedRows.push({ userId: user.id, userName: user.userName, before: result.before, after: result.after });
+        }
+      } catch (error) {
+        failed += 1;
+        failedRows.push({ userId: user.id, userName: user.userName, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    const total = Number((listing as { total?: number }).total ?? 0);
+    if (total ? page * 100 >= total : users.length < 100) break;
+    page += 1;
+  }
+  return { checked, changed, failed, changedRows, failedRows };
 }
 
 // 托管充值：Lumo 内支付成功后由服务端调用，调大该用户算力汇子账号 remain_quota。

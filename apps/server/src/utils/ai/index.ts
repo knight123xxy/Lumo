@@ -15,6 +15,7 @@ import { modelGateway, requireDirectModelAccess } from "@/utils/multiTenant/gate
 import { createBillingUsageTracker } from "@/utils/ai/billingUsage";
 import { hosting } from "@/utils/channel";
 import { currentIdentity } from "@/utils/multiTenant/context";
+import { ensureUpstreamAligned } from "@/utils/multiTenant/alignment";
 import { readOfficialTextModels } from "@/utils/remoteHost";
 
 // ACT: 平台文本线路复用用户托管子账号额度，用户侧仍只扣 Lumo 钱包。
@@ -55,6 +56,8 @@ export async function getConfiguredModel(providerId: string, modelId: string) {
   if (execution && actor?.role === "user" && execution.route.providerId === hostedTextProviderId) {
     try {
       provider.apiKey = await hosting.getUserSubAccountKey(actor.id);
+      // ACT(task-98)：上游额度低于钱包时先自愈（失败不阻断；内部 60s 缓存，避免每次请求都打上游）。
+      await ensureUpstreamAligned(actor.id);
     } catch (error) {
       // ACT: 托管凭据不可用时允许管理员配置的平台 Key 兜底；两者都没有才拒绝。
       // 错误按原因分开说，用户能判断该找谁；上游原始信息只进日志，不暴露给用户。

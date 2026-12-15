@@ -297,6 +297,15 @@ export const hosting = {
     await this.rechargeSubAccount(account.id, remain + quotaDelta, signal);
   },
 
+  // 绝对对齐：把子账号 remain_quota 设为指定值（钱包是账本真相，上游只是执行通道；幂等）。
+  async alignSubAccountQuota(userId: string, targetQuota: number, signal?: AbortSignal): Promise<{ tokenId: number; before: number; after: number; changed: boolean }> {
+    if (!Number.isSafeInteger(targetQuota) || targetQuota < 0) fail("对齐额度无效", 400);
+    const account = await this.getUserSubAccount(userId, signal);
+    if (account.remainingQuota === targetQuota) return { tokenId: account.id, before: account.remainingQuota, after: targetQuota, changed: false };
+    await this.rechargeSubAccount(account.id, targetQuota, signal);
+    return { tokenId: account.id, before: account.remainingQuota, after: targetQuota, changed: true };
+  },
+
   // 充值：先查当前余额，再按增量调大 remain_quota（PUT 的 remain_quota 为绝对值）。
   async rechargeUserSubAccount(userId: string, quotaDelta: number, signal?: AbortSignal): Promise<number> {
     if (!Number.isSafeInteger(quotaDelta) || quotaDelta <= 0) fail("充值额度无效", 400);

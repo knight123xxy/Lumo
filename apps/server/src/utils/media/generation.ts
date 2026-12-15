@@ -14,6 +14,7 @@ import { detectMimeType, readPriceReference } from "@/utils/media/priceReference
 import { hosting } from "@/utils/channel";
 import { modelGateway } from "@/utils/multiTenant/gateway";
 import { generateMediaOnRemoteHost, readOfficialMediaModels, remoteHostSession } from "@/utils/remoteHost";
+import { ensureUpstreamAligned } from "@/utils/multiTenant/alignment";
 
 const maxMediaSize = 100 * 1024 * 1024;
 export type MediaGenerationCheckpoint = {
@@ -333,6 +334,8 @@ async function configuredProvider(request: MediaGenerationRequest, mediaType: "i
       }
       // 媒体同样只取子账号 Key；上游余额接口格式变动不阻断生成。
       config = { ...config, apiUrl: trustedUrl, apiKey: await hosting.getUserSubAccountKey(ownerUserId, signal) };
+      // ACT(task-98)：媒体任务同样先按钱包自愈上游额度（失败不阻断，内部 60s 缓存）。
+      await ensureUpstreamAligned(ownerUserId);
     }
     const provider = await loadMediaProviderSource(upstream.source, config, signal, undefined, directory, saveTaskData, upstream.cloud);
     return { provider, request: { ...request, providerId: provider.id, modelId: upstream.upstreamModelId }, usesBuiltinIdeamine: upstream.source === ideamineProviderSource };
