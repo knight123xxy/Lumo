@@ -56,7 +56,8 @@ export function createReplyStream(reply: AgentMessage) {
     if (!thinkingPart) return;
     flushContent.flush();
     thinkingPart.duration = thinkingDuration + (performance.now() - thinkingStartedAt) / 1000;
-    thinkingPart.collapsed = true;
+    // ACT(task-99)：默认收起；只有用户手动展开过（collapsed === false）才保留展开状态。
+    if (thinkingPart.collapsed !== false) thinkingPart.collapsed = true;
     thinkingPart = undefined;
   }
 
@@ -97,7 +98,7 @@ export function createReplyStream(reply: AgentMessage) {
       thinkingPart = part;
       thinkingStartedAt = performance.now();
       thinkingDuration = part.duration ?? 0;
-      part.collapsed = false;
+      // ACT(task-99)：思考进行中不再强制展开；界面只显示最新一行，用户点开才看全文。
     }
     if (part.type === "text") finishThinking();
     pendingContent.set(part, event.content ?? (pendingContent.get(part) ?? part.content) + (event.delta ?? ""));

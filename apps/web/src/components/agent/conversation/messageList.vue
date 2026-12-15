@@ -41,17 +41,28 @@
                 <div v-if="item.report" class="reportHeader"><icon-users-group :size="14" />{{ item.report.name }} 上报</div>
                 <div v-if="item.agentMessage" class="reportHeader"><icon-users-group :size="14" />来自 {{ item.agentMessage.fromName }} 的消息</div>
                 <template v-for="part in item.parts" :key="part.id">
-                  <chat-reasoning v-if="part.type === 'thinking' && part.content" class="messageReasoning" :collapsed="part.collapsed ?? true" expandIconPlacement="left" @update:collapsed="part.collapsed = $event">
-                    <template #expandIcon><component :is="(part.collapsed ?? true) ? IconChevronRight : IconChevronDown" :size="14" aria-hidden="true" /></template>
-                    <template #header>
-                      <span class="reasoningHeader">
-                        <icon-atom :size="14" />
-                        <span>思考</span>
-                        <span v-if="part.duration !== undefined" class="thinkingDuration">{{ part.duration.toFixed(1) }} 秒</span>
+                  <template v-if="part.type === 'thinking' && part.content">
+                    <!-- ACT(task-99)：思考进行中只显示最新一行（可点开看全文），结束后默认收起为「思考 X 秒」。 -->
+                    <div v-if="isThinkingLive(part, item)" class="messageReasoning thinkingLive" role="button" tabindex="0" aria-label="思考中，点击展开全部思考内容" @click="part.collapsed = false" @keydown.enter.prevent="part.collapsed = false" @keydown.space.prevent="part.collapsed = false">
+                      <icon-atom class="thinkingLiveIcon" :size="14" aria-hidden="true" />
+                      <span class="thinkingLiveText">{{ thinkingPreview(part) }}</span>
+                      <span class="thinkingLiveLabel" aria-hidden="true">
+                        <span class="thinkingLiveDots"><i /><i /><i /></span>思考中
                       </span>
-                    </template>
-                    <messageMarkdown v-if="!(part.collapsed ?? true)" :content="part.content" :streaming="!!item.streaming" :directory="directory" />
-                  </chat-reasoning>
+                      <icon-chevron-right class="thinkingLiveChevron" :size="12" aria-hidden="true" />
+                    </div>
+                    <chat-reasoning v-else class="messageReasoning" :collapsed="part.collapsed ?? true" expandIconPlacement="left" @update:collapsed="part.collapsed = $event">
+                      <template #expandIcon><component :is="(part.collapsed ?? true) ? IconChevronRight : IconChevronDown" :size="14" aria-hidden="true" /></template>
+                      <template #header>
+                        <span class="reasoningHeader">
+                          <icon-atom :size="14" />
+                          <span>思考</span>
+                          <span v-if="part.duration !== undefined" class="thinkingDuration">{{ part.duration.toFixed(1) }} 秒</span>
+                        </span>
+                      </template>
+                      <messageMarkdown v-if="!(part.collapsed ?? true)" :content="part.content" :streaming="!!item.streaming" :directory="directory" />
+                    </chat-reasoning>
+                  </template>
                   <toolMessage v-else-if="part.type === 'tool' && !isBrowserTool(part.tool)" v-model:collapsed="part.collapsed" :tool="part.tool" :directory="directory" @copy="emit('copy', $event)" />
                   <assistantMessage v-else-if="item.role === 'assistant' && part.type === 'text' && part.content" :content="part.content" :streaming="!!item.streaming" :directory="directory" />
                   <messageMarkdown v-else-if="part.type === 'text' && part.content" :content="part.content" :streaming="!!item.streaming" :directory="directory" />
@@ -125,6 +136,19 @@ function mediaMetaText(message: AgentMessage) {
   return [`[${mediaTypeLabels[meta.type ?? ""] ?? meta.type ?? ""}]`, ...parts].filter(Boolean).join(" ");
 }
 
+// ACT(task-99)：思考进行中 = 最后一段思考且用户没有手动展开；此时只渲染最新一行。
+function isThinkingLive(part: { type: string; content?: string; collapsed?: boolean }, message: AgentMessage) {
+  if (!message.streaming || part.collapsed === false) return false;
+  const parts = message.parts ?? [];
+  return parts[parts.length - 1] === part;
+}
+
+function thinkingPreview(part: { content?: string }) {
+  const lines = (part.content ?? "").trimEnd().split(/\r?\n/).filter(line => line.trim());
+  const latest = (lines[lines.length - 1] ?? "").replace(/^[#>*\-\s`]+/, "").trim();
+  return latest || "正在思考…";
+}
+
 const browserMessages = computed(() => {
   const groups = new Map<string, { id: string; tools: AgentToolCall[] }>();
   const taskIds = new Map<string, string>();
@@ -174,7 +198,7 @@ const messageVirtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>(comput
     getScrollElement: () => messageList.value ?? null,
     getItemKey: (index: number) => keys[index]!,
     estimateSize: () => 240,
-    overscan: 3,
+    overscan: 4,
     paddingStart: 12,
     anchorTo: "end" as const,
     followOnAppend: true,
@@ -203,17 +227,20 @@ let messageMeasurePending = false;
 
 function measureMessage(element: Element | ComponentPublicInstance | null) {
   const instance = messageVirtualizer.value;
-  if (!(element instanceof HTMLDivElement) || !props.active || !element.offsetHeight || !atLatestMessage.value || !element.dataset.liveMessage) {
-    instance.measureElement(element instanceof HTMLDivElement ? element : null);
+  if (!(element instanceof HTMLDivElement)) {
+    instance.measureElement(null);
     return;
   }
+  instance.measureElement(element);
+  if (!props.active || !element.offsetHeight) return;
   const index = instance.indexFromElement(element);
+  if (!Number.isInteger(index) || index < 0 || index >= messageKeys.value.length) return;
   const height = element.offsetHeight;
   const changed = instance.itemSizeCache.get(instance.options.getItemKey(index)) !== height;
-  instance.measureElement(element);
-  // 滚动期间库可能跳过同步测量；在本次 DOM 提交内校正，避免画面随换行先下移再被拉回。
+  // ACT(task-101)：滚动中挂载的行，库会跳过同步测量并保留 estimateSize(240)；长思考行会让总高度忽大忽小，
+  // 浏览器随后钳制 scrollTop，出现「滑到一半内容消失/上方空白」。这里无条件写入实测高度。
   instance.resizeItem(index, height);
-  if (!changed || messageMeasurePending) return;
+  if (!changed || !atLatestMessage.value || !element.dataset.liveMessage || messageMeasurePending) return;
   messageMeasurePending = true;
   void nextTick(() => {
     messageMeasurePending = false;
@@ -486,6 +513,60 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
         }
       }
 
+      .thinkingLive {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 0;
+        color: var(--el-text-color-secondary);
+        font-size: var(--fs-body-sm);
+        line-height: 20px;
+        cursor: pointer;
+        user-select: none;
+
+        &:hover .thinkingLiveText { color: var(--el-text-color-regular); }
+        &:focus-visible { outline: 2px solid var(--el-color-primary-light-5); outline-offset: 2px; border-radius: 4px; }
+
+        .thinkingLiveIcon { flex-shrink: 0; color: var(--el-text-color-secondary); }
+
+        .thinkingLiveText {
+          min-width: 0;
+          flex: 1;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+          transition: color 0.15s;
+        }
+
+        .thinkingLiveLabel {
+          flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          color: var(--el-text-color-placeholder);
+          font-size: var(--fs-caption);
+        }
+
+        .thinkingLiveChevron { flex-shrink: 0; color: var(--el-text-color-placeholder); }
+
+        .thinkingLiveDots {
+          display: inline-flex;
+          align-items: flex-end;
+          gap: 2px;
+
+          i {
+            width: 3px;
+            height: 3px;
+            border-radius: 50%;
+            background: currentColor;
+            animation: thinkingLiveBlink 1.2s infinite ease-in-out;
+
+            &:nth-child(2) { animation-delay: 0.2s; }
+            &:nth-child(3) { animation-delay: 0.4s; }
+          }
+        }
+      }
+
       .reasoningHeader {
         display: inline-flex;
         align-items: center;
@@ -533,5 +614,9 @@ const welcomeSuggestions = computed(() => isEditingMode.value ? editingSuggestio
       }
     }
   }
+}
+@keyframes thinkingLiveBlink {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-1px); }
 }
 </style>
