@@ -1,9 +1,9 @@
 <template>
   <el-dialog v-model="visible" :title="translate('动效风格')" width="min(720px, calc(100vw - 32px))" alignCenter appendToBody class="styleLibraryDialog" destroyOnClose>
     <div v-if="card" class="styleDetail">
-      <div class="detailHero" :style="{ background: coverGradient(card) }">
-        <img v-if="card.cover && !coverFailed" :src="card.cover" :alt="card.name" @error="coverFailed = true" />
-        <div v-else class="heroFallback"><strong>{{ card.name }}</strong><em>{{ translate('预览待补') }}</em></div>
+      <div class="detailHero">
+        <!-- 详情弹窗单个动效预览：打开即播、关闭销毁（不占卡片并发名额之外的额外名额） -->
+        <stylePreviewMedia :card="card" variant="hero" autoplay />
       </div>
       <div class="detailMeta">
         <h3 class="detailName">{{ card.name }}</h3>
@@ -65,7 +65,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { translate } from "@lumo/i18n/vue";
-import { buildCardConstraint, buildStylePromptTemplate, composeStylePrompt, coverGradient, type PromptField, type StyleCard, type StylePromptTemplate } from "./styleCatalog";
+import { buildCardConstraint, buildStylePromptTemplate, composeStylePrompt, type PromptField, type StyleCard, type StylePromptTemplate } from "./styleCatalog";
+import stylePreviewMedia from "./stylePreviewMedia.vue";
 
 const props = defineProps<{ card?: StyleCard }>();
 const emit = defineEmits<{ use: [payload: { prompt: string; style: { name: string; constraint: string } }] }>();
@@ -78,11 +79,9 @@ const rawDirty = ref(false);
 const composedPrompt = computed(() => composeStylePrompt(promptTemplate.value, fieldValues.value));
 // ACT：提示文案里有 {{xxx}}，不能直接写在模板插值里（会被 Vue 当成嵌套插值导致构建失败）。
 const placeholderHint = translate("{{xxx}} 里是占位符，改成你的文案即可；发送前还能继续改。");
-const coverFailed = ref(false);
 
 watch([visible, () => props.card], ([open, card]) => {
   if (!open) return;
-  coverFailed.value = false;
   const template = card ? buildStylePromptTemplate(card) : { lines: [], fields: [] };
   promptTemplate.value = template;
   fieldValues.value = template.fields.map(field => ({ ...field, value: "" }));

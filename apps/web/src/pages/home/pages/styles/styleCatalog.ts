@@ -8,6 +8,12 @@ import type { ProjectStyle } from "@/pages/workspace/panels/timeline/timelineTyp
 
 export type StyleSource = "ai" | "lemo";
 
+// task-104：动效预览 URL —— 只在这里改（等 dev2 上传后确认 ② 的最终域名）。
+/** ① 精选：随包静态资源（dev3 产物路径，8 个里 text-flash-cuts 无动效素材）。 */
+export const CURATED_MOTION_BASE = "/stylePreviews/lemo-motion";
+/** ② 其余 91 个：资源包（loose 资源，之后可能改指 app.lumoai.pro 直连）。 */
+export const EXPERIMENTAL_MOTION_BASE = "/resources/style-previews@1/lemo-motion";
+
 /**
  * task-100：A 类「精选」8 个 lemo 风格（排版/文字驱动，当前机制 50–65 分；product 判 art-deco「像」）。
  * 清单来自 dev3（docs/374 + 2026-12-15 交接）；text-flash-cuts 需要外部生图，仍算精选但会额外标注「需生图」。
@@ -37,6 +43,10 @@ export type StyleCard = {
   needsImage?: boolean;
   /** 预览类型：image=有真实预览图；placeholder=用色块+风格名（dev3 的 previews.json 标记） */
   previewKind?: "image" | "placeholder";
+  /** 动效预览 mp4；无素材时为空（卡片保持静态图 + 可选 CSS 微动） */
+  motionUrl?: string;
+  /** 无动效素材但希望有微动效（AI 风格、text-flash-cuts） */
+  cssMotion?: boolean;
   /** 精选（A 类可承诺风格） */
   curated?: boolean;
   /** 实验库（lemo 非精选；AI 风格不加） */
@@ -57,6 +67,7 @@ export const aiStyleCards: StyleCard[] = styleGroups.flatMap(group => group.styl
   summary: style.summary,
   source: "ai" as const,
   cover: stylePreviews[style.slug],
+  cssMotion: true,
   essence: styleSections[style.slug]?.essence,
   use: style.use,
   mood: style.mood,
@@ -107,6 +118,13 @@ export async function loadLemoStyleCards(signal?: AbortSignal) {
       previewKind: placeholder ? "placeholder" : "image",
       curated: CURATED_LEMO_SLUGS.includes(style.slug as (typeof CURATED_LEMO_SLUGS)[number]),
       experimental: !CURATED_LEMO_SLUGS.includes(style.slug as (typeof CURATED_LEMO_SLUGS)[number]),
+      // text-flash-cuts 是「需生图」风格，没有动效素材：不挂 video，走静态图 + CSS 微动。
+      motionUrl: style.slug === "text-flash-cuts"
+        ? undefined
+        : CURATED_LEMO_SLUGS.includes(style.slug as (typeof CURATED_LEMO_SLUGS)[number])
+          ? `${CURATED_MOTION_BASE}/${style.slug}.mp4`
+          : `${EXPERIMENTAL_MOTION_BASE}/${style.slug}.mp4`,
+      cssMotion: style.slug === "text-flash-cuts",
       needsImage: style.needsImage === true,
       essence: style.summary,
     };

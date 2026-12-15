@@ -41,9 +41,9 @@
         </span>
       </button>
       <button v-for="card in filteredCards" :key="card.key" class="styleCard" type="button" :disabled="props.disabled" @click="openDetail(card)">
-        <span class="cardCover" :style="{ background: coverGradient(card) }">
-          <img v-if="card.cover && !failedCovers.has(card.key)" :src="card.cover" :alt="card.name" loading="lazy" @error="markFailed(card.key)" />
-          <span v-else class="coverText">{{ card.name }}</span>
+        <span class="cardCover">
+          <!-- 静图 +（有素材时）hover/视口播放的 2 秒动效；无素材或加载失败自动保持静图 -->
+          <stylePreviewMedia :card="card" :hover-only="card.experimental" />
           <span class="sourceBadge">{{ card.source === "ai" ? translate("AI 提示词") : translate("lemo 渲染") }}</span>
           <span v-if="card.needsImage" class="needsBadge">{{ translate("需生图") }}</span>
         </span>
@@ -73,6 +73,7 @@ import { ElMessage } from "element-plus";
 import { translate } from "@lumo/i18n/vue";
 import { IconSearch } from "@tabler/icons-vue";
 import styleDetailDialog from "./styleDetailDialog.vue";
+import stylePreviewMedia from "./stylePreviewMedia.vue";
 import { aiStyleCards, coverGradient, groupKey, loadLemoStyleCards, styleCategoryNames, type StyleCard, type StyleSource } from "./styleCatalog";
 
 const props = withDefaults(defineProps<{ active?: boolean; disabled?: boolean }>(), { active: true, disabled: false });
@@ -97,7 +98,6 @@ const query = ref("");
 const lemoCards = ref<StyleCard[]>([]);
 const lemoInstalled = ref(false);
 const loadingLemo = ref(true);
-const failedCovers = ref(new Set<string>());
 const detailVisible = ref(false);
 const selectedCard = ref<StyleCard>();
 const controller = new AbortController();
@@ -130,12 +130,6 @@ void (async () => {
     if (!controller.signal.aborted) loadingLemo.value = false;
   }
 })();
-
-function markFailed(key: string) {
-  const next = new Set(failedCovers.value);
-  next.add(key);
-  failedCovers.value = next;
-}
 
 function openDetail(card: StyleCard) {
   selectedCard.value = card;
@@ -301,7 +295,8 @@ onBeforeUnmount(() => controller.abort());
       height: 112px;
       overflow: hidden;
 
-      img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      // 动效组件自带静图/视频层（见 stylePreviewMedia.vue）
+      :deep(.stylePreviewMedia) { height: 100%; }
 
       .coverText {
         display: grid;
