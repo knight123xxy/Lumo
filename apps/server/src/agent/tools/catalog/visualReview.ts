@@ -1,4 +1,5 @@
-import { readFile, realpath } from "@lumo/file";
+import { mkdir, readFile, realpath, rm } from "@lumo/file";
+import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { z } from "zod";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -59,15 +60,18 @@ export const toolModule: ToolModule = {
           const from = input.start ?? 0;
           const to = Math.min(input.end ?? duration, duration);
           const span = Math.max(0.2, to - from);
+          // 帧写到系统临时目录：工作区可能在只读位置（如用户数据目录），不能假设可写。
+          const frameDir = join(tmpdir(), `lumo-review-${crypto.randomUUID()}`);
+          await mkdir(frameDir, { recursive: true, mode: 0o700 });
           for (const ratio of [0.2, 0.5, 0.8]) {
-            const target = join(root, "assets", `.review-${crypto.randomUUID()}.jpg`);
+            const target = join(frameDir, `frame-${ratio}.jpg`);
             const child = Bun.spawn([tools.ffmpeg, "-v", "error", "-y", "-ss", String(from + span * ratio), "-i", absolute, "-frames:v", "1", "-q:v", "3", target], { stdout: "ignore", stderr: "pipe" });
             if (await child.exited === 0) {
               const bytes = await Bun.file(target).bytes().catch(() => undefined);
               if (bytes) images.push(bytes);
             }
-            await Bun.file(target).exists().then(async exists => { if (exists) await import("@lumo/file").then(({ rm }) => rm(target, { force: true })); }).catch(() => undefined);
           }
+          await rm(frameDir, { recursive: true, force: true }).catch(() => undefined);
         }
         if (!images.length) {
           const payload = { status: "failed" as const, reason: "抽帧失败，无法评审" };
