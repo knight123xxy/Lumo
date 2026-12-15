@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-15T10:14:06.753Z",
+  "width": 480,
+  "height": 270,
+  "fps": 24,
+  "loop": "palindrome",
+  "count": 8,
+  "totalBytes": 152423,
+  "items": [
+    {
+      "slug": "art-deco",
+      "file": "art-deco.mp4",
+      "bytes": 29794,
+      "sha256": "e8305c1ceab7177fa42ebd9224ccc83072120b4beab24f6dd57e8bacdd093020",
+      "durationMs": 4000,
+      "sourceSeconds": 2,
+      "ms": 15685
+    },
+    {
+      "slug": "swiss-motion",
+      "file": "swiss-motion.mp4",
+      "bytes": 22619,
+      "sha256": "c06b33056bdd919d1470fe4c24efe55fd702c01d9f2e19fc30479123bc436a11",
+      "durationMs": 4000,
+      "sourceSeconds": 2,
+      "ms": 13721
+    },
+    {
+      "slug": "bauhaus-shapes",
+      "file": "bauhaus-shapes.mp4",
+      "bytes": 16288,
+      "sha256": "5a8b52855fcd09a5a9b391134b798c8c79940aa96e0707a0d08b1c756d4aeb51",
+      "durationMs": 4000,
+      "sourceSeconds": 2,
+      "ms": 11610
+    },
+    {
+      "slug": "flat-space-explainer",
+      "file": "flat-space-explainer.mp4",
+      "bytes": 13622,
+      "sha256": "258a516f331be035cbee44796fd376f4a8eef992f97c8455374c8ab045f48e55",
+      "durationMs": 4000,
+      "sourceSeconds": 2,
+      "ms": 14642
+    },
+    {
+      "slug": "pictogram-motion",
+      "file": "pictogram-motion.mp4",
+      "bytes": 16739,
+      "sha256": "2b21a5db1c4b1b6466787c2fcede9e47b612a584482cad37957ae52d82b03c94",
+      "durationMs": 4000,
+      "sourceSeconds": 2,
+      "ms": 14621
+    },
+    {
+      "slug": "silhouette-rhythm",
+      "file": "silhouette-rhythm.mp4",
+      "bytes": 22370,
+      "sha256": "fd7641535c63a87779284ac52315c724b25eb18bad44f8dbefe690847b9af018",
+      "durationMs": 4000,
+      "sourceSeconds": 2,
+      "ms": 13545
+    },
+    {
+      "slug": "spy-titles",
+      "file": "spy-titles.mp4",
+      "bytes": 17286,
+      "sha256": "4a91d39ea80c78642c50095bfe6a6ee7128f93026e4821794178e3044952390f",
+      "durationMs": 4000,
+      "sourceSeconds": 2,
+      "ms": 13537
+    },
+    {
+      "slug": "blueprint",
+      "file": "blueprint.mp4",
+      "bytes": 13705,
+      "sha256": "7688dc89011ca0b77a4bf785abf5e1286db15dbbebf158fde10736d93988bbd2",
+      "durationMs": 4000,
+      "sourceSeconds": 2,
+      "ms": 13605
+    }
+  ],
+  "failures": []
+}
