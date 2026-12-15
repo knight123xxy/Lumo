@@ -7,6 +7,8 @@ import { activeResource } from "./registry";
 
 export type StyleSpec = {
   slug: string;
+  /** 分类（来自 style.json 的 category_cn/category_en），用于按类别开关构件层 */
+  category?: string;
   name: string;
   palette: string[];
   colors: { background: string; accent: string; text: string };
@@ -112,6 +114,8 @@ export async function extractStyleSpec(slug: string): Promise<StyleSpec | undefi
   };
   return {
     slug,
+    category: typeof meta.category_cn === "string" && meta.category_cn ? meta.category_cn
+      : (typeof meta.category_en === "string" ? meta.category_en : undefined),
     name: typeof meta.cn === "string" && meta.cn ? meta.cn : (typeof meta.en === "string" ? meta.en : slug),
     palette: unique,
     colors: { background, accent, text },
@@ -200,7 +204,8 @@ export function buildSkeletonProject(spec: StyleSpec, script: string, aspectRati
   const nodeGraph = diagram && /节点|node|连线|connect|关系|流程|流程|箭头|flow/.test(allTokens);
   const hierarchy = diagram && /层级|hierarchy|主次|层级|标题区|注释/.test(allTokens) || diagram;
   // 剪辑纪实 / 新闻叠加
-  const newsOverlay = /新闻|news|broadcast|纪实|快讯|字幕|lower.?third|时间码|timecode|角标|bug|分屏|split|快切|montage/.test(allTokens);
+  // 只按类别 + 强特征词开启，避免 art-deco 等风格里的 "montage/字幕" 误触发新闻叠加层。
+  const newsOverlay = spec.category === "剪辑纪实" || /新闻|快讯|newsreel|broadcast|lower.?third|时间码|timecode|角标|分屏|split.?screen/.test(allTokens);
   // 排版强化
   const typographyGrid = /网格|grid|基线|baseline|栏|column|对齐|align|字号|type.?scale|留白|whitespace|排版|typograph/.test(allTokens);
   const force = options.force ?? {};
